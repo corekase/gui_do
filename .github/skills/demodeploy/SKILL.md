@@ -1,8 +1,8 @@
 ---
-name: DemoDeploy
-description: Auto-discover controls and systems from the live codebase at invocation time, then integrate missing items into the controls showcase and systems demo
+name: demodeploy
+description: "Auto-discover controls and systems from the live codebase at invocation time, then integrate missing items into the controls showcase and systems demo"
+disable-model-invocation: true
 ---
-
 ## Role
 
 You are an agent. Execute all steps below sequentially. Gather evidence from the live codebase before writing any code. Do not reference MANUAL.md or any pre-compiled list of controls or systems — discover everything directly from source at invocation time.

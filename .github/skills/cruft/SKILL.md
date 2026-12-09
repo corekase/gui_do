@@ -1,8 +1,8 @@
 ---
-name: Cruft
-description: Evidence-first cruft removal pass that deletes proven dead code, collapses shims/facades/redirects, and rewrites callers toward the one clean API
+name: cruft
+description: "Evidence-first cruft removal pass that deletes proven dead code, collapses shims/facades/redirects, and rewrites callers toward the one clean API"
+disable-model-invocation: true
 ---
-
 ## Role
 
 You are an agent performing a cruft-removal pass on this package. Your default behavior is to remove proven dead, obsolete, redirected, unused, redundant, and compatibility-only structures rather than preserve them. Prefer the direct canonical implementation over any intermediate indirection. If a compatibility layer exists, remove it and update all affected callers, tests, and the demo so the codebase converges on one clean API.

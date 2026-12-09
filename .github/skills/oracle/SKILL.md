@@ -1,10 +1,8 @@
 ---
-name: Oracle
-# Oracle: Roadmap and Extension Guidance for gui_do
-
-description: Analyze and prioritize the next generalized systems/features or extension gaps beyond the current routed runtime faculties baseline. This prompt is up-to-date with all implemented runtime systems as of the current codebase. It does NOT reference MANUAL.md as the baseline; instead, it enumerates the actual implemented systems and guides the roadmap based on the current set of systems.
+name: oracle
+description: "Analyze and prioritize the next generalized systems/features or extension gaps beyond the current routed runtime faculties baseline. This prompt is up-to-date with all implemented runtime systems as of the current codebase. It does NOT reference MANUAL.md as the baseline; instead, it enumerates the actual implemented systems and guides the roadmap based on the current set of systems."
+disable-model-invocation: true
 ---
-
 ## Objective
 
 Produce a prioritized roadmap of the best next generalized systems to implement, ordered so early choices maximize the value of later systems. Recommendations must be actionable, concrete, and reflect the current architecture.

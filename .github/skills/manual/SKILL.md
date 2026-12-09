@@ -1,9 +1,8 @@
 ---
-name: Manual
+name: manual
 description: Monolithic serial generator for MANUAL.md (program + section input list)
-agent: agent
+disable-model-invocation: true
 ---
-
 # gui_do Manual Generator Program (Monolithic, Serial, Discovery-Only)
 
 This prompt defines a single monolithic program for generating the manual.

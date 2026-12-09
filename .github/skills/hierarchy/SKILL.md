@@ -1,9 +1,8 @@
 ---
-name: Hierarchy
-description: Restructure the library for optimal organization, naming, and portability. Ensure all files, folders, classes, methods, and variables follow best practices; split, combine, create, or remove modules as needed; convert all imports to relative paths within gui_do/ so the library is deployable anywhere.
-agent: agent
+name: hierarchy
+description: "Restructure the library for optimal organization, naming, and portability. Ensure all files, folders, classes, methods, and variables follow best practices; split, combine, create, or remove modules as needed; convert all imports to relative paths within gui_do/ so the library is deployable anywhere."
+disable-model-invocation: true
 ---
-
 # Hierarchy — Library Organization & Refactoring Pipeline
 
 You are an agent. Execute the phases below **sequentially in a single session**. Complete each phase fully before reading the next. Do not parallelize planning, analysis, or implementation. This file is the only entry point.

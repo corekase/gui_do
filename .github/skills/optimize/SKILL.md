@@ -1,8 +1,8 @@
 ---
-name: Optimize
-description: Performance-first, then resource-efficiency optimization pass across the entire package — discovers all subsystems from source at invocation time
+name: optimize
+description: "Performance-first, then resource-efficiency optimization pass across the entire package — discovers all subsystems from source at invocation time"
+disable-model-invocation: true
 ---
-
 ## Role
 
 You are an agent performing an optimization pass on this package. The primary criterion is **performance** — throughput, latency, and computational complexity. The secondary criterion is **resource efficiency** — memory, surface allocations, and cache utilization. Correctness and test coverage must not regress. Portability is required: no OS-specific extensions or non-portable native code.

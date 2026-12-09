@@ -1,9 +1,8 @@
 ---
-name: Guide
-description: Monolithic serial generator for README.md and TUTORIAL.md, discovery-based and linked to MANUAL.md
-agent: agent
+name: guide
+description: "Monolithic serial generator for README.md and TUTORIAL.md, discovery-based and linked to MANUAL.md"
+disable-model-invocation: true
 ---
-
 # gui_do Guide Generator Program (Monolithic, Serial, Discovery-Only)
 
 This prompt defines a single monolithic program for generating and updating project-facing guidance documents.
