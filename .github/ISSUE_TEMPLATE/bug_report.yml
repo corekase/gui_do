@@ -1,0 +1,49 @@
+name: Bug report
+description: Report something that is not working as intended
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Thanks for taking the time to report a bug. Please check existing
+        issues first, and keep runtime behavior questions in mind — the
+        contract docs (`docs/`) describe the intended behavior.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug, including what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Steps or a minimal snippet that reproduces the behavior.
+      placeholder: |
+        1. Run ...
+        2. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: gui_do version
+      description: Output of `python -c "import gui_do; print(gui_do.__version__)"`
+      placeholder: 0.1.7
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.12"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Ubuntu 24.04 / Windows 11"
+    validations:
+      required: true

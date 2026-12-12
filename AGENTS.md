@@ -1,0 +1,98 @@
+# AGENTS.md
+
+Orientation for coding agents working in this repository. Read this before changing anything.
+
+## What this is
+
+`gui_do` is an architecture-first pygame GUI framework: declarative runtime assembly, scene isolation, and composable Features. The repository combines four things — the framework package, a runnable demo application, machine-validated contract docs, and a unittest suite that pins runtime behavior.
+
+## Repository map
+
+| Path | Role |
+| --- | --- |
+| `gui_do/` | Framework runtime (pygame). Tiered subsystem packages; the root `__init__.py` is the public API surface. |
+| `demo_features/` | Demo application — consumer code, outside the package boundary. |
+| `gui_do_demo.py` | Runnable demo entrypoint. |
+| `docs/` | Contract documents; several are machine-validated by tests. |
+| `tests/` | ~180 test modules, ~4.7k tests, `unittest.TestCase` style. |
+| `.github/skills/` | Agent programs for large operations (see below). |
+| `.github/workflows/unittest.yml` | CI: Ubuntu + Windows, Python 3.11/3.12. |
+
+## Hard boundaries (test-enforced)
+
+1. **Framework never imports the demo.** `gui_do/` must not import `demo_features/` — enforced by `tests/test_boundary_contracts.py`.
+2. **Public API is root-only named imports.** Consumer code imports from the `gui_do` root (`from gui_do import ...`); no star imports, no reaching into `gui_do.*` internals. Contract: `docs/public_api_spec.md`.
+3. **Demo layout standard.** One folder per feature/scene with a clean `__init__.py` export surface, `*_feature.py` + `*_specs.py` modules, and bootstrap wiring only in `demo_features/demo_config.py`. Contract: `docs/demo_feature_layout.md`.
+4. **Tier structure.** Subsystem packages are tiered (root → events/data/scheduling → graphics → layout → theme → focus → actions → controls → overlays → app/features → specialized). See `docs/architecture.md` before placing a new module.
+
+## Contract-first docs
+
+`docs/*.md` files are not passive prose — tests parse them. **If you edit a contract doc, run the contract subset (below) before committing.**
+
+| Document | Pins down | Enforcing tests |
+| --- | --- | --- |
+| `public_api_spec.md` | Root import contract | `test_public_api_docs_contracts.py`, `test_public_api_exports` |
+| `package_contracts.md` | Package contract content | `test_package_contracts_docs.py`, `test_package_contracts_public_api.py` |
+| `runtime_operating_contracts.md` | Numbered sections 1–6 (guarantees, safety rails, determinism, budgets) | `test_runtime_operating_contracts.py`, `test_contract_docs_helpers.py` |
+| `architecture_boundary_spec.md`, `event_system_spec.md`, `library_demo_separation_contract.md` | Boundary and section structure | `test_package_contracts_docs.py` |
+| Contract catalog + command parity | Cross-doc consistency | `test_contract_catalog_consistency.py`, `test_contract_command_parity.py` |
+
+## Verification
+
+Requirements: Python >= 3.11, `pygame>=2.0`, `numpy>=1.24`, `coverage`. The suite is `unittest`-based; CI does not use pytest (even though pytest is listed in the dev extras).
+
+```bash
+# One-time editable install (intentionally --no-deps; install deps manually)
+python -m pip install -e . --no-deps
+
+# Headless pygame: always set these when running tests
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1
+
+# Full suite (~4.7k tests, runs in seconds)
+python -m unittest discover -s tests
+
+# Coverage
+python -m coverage run --rcfile=.coveragerc -m unittest discover -s tests
+python -m coverage report -m
+
+# Fast contract subset (what CI runs first)
+python -m unittest tests.test_boundary_contracts tests.test_public_api_exports \
+  tests.test_mandel_event_schema_exports tests.test_public_api_docs_contracts \
+  tests.test_architecture_boundary_docs_contracts tests.test_contract_command_parity \
+  tests.test_package_contracts_public_api tests.test_package_contracts_docs \
+  tests.test_contract_docs_helpers tests.test_core_only_bootstrap_contracts \
+  tests.test_contract_catalog_consistency
+```
+
+If `import pygame` fails, dependencies are missing — this repo intentionally does not auto-resolve them (Windows binary dependency issues). Check `python -c "import pygame"` before assuming the environment is ready; a venv without `--system-site-packages` will not see user-site installs.
+
+## Versioning
+
+`gui_do/_version.py` is the single source of truth; `pyproject.toml` reads the version dynamically from it.
+
+The value there is the maintainer's own release control: it anticipates the next release (`0.1.7` is the working version; `0.1.6` is the latest tag). The maintainer edits it manually and creates release tags themselves — bare-number tags (`0.0.2`–`0.1.6`), the old `0.0.1` series used `v`-prefixed tags (`v0.0.1`–`v0.0.1v`). **Do not bump versions or create release tags unless explicitly asked.** An untagged current version is normal, not a gap.
+
+## Generated docs — regenerate, do not hand-edit
+
+`README.md` + `TUTORIAL.md` are maintained by the `guide` skill; `MANUAL.md` by the `manual` skill. These are discovery-based generators that read the live codebase. If docs need to change, run the matching skill (explicit invocation — see below) or ask the user; small hand edits risk drifting from generator output.
+
+## Agent skills (`.github/skills/`)
+
+Large operations have dedicated agent programs. All are `disable-model-invocation: true` — invoke them explicitly, and run them sequentially (each skill states its own phase rules):
+
+| Skill | Purpose |
+| --- | --- |
+| `guide` | Regenerate README.md + TUTORIAL.md from repo state |
+| `manual` | Regenerate MANUAL.md |
+| `hierarchy` | Library reorganization/refactor pipeline (module splits, relative imports) |
+| `cruft` | Evidence-first dead-code removal |
+| `demodeploy` | Discover controls/systems and integrate them into the demo showcase |
+| `optimize` | Performance + resource-efficiency pass |
+| `oracle` | Roadmap analysis of next systems to build |
+
+## Code conventions
+
+- Full type annotations everywhere (`-> None` on every function); the package is typed and ships a `py.typed` marker.
+- Relative imports within `gui_do/` (a few pre-existing absolute-import exceptions remain).
+- Tests: `unittest.TestCase`, `tests/test_*.py`, no pytest-specific features.
+- No linter/formatter config exists yet (no ruff/mypy/black sections); style discipline is enforced by contract tests and review.

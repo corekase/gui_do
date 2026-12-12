@@ -27,6 +27,9 @@ version = {attr = "gui_do._version.__version__"}
 where = ["."]
 include = ["gui_do*"]
 
+[tool.setuptools.package-data]
+gui_do = ["py.typed"]
+
 [tool.pytest.ini_options]
 addopts = [
     "--ignore-glob=test_output*.txt",

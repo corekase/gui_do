@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest a new control, system, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to build, and what makes it hard with the current API?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What you would like gui_do to provide, if you have a specific idea.
+  - type: checkboxes
+    id: contracts
+    attributes:
+      label: Contract check
+      options:
+        - label: I checked that this does not conflict with the public API contract (`docs/public_api_spec.md`)
+        - label: I checked the runtime operating contracts (`docs/runtime_operating_contracts.md`)
