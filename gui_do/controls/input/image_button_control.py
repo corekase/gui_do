@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -25,11 +26,11 @@ class ImageButtonControl(_HoverPressControlBase):
         idle_bitmap: pygame.Surface,
         hover_bitmap: pygame.Surface,
         armed_bitmap: pygame.Surface,
-        on_click: Optional[Callable[[], None]] = None,
+        on_click: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self.on_click = on_click
-        self._visuals: Optional[InteractiveVisuals] = None
+        self._visuals: InteractiveVisuals | None = None
         self._visual_size = (0, 0)
         self.set_bitmaps(idle_bitmap, hover_bitmap, armed_bitmap)
 
@@ -37,7 +38,7 @@ class ImageButtonControl(_HoverPressControlBase):
         if self.on_click is not None:
             self.on_click()
 
-    def set_on_click(self, callback: Optional[Callable[[], None]]) -> None:
+    def set_on_click(self, callback: Callable[[], None] | None) -> None:
         if callback is not None and not callable(callback):
             raise logical_error("on_click callback must be callable or None", subsystem="gui.controls", operation="ImageButtonControl.set_on_click", source_skip_frames=1)
         self.on_click = callback
@@ -97,7 +98,7 @@ class ImageButtonControl(_HoverPressControlBase):
         self._visual_size = idle.get_size()
         self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             self.pressed = False
@@ -123,7 +124,7 @@ class ImageButtonControl(_HoverPressControlBase):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if self._visuals is None:
             return
         selected = theme.graphics_factory.resolve_visual_state(

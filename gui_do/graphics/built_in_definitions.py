@@ -6,7 +6,7 @@ from pygame import Rect, Surface
 from pygame.draw import line, rect as draw_rect
 
 # Literal built-in palette from the original widget base.
-BUILT_IN_COLOURS: Dict[str, Tuple[int, int, int]] = {
+BUILT_IN_COLOURS: dict[str, tuple[int, int, int]] = {
     "full": (255, 255, 255),
     "light": (0, 200, 200),
     "medium": (0, 150, 150),
@@ -41,7 +41,7 @@ def draw_frame_bitmap(
     surface.unlock()
 
 
-def draw_box_bitmap(surface: Surface, state: str, rect: Rect, colours: Dict[str, Tuple[int, int, int]]) -> None:
+def draw_box_bitmap(surface: Surface, state: str, rect: Rect, colours: dict[str, tuple[int, int, int]]) -> None:
     """Literal state-to-frame mapping from the old factory."""
     if state == "idle":
         draw_frame_bitmap(surface, colours["light"], colours["dark"], colours["full"], colours["none"], colours["medium"], rect)

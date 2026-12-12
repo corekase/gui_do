@@ -43,7 +43,8 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Set
+from typing import Dict, List, Optional, Set
+from collections.abc import Iterable
 
 
 # ---------------------------------------------------------------------------
@@ -71,10 +72,10 @@ class NodeSnapshot:
     """
 
     control_id: str
-    rect: List[int]          # [x, y, w, h]
+    rect: list[int]          # [x, y, w, h]
     visible: bool = True
     enabled: bool = True
-    extra: Dict[str, str] = None   # type: ignore[assignment]
+    extra: dict[str, str] = None   # type: ignore[assignment]
 
     def __post_init__(self) -> None:
         if self.extra is None:
@@ -95,8 +96,8 @@ class SceneSnapshot:
         Mapping of ``control_id`` → :class:`NodeSnapshot`.
     """
 
-    def __init__(self, entries: Optional[Dict[str, NodeSnapshot]] = None) -> None:
-        self._entries: Dict[str, NodeSnapshot] = entries or {}
+    def __init__(self, entries: dict[str, NodeSnapshot] | None = None) -> None:
+        self._entries: dict[str, NodeSnapshot] = entries or {}
 
     # ------------------------------------------------------------------
     # Capture
@@ -106,8 +107,8 @@ class SceneSnapshot:
     def capture(
         scene: object,
         *,
-        include_ids: Optional[Set[str]] = None,
-    ) -> "SceneSnapshot":
+        include_ids: set[str] | None = None,
+    ) -> SceneSnapshot:
         """Capture current state from all (or selected) nodes in *scene*.
 
         Parameters
@@ -119,10 +120,10 @@ class SceneSnapshot:
             When supplied, only nodes whose ``control_id`` is in this set are
             captured.  Pass ``None`` to capture all nodes.
         """
-        entries: Dict[str, NodeSnapshot] = {}
+        entries: dict[str, NodeSnapshot] = {}
         if scene is None:
             return SceneSnapshot(entries)
-        for node in scene._walk_nodes():   # noqa: SLF001
+        for node in scene._walk_nodes():
             cid = getattr(node, "control_id", None)
             if cid is None:
                 continue
@@ -142,9 +143,9 @@ class SceneSnapshot:
         return SceneSnapshot(entries)
 
     @staticmethod
-    def from_nodes(nodes: Iterable) -> "SceneSnapshot":
+    def from_nodes(nodes: Iterable) -> SceneSnapshot:
         """Capture state from an explicit iterable of nodes."""
-        entries: Dict[str, NodeSnapshot] = {}
+        entries: dict[str, NodeSnapshot] = {}
         for node in nodes:
             cid = getattr(node, "control_id", None)
             if cid is None:
@@ -171,7 +172,7 @@ class SceneSnapshot:
         if scene is None or not self._entries:
             return 0
         updated = 0
-        for node in scene._walk_nodes():   # noqa: SLF001
+        for node in scene._walk_nodes():
             cid = getattr(node, "control_id", None)
             if cid is None:
                 continue
@@ -200,17 +201,17 @@ class SceneSnapshot:
         return {cid: asdict(snap) for cid, snap in self._entries.items()}
 
     @staticmethod
-    def from_dict(data: dict) -> "SceneSnapshot":
+    def from_dict(data: dict) -> SceneSnapshot:
         """Reconstruct a :class:`SceneSnapshot` from a :meth:`to_dict` result."""
         entries = {cid: NodeSnapshot(**v) for cid, v in data.items()}
         return SceneSnapshot(entries)
 
-    def save(self, path: "str | Path") -> None:
+    def save(self, path: str | Path) -> None:
         """Write this snapshot to a JSON file."""
         Path(path).write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
 
     @staticmethod
-    def load(path: "str | Path") -> "SceneSnapshot":
+    def load(path: str | Path) -> SceneSnapshot:
         """Load a snapshot from a JSON file written by :meth:`save`.
 
         Returns an empty snapshot if the file does not exist.
@@ -226,11 +227,11 @@ class SceneSnapshot:
     # ------------------------------------------------------------------
 
     @property
-    def node_ids(self) -> List[str]:
+    def node_ids(self) -> list[str]:
         """Sorted list of captured ``control_id`` values."""
         return sorted(self._entries.keys())
 
-    def get(self, control_id: str) -> Optional[NodeSnapshot]:
+    def get(self, control_id: str) -> NodeSnapshot | None:
         """Return the :class:`NodeSnapshot` for *control_id*, or ``None``."""
         return self._entries.get(control_id)
 

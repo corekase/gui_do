@@ -36,7 +36,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import List, Optional, Tuple
+from collections.abc import Callable, Sequence
 
 from pygame import Rect, Surface
 
@@ -105,7 +106,7 @@ class SpriteSheet:
         self._cache[index] = sub
         return sub
 
-    def frames(self, indices: Sequence[int]) -> List[Surface]:
+    def frames(self, indices: Sequence[int]) -> list[Surface]:
         """Return a list of sub-surfaces for the given frame *indices*."""
         return [self.frame(i) for i in indices]
 
@@ -140,14 +141,14 @@ class FrameAnimation:
         fps: float,
         *,
         loop: bool = True,
-        on_complete: Optional[Callable[[], None]] = None,
+        on_complete: Callable[[], None] | None = None,
     ) -> None:
         if not frames:
             raise ValueError("frames must be a non-empty sequence of frame indices")
         if fps <= 0:
             raise ValueError(f"fps must be positive, got {fps}")
         self._sheet = sheet
-        self._frames: List[int] = list(frames)
+        self._frames: list[int] = list(frames)
         self._frame_duration: float = 1.0 / fps
         self.loop = loop
         self.on_complete = on_complete
@@ -205,7 +206,7 @@ class FrameAnimation:
         return self._frame_index
 
     @property
-    def frames(self) -> List[int]:
+    def frames(self) -> list[int]:
         """The list of sheet frame indices in playback order."""
         return self._frames
 
@@ -247,6 +248,6 @@ class FrameAnimation:
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: Surface, pos: Tuple[int, int]) -> None:
+    def draw(self, surface: Surface, pos: tuple[int, int]) -> None:
         """Blit the current frame to *surface* at *pos*."""
         surface.blit(self.current_surface, pos)

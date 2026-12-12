@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Sequence, Mapping
+from collections.abc import Callable, Iterable, Sequence, Mapping
 import inspect
 
 import pygame
@@ -670,7 +670,7 @@ class RoutedRuntimeSpec:
     replay_attr_name: str | None = None
     replace_policy: ReplacePolicySpec | None = None
     hot_swap_attr_name: str | None = None
-    command_palette: "SceneCommandPaletteSpec | None" = None
+    command_palette: SceneCommandPaletteSpec | None = None
 
 
 @dataclass(frozen=True)
@@ -1130,7 +1130,7 @@ def _ensure_command_palette_manager(host, *, palette_requested: bool = False):
     from ..overlays.command_palette_manager import CommandPaletteManager
 
     palette_manager = CommandPaletteManager(app.overlay, app)
-    setattr(host, "_palette_manager", palette_manager)
+    host._palette_manager = palette_manager
 
     palette_spec = getattr(host, "_palette_spec", None)
     if palette_spec is not None and bool(getattr(palette_spec, "enable_builtin_entries", False)):
@@ -1332,7 +1332,7 @@ def _resolve_pointer_activation_pos(event, app):
     return None
 
 
-def setup_scene_command_palette_bindings(app, palette_manager, spec: "SceneCommandPaletteSpec") -> None:
+def setup_scene_command_palette_bindings(app, palette_manager, spec: SceneCommandPaletteSpec) -> None:
     """Register command palette toggle/action binds from one scene-level spec.
 
     Toggle bind: toggles the overall palette visibility.
@@ -1721,7 +1721,7 @@ def add_scene_task_panel_items(
     *,
     button_specs: Sequence[TaskPanelButtonSpec] = (),
     scene_nav_button_specs: Sequence[TaskPanelSceneNavButtonSpec] = (),
-    window_toggle_group_spec: "TaskPanelWindowToggleGroupSpec | None" = None,
+    window_toggle_group_spec: TaskPanelWindowToggleGroupSpec | None = None,
     window_presentation=None,
     window_toggle_attr_owner=None,
     tab_sequence_start: int | None = None,
@@ -2186,7 +2186,7 @@ def setup_routed_runtime(feature, host, spec: RoutedRuntimeSpec):
     )
     if runtime_systems is not None:
         runtime_scope.own_disposable(runtime_systems)
-        setattr(feature, "_routed_runtime_on_update", runtime_systems.on_update)
+        feature._routed_runtime_on_update = runtime_systems.on_update
         runtime_scope.add_cleanup(lambda: setattr(feature, "_routed_runtime_on_update", None))
         if spec.execution_context_attr_name:
             setattr(feature, str(spec.execution_context_attr_name), runtime_systems.execution_context)
@@ -2357,7 +2357,7 @@ def shutdown_routed_runtime(feature, host, spec: RoutedRuntimeSpec) -> None:
         setattr(feature, str(spec.replay_attr_name), None)
     if spec.hot_swap_attr_name:
         setattr(feature, str(spec.hot_swap_attr_name), None)
-    setattr(feature, "_routed_runtime_on_update", None)
+    feature._routed_runtime_on_update = None
 
 
 def _resolve_routed_feature_runtime_spec(feature, host, lifecycle_spec: RoutedFeatureLifecycleSpec) -> RoutedRuntimeSpec:

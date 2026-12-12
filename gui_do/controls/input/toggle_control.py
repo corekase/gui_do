@@ -1,4 +1,5 @@
-from typing import Callable, Optional
+from typing import Optional
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 from time import perf_counter
 
@@ -22,9 +23,9 @@ class ToggleControl(_TextButtonControlBase):
         control_id: str,
         rect: Rect,
         text_on: str,
-        text_off: Optional[str] = None,
+        text_off: str | None = None,
         pushed: bool = False,
-        on_toggle: Optional[Callable[[bool], None]] = None,
+        on_toggle: Callable[[bool], None] | None = None,
         style: str = "box",
         font_role: str = "body",
     ) -> None:
@@ -54,7 +55,7 @@ class ToggleControl(_TextButtonControlBase):
         if self.on_toggle is not None:
             self.on_toggle(self.pushed)
 
-    def set_on_toggle(self, callback: Optional[Callable[[bool], None]]) -> None:
+    def set_on_toggle(self, callback: Callable[[bool], None] | None) -> None:
         """Replace the toggle callback at runtime. Pass None to remove it."""
         if callback is not None and not callable(callback):
             raise ValueError("on_toggle callback must be callable or None")

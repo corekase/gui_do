@@ -1,6 +1,7 @@
 from collections import deque
 from dataclasses import dataclass
-from typing import Callable, Deque, Optional
+from typing import Deque, Optional
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from pygame import Rect, Surface
@@ -15,11 +16,11 @@ if TYPE_CHECKING:
 @dataclass
 class CanvasEventPacket:
     kind: EventType
-    pos: Optional[tuple] = None
-    local_pos: Optional[tuple] = None
-    rel: Optional[tuple] = None
-    button: Optional[int] = None
-    wheel_delta: Optional[int] = None
+    pos: tuple | None = None
+    local_pos: tuple | None = None
+    rel: tuple | None = None
+    button: int | None = None
+    wheel_delta: int | None = None
 
     def is_mouse_motion(self) -> bool:
         return self.kind is EventType.MOUSE_MOTION
@@ -27,12 +28,12 @@ class CanvasEventPacket:
     def is_mouse_wheel(self) -> bool:
         return self.kind is EventType.MOUSE_WHEEL
 
-    def is_mouse_down(self, button: Optional[int] = None) -> bool:
+    def is_mouse_down(self, button: int | None = None) -> bool:
         if self.kind is not EventType.MOUSE_BUTTON_DOWN:
             return False
         return button is None or self.button == int(button)
 
-    def is_mouse_up(self, button: Optional[int] = None) -> bool:
+    def is_mouse_up(self, button: int | None = None) -> bool:
         if self.kind is not EventType.MOUSE_BUTTON_UP:
             return False
         return button is None or self.button == int(button)
@@ -72,10 +73,10 @@ class CanvasControl(UiNode):
         self._canvas_capacity = self.rect.size
         self._canvas_size = self.rect.size
         self.canvas = self._canvas_backing.subsurface(Rect((0, 0), self._canvas_size))
-        self._events: Deque[CanvasEventPacket] = deque(maxlen=max(1, int(max_events)))
+        self._events: deque[CanvasEventPacket] = deque(maxlen=max(1, int(max_events)))
         self.coalesce_motion_events = True
         self.overflow_mode = "drop_oldest"
-        self.on_overflow: Optional[Callable[[int, int], None]] = None
+        self.on_overflow: Callable[[int, int], None] | None = None
         self._dropped_events = 0
         self._visuals = None
         self._visual_size = None
@@ -91,7 +92,7 @@ class CanvasControl(UiNode):
     def set_motion_coalescing(self, enabled: bool) -> None:
         self.coalesce_motion_events = bool(enabled)
 
-    def set_overflow_handler(self, callback: Optional[Callable[[int, int], None]]) -> None:
+    def set_overflow_handler(self, callback: Callable[[int, int], None] | None) -> None:
         self.on_overflow = callback
 
     def set_overflow_mode(self, mode: str) -> None:
@@ -99,7 +100,7 @@ class CanvasControl(UiNode):
             raise ValueError("mode must be drop_oldest or drop_newest")
         self.overflow_mode = mode
 
-    def read_event(self) -> Optional[CanvasEventPacket]:
+    def read_event(self) -> CanvasEventPacket | None:
         if not self._events:
             return None
         return self._events.popleft()

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING, Optional
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     import pygame
@@ -19,27 +20,27 @@ if TYPE_CHECKING:
 
 @dataclass
 class _SceneRuntime:
-    scene: "Scene"
-    scheduler: "TaskScheduler"
-    timers: "Timers"
-    theme: "ColorTheme"
-    graphics_factory: "BuiltInGraphicsFactory"
-    window_tiling: "WindowLayoutHandler"
-    tweens: "TweenManager"
-    overlay: "OverlayManager"
-    drag_drop: "DragDropManager"
-    screen_pristine: "Optional[pygame.Surface]"
-    screen_pristine_scaled: "Optional[pygame.Surface]"
+    scene: Scene
+    scheduler: TaskScheduler
+    timers: Timers
+    theme: ColorTheme
+    graphics_factory: BuiltInGraphicsFactory
+    window_tiling: WindowLayoutHandler
+    tweens: TweenManager
+    overlay: OverlayManager
+    drag_drop: DragDropManager
+    screen_pristine: pygame.Surface | None
+    screen_pristine_scaled: pygame.Surface | None
     screen_pristine_scaled_size: tuple
     scene_auto_suspended: set
 
 
 @dataclass
 class _ScreenLifecycleEntry:
-    preamble: "Optional[Callable[[], None]]" = None
-    event_handler: "Optional[Callable[[object], bool]]" = None
-    postamble: "Optional[Callable[[], None]]" = None
-    scene_name: "Optional[str]" = None
+    preamble: Callable[[], None] | None = None
+    event_handler: Callable[[object], bool] | None = None
+    postamble: Callable[[], None] | None = None
+    scene_name: str | None = None
     entry_id: int = 0
 
 
@@ -47,6 +48,6 @@ class _ScreenLifecycleEntry:
 class _FallthroughEntry:
     """Handler invoked only when the full event pipeline returns unconsumed."""
 
-    event_handler: "Callable[[object], bool]"
-    scene_name: "Optional[str]" = None
+    event_handler: Callable[[object], bool]
+    scene_name: str | None = None
     entry_id: int = 0

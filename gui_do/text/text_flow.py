@@ -64,7 +64,7 @@ class TextSpan:
     text: str
     bold: bool = False
     italic: bool = False
-    color: Optional[Tuple] = None
+    color: tuple | None = None
     role: str = "body"
 
 
@@ -87,7 +87,7 @@ class _Word:
 class _Line:
     """One rendered line of words."""
 
-    words: List[_Word] = field(default_factory=list)
+    words: list[_Word] = field(default_factory=list)
     total_width: int = 0
     height: int = 0
     ascent: int = 0
@@ -113,8 +113,8 @@ class TextFlow:
     def __init__(self, width: int, *, line_spacing: int = 2) -> None:
         self._width = max(1, int(width))
         self._line_spacing = int(line_spacing)
-        self._spans: List[TextSpan] = []
-        self._lines: List[_Line] = []
+        self._spans: list[TextSpan] = []
+        self._lines: list[_Line] = []
         self._height: int = 0
         self._laid_out = False
 
@@ -138,7 +138,7 @@ class TextFlow:
     # Content
     # ------------------------------------------------------------------
 
-    def set_content(self, spans: List[TextSpan]) -> None:
+    def set_content(self, spans: list[TextSpan]) -> None:
         """Set the text content and mark the layout as dirty."""
         self._spans = list(spans)
         self._laid_out = False
@@ -149,7 +149,7 @@ class TextFlow:
     # Layout
     # ------------------------------------------------------------------
 
-    def layout(self, theme: "ColorTheme") -> None:
+    def layout(self, theme: ColorTheme) -> None:
         """Compute word-wrap layout using font metrics from *theme*.
 
         Must be called after :meth:`set_content` and whenever :attr:`width`
@@ -205,7 +205,7 @@ class TextFlow:
     # Render
     # ------------------------------------------------------------------
 
-    def render(self, surface: "pygame.Surface", x: int, y: int) -> int:
+    def render(self, surface: pygame.Surface, x: int, y: int) -> int:
         """Blit laid-out text onto *surface* at ``(x, y)``.
 
         Returns the total height consumed (same as :attr:`height`).
@@ -230,7 +230,7 @@ class TextFlow:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _tokenize(self, theme: "ColorTheme") -> List:
+    def _tokenize(self, theme: ColorTheme) -> list:
         """Return a list of _Word objects, with None for paragraph breaks."""
         result = []
         for span in self._spans:
@@ -260,7 +260,7 @@ class TextFlow:
         except Exception:
             return None
 
-    def _get_font(self, span: TextSpan, theme: "ColorTheme"):
+    def _get_font(self, span: TextSpan, theme: ColorTheme):
         try:
             fm = theme.fonts
             role = span.role if span.role else "body"
@@ -268,7 +268,7 @@ class TextFlow:
         except Exception as e:
             raise RuntimeError("TextFlow requires centralized font roles; font resolution failed.") from e
 
-    def _measure_space(self, theme: "ColorTheme") -> int:
+    def _measure_space(self, theme: ColorTheme) -> int:
         try:
             if self._spans:
                 font = self._get_font(self._spans[0], theme)

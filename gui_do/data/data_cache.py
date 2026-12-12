@@ -35,7 +35,8 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Callable, Generic, Optional, TypeVar, Tuple
+from typing import Generic, Optional, TypeVar, Tuple
+from collections.abc import Callable
 
 from ..events.signal import Signal
 
@@ -88,9 +89,9 @@ class CacheStats:
 
 
 class _CacheEntry(Generic[V]):
-    __slots__ = ("value", "expires_at")
+    __slots__ = ("expires_at", "value")
 
-    def __init__(self, value: V, expires_at: Optional[float]) -> None:
+    def __init__(self, value: V, expires_at: float | None) -> None:
         self.value = value
         self.expires_at = expires_at
 
@@ -131,8 +132,8 @@ class DataCache(Generic[K, V]):
         self,
         max_size: int = 256,
         *,
-        ttl_seconds: Optional[float] = None,
-        factory: Optional[Callable[[K], V]] = None,
+        ttl_seconds: float | None = None,
+        factory: Callable[[K], V] | None = None,
     ) -> None:
         if max_size <= 0:
             raise ValueError(f"max_size must be > 0, got {max_size}")
@@ -158,7 +159,7 @@ class DataCache(Generic[K, V]):
     # Core operations
     # ------------------------------------------------------------------
 
-    def get(self, key: K) -> Optional[V]:
+    def get(self, key: K) -> V | None:
         """Return the cached value for *key*, or ``None`` on miss/expiry."""
         with self._lock:
             entry = self._store.get(key)
@@ -174,7 +175,7 @@ class DataCache(Generic[K, V]):
             self._hits += 1
             return entry.value
 
-    def get_or_load(self, key: K, loader: Optional[Callable[[], V]] = None) -> V:
+    def get_or_load(self, key: K, loader: Callable[[], V] | None = None) -> V:
         """Return cached value or compute it via *loader* (or default factory).
 
         Parameters
@@ -277,7 +278,7 @@ class DataCache(Generic[K, V]):
     def put(self, key: K, value: V) -> None:
         """Insert or update *key* in the cache."""
         expires_at = (time.monotonic() + self._ttl) if self._ttl is not None else None
-        pending: Optional[Tuple] = None
+        pending: tuple | None = None
         with self._lock:
             if key in self._store:
                 self._store.move_to_end(key)

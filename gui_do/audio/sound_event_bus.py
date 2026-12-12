@@ -99,7 +99,7 @@ class SoundBankRegistry:
     """
 
     def __init__(self) -> None:
-        self._cues: Dict[str, SoundCue] = {}
+        self._cues: dict[str, SoundCue] = {}
 
     # ------------------------------------------------------------------
     # Registration
@@ -113,7 +113,7 @@ class SoundBankRegistry:
         """Remove the cue for *event_name*.  Returns ``True`` if it existed."""
         return self._cues.pop(str(event_name), None) is not None
 
-    def merge(self, other: "SoundBankRegistry") -> None:
+    def merge(self, other: SoundBankRegistry) -> None:
         """Merge *other* into this registry; *other*'s entries override."""
         self._cues.update(other._cues)
 
@@ -121,11 +121,11 @@ class SoundBankRegistry:
     # Access
     # ------------------------------------------------------------------
 
-    def get(self, event_name: str) -> Optional[SoundCue]:
+    def get(self, event_name: str) -> SoundCue | None:
         """Return the :class:`SoundCue` for *event_name*, or ``None``."""
         return self._cues.get(str(event_name))
 
-    def event_names(self) -> List[str]:
+    def event_names(self) -> list[str]:
         """Sorted list of all registered event names."""
         return sorted(self._cues.keys())
 
@@ -163,9 +163,9 @@ class SoundEventBus:
         self._channels = channels
         self._buffer = buffer
 
-        self._available: Optional[bool] = None  # None = not yet attempted
+        self._available: bool | None = None  # None = not yet attempted
         self._registry: SoundBankRegistry = SoundBankRegistry()
-        self._sound_cache: Dict[str, object] = {}  # event_name -> pygame.mixer.Sound
+        self._sound_cache: dict[str, object] = {}  # event_name -> pygame.mixer.Sound
         self._muted: set = set()
         self._master_volume: float = 1.0
 
@@ -247,7 +247,7 @@ class SoundEventBus:
         self,
         event_name: str,
         *,
-        volume: Optional[float] = None,
+        volume: float | None = None,
         pan: float = 0.0,
     ) -> bool:
         """Play the cue registered for *event_name*.
@@ -299,7 +299,7 @@ class SoundEventBus:
             return False
         return True
 
-    def _load_sound(self, event_name: str, cue: SoundCue) -> Optional[object]:
+    def _load_sound(self, event_name: str, cue: SoundCue) -> object | None:
         """Load and cache the pygame.mixer.Sound for *cue*."""
         if event_name in self._sound_cache:
             return self._sound_cache[event_name]
@@ -329,6 +329,6 @@ class SoundEventBus:
     # Introspection
     # ------------------------------------------------------------------
 
-    def registered_event_names(self) -> List[str]:
+    def registered_event_names(self) -> list[str]:
         """Sorted list of all registered event names."""
         return self._registry.event_names()

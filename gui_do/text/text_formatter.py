@@ -37,7 +37,8 @@ Any object implementing ``format``, ``parse``, ``validate``, and
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Optional, Protocol, TYPE_CHECKING, runtime_checkable
+from typing import Any, Optional, Protocol, TYPE_CHECKING, runtime_checkable
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..controls.input.text_input_control import TextInputControl
@@ -149,13 +150,13 @@ class NumericFormatter:
         self,
         *,
         decimals: int = 0,
-        min_value: Optional[float] = None,
-        max_value: Optional[float] = None,
+        min_value: float | None = None,
+        max_value: float | None = None,
         thousands_sep: str = "",
     ) -> None:
         self._decimals: int = max(0, int(decimals))
-        self._min: Optional[float] = min_value
-        self._max: Optional[float] = max_value
+        self._min: float | None = min_value
+        self._max: float | None = max_value
         self._sep: str = str(thousands_sep)
 
     def create_text_input(
@@ -165,12 +166,12 @@ class NumericFormatter:
         *,
         raw_value: str = "",
         placeholder: str = "",
-        max_length: Optional[int] = None,
+        max_length: int | None = None,
         masked: bool = False,
-        on_change: Optional[Callable[[str], None]] = None,
-        on_submit: Optional[Callable[[str], None]] = None,
+        on_change: Callable[[str], None] | None = None,
+        on_submit: Callable[[str], None] | None = None,
         font_role: str = "body",
-    ) -> "TextInputControl":
+    ) -> TextInputControl:
         """Create a TextInputControl with submit-time numeric normalization."""
         from ..controls.input.text_input_control import TextInputControl
 
@@ -351,12 +352,12 @@ class PatternFormatter:
         *,
         raw_value: str = "",
         placeholder: str = "",
-        max_length: Optional[int] = None,
+        max_length: int | None = None,
         masked: bool = False,
-        on_change: Optional[Callable[[str], None]] = None,
-        on_submit: Optional[Callable[[str], None]] = None,
+        on_change: Callable[[str], None] | None = None,
+        on_submit: Callable[[str], None] | None = None,
         font_role: str = "body",
-    ) -> "TextInputControl":
+    ) -> TextInputControl:
         """Create a TextInputControl with submit-time pattern normalization."""
         from ..controls.input.text_input_control import TextInputControl
 

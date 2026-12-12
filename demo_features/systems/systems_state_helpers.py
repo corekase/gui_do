@@ -285,11 +285,11 @@ def refresh_state_labels(feature: SystemsFeature) -> None:
 
 
 __all__ = [
-    "build_state_panel",
     "add_release_blocker",
     "advance_active_context",
     "advance_release_state_machine",
     "approve_release_item",
+    "build_state_panel",
     "cycle_release_router",
     "on_state_context_changed",
     "redo_active_context",

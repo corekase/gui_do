@@ -30,7 +30,7 @@ _SEVERITY_COLORS = {
 }
 
 
-def _c(theme: "ColorTheme", name: str, fallback: tuple) -> tuple:
+def _c(theme: ColorTheme, name: str, fallback: tuple) -> tuple:
     return getattr(theme, name, fallback)
 
 
@@ -60,7 +60,7 @@ class NotificationPanelControl(OverlayPanelControl):
         self._center = center
         self._scroll_offset: int = 0
         self._hovered_row: int = -1
-        self._mark_all_rect: Optional[Rect] = None
+        self._mark_all_rect: Rect | None = None
         self._scrollbar_dragging: bool = False
         self._scrollbar_drag_anchor: int = 0
         self._header_font_role: str = "notification_panel.header"
@@ -79,7 +79,7 @@ class NotificationPanelControl(OverlayPanelControl):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -153,13 +153,13 @@ class NotificationPanelControl(OverlayPanelControl):
 
         return False
 
-    def _scrollbar_rect(self) -> Optional[Rect]:
+    def _scrollbar_rect(self) -> Rect | None:
         lr = self._list_rect()
         if self._total_height() <= lr.height:
             return None
         return Rect(self.rect.right - _SCROLLBAR_W, lr.y, _SCROLLBAR_W, lr.height)
 
-    def _scrollbar_handle_rect(self) -> Optional[Rect]:
+    def _scrollbar_handle_rect(self) -> Rect | None:
         sb_rect = self._scrollbar_rect()
         if sb_rect is None:
             return None
@@ -251,7 +251,7 @@ class NotificationPanelControl(OverlayPanelControl):
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 

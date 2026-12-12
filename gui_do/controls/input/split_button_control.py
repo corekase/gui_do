@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional, TYPE_CHECKING, List
+from typing import Optional, TYPE_CHECKING, List
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -28,7 +29,7 @@ _DROPDOWN_PAD_X_RATIO: float = 0.5   # horizontal text padding in dropdown rows
 class SplitButtonOption:
     """A secondary option in a :class:`SplitButtonControl` dropdown."""
     label: str
-    on_click: Optional[Callable[[], None]] = None
+    on_click: Callable[[], None] | None = None
     enabled: bool = True
 
 
@@ -56,15 +57,15 @@ class SplitButtonControl(UiNode):
         control_id: str,
         rect: Rect,
         label: str = "",
-        on_click: Optional[Callable[[], None]] = None,
-        options: Optional[List[SplitButtonOption]] = None,
+        on_click: Callable[[], None] | None = None,
+        options: list[SplitButtonOption] | None = None,
         font_role: str = "body",
         style: str = "box",
     ) -> None:
         super().__init__(control_id, rect)
         self._label = label
         self._on_click = on_click
-        self._options: List[SplitButtonOption] = list(options or [])
+        self._options: list[SplitButtonOption] = list(options or [])
         self._font_role = font_role
         self._style = style
         self._main_hovered = False
@@ -87,12 +88,12 @@ class SplitButtonControl(UiNode):
         self._label = str(value)
         self.invalidate()
 
-    def set_options(self, options: List[SplitButtonOption]) -> None:
+    def set_options(self, options: list[SplitButtonOption]) -> None:
         self._options = list(options)
         self._dropdown_open = False
         self.invalidate()
 
-    def open_dropdown(self, app: "GuiApplication") -> None:
+    def open_dropdown(self, app: GuiApplication) -> None:
         if self._dropdown_open or not self._options:
             return
         self._last_app = app
@@ -100,7 +101,7 @@ class SplitButtonControl(UiNode):
         self._show_overlay(app)
         self.invalidate()
 
-    def close_dropdown(self, app: "GuiApplication" = None) -> None:
+    def close_dropdown(self, app: GuiApplication = None) -> None:
         if app is not None:
             self._last_app = app
         app_ref = app if app is not None else self._last_app
@@ -151,7 +152,7 @@ class SplitButtonControl(UiNode):
         self.close_dropdown()
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         self._last_app = app
         if not self.visible or not self.enabled:
             self._main_hovered = False
@@ -201,16 +202,14 @@ class SplitButtonControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)
         arrow_w = self._arrow_btn_w(fonts)
         main_rect, arrow_rect = self._split_rects(arrow_w)
 
         # Main button
-        if not self.enabled:
-            main_color = theme.dark
-        elif self._main_pressed:
+        if not self.enabled or self._main_pressed:
             main_color = theme.dark
         elif self._main_hovered:
             main_color = theme.light
@@ -264,7 +263,7 @@ class SplitButtonControl(UiNode):
     def _overlay_id(self) -> str:
         return f"{_OVERLAY_ID_PREFIX}{self.control_id}"
 
-    def _show_overlay(self, app: "GuiApplication") -> None:
+    def _show_overlay(self, app: GuiApplication) -> None:
         from ..composite.overlay_panel_control import OverlayPanelControl
         from ..data.list_view_control import ListViewControl, ListItem
 
@@ -310,7 +309,7 @@ class SplitButtonControl(UiNode):
             on_dismiss=lambda: self._on_overlay_dismiss(),
         )
 
-    def _on_list_select(self, idx: int, app: "GuiApplication") -> None:
+    def _on_list_select(self, idx: int, app: GuiApplication) -> None:
         if 0 <= idx < len(self._options):
             opt = self._options[idx]
             if opt.enabled and opt.on_click:

@@ -46,7 +46,8 @@ model and control representations, e.g. ``to_control=int, to_source=float``.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Optional, List
+from typing import Any, Optional, List
+from collections.abc import Callable
 
 
 BindingMode = str  # "one_way" | "one_way_to_source" | "two_way"
@@ -85,9 +86,9 @@ class Binding:
         attr: str,
         *,
         mode: BindingMode = "one_way",
-        control_change_signal: Optional[str] = None,
-        to_control: Optional[Callable[[Any], Any]] = None,
-        to_source: Optional[Callable[[Any], Any]] = None,
+        control_change_signal: str | None = None,
+        to_control: Callable[[Any], Any] | None = None,
+        to_source: Callable[[Any], Any] | None = None,
     ) -> None:
         if mode not in _VALID_MODES:
             raise ValueError(f"mode must be one of {_VALID_MODES!r}, got {mode!r}")
@@ -105,7 +106,7 @@ class Binding:
         self._to_source = to_source
         self._updating = False
         self._disposed = False
-        self._unsub_source: Optional[Callable[[], None]] = None
+        self._unsub_source: Callable[[], None] | None = None
         self._prev_control_signal: Any = None
 
         self._setup()
@@ -221,7 +222,7 @@ class BindingGroup:
     """
 
     def __init__(self) -> None:
-        self._bindings: List[Binding] = []
+        self._bindings: list[Binding] = []
 
     def add(self, binding: Binding) -> Binding:
         """Register *binding* with this group and return it."""

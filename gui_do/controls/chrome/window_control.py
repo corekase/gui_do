@@ -101,7 +101,7 @@ class WindowControl(UiNode):
 
     """Window container with title bar and child controls."""
 
-    presenter: Optional[object] = None
+    presenter: object | None = None
     _TITLEBAR_MIN_HEIGHT = 14
     _TITLEBAR_VERTICAL_PADDING = 8
 
@@ -142,7 +142,7 @@ class WindowControl(UiNode):
         self.titlebar_height = max(self._TITLEBAR_MIN_HEIGHT, int(titlebar_height))
         self.title_font_role = title_font_role
         self._active = False
-        self.parent: Optional[UiNode] = None
+        self.parent: UiNode | None = None
         self._chrome = None
         self._chrome_size = (0, 0, "")
         self._disabled_overlay = None
@@ -183,7 +183,7 @@ class WindowControl(UiNode):
         # Shear effect: initialize controller if enabled in spec (integration to be completed)
         self.shear_controller = None
         self.shear_active = False
-        self.visibility_transition_controller: Optional[WindowVisibilityTransitionController] = None
+        self.visibility_transition_controller: WindowVisibilityTransitionController | None = None
         # Actual instantiation and event hookup will be handled in drag logic
 
     def ensure_visibility_transition_controller(self) -> WindowVisibilityTransitionController:

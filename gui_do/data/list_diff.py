@@ -27,7 +27,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from bisect import bisect_right
 from collections import defaultdict
-from typing import Any, Callable, Optional, List
+from typing import Any, Optional, List
+from collections.abc import Callable
 
 
 # ---------------------------------------------------------------------------
@@ -70,9 +71,9 @@ class ListDiff:
     moves:
         Items that exist in both lists but at different positions.
     """
-    inserts: List[DiffInsert]
-    removes: List[DiffRemove]
-    moves: List[DiffMove]
+    inserts: list[DiffInsert]
+    removes: list[DiffRemove]
+    moves: list[DiffMove]
 
     @property
     def is_empty(self) -> bool:
@@ -93,10 +94,10 @@ class ListDiffCalculator:
 
     @staticmethod
     def diff(
-        old_list: List,
-        new_list: List,
+        old_list: list,
+        new_list: list,
         *,
-        key_fn: Optional[Callable[[Any], Any]] = None,
+        key_fn: Callable[[Any], Any] | None = None,
     ) -> ListDiff:
         """Compute the diff between *old_list* and *new_list*.
 
@@ -116,7 +117,7 @@ class ListDiffCalculator:
             Minimal set of insert, remove, and move operations.
         """
         if key_fn is None:
-            key_fn = lambda x: x  # noqa: E731
+            key_fn = lambda x: x
 
         old_keys = [key_fn(x) for x in old_list]
         new_keys = [key_fn(x) for x in new_list]
@@ -127,9 +128,9 @@ class ListDiffCalculator:
         # Build sets for fast lookup
         lcs_set_old = set(lcs)   # keys in LCS
 
-        inserts: List[DiffInsert] = []
-        removes: List[DiffRemove] = []
-        moves: List[DiffMove] = []
+        inserts: list[DiffInsert] = []
+        removes: list[DiffRemove] = []
+        moves: list[DiffMove] = []
 
         old_key_set: set = set()
         old_index_map: dict = {}
@@ -161,7 +162,7 @@ class ListDiffCalculator:
         return ListDiff(inserts=inserts, removes=removes, moves=moves)
 
     @staticmethod
-    def apply_to_list(target: List, diff: ListDiff) -> None:
+    def apply_to_list(target: list, diff: ListDiff) -> None:
         """Apply *diff* to *target* in-place to make it match the new list.
 
         The operations are applied in a stable order:
@@ -201,7 +202,7 @@ class ListDiffCalculator:
 # ---------------------------------------------------------------------------
 
 
-def _lcs(a: List, b: List) -> List:
+def _lcs(a: list, b: list) -> list:
     """Return the Longest Common Subsequence of keys *a* and *b*."""
     la, lb = len(a), len(b)
     if la == 0 or lb == 0:

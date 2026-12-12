@@ -31,13 +31,13 @@ class MandelbrotLogicFeature(LogicFeature):
 		self._feature_manager.register_runnable(self.name, "iterative_task", self.run_iterative_task)
 		self._feature_manager.register_runnable(self.name, "recursive_task", self.run_recursive_task)
 
-	def mandel_col(self, k: int) -> Tuple[int, int, int]:
+	def mandel_col(self, k: int) -> tuple[int, int, int]:
 		if k >= self.max_iter - 1:
 			return (0, 0, 0)
 		return self.mandel_cols[k % len(self.mandel_cols)]
 
 	@staticmethod
-	def mandel_viewport(width: int, height: int) -> Tuple[complex, float]:
+	def mandel_viewport(width: int, height: int) -> tuple[complex, float]:
 		center = -0.7 + 0.0j
 		extent = 2.5 + 2.5j
 		scale = max((extent / width).real, (extent / height).imag)
@@ -71,7 +71,6 @@ class MandelbrotLogicFeature(LogicFeature):
 				elif slice_elapsed_ms < (target_ms * 0.5) and chunk_width < self.ITERATIVE_MAX_CHUNK:
 					chunk_width = min(self.ITERATIVE_MAX_CHUNK, int(chunk_width * 1.25))
 				x = x_end
-		return None
 
 	def _recursive_fill(self, scheduler, task_id: str, x: int, y: int, w: int, h: int, width: int, height: int, center: complex, scale: float) -> None:
 		if w <= 0 or h <= 0:
@@ -106,7 +105,6 @@ class MandelbrotLogicFeature(LogicFeature):
 		scale = params["scale"]
 		rect = Rect(params.get("rect", Rect(0, 0, width, height)))
 		self._recursive_fill(scheduler, task_id, rect.x, rect.y, rect.width, rect.height, width, height, center, scale)
-		return None
 
 
 __all__ = ["MandelbrotLogicFeature"]

@@ -37,7 +37,8 @@ from __future__ import annotations
 
 
 from dataclasses import dataclass
-from typing import Optional, Dict, List, Sequence
+from typing import Optional, Dict, List
+from collections.abc import Sequence
 
 
 @dataclass(frozen=True)
@@ -46,8 +47,8 @@ class FontRoleDef:
 
     role_name: str
     size: int
-    file_path: Optional[str] = None
-    system_name: Optional[str] = None
+    file_path: str | None = None
+    system_name: str | None = None
     bold: bool = False
     italic: bool = False
 
@@ -59,8 +60,8 @@ class FontRoleRegistry:
     """
 
     def __init__(self) -> None:
-        self._defs: Dict[str, FontRoleDef] = {}
-        self._order: List[str] = []
+        self._defs: dict[str, FontRoleDef] = {}
+        self._order: list[str] = []
 
     def font_instance(self, role_name: str, *, size: int = None):
         """
@@ -83,11 +84,11 @@ class FontRoleRegistry:
         role_name: str,
         *,
         size: int,
-        file_path: Optional[str] = None,
-        system_name: Optional[str] = None,
+        file_path: str | None = None,
+        system_name: str | None = None,
         bold: bool = False,
         italic: bool = False,
-    ) -> "FontRoleRegistry":
+    ) -> FontRoleRegistry:
         """Add or replace a font role definition.
 
         Returns *self* so calls can be chained::
@@ -134,8 +135,8 @@ class FontRoleRegistry:
         self,
         app,
         *,
-        scene_name: Optional[str] = None,
-        names: Optional[Sequence[str]] = None,
+        scene_name: str | None = None,
+        names: Sequence[str] | None = None,
     ) -> None:
         """Register all defined roles (or a named subset) with *app*.
 

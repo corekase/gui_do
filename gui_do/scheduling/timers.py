@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, Hashable
+from typing import Dict
+from collections.abc import Callable, Hashable
 
 
 @dataclass
@@ -16,7 +17,7 @@ class Timers:
     """Frame-driven repeating and one-shot timer service."""
 
     def __init__(self) -> None:
-        self._timers: Dict[Hashable, _Timer] = {}
+        self._timers: dict[Hashable, _Timer] = {}
 
     def add_timer(self, timer_id: Hashable, interval_seconds: float, callback: Callable[[], None]) -> None:
         """Register a repeating timer that fires every *interval_seconds*."""

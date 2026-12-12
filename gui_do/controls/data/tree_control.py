@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Callable, Optional, TYPE_CHECKING, Any, List
+from typing import Optional, TYPE_CHECKING, Any, List
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -38,11 +39,11 @@ class TreeNode:
     """
 
     label: str
-    children: List["TreeNode"] = field(default_factory=list)
+    children: list[TreeNode] = field(default_factory=list)
     expanded: bool = False
     enabled: bool = True
     data: Any = None
-    icon: Optional[str] = None  # reserved for future icon rendering
+    icon: str | None = None  # reserved for future icon rendering
 
     @property
     def is_leaf(self) -> bool:
@@ -52,16 +53,16 @@ class TreeNode:
 class _FlatRow:
     """Internal flattened representation used for virtualised rendering."""
 
-    __slots__ = ("node", "depth", "index")
+    __slots__ = ("depth", "index", "node")
 
-    def __init__(self, node: "TreeNode", depth: int, index: int) -> None:
+    def __init__(self, node: TreeNode, depth: int, index: int) -> None:
         self.node = node
         self.depth = depth
         self.index = index
 
 
-def _flatten(nodes: List[TreeNode], depth: int = 0) -> List[_FlatRow]:
-    rows: List[_FlatRow] = []
+def _flatten(nodes: list[TreeNode], depth: int = 0) -> list[_FlatRow]:
+    rows: list[_FlatRow] = []
     for node in nodes:
         rows.append(_FlatRow(node, depth, len(rows)))
         if node.expanded and node.children:
@@ -92,7 +93,7 @@ class TreeControl(_VirtualizedScrollListBase):
         self,
         control_id: str,
         rect: Rect,
-        nodes: Optional[List[TreeNode]] = None,
+        nodes: list[TreeNode] | None = None,
         *,
         row_height: int = _ROW_HEIGHT,
         indent_width: int = _INDENT_WIDTH,
@@ -102,18 +103,18 @@ class TreeControl(_VirtualizedScrollListBase):
         font_role: str = "body",
     ) -> None:
         super().__init__(control_id, rect)
-        self._nodes: List[TreeNode] = list(nodes) if nodes else []
+        self._nodes: list[TreeNode] = list(nodes) if nodes else []
         self._row_height: int = max(8, int(row_height))
         self._indent_width: int = max(4, int(indent_width))
         self._on_select: SelectCallback = on_select
         self._on_expand: ExpandCallback = on_expand
         self._show_scrollbar: bool = bool(show_scrollbar)
         self._font_role: str = font_role
-        self._selected_node: Optional[TreeNode] = None
+        self._selected_node: TreeNode | None = None
         self._selected_row_index: int = -1
-        self._rows: List[_FlatRow] = []
+        self._rows: list[_FlatRow] = []
         self._draw_font_role: str = "tree.row"
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
         self._rebuild_rows()
         self.tab_index = 0
 
@@ -124,11 +125,11 @@ class TreeControl(_VirtualizedScrollListBase):
     # ------------------------------------------------------------------
 
     @property
-    def nodes(self) -> List[TreeNode]:
+    def nodes(self) -> list[TreeNode]:
         return list(self._nodes)
 
     @property
-    def selected_node(self) -> Optional[TreeNode]:
+    def selected_node(self) -> TreeNode | None:
         return self._selected_node
 
     @property
@@ -139,7 +140,7 @@ class TreeControl(_VirtualizedScrollListBase):
     # Mutation API
     # ------------------------------------------------------------------
 
-    def set_nodes(self, nodes: List[TreeNode]) -> None:
+    def set_nodes(self, nodes: list[TreeNode]) -> None:
         """Replace the root node list."""
         self._nodes = list(nodes)
         self._selected_node = None
@@ -148,7 +149,7 @@ class TreeControl(_VirtualizedScrollListBase):
         self._rebuild_rows()
         self.invalidate()
 
-    def set_collection_view(self, cv: "CollectionView | None") -> None:
+    def set_collection_view(self, cv: CollectionView | None) -> None:
         """Populate root nodes from a :class:`~gui_do.core.collection_view.CollectionView`.
 
         Converts each item in *cv* to a :class:`TreeNode` if it is not already
@@ -162,7 +163,7 @@ class TreeControl(_VirtualizedScrollListBase):
         if cv is None:
             self.set_nodes([])
             return
-        converted: List[TreeNode] = []
+        converted: list[TreeNode] = []
         for item in cv.iter_items():
             if isinstance(item, TreeNode):
                 converted.append(item)
@@ -172,8 +173,8 @@ class TreeControl(_VirtualizedScrollListBase):
 
     def bind_collection_view(
         self,
-        cv: "CollectionView",
-        on_refresh: Optional[Callable[[], None]] = None,
+        cv: CollectionView,
+        on_refresh: Callable[[], None] | None = None,
     ) -> Callable[[], None]:
         """Subscribe to *cv* so this control auto-updates whenever *cv* refreshes.
 
@@ -220,7 +221,7 @@ class TreeControl(_VirtualizedScrollListBase):
         else:
             self.expand(node)
 
-    def select(self, node: Optional[TreeNode]) -> None:
+    def select(self, node: TreeNode | None) -> None:
         """Programmatically select a node (None clears selection)."""
         self._selected_node = node
         self._selected_row_index = self._row_index_for_node(node)
@@ -242,7 +243,7 @@ class TreeControl(_VirtualizedScrollListBase):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _set_all_expanded(self, nodes: List[TreeNode], value: bool) -> None:
+    def _set_all_expanded(self, nodes: list[TreeNode], value: bool) -> None:
         for node in nodes:
             node.expanded = value
             self._set_all_expanded(node.children, value)
@@ -255,7 +256,7 @@ class TreeControl(_VirtualizedScrollListBase):
 
         self._selected_row_index = self._row_index_for_node(self._selected_node)
 
-    def _row_index_for_node(self, node: Optional[TreeNode]) -> int:
+    def _row_index_for_node(self, node: TreeNode | None) -> int:
         if node is None:
             return -1
         for i, row in enumerate(self._rows):
@@ -291,14 +292,14 @@ class TreeControl(_VirtualizedScrollListBase):
         ay = row_rect.y + (row_rect.height - _ARROW_SIZE) // 2
         return Rect(ax, ay, _ARROW_SIZE, _ARROW_SIZE)
 
-    def _scrollbar_rect(self) -> Optional[Rect]:
+    def _scrollbar_rect(self) -> Rect | None:
         total = self._total_height()
         if not (self._show_scrollbar and total > self.rect.height):
             return None
         sb_x = self.rect.right - _SCROLLBAR_WIDTH
         return Rect(sb_x, self.rect.y, _SCROLLBAR_WIDTH, self.rect.height)
 
-    def _scrollbar_handle_rect(self) -> Optional[Rect]:
+    def _scrollbar_handle_rect(self) -> Rect | None:
         sb_rect = self._scrollbar_rect()
         if sb_rect is None:
             return None
@@ -308,7 +309,7 @@ class TreeControl(_VirtualizedScrollListBase):
         handle_y = self.rect.y + int((self._scroll_offset / max_scroll) * (self.rect.height - handle_h))
         return Rect(sb_rect.x + 2, handle_y, _SCROLLBAR_WIDTH - 4, handle_h)
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         surface = self._text_cache.get(cache_key)
         if surface is not None:
             self._text_cache.move_to_end(cache_key)
@@ -323,7 +324,7 @@ class TreeControl(_VirtualizedScrollListBase):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -453,7 +454,7 @@ class TreeControl(_VirtualizedScrollListBase):
             self._scroll_offset = row_y + self._row_height - vr.height
         self._clamp_scroll()
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 

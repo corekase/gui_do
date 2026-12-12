@@ -39,22 +39,22 @@ class RichLabelControl(UiNode):
         rect: Rect,
         text: str = "",
         font_role: str = "body",
-        font_size: Optional[int] = None,
+        font_size: int | None = None,
         align: str = "left",
-        color: Optional[Tuple[int, int, int]] = None,
+        color: tuple[int, int, int] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self._text = str(text)
         self._font_role = str(font_role) or "body"
-        self._font_size: Optional[int] = None if font_size is None else max(6, int(font_size))
+        self._font_size: int | None = None if font_size is None else max(6, int(font_size))
         align = str(align)
         if align not in ("left", "center", "right"):
             align = "left"
         self._align = align
-        self._color: Optional[Tuple[int, int, int]] = color
+        self._color: tuple[int, int, int] | None = color
         # Render cache
-        self._lines: List[pygame.Surface] = []
-        self._cache_key: Optional[tuple] = None
+        self._lines: list[pygame.Surface] = []
+        self._cache_key: tuple | None = None
         self._style_role_cache: dict[tuple[str, int], dict[str, str]] = {}
 
     # ------------------------------------------------------------------
@@ -118,7 +118,7 @@ class RichLabelControl(UiNode):
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size rich label text
 
-    def _resolve_fs(self, theme: "ColorTheme") -> int:
+    def _resolve_fs(self, theme: ColorTheme) -> int:
         """Return the effective font size (explicit override or scaled default)."""
         return self._font_size if self._font_size is not None else theme.fonts.scaled_size(self._FONT_SCALE)
 
@@ -126,7 +126,7 @@ class RichLabelControl(UiNode):
     # Rendering
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         color = self._color if self._color is not None else (theme.text if self.enabled else theme.medium)
         font_revision = theme.fonts.revision
         fs = self._resolve_fs(theme)
@@ -154,7 +154,7 @@ class RichLabelControl(UiNode):
                 surface.blit(surf, (x, y))
             y += lh
 
-    def _wrap_text(self, theme: "ColorTheme", color: tuple) -> List[pygame.Surface]:
+    def _wrap_text(self, theme: ColorTheme, color: tuple) -> list[pygame.Surface]:
         """Word-wrap styled text into rendered line surfaces."""
         max_width = self.rect.width - _H_PAD * 2
         if max_width < 1:
@@ -167,7 +167,7 @@ class RichLabelControl(UiNode):
             for style, role in style_roles.items()
         }
 
-        result: List[pygame.Surface] = []
+        result: list[pygame.Surface] = []
         paragraphs = self._text.split("\n")
         for para in paragraphs:
             if not para:
@@ -182,7 +182,7 @@ class RichLabelControl(UiNode):
                 )
                 continue
 
-            line_tokens: List[tuple[str, str]] = []
+            line_tokens: list[tuple[str, str]] = []
             line_width = 0
             for segment_text, segment_style in self._parse_inline_segments(para):
                 for token in re.findall(r"\s+|\S+", segment_text):
@@ -227,10 +227,10 @@ class RichLabelControl(UiNode):
                 )
         return result
 
-    def _parse_inline_segments(self, text: str) -> List[tuple[str, str]]:
+    def _parse_inline_segments(self, text: str) -> list[tuple[str, str]]:
         """Parse a line with simple inline style markers into text/style segments."""
-        segments: List[tuple[str, str]] = []
-        buf: List[str] = []
+        segments: list[tuple[str, str]] = []
+        buf: list[str] = []
         bold = False
         italic = False
         code = False
@@ -280,7 +280,7 @@ class RichLabelControl(UiNode):
         flush()
         return segments
 
-    def _style_roles(self, theme: "ColorTheme") -> dict[str, str]:
+    def _style_roles(self, theme: ColorTheme) -> dict[str, str]:
         size = self._resolve_fs(theme)
         cache_key = (self._font_role, size)
         cached = self._style_role_cache.get(cache_key)
@@ -308,19 +308,19 @@ class RichLabelControl(UiNode):
         self._style_role_cache[cache_key] = roles
         return roles
 
-    def _role_for_style(self, theme: "ColorTheme", style: str) -> str:
+    def _role_for_style(self, theme: ColorTheme, style: str) -> str:
         roles = self._style_roles(theme)
         return roles.get(style, self._font_role)
 
     def _measure_text(
         self,
-        theme: "ColorTheme",
+        theme: ColorTheme,
         text: str,
         style: str,
         *,
-        resolved_size: Optional[int] = None,
-        style_roles: Optional[dict[str, str]] = None,
-        style_fonts: Optional[dict[str, object]] = None,
+        resolved_size: int | None = None,
+        style_roles: dict[str, str] | None = None,
+        style_fonts: dict[str, object] | None = None,
     ) -> int:
         if style_fonts is not None:
             font_inst = style_fonts.get(style) or style_fonts.get("base")
@@ -336,13 +336,13 @@ class RichLabelControl(UiNode):
 
     def _render_piece(
         self,
-        theme: "ColorTheme",
+        theme: ColorTheme,
         text: str,
         style: str,
         base_color: tuple,
         *,
-        resolved_size: Optional[int] = None,
-        style_roles: Optional[dict[str, str]] = None,
+        resolved_size: int | None = None,
+        style_roles: dict[str, str] | None = None,
     ) -> pygame.Surface:
         if style_roles is None:
             style_roles = self._style_roles(theme)
@@ -353,13 +353,13 @@ class RichLabelControl(UiNode):
 
     def _render_line(
         self,
-        theme: "ColorTheme",
-        tokens: List[tuple[str, str]],
+        theme: ColorTheme,
+        tokens: list[tuple[str, str]],
         color: tuple,
         *,
-        resolved_size: Optional[int] = None,
-        style_roles: Optional[dict[str, str]] = None,
-        style_fonts: Optional[dict[str, object]] = None,
+        resolved_size: int | None = None,
+        style_roles: dict[str, str] | None = None,
+        style_fonts: dict[str, object] | None = None,
     ) -> pygame.Surface:
         _ = style_fonts
         pieces = [

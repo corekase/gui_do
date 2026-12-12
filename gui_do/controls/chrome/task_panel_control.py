@@ -41,7 +41,7 @@ class TaskPanelControl(PanelControl):
             self.rect.y = self._hidden_y
         self._hovered = False
         self._focus_mode_active = False
-        self._child_local_offsets: Dict[object, Tuple[int, int]] = {}
+        self._child_local_offsets: dict[object, tuple[int, int]] = {}
         self._focus_cycle_controls: list[object] = []
         self._child_layout_dirty = True
         self._focus_cycle_dirty = True
@@ -126,7 +126,7 @@ class TaskPanelControl(PanelControl):
 
     def _reindex_focus_cycle_slots(self) -> None:
         for index, node in enumerate(self._focus_cycle_controls):
-            setattr(node, "task_panel_focus_slot", int(index))
+            node.task_panel_focus_slot = int(index)
 
     def _mark_child_layout_dirty(self) -> None:
         self._child_layout_dirty = True

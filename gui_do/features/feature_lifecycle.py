@@ -2,7 +2,8 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------
 # Type checking imports for static analysis only
 # ---------------------------------------------------------------------------
-from typing import TYPE_CHECKING, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING, Dict, List, Optional
+from collections.abc import Sequence
 from collections.abc import Mapping
 from .font_role_setup import setup_standard_font_roles
 from .lifecycle_models import FrameTimer, PlacedControl
@@ -477,9 +478,9 @@ class TabPanelManager:
     """
 
     def __init__(self) -> None:
-        self._panels: Dict[str, List] = {}
-        self._callbacks: Dict[str, List[Callable[[], None]]] = {}
-        self._active: Optional[str] = None
+        self._panels: dict[str, list] = {}
+        self._callbacks: dict[str, list[Callable[[], None]]] = {}
+        self._active: str | None = None
 
     # ------------------------------------------------------------------
     # Registration
@@ -539,11 +540,11 @@ class TabPanelManager:
     # ------------------------------------------------------------------
 
     @property
-    def active_key(self) -> Optional[str]:
+    def active_key(self) -> str | None:
         """The currently active tab key, or ``None`` if none activated yet."""
         return self._active
 
-    def controls_for(self, key: str) -> List:
+    def controls_for(self, key: str) -> list:
         """Return the control list registered for *key* (empty list if unknown)."""
         return list(self._panels.get(key, []))
 
@@ -651,7 +652,7 @@ def set_window_visible_state(
     *,
     toggle=None,
     from_toggle: bool = False,
-    tile_windows: Optional[Callable[[], None]] = None,
+    tile_windows: Callable[[], None] | None = None,
     host=None,
     host_setter_name: str = None,
     app=None,
@@ -722,7 +723,7 @@ def set_window_visible_state(
     def _cancel_window_tiling_motion() -> None:
         if window is None:
             return
-        setattr(window, "_window_tiling_animating", False)
+        window._window_tiling_animating = False
         if app is None:
             return
         tweens = getattr(app, "tweens", None)
@@ -869,10 +870,10 @@ class FeatureWindowBinding:
 class FeatureWindowPresentationModel:
     """Resolve feature-owned windows and keep demo presentation state in sync."""
 
-    def __init__(self, host, *, tile_windows: Optional[Callable[[], None]] = None) -> None:
+    def __init__(self, host, *, tile_windows: Callable[[], None] | None = None) -> None:
         self.host = host
         self._tile_windows = tile_windows
-        self._bindings: "OrderedDict[str, FeatureWindowBinding]" = OrderedDict()
+        self._bindings: OrderedDict[str, FeatureWindowBinding] = OrderedDict()
         self._bindings_by_control_id: dict[str, str] = {}
         self._bindings_by_window_object: dict[object, str] = {}
         self._window_object_by_key: dict[str, object] = {}
@@ -903,7 +904,7 @@ class FeatureWindowPresentationModel:
         }
 
     @staticmethod
-    def _window_binding_sort_key(binding: "FeatureWindowBinding") -> tuple[int, str]:
+    def _window_binding_sort_key(binding: FeatureWindowBinding) -> tuple[int, str]:
         slot_index = getattr(binding, "task_panel_slot_index", None)
         if slot_index is None:
             return (10_000, str(getattr(binding, "key", "")))
@@ -917,7 +918,7 @@ class FeatureWindowPresentationModel:
         active_scene_name = str(getattr(app, "active_scene_name", "") or "").strip()
         return active_scene_name or None
 
-    def _binding_scene_name(self, binding: "FeatureWindowBinding") -> str | None:
+    def _binding_scene_name(self, binding: FeatureWindowBinding) -> str | None:
         feature = getattr(self.host, binding.feature_attribute_name, None)
         if feature is None:
             return None
@@ -980,7 +981,7 @@ class FeatureWindowPresentationModel:
         return self._scene_contains_window(scene_name, window)
 
     @staticmethod
-    def _binding_menus_enabled(binding: "FeatureWindowBinding") -> bool:
+    def _binding_menus_enabled(binding: FeatureWindowBinding) -> bool:
         titlebar_controls = getattr(binding, "titlebar_controls", {})
         if not isinstance(titlebar_controls, dict):
             return True
@@ -1189,8 +1190,8 @@ class ScenePresentationModel:
 
     def __init__(self, host) -> None:
         self.host = host
-        self._roots: "OrderedDict[str, object]" = OrderedDict()
-        self._task_panels: "OrderedDict[str, object]" = OrderedDict()
+        self._roots: OrderedDict[str, object] = OrderedDict()
+        self._task_panels: OrderedDict[str, object] = OrderedDict()
 
     def ensure_scene_root(
         self,
@@ -1343,8 +1344,8 @@ def toggle_window_visibility(
     window,
     *,
     host=None,
-    host_setter_name: Optional[str] = None,
-    host_toggle_attr_name: Optional[str] = None,
+    host_setter_name: str | None = None,
+    host_toggle_attr_name: str | None = None,
 ) -> bool:
     """Toggle a window and sync host toggles using either host setter or toggle attr."""
     next_visible = not bool(window is not None and window.visible)
@@ -1377,13 +1378,13 @@ def create_anchored_feature_window(
     size: tuple[int, int],
     anchor: str,
     margin: tuple[int, int],
-    title_font_role: Optional[str] = None,
+    title_font_role: str | None = None,
     use_frame_backdrop: bool = True,
     titlebar_controls: dict | object | None = None,
 ):
     """Create and attach a window anchored by layout.anchored to the host root."""
     # Only pass size to WindowControl; position is managed by tiler/layout, not constructor.
-    kwargs: Dict[str, Any] = {
+    kwargs: dict[str, Any] = {
         "use_frame_backdrop": bool(use_frame_backdrop),
     }
     if title_font_role is not None:
@@ -1457,10 +1458,10 @@ class FeatureMessage:
 
     sender: str
     target: str
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
 
     @classmethod
-    def from_payload(cls, sender: str, target: str, payload: Mapping[str, Any]) -> "FeatureMessage":
+    def from_payload(cls, sender: str, target: str, payload: Mapping[str, Any]) -> FeatureMessage:
         return cls(sender=str(sender), target=str(target), payload=dict(payload))
 
     def __getitem__(self, key: str) -> Any:
@@ -1470,17 +1471,17 @@ class FeatureMessage:
         return self.payload.get(key, default)
 
     @property
-    def topic(self) -> Optional[str]:
+    def topic(self) -> str | None:
         value = self.payload.get("topic")
         return value if isinstance(value, str) else None
 
     @property
-    def command(self) -> Optional[str]:
+    def command(self) -> str | None:
         value = self.payload.get("command")
         return value if isinstance(value, str) else None
 
     @property
-    def event(self) -> Optional[str]:
+    def event(self) -> str | None:
         value = self.payload.get("event")
         return value if isinstance(value, str) else None
 
@@ -1488,9 +1489,9 @@ class FeatureMessage:
 class Feature:
     """Base unit for managed GUI lifecycle composition."""
 
-    HOST_REQUIREMENTS: Dict[str, tuple[str, ...]] = {}
+    HOST_REQUIREMENTS: dict[str, tuple[str, ...]] = {}
 
-    def __init__(self, name: str, *, scene_name: Optional[str] = None) -> None:
+    def __init__(self, name: str, *, scene_name: str | None = None) -> None:
         normalized = str(name).strip()
         if not normalized:
             raise logical_error(
@@ -1518,7 +1519,7 @@ class Feature:
             self.scene_name = normalized_scene_name
         self._feature_manager = None
         self._message_queue: Deque[FeatureMessage] = deque()
-        self._font_roles: Dict[str, str] = {}
+        self._font_roles: dict[str, str] = {}
         self._runtime_subscriptions = []
 
     def _track_runtime_subscription(self, unsubscribe):
@@ -1624,7 +1625,7 @@ class Feature:
             )
         return self._feature_manager.unbind_logic(self.name, alias=alias)
 
-    def bound_logic_name(self, *, alias: str = "default") -> Optional[str]:
+    def bound_logic_name(self, *, alias: str = "default") -> str | None:
         if self._feature_manager is None:
             raise logical_error(
                 "feature must be registered before querying logic feature names",
@@ -1666,12 +1667,12 @@ class Feature:
     def message_count(self) -> int:
         return len(self._message_queue)
 
-    def peek_message(self) -> Optional[FeatureMessage]:
+    def peek_message(self) -> FeatureMessage | None:
         if not self._message_queue:
             return None
         return self._message_queue[0]
 
-    def pop_message(self) -> Optional[FeatureMessage]:
+    def pop_message(self) -> FeatureMessage | None:
         if not self._message_queue:
             return None
         return self._message_queue.popleft()
@@ -1695,11 +1696,11 @@ class Feature:
         role_name: str,
         *,
         size: int,
-        file_path: Optional[str] = None,
-        system_name: Optional[str] = None,
+        file_path: str | None = None,
+        system_name: str | None = None,
         bold: bool = False,
         italic: bool = False,
-        scene_name: Optional[str] = None,
+        scene_name: str | None = None,
     ) -> str:
         """Register one namespaced font role owned by this feature."""
         local_name = self._normalize_font_role_name(role_name)
@@ -1717,9 +1718,9 @@ class Feature:
         self._font_roles[local_name] = qualified_name
         return qualified_name
 
-    def register_font_roles(self, host, roles: Dict[str, Dict[str, Any]], *, scene_name: Optional[str] = None) -> Dict[str, str]:
+    def register_font_roles(self, host, roles: dict[str, dict[str, Any]], *, scene_name: str | None = None) -> dict[str, str]:
         """Register multiple namespaced font roles owned by this feature."""
-        registered: Dict[str, str] = {}
+        registered: dict[str, str] = {}
         for role_name, spec in dict(roles).items():
             if not isinstance(spec, dict):
                 raise logical_error(
@@ -1742,9 +1743,9 @@ class Feature:
             )
         return registered
 
-    def use_font_roles(self, role_names: Mapping[str, str] | Iterable[str]) -> Dict[str, str]:
+    def use_font_roles(self, role_names: Mapping[str, str] | Iterable[str]) -> dict[str, str]:
         """Bind local feature role names to already-registered global role names."""
-        registered: Dict[str, str] = {}
+        registered: dict[str, str] = {}
         if isinstance(role_names, Mapping):
             items = role_names.items()
         else:
@@ -1867,7 +1868,7 @@ class RoutedFeature(Feature):
             return ("app", *explicit)
         return explicit
 
-    def message_handlers(self) -> Dict[str, Callable[[Any, FeatureMessage], None]]:
+    def message_handlers(self) -> dict[str, Callable[[Any, FeatureMessage], None]]:
         """Return mapping of topic names to message handlers."""
         return {}
 
@@ -1916,16 +1917,16 @@ class FeatureManager:
 
     def __init__(self, app) -> None:
         self.app = app
-        self._features: "OrderedDict[str, Feature]" = OrderedDict()
-        self._feature_hosts: Dict[str, object] = {}
-        self._runnables: Dict[str, Dict[str, Callable[..., Any]]] = {}
+        self._features: OrderedDict[str, Feature] = OrderedDict()
+        self._feature_hosts: dict[str, object] = {}
+        self._runnables: dict[str, dict[str, Callable[..., Any]]] = {}
         self._runtime_bound: set[str] = set()
-        self._logic_bindings: Dict[str, Dict[str, str]] = {}
+        self._logic_bindings: dict[str, dict[str, str]] = {}
         self._prewarmed: set[tuple[str, str]] = set()
         # Pre-partitioned list of DirectFeature instances to avoid per-frame isinstance checks.
-        self._direct_features: List["DirectFeature"] = []
-        self._scene_feature_entries: Dict[str, tuple[tuple[Feature, object], ...]] = {}
-        self._scene_direct_feature_entries: Dict[str, tuple[tuple[DirectFeature, object], ...]] = {}
+        self._direct_features: list[DirectFeature] = []
+        self._scene_feature_entries: dict[str, tuple[tuple[Feature, object], ...]] = {}
+        self._scene_direct_feature_entries: dict[str, tuple[tuple[DirectFeature, object], ...]] = {}
 
     def register(self, feature: Feature, host=None) -> Feature:
         if not isinstance(feature, Feature):
@@ -1992,7 +1993,7 @@ class FeatureManager:
         self._invalidate_scene_feature_views()
         return True
 
-    def get(self, name: str) -> Optional[Feature]:
+    def get(self, name: str) -> Feature | None:
         return self._features.get(str(name))
 
     def names(self) -> tuple[str, ...]:
@@ -2088,7 +2089,7 @@ class FeatureManager:
             self._logic_bindings.pop(str(consumer_feature_name), None)
         return True
 
-    def bound_logic_name(self, consumer_feature_name: str, *, alias: str = "default") -> Optional[str]:
+    def bound_logic_name(self, consumer_feature_name: str, *, alias: str = "default") -> str | None:
         alias_name = self._normalize_alias(alias)
         bucket = self._logic_bindings.get(str(consumer_feature_name), {})
         return bucket.get(alias_name)
@@ -2153,7 +2154,7 @@ class FeatureManager:
             with collector.span("feature_lifecycle", "direct_feature_draw", metadata={"feature_name": feature.name}):
                 feature.draw_direct(host_obj, surface, theme)
 
-    def prewarm_features(self, host, surface, theme, *, scene_name: Optional[str] = None, force: bool = False) -> int:
+    def prewarm_features(self, host, surface, theme, *, scene_name: str | None = None, force: bool = False) -> int:
         target_scene_name = str(self.app.active_scene_name if scene_name is None else scene_name)
         warmed = 0
         for feature in self._features.values():
@@ -2256,7 +2257,7 @@ class FeatureManager:
             entries.append((feature, self._feature_hosts.get(feature.name, self.app)))
         return tuple(entries)
 
-    def _iter_scene_feature_entries(self, *, scene_name: Optional[str] = None, include_all: bool = False, override_host=None):
+    def _iter_scene_feature_entries(self, *, scene_name: str | None = None, include_all: bool = False, override_host=None):
         if include_all:
             if override_host is None:
                 return tuple((feature, self._feature_hosts.get(feature.name, self.app)) for feature in self._features.values())
@@ -2270,7 +2271,7 @@ class FeatureManager:
             return entries
         return tuple((feature, override_host) for feature, _host_obj in entries)
 
-    def _iter_scene_direct_feature_entries(self, *, scene_name: Optional[str] = None, include_all: bool = False, override_host=None):
+    def _iter_scene_direct_feature_entries(self, *, scene_name: str | None = None, include_all: bool = False, override_host=None):
         if include_all:
             if override_host is None:
                 return tuple((feature, self._feature_hosts.get(feature.name, self.app)) for feature in self._direct_features)
@@ -2302,7 +2303,7 @@ class FeatureManager:
             return override_host
         return self._feature_hosts.get(feature_name, self.app)
 
-    def _is_feature_active_for_scene(self, feature: Feature, *, scene_name: Optional[str] = None) -> bool:
+    def _is_feature_active_for_scene(self, feature: Feature, *, scene_name: str | None = None) -> bool:
         target_scene_name = self.app.active_scene_name if scene_name is None else scene_name
         feature_scene = feature.scene_name
         if feature_scene is None:
@@ -2352,7 +2353,7 @@ class FeatureManager:
             )
         return alias_name
 
-    def save_feature_states(self) -> Dict[str, dict]:
+    def save_feature_states(self) -> dict[str, dict]:
         """Collect persistent state from every registered feature.
 
         Returns a ``{feature_name: state_dict}`` mapping suitable for
@@ -2360,7 +2361,7 @@ class FeatureManager:
         Features that raise during :meth:`Feature.save_state` are skipped with
         an empty dict recorded under their name.
         """
-        states: Dict[str, dict] = {}
+        states: dict[str, dict] = {}
         for feature in self._features.values():
             try:
                 state = feature.save_state()
@@ -2369,7 +2370,7 @@ class FeatureManager:
             states[feature.name] = state if isinstance(state, dict) else {}
         return states
 
-    def restore_feature_states(self, states: Dict[str, dict]) -> None:
+    def restore_feature_states(self, states: dict[str, dict]) -> None:
         """Distribute saved states to registered features.
 
         *states* should be a ``{feature_name: state_dict}`` mapping as produced

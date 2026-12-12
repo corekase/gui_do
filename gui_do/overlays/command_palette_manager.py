@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections import Counter
-from typing import Callable, Optional, Sequence, TYPE_CHECKING, Dict, List
+from typing import Optional, TYPE_CHECKING, Dict, List
+from collections.abc import Callable, Sequence
 
 import pygame
 from pygame import Rect
@@ -56,7 +57,7 @@ class _CommandPalettePanel(OverlayPanelControl):
         rect: Rect,
         *,
         listview: ListViewControl,
-        activate_without_close: Optional[Callable[[int], bool]] = None,
+        activate_without_close: Callable[[int], bool] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self._listview = listview
@@ -124,7 +125,7 @@ class _CommandPalettePanel(OverlayPanelControl):
 
         return result
 
-    def draw_screen_phase(self, surface: "pygame.Surface", theme, app=None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme, app=None) -> None:
         pygame.draw.rect(surface, theme.medium, self.rect)
         for child in self.children:
             if child.visible:
@@ -136,11 +137,11 @@ class _CommandPalettePanel(OverlayPanelControl):
 class _CommandPaletteListView(ListViewControl):
     def __init__(self, control_id: str, rect: Rect, items=None, *, row_height: int = _ROW_H, selected_index: int = -1) -> None:
         super().__init__(control_id, rect, items=items, row_height=row_height, selected_index=selected_index)
-        self._toggle_visual_cache: Dict[tuple, object] = {}
-        self._scene_visual_cache: Dict[tuple, object] = {}
+        self._toggle_visual_cache: dict[tuple, object] = {}
+        self._scene_visual_cache: dict[tuple, object] = {}
         self._draw_font = None
 
-    def draw(self, surface: "pygame.Surface", theme) -> None:
+    def draw(self, surface: pygame.Surface, theme) -> None:
         if not self.visible:
             return
         self._refresh_live_command_toggle_entries()
@@ -220,7 +221,7 @@ class _CommandPaletteListView(ListViewControl):
                 except Exception:
                     pass
 
-    def _draw_standard_row(self, surface: "pygame.Surface", theme, row_rect: Rect, item: ListItem, *, selected: bool = False) -> None:
+    def _draw_standard_row(self, surface: pygame.Surface, theme, row_rect: Rect, item: ListItem, *, selected: bool = False) -> None:
         entry = item.data
         if isinstance(entry, CommandEntry) and entry.category == "Scenes":
             factory = theme.graphics_factory
@@ -253,7 +254,7 @@ class _CommandPaletteListView(ListViewControl):
         text_surf = font.render(item.label, True, text_color)
         surface.blit(text_surf, (row_rect.x + 4, row_rect.y + (self._row_height - text_surf.get_height()) // 2))
 
-    def _draw_window_toggle_row(self, surface: "pygame.Surface", theme, row_rect: Rect, entry: "CommandEntry") -> None:
+    def _draw_window_toggle_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         button_rect = Rect(row_rect.x + 2, row_rect.y + 2, max(1, row_rect.width - 4), max(1, row_rect.height - 4))
@@ -271,7 +272,7 @@ class _CommandPaletteListView(ListViewControl):
         )
         surface.blit(selected, button_rect)
 
-    def _draw_command_toggle_row(self, surface: "pygame.Surface", theme, row_rect: Rect, entry: "CommandEntry") -> None:
+    def _draw_command_toggle_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         button_rect = Rect(row_rect.x + 2, row_rect.y + 2, max(1, row_rect.width - 4), max(1, row_rect.height - 4))
@@ -289,7 +290,7 @@ class _CommandPaletteListView(ListViewControl):
         )
         surface.blit(selected, button_rect)
 
-    def _draw_command_button_row(self, surface: "pygame.Surface", theme, row_rect: Rect, entry: "CommandEntry") -> None:
+    def _draw_command_button_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         button_rect = Rect(row_rect.x + 2, row_rect.y + 2, max(1, row_rect.width - 4), max(1, row_rect.height - 4))
@@ -329,7 +330,7 @@ class CommandEntry:
     render_kind: str = ""
     window_visible: bool = False
     toggle_state: bool = False
-    refresh_after_action: Optional[Callable[["CommandEntry"], None]] = None
+    refresh_after_action: Callable[[CommandEntry], None] | None = None
 
 
 class CommandPaletteHandle:
@@ -338,7 +339,7 @@ class CommandPaletteHandle:
     Returned by :meth:`CommandPaletteManager.show`.
     """
 
-    def __init__(self, manager: "CommandPaletteManager") -> None:
+    def __init__(self, manager: CommandPaletteManager) -> None:
         self._manager = manager
 
     def close(self) -> None:
@@ -373,32 +374,32 @@ class CommandPaletteManager:
     _OWNER_ID = "__command_palette__"
     _BUILTIN_TOGGLE_ACTION_ID = "command_palette_toggle_builtin"
 
-    def __init__(self, overlay_manager: OverlayManager, app: "Optional[GuiApplication]" = None, *, action_registry=None) -> None:
+    def __init__(self, overlay_manager: OverlayManager, app: GuiApplication | None = None, *, action_registry=None) -> None:
         self._overlays = overlay_manager
         self._app = app
-        self._entries: Dict[str, CommandEntry] = {}
-        self._entry_snapshot: List[CommandEntry] = []
-        self._entry_items: List[ListItem] = []
-        self._entry_index_by_id: Dict[str, int] = {}
+        self._entries: dict[str, CommandEntry] = {}
+        self._entry_snapshot: list[CommandEntry] = []
+        self._entry_items: list[ListItem] = []
+        self._entry_index_by_id: dict[str, int] = {}
         self._entries_dirty: bool = True
-        self._handle: Optional[OverlayHandle] = None
-        self._open_listview: Optional[_CommandPaletteListView] = None
-        self._open_rect: Optional[Rect] = None
+        self._handle: OverlayHandle | None = None
+        self._open_listview: _CommandPaletteListView | None = None
+        self._open_rect: Rect | None = None
         self._previous_focus = None
         self._action_registry = action_registry
-        self._before_show_callback: Optional[Callable[[], None]] = None
-        self._selection_provider: Optional[Callable[[], Optional[str]]] = None
-        self._entry_selected_callback: Optional[Callable[[CommandEntry], None]] = None
-        self._selected_entry_id_by_scene: Dict[str, str] = {}
+        self._before_show_callback: Callable[[], None] | None = None
+        self._selection_provider: Callable[[], str | None] | None = None
+        self._entry_selected_callback: Callable[[CommandEntry], None] | None = None
+        self._selected_entry_id_by_scene: dict[str, str] = {}
         self._window_presentation = None
         self._include_scene_entries: bool = True
         self._include_window_entries: bool = True
         self._group_order: tuple[str, ...] = ("scenes", "windows", "custom")
-        self._custom_entries_provider: Optional[Callable[..., Sequence[CommandEntry]]] = None
-        self._suppressed_select_entry_id: Optional[str] = None
-        self._suppressed_window_select_entry_id: Optional[str] = None
-        self._suppressed_command_toggle_select_entry_id: Optional[str] = None
-        self._suppressed_command_button_select_entry_id: Optional[str] = None
+        self._custom_entries_provider: Callable[..., Sequence[CommandEntry]] | None = None
+        self._suppressed_select_entry_id: str | None = None
+        self._suppressed_window_select_entry_id: str | None = None
+        self._suppressed_command_toggle_select_entry_id: str | None = None
+        self._suppressed_command_button_select_entry_id: str | None = None
 
     def _invalidate_entry_projection(self) -> None:
         self._entries_dirty = True
@@ -406,7 +407,7 @@ class CommandPaletteManager:
         self._entry_items = []
         self._entry_index_by_id = {}
 
-    def _project_entries(self) -> tuple[List[CommandEntry], List[ListItem], Dict[str, int]]:
+    def _project_entries(self) -> tuple[list[CommandEntry], list[ListItem], dict[str, int]]:
         if self._entries_dirty:
             app = self._app
             entries = [entry for entry in self._entries.values() if self._entry_is_visible_for_scene(entry, app)]
@@ -460,28 +461,28 @@ class CommandPaletteManager:
         """Return the number of registered entries."""
         return len(self._entries)
 
-    def entries(self) -> List[CommandEntry]:
+    def entries(self) -> list[CommandEntry]:
         """Return a snapshot list of entries visible in the active scene."""
         app = self._app
         return [entry for entry in self._entries.values() if self._entry_is_visible_for_scene(entry, app)]
 
-    def set_before_show(self, callback: Optional[Callable[[], None]]) -> None:
+    def set_before_show(self, callback: Callable[[], None] | None) -> None:
         """Set a callback invoked immediately before the palette opens."""
         self._before_show_callback = callback
 
-    def set_selection_provider(self, provider: Optional[Callable[[], Optional[str]]]) -> None:
+    def set_selection_provider(self, provider: Callable[[], str | None] | None) -> None:
         """Set a provider returning the entry id to preselect when the palette opens."""
         self._selection_provider = provider
 
-    def set_on_entry_selected(self, callback: Optional[Callable[[CommandEntry], None]]) -> None:
+    def set_on_entry_selected(self, callback: Callable[[CommandEntry], None] | None) -> None:
         """Set a callback invoked when a palette entry is selected."""
         self._entry_selected_callback = callback
 
     def enable_builtin_scene_and_window_entries(
         self,
-        app: "GuiApplication",
+        app: GuiApplication,
         *,
-        on_scene_selected: Optional[Callable[[str], None]] = None,
+        on_scene_selected: Callable[[str], None] | None = None,
         window_presentation=None,
     ) -> None:
         """Populate built-in scene/window entries and remember selection per scene.
@@ -508,14 +509,14 @@ class CommandPaletteManager:
 
     def configure_builtin_entry_groups(
         self,
-        app: "GuiApplication",
+        app: GuiApplication,
         *,
-        on_scene_selected: Optional[Callable[[str], None]] = None,
+        on_scene_selected: Callable[[str], None] | None = None,
         window_presentation=None,
         include_scene_entries: bool = True,
         include_window_entries: bool = True,
         group_order: Sequence[str] = ("scenes", "windows", "custom"),
-        custom_entries_provider: Optional[Callable[..., Sequence[CommandEntry]]] = None,
+        custom_entries_provider: Callable[..., Sequence[CommandEntry]] | None = None,
     ) -> None:
         """Configure built-in palette groups and their placement order.
 
@@ -537,7 +538,7 @@ class CommandPaletteManager:
         def _before_show() -> None:
             self._register_configured_builtin_entries(app, on_scene_selected=on_scene_selected)
 
-        def _selected_entry_id() -> Optional[str]:
+        def _selected_entry_id() -> str | None:
             return self._selected_entry_id_for_scene(app)
 
         def _remember_selection(entry: CommandEntry) -> None:
@@ -557,11 +558,11 @@ class CommandPaletteManager:
 
     def show(
         self,
-        app: "GuiApplication",
+        app: GuiApplication,
         *,
-        rect: Optional[Rect] = None,
-        selected_entry_id: Optional[str] = None,
-    ) -> "CommandPaletteHandle":
+        rect: Rect | None = None,
+        selected_entry_id: str | None = None,
+    ) -> CommandPaletteHandle:
         """Open the command palette overlay and return a handle.
 
         If the palette is already open, repeated calls are ignored and the
@@ -903,12 +904,12 @@ class CommandPaletteManager:
 
     def bind_toggle_key(
         self,
-        app: "GuiApplication",
+        app: GuiApplication,
         key: int,
         *,
-        scene: "Optional[str]" = None,
+        scene: str | None = None,
         action_id: str = "command_palette_toggle",
-        on_before_show: Optional[Callable[[], None]] = None,
+        on_before_show: Callable[[], None] | None = None,
     ) -> None:
         """Bind *key* so it toggles this palette in the given scene(s).
 
@@ -959,9 +960,9 @@ class CommandPaletteManager:
 
     def _register_configured_builtin_entries(
         self,
-        app: "GuiApplication",
+        app: GuiApplication,
         *,
-        on_scene_selected: Optional[Callable[[str], None]] = None,
+        on_scene_selected: Callable[[str], None] | None = None,
     ) -> None:
         self.clear()
 
@@ -980,9 +981,9 @@ class CommandPaletteManager:
 
     def _collect_builtin_scene_entries(
         self,
-        app: "GuiApplication",
+        app: GuiApplication,
         *,
-        on_scene_selected: Optional[Callable[[str], None]] = None,
+        on_scene_selected: Callable[[str], None] | None = None,
     ) -> list[CommandEntry]:
         entries: list[CommandEntry] = []
         scene_pretty_name_fn = getattr(app, "scene_pretty_name", None)
@@ -1000,7 +1001,7 @@ class CommandPaletteManager:
             )
         return entries
 
-    def _collect_builtin_window_entries(self, app: "GuiApplication") -> list[CommandEntry]:
+    def _collect_builtin_window_entries(self, app: GuiApplication) -> list[CommandEntry]:
         entries: list[CommandEntry] = []
         scene_key = self._selection_scene_key(app)
         windows = self._ordered_builtin_windows(app)
@@ -1019,7 +1020,7 @@ class CommandPaletteManager:
             )
         return entries
 
-    def _ordered_builtin_windows(self, app: "GuiApplication") -> list[object]:
+    def _ordered_builtin_windows(self, app: GuiApplication) -> list[object]:
         active_scene = self._selection_scene_key(app)
         active_scene_windows = self._active_scene_window_set(app)
         presentation = self._window_presentation
@@ -1035,11 +1036,11 @@ class CommandPaletteManager:
                 return [window for _binding, window in pairs]
 
         if presentation is not None and hasattr(presentation, "bindings"):
-            bindings = tuple(getattr(presentation, "bindings")() or ())
+            bindings = tuple(presentation.bindings() or ())
             sorted_bindings = sorted(
                 bindings,
                 key=lambda b: (
-                    10_000 if getattr(b, "task_panel_slot_index", None) is None else int(getattr(b, "task_panel_slot_index")),
+                    10_000 if getattr(b, "task_panel_slot_index", None) is None else int(b.task_panel_slot_index),
                     str(getattr(b, "key", "")),
                 ),
             )
@@ -1073,7 +1074,7 @@ class CommandPaletteManager:
         return windows
 
     @staticmethod
-    def _active_scene_window_set(app: "GuiApplication") -> Optional[set[object]]:
+    def _active_scene_window_set(app: GuiApplication) -> set[object] | None:
         scene = getattr(app, "scene", None)
         walk_nodes = getattr(scene, "_walk_nodes", None)
         if not callable(walk_nodes):
@@ -1085,7 +1086,7 @@ class CommandPaletteManager:
                 scene_windows.add(node)
         return scene_windows
 
-    def _collect_custom_entries(self, app: "GuiApplication") -> list[CommandEntry]:
+    def _collect_custom_entries(self, app: GuiApplication) -> list[CommandEntry]:
         provider = self._custom_entries_provider
         if not callable(provider):
             return []
@@ -1101,7 +1102,7 @@ class CommandPaletteManager:
         return [entry for entry in tuple(entries) if isinstance(entry, CommandEntry)]
 
     @staticmethod
-    def _entry_is_visible_for_scene(entry: CommandEntry, app: "Optional[GuiApplication]") -> bool:
+    def _entry_is_visible_for_scene(entry: CommandEntry, app: GuiApplication | None) -> bool:
         entry_scene_name = str(getattr(entry, "scene_name", "") or "")
         if not entry_scene_name:
             return True
@@ -1123,7 +1124,7 @@ class CommandPaletteManager:
         return tuple(normalized)
 
     @staticmethod
-    def _allowed_builtin_scene_names(app: "GuiApplication") -> List[str]:
+    def _allowed_builtin_scene_names(app: GuiApplication) -> list[str]:
         scene_names_fn = getattr(app, "scene_names", None)
         if not callable(scene_names_fn):
             return []
@@ -1140,7 +1141,7 @@ class CommandPaletteManager:
             if isinstance(scene_name, str) and scene_name:
                 scene_counts[scene_name] += 1
 
-        allowed: List[str] = []
+        allowed: list[str] = []
         for name in names:
             if name == active:
                 continue
@@ -1151,9 +1152,9 @@ class CommandPaletteManager:
 
     @staticmethod
     def _select_builtin_scene(
-        app: "GuiApplication",
+        app: GuiApplication,
         scene_name: str,
-        on_scene_selected: Optional[Callable[[str], None]],
+        on_scene_selected: Callable[[str], None] | None,
     ) -> None:
         if on_scene_selected is not None:
             on_scene_selected(scene_name)
@@ -1162,7 +1163,7 @@ class CommandPaletteManager:
         if callable(switch_scene):
             switch_scene(scene_name)
 
-    def _toggle_builtin_window(self, app: "GuiApplication", window) -> None:
+    def _toggle_builtin_window(self, app: GuiApplication, window) -> None:
         # Route through the user's presentation model when one is connected so
         # that task panel toggle buttons and tile_windows stay in sync.
         if self._window_presentation is not None:
@@ -1193,7 +1194,7 @@ class CommandPaletteManager:
                     tile_windows()
 
     @staticmethod
-    def _resolve_builtin_visibility_setter(app: "GuiApplication", window):
+    def _resolve_builtin_visibility_setter(app: GuiApplication, window):
         control_id = str(getattr(window, "control_id", "")).strip()
         if not control_id.endswith("_window"):
             return None
@@ -1216,16 +1217,16 @@ class CommandPaletteManager:
         return None
 
     @staticmethod
-    def _selection_scene_key(app: "GuiApplication") -> str:
+    def _selection_scene_key(app: GuiApplication) -> str:
         return str(getattr(app, "active_scene_name", "")).strip()
 
-    def _selected_entry_id_for_scene(self, app: "GuiApplication") -> Optional[str]:
+    def _selected_entry_id_for_scene(self, app: GuiApplication) -> str | None:
         scene_key = self._selection_scene_key(app)
         if not scene_key:
             return None
         return self._selected_entry_id_by_scene.get(scene_key)
 
-    def _remember_selection_for_scene(self, app: "GuiApplication", entry: CommandEntry) -> None:
+    def _remember_selection_for_scene(self, app: GuiApplication, entry: CommandEntry) -> None:
         scene_key = self._selection_scene_key(app)
         if not scene_key:
             return
@@ -1242,7 +1243,7 @@ class CommandPaletteManager:
         return ("2", str(id(window)))
 
     @staticmethod
-    def _build_items(entries: List[CommandEntry]) -> List[ListItem]:
+    def _build_items(entries: list[CommandEntry]) -> list[ListItem]:
         return [
             ListItem(
                 label=f"{e.category}: {e.title}" if e.category else e.title,
@@ -1253,7 +1254,7 @@ class CommandPaletteManager:
         ]
 
     @staticmethod
-    def _selected_index_for_entry_id(entries: List[CommandEntry], entry_id: Optional[str], entry_index_by_id: Optional[Dict[str, int]] = None) -> int:
+    def _selected_index_for_entry_id(entries: list[CommandEntry], entry_id: str | None, entry_index_by_id: dict[str, int] | None = None) -> int:
         if not entry_id:
             return 0 if entries else -1
         if entry_index_by_id is not None:
@@ -1274,8 +1275,7 @@ class CommandPaletteManager:
         if count <= 0:
             return
         current = listview.selected_index
-        if current < 0:
-            current = 0
+        current = max(current, 0)
         target = max(0, min(count - 1, current - int(delta)))
         listview.selected_index = target
         listview.scroll_to_item(target)

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Callable, Dict, Optional
+from typing import Dict, Optional
+from collections.abc import Callable
 
 
 @dataclass
@@ -21,20 +22,20 @@ class FirstFrameProfiler:
         *,
         enabled: bool = False,
         min_ms: float = 0.25,
-        logger: Optional[Callable[[str], None]] = None,
+        logger: Callable[[str], None] | None = None,
     ) -> None:
         self.enabled = bool(enabled)
         self.min_ms = max(0.0, float(min_ms))
         self._logger = logger
-        self._scene_frame_counts: Dict[str, int] = {}
+        self._scene_frame_counts: dict[str, int] = {}
         self._once_seen: set[tuple[str, str]] = set()
 
     def configure(
         self,
         *,
-        enabled: Optional[bool] = None,
-        min_ms: Optional[float] = None,
-        logger: Optional[Callable[[str], None]] = None,
+        enabled: bool | None = None,
+        min_ms: float | None = None,
+        logger: Callable[[str], None] | None = None,
     ) -> None:
         if enabled is not None:
             self.enabled = bool(enabled)

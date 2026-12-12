@@ -13,14 +13,15 @@ from __future__ import annotations
 import copy
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, TypedDict
+from typing import Any, Dict, List, Optional, TypedDict
+from collections.abc import Callable
 
 __all__ = [
-    "SchemaVersion",
-    "VersionedSnapshot",
-    "MigrationStep",
     "MigrationRegistry",
+    "MigrationStep",
+    "SchemaVersion",
     "SnapshotMigrator",
+    "VersionedSnapshot",
 ]
 
 
@@ -48,7 +49,7 @@ class SchemaVersion:
         return f"{self.major}.{self.minor}"
 
     @classmethod
-    def parse(cls, text: str) -> "SchemaVersion":
+    def parse(cls, text: str) -> SchemaVersion:
         """Parse ``"major.minor"`` string into a :class:`SchemaVersion`."""
         parts = text.split(".", 1)
         try:
@@ -68,10 +69,10 @@ class VersionedSnapshot(TypedDict):
     """A snapshot dict that carries its own schema version."""
 
     schema_version: str
-    data: Dict[str, Any]
+    data: dict[str, Any]
 
 
-def make_snapshot(version: SchemaVersion, data: Dict[str, Any]) -> VersionedSnapshot:
+def make_snapshot(version: SchemaVersion, data: dict[str, Any]) -> VersionedSnapshot:
     """Convenience constructor for :class:`VersionedSnapshot`."""
     return {"schema_version": str(version), "data": copy.deepcopy(data)}
 
@@ -86,7 +87,7 @@ def read_version(snapshot: VersionedSnapshot) -> SchemaVersion:
 # ---------------------------------------------------------------------------
 
 
-MigrateFn = Callable[[Dict[str, Any]], Dict[str, Any]]
+MigrateFn = Callable[[dict[str, Any]], dict[str, Any]]
 """``(data: dict) -> dict`` — transforms data from one version to the next."""
 
 
@@ -129,7 +130,7 @@ class MigrationRegistry:
     """
 
     def __init__(self) -> None:
-        self._steps: List[MigrationStep] = []
+        self._steps: list[MigrationStep] = []
 
     def register(self, step: MigrationStep) -> None:
         """Add *step* to the registry."""
@@ -139,7 +140,7 @@ class MigrationRegistry:
         self,
         from_version: SchemaVersion,
         to_version: SchemaVersion,
-    ) -> Optional[List[MigrationStep]]:
+    ) -> list[MigrationStep] | None:
         """Return an ordered list of steps that migrate from → to, or ``None``.
 
         Uses BFS to find the *shortest* path.
@@ -148,7 +149,7 @@ class MigrationRegistry:
             return []
 
         # Build adjacency: version → list of steps
-        adj: Dict[SchemaVersion, List[MigrationStep]] = {}
+        adj: dict[SchemaVersion, list[MigrationStep]] = {}
         for step in self._steps:
             adj.setdefault(step.from_version, []).append(step)
 
@@ -169,7 +170,7 @@ class MigrationRegistry:
         return None
 
     @property
-    def steps(self) -> List[MigrationStep]:
+    def steps(self) -> list[MigrationStep]:
         return list(self._steps)
 
 

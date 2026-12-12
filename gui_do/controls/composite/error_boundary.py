@@ -27,7 +27,8 @@ Recovering from an error::
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING, Optional
+from collections.abc import Callable
 
 from pygame import Rect
 
@@ -74,7 +75,7 @@ class ErrorBoundary(UiNode):
         self,
         child: UiNode,
         *,
-        on_error: Optional[Callable[[BaseException], None]] = None,
+        on_error: Callable[[BaseException], None] | None = None,
         error_text: str = "Error",
         recover_on_scene_change: bool = True,
     ) -> None:
@@ -82,10 +83,10 @@ class ErrorBoundary(UiNode):
             raise ValueError("ErrorBoundary child must not be None")
         super().__init__(f"_error_boundary_{id(child)}", Rect(child.rect))
         self._child: UiNode = child
-        self._on_error: Optional[Callable[[BaseException], None]] = on_error
+        self._on_error: Callable[[BaseException], None] | None = on_error
         self._error_text: str = str(error_text)
         self._recover_on_mount: bool = bool(recover_on_scene_change)
-        self._error: Optional[BaseException] = None
+        self._error: BaseException | None = None
         self._draw_font_role: str = self._FALLBACK_FONT_ROLE
 
         # Adopt the child
@@ -99,7 +100,7 @@ class ErrorBoundary(UiNode):
         super().resize(width, height)
         self._sync_child_rect()
 
-    def set_rect(self, rect: "Rect") -> None:
+    def set_rect(self, rect: Rect) -> None:
         super().set_rect(rect)
         self._sync_child_rect()
 
@@ -113,7 +114,7 @@ class ErrorBoundary(UiNode):
         return self._error is not None
 
     @property
-    def error(self) -> Optional[BaseException]:
+    def error(self) -> BaseException | None:
         """The most recent caught exception, or ``None``."""
         return self._error
 
@@ -126,13 +127,13 @@ class ErrorBoundary(UiNode):
     # UiNode lifecycle
     # ------------------------------------------------------------------
 
-    def on_mount(self, parent: "UiNode | None") -> None:
+    def on_mount(self, parent: UiNode | None) -> None:
         if self._recover_on_mount:
             self._error = None
         self._sync_child_rect()
         self._child.on_mount(self)
 
-    def on_unmount(self, parent: "UiNode | None") -> None:
+    def on_unmount(self, parent: UiNode | None) -> None:
         self._child.on_unmount(self)
 
     def update(self, dt_seconds: float) -> None:
@@ -147,7 +148,7 @@ class ErrorBoundary(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         self._sync_child_rect()
 
         if self._error is not None:
@@ -160,7 +161,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="draw")
             self._draw_placeholder(surface)
 
-    def draw_screen_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app=None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app=None) -> None:
         self._sync_child_rect()
         if self._error is not None:
             self._draw_placeholder(surface)
@@ -171,7 +172,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="draw_screen_phase")
             self._draw_placeholder(surface)
 
-    def draw_window_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app=None) -> None:
+    def draw_window_phase(self, surface: pygame.Surface, theme: ColorTheme, app=None) -> None:
         if self._error is not None:
             return
         try:
@@ -183,7 +184,7 @@ class ErrorBoundary(UiNode):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: "GuiEvent", app, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app, theme=None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -192,7 +193,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="handle_event")
             return False
 
-    def on_event_capture(self, event: "GuiEvent", app, theme=None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app, theme=None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -201,7 +202,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="on_event_capture")
             return False
 
-    def on_event_bubble(self, event: "GuiEvent", app, theme=None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app, theme=None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -233,7 +234,7 @@ class ErrorBoundary(UiNode):
                 pass
         self.invalidate()
 
-    def _draw_placeholder(self, surface: "pygame.Surface", theme=None) -> None:
+    def _draw_placeholder(self, surface: pygame.Surface, theme=None) -> None:
         """Render an error placeholder in the child's rect area using a standard font role."""
         import pygame  # deferred import — keep top-level importable without display init
 

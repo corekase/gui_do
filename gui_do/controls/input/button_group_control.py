@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Callable, ClassVar, Optional, Dict
+from typing import ClassVar, Optional, Dict
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from pygame import Rect
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
 class ButtonGroupControl(ToggleControl):
     """Mutually exclusive grouped button based on toggle behavior."""
 
-    _selection_by_group: ClassVar[Dict[str, str]] = {}
+    _selection_by_group: ClassVar[dict[str, str]] = {}
 
     def __init__(
         self,
@@ -26,7 +27,7 @@ class ButtonGroupControl(ToggleControl):
         text: str,
         selected: bool = False,
         style: str = "box",
-        on_activate: Optional[Callable[[], None]] = None,
+        on_activate: Callable[[], None] | None = None,
         font_role: str = "body",
     ) -> None:
         super().__init__(
@@ -61,7 +62,7 @@ class ButtonGroupControl(ToggleControl):
                 self._clear_peer_selection_from_nodes([self.parent])
         self._invoke_activate()
 
-    def set_on_activate(self, callback: Optional[Callable[[], None]]) -> None:
+    def set_on_activate(self, callback: Callable[[], None] | None) -> None:
         """Replace the activation callback at runtime. Pass None to remove it."""
         if callback is not None and not callable(callback):
             raise ValueError("on_activate callback must be callable or None")
@@ -121,7 +122,7 @@ class ButtonGroupControl(ToggleControl):
     def button_id(self) -> str:
         return ButtonGroupControl._selection_by_group.get(self.group, self.control_id)
 
-    def _activate(self, app: "GuiApplication") -> bool:
+    def _activate(self, app: GuiApplication) -> bool:
         previous = ButtonGroupControl._selection_by_group.get(self.group)
         if previous != self.control_id or not self.pushed:
             self.pushed = True
@@ -130,7 +131,7 @@ class ButtonGroupControl(ToggleControl):
         self._invoke_activate()
         return True
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             return False

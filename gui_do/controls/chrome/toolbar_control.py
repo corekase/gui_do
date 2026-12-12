@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, List, Optional
+from typing import TYPE_CHECKING, List, Optional
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -32,7 +33,7 @@ class ToolbarItem:
     """
     label: str = ""
     action_id: str = ""
-    on_click: Optional[Callable[[], None]] = None
+    on_click: Callable[[], None] | None = None
     tooltip: str = ""
     separator: bool = False
     enabled: bool = True
@@ -62,16 +63,16 @@ class ToolbarControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        items: Optional[List[ToolbarItem]] = None,
+        items: list[ToolbarItem] | None = None,
         font_role: str = "body",
         background: bool = True,
     ) -> None:
         super().__init__(control_id, rect)
-        self._items: List[ToolbarItem] = list(items or [])
+        self._items: list[ToolbarItem] = list(items or [])
         self._font_role = font_role
         self._background = background
         # Per-item hit rects (populated on draw or layout; separators have empty rects).
-        self._hit_rects: List[Optional[Rect]] = []
+        self._hit_rects: list[Rect | None] = []
         self._hovered_index: int = -1
         self._pressed_index: int = -1
         self.tab_index = 0
@@ -81,10 +82,10 @@ class ToolbarControl(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def items(self) -> List[ToolbarItem]:
+    def items(self) -> list[ToolbarItem]:
         return self._items
 
-    def set_items(self, items: List[ToolbarItem]) -> None:
+    def set_items(self, items: list[ToolbarItem]) -> None:
         """Replace the toolbar item list and invalidate."""
         self._items = list(items)
         self._hit_rects = []
@@ -131,7 +132,7 @@ class ToolbarControl(UiNode):
         self._pressed_index = -1
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self._hovered_index = -1
             self._pressed_index = -1
@@ -171,7 +172,7 @@ class ToolbarControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)

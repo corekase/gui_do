@@ -61,17 +61,17 @@ class ScopedTheme:
 
     def __init__(
         self,
-        overrides: Optional[Dict[str, Tuple[int, int, int]]] = None,
+        overrides: dict[str, tuple[int, int, int]] | None = None,
         *,
         name: str = "scoped",
     ) -> None:
         self._name: str = str(name)
-        self._overrides: Dict[str, Tuple[int, int, int]] = {}
+        self._overrides: dict[str, tuple[int, int, int]] = {}
         if overrides:
             for k, v in overrides.items():
                 self._overrides[str(k)] = (int(v[0]), int(v[1]), int(v[2]))
         # Set by ScopedThemeManager on push/pop.
-        self._parent: Optional["ScopedTheme"] = None
+        self._parent: ScopedTheme | None = None
 
     # ------------------------------------------------------------------
     # Identity
@@ -83,7 +83,7 @@ class ScopedTheme:
         return self._name
 
     @property
-    def parent(self) -> Optional["ScopedTheme"]:
+    def parent(self) -> ScopedTheme | None:
         """Parent scope in the chain, or ``None`` for the root scope."""
         return self._parent
 
@@ -91,7 +91,7 @@ class ScopedTheme:
     # Token access
     # ------------------------------------------------------------------
 
-    def set(self, token: str, color: Tuple[int, int, int]) -> None:
+    def set(self, token: str, color: tuple[int, int, int]) -> None:
         """Add or override a single token in this scope."""
         self._overrides[str(token)] = (int(color[0]), int(color[1]), int(color[2]))
 
@@ -102,8 +102,8 @@ class ScopedTheme:
     def resolve(
         self,
         token: str,
-        fallback: Optional[Tuple[int, int, int]] = None,
-    ) -> Optional[Tuple[int, int, int]]:
+        fallback: tuple[int, int, int] | None = None,
+    ) -> tuple[int, int, int] | None:
         """Resolve *token* through the scope chain.
 
         Returns the override from the nearest scope that declares the token,
@@ -116,11 +116,11 @@ class ScopedTheme:
             return self._parent.resolve(token, fallback)
         return fallback
 
-    def to_dict(self) -> Dict[str, Tuple[int, int, int]]:
+    def to_dict(self) -> dict[str, tuple[int, int, int]]:
         """Return a copy of this scope's override map (parent not included)."""
         return dict(self._overrides)
 
-    def copy(self, *, name: str = "copy") -> "ScopedTheme":
+    def copy(self, *, name: str = "copy") -> ScopedTheme:
         """Return a new :class:`ScopedTheme` with the same overrides."""
         return ScopedTheme(dict(self._overrides), name=name)
 
@@ -145,9 +145,9 @@ class ScopedThemeManager:
         The global :class:`~gui_do.DesignTokens` used as the final fallback.
     """
 
-    def __init__(self, base_tokens: "DesignTokens") -> None:
+    def __init__(self, base_tokens: DesignTokens) -> None:
         self._base = base_tokens
-        self._stack: List[ScopedTheme] = []
+        self._stack: list[ScopedTheme] = []
 
     # ------------------------------------------------------------------
     # Stack API
@@ -162,7 +162,7 @@ class ScopedThemeManager:
         scoped._parent = self._stack[-1] if self._stack else None
         self._stack.append(scoped)
 
-    def pop(self) -> Optional[ScopedTheme]:
+    def pop(self) -> ScopedTheme | None:
         """Pop and return the innermost scope.  Returns ``None`` if empty."""
         if not self._stack:
             return None
@@ -171,7 +171,7 @@ class ScopedThemeManager:
         return scope
 
     @property
-    def active_scope(self) -> Optional[ScopedTheme]:
+    def active_scope(self) -> ScopedTheme | None:
         """The innermost active scope, or ``None`` if none are pushed."""
         return self._stack[-1] if self._stack else None
 
@@ -187,8 +187,8 @@ class ScopedThemeManager:
     def resolve(
         self,
         token: str,
-        fallback: Tuple[int, int, int] = (128, 128, 128),
-    ) -> Tuple[int, int, int]:
+        fallback: tuple[int, int, int] = (128, 128, 128),
+    ) -> tuple[int, int, int]:
         """Resolve *token* through the scope chain then the global base tokens.
 
         Parameters
@@ -208,7 +208,7 @@ class ScopedThemeManager:
     # Context manager
     # ------------------------------------------------------------------
 
-    def scope(self, scoped: ScopedTheme) -> "_ScopeContext":
+    def scope(self, scoped: ScopedTheme) -> _ScopeContext:
         """Return a context manager that pushes/pops *scoped*.
 
         Usage::

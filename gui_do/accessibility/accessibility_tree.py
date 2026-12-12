@@ -59,12 +59,11 @@ from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 from typing import (
-    Callable,
     Dict,
-    Iterator,
     List,
     Optional,
 )
+from collections.abc import Callable, Iterator
 
 
 # ---------------------------------------------------------------------------
@@ -165,9 +164,9 @@ class AccessibilityNode:
         role: AccessibilityRole = AccessibilityRole.NONE,
         label: str = "",
         widget: object = None,
-        value_text: Optional[Callable[[], str]] = None,
+        value_text: Callable[[], str] | None = None,
         description: str = "",
-        labelledby: Optional["AccessibilityNode"] = None,
+        labelledby: AccessibilityNode | None = None,
         live_politeness: LivePoliteness = LivePoliteness.OFF,
         enabled: bool = True,
     ) -> None:
@@ -181,22 +180,22 @@ class AccessibilityNode:
         self.enabled = bool(enabled)
 
         # Tree linkage (set by AccessibilityTree)
-        self._children: List["AccessibilityNode"] = []
-        self._parent: Optional["AccessibilityNode"] = None
+        self._children: list[AccessibilityNode] = []
+        self._parent: AccessibilityNode | None = None
 
     # ------------------------------------------------------------------
     # Tree traversal
     # ------------------------------------------------------------------
 
     @property
-    def children(self) -> List["AccessibilityNode"]:
+    def children(self) -> list[AccessibilityNode]:
         return list(self._children)
 
     @property
-    def parent(self) -> Optional["AccessibilityNode"]:
+    def parent(self) -> AccessibilityNode | None:
         return self._parent
 
-    def ancestors(self) -> Iterator["AccessibilityNode"]:
+    def ancestors(self) -> Iterator[AccessibilityNode]:
         """Yield ancestor nodes from parent up to root."""
         node = self._parent
         while node is not None:
@@ -248,9 +247,9 @@ class AccessibilityTree:
 
     def __init__(self) -> None:
         # Flat ordered list of all registered nodes
-        self._nodes: List[AccessibilityNode] = []
+        self._nodes: list[AccessibilityNode] = []
         # Map widget id -> node for fast widget-based lookup
-        self._by_widget: Dict[int, AccessibilityNode] = {}
+        self._by_widget: dict[int, AccessibilityNode] = {}
 
     # ------------------------------------------------------------------
     # Registration
@@ -260,7 +259,7 @@ class AccessibilityTree:
         self,
         node: AccessibilityNode,
         *,
-        parent: Optional[AccessibilityNode] = None,
+        parent: AccessibilityNode | None = None,
     ) -> None:
         """Register *node* in the tree, optionally as a child of *parent*.
 
@@ -305,10 +304,10 @@ class AccessibilityTree:
     def find_all(
         self,
         *,
-        role: Optional[AccessibilityRole] = None,
-        scope: Optional[AccessibilityNode] = None,
+        role: AccessibilityRole | None = None,
+        scope: AccessibilityNode | None = None,
         enabled_only: bool = False,
-    ) -> List[AccessibilityNode]:
+    ) -> list[AccessibilityNode]:
         """Return all nodes matching the given filters.
 
         Parameters
@@ -327,7 +326,7 @@ class AccessibilityTree:
         else:
             candidates = self._nodes
 
-        results: List[AccessibilityNode] = []
+        results: list[AccessibilityNode] = []
         for node in candidates:
             if role is not None and node.role != role:
                 continue
@@ -336,16 +335,16 @@ class AccessibilityTree:
             results.append(node)
         return results
 
-    def find_by_widget(self, widget: object) -> Optional[AccessibilityNode]:
+    def find_by_widget(self, widget: object) -> AccessibilityNode | None:
         """Return the node associated with *widget*, or ``None``."""
         return self._by_widget.get(id(widget))
 
     def find_first(
         self,
         *,
-        role: Optional[AccessibilityRole] = None,
-        label: Optional[str] = None,
-    ) -> Optional[AccessibilityNode]:
+        role: AccessibilityRole | None = None,
+        label: str | None = None,
+    ) -> AccessibilityNode | None:
         """Return the first matching node, or ``None``."""
         for node in self._nodes:
             if role is not None and node.role != role:
@@ -370,7 +369,7 @@ class AccessibilityTree:
     # Snapshot
     # ------------------------------------------------------------------
 
-    def snapshot(self) -> List[dict]:
+    def snapshot(self) -> list[dict]:
         """Return a serialisable snapshot of all nodes (for test assertions).
 
         Each entry is a dict with ``role``, ``label``, ``enabled``,
@@ -422,8 +421,8 @@ class AccessibilityBus:
     """
 
     def __init__(self) -> None:
-        self._queue: List[AccessibilityAnnouncement] = []
-        self._subscribers: List[Callable[[AccessibilityAnnouncement], None]] = []
+        self._queue: list[AccessibilityAnnouncement] = []
+        self._subscribers: list[Callable[[AccessibilityAnnouncement], None]] = []
 
     def announce(
         self,
@@ -451,7 +450,7 @@ class AccessibilityBus:
             if i < len(subs) and subs[i] is sub:
                 i += 1
 
-    def consume_announcements(self) -> List[AccessibilityAnnouncement]:
+    def consume_announcements(self) -> list[AccessibilityAnnouncement]:
         """Return and clear all pending announcements (FIFO order)."""
         result = self._queue
         self._queue = []

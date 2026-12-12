@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
+from collections.abc import Callable
 
 from pygame import Rect
 
@@ -25,10 +26,10 @@ class ContextMenuItem:
     """A single entry in a context menu."""
 
     label: str
-    action: Optional[Callable[[], None]] = None
+    action: Callable[[], None] | None = None
     enabled: bool = True
     separator: bool = False  # When True, renders as a horizontal divider
-    icon: Optional[str] = None  # Reserved for future icon support
+    icon: str | None = None  # Reserved for future icon support
 
 
 @dataclass
@@ -36,7 +37,7 @@ class ContextMenuHandle:
     """Handle to a currently open context menu."""
 
     menu_id: str
-    _manager: "ContextMenuManager"
+    _manager: ContextMenuManager
 
     def dismiss(self) -> None:
         self._manager.dismiss(self.menu_id)
@@ -53,7 +54,7 @@ class _ContextMenuPanel(_MenuOverlayPanelBase):
         self,
         control_id: str,
         rect: Rect,
-        items: List[ContextMenuItem],
+        items: list[ContextMenuItem],
         on_close: Callable[[], None],
     ) -> None:
         super().__init__(
@@ -87,10 +88,10 @@ class ContextMenuManager:
         )
     """
 
-    def __init__(self, app: "GuiApplication") -> None:
+    def __init__(self, app: GuiApplication) -> None:
         self._app = app
         self._next_id: int = 1
-        self._open_ids: List[str] = []
+        self._open_ids: list[str] = []
 
     # ------------------------------------------------------------------
     # Public API
@@ -98,10 +99,10 @@ class ContextMenuManager:
 
     def show(
         self,
-        pos: Tuple[int, int],
-        items: List[ContextMenuItem],
+        pos: tuple[int, int],
+        items: list[ContextMenuItem],
         *,
-        on_dismiss: Optional[Callable[[], None]] = None,
+        on_dismiss: Callable[[], None] | None = None,
     ) -> ContextMenuHandle:
         """Display a context menu rooted at *pos*.
 
@@ -160,12 +161,12 @@ class ContextMenuManager:
 
     def show_actions(
         self,
-        pos: Tuple[int, int],
+        pos: tuple[int, int],
         action_registry,
         *,
         context=None,
         category: str | None = None,
-        on_dismiss: Optional[Callable[[], None]] = None,
+        on_dismiss: Callable[[], None] | None = None,
     ) -> ContextMenuHandle:
         """Display a context menu built from an ActionRegistry projection."""
         items = action_registry.context_menu_items(context=context, category=category)

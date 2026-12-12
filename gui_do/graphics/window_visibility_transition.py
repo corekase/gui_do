@@ -34,17 +34,17 @@ class WindowVisibilityTransitionController:
         self._target_center = (0.0, 0.0)
         self._render_size = (1, 1)
         self._track_window_tiling_target = False
-        self._frozen_tiling_target_center: Optional[tuple[float, float]] = None
+        self._frozen_tiling_target_center: tuple[float, float] | None = None
         self._transition_mode = "hide_show"
         self._post_transition_tile_app = None
         self._post_transition_tile_pending = False
 
     @property
-    def buffer(self) -> Optional[pygame.Surface]:
+    def buffer(self) -> pygame.Surface | None:
         return WindowEffectScratchPad.get_surface(self._BUFFER_SLOT)
 
     @buffer.setter
-    def buffer(self, value: Optional[pygame.Surface]) -> None:
+    def buffer(self, value: pygame.Surface | None) -> None:
         WindowEffectScratchPad.set_surface(self._BUFFER_SLOT, value)
 
     @property
@@ -52,11 +52,11 @@ class WindowVisibilityTransitionController:
         return WindowEffectScratchPad.get_size(self._BUFFER_SLOT)
 
     @property
-    def scaled_buffer(self) -> Optional[pygame.Surface]:
+    def scaled_buffer(self) -> pygame.Surface | None:
         return WindowEffectScratchPad.get_surface(self._SCALED_SLOT)
 
     @scaled_buffer.setter
-    def scaled_buffer(self, value: Optional[pygame.Surface]) -> None:
+    def scaled_buffer(self, value: pygame.Surface | None) -> None:
         WindowEffectScratchPad.set_surface(self._SCALED_SLOT, value)
 
     @property
@@ -110,7 +110,7 @@ class WindowVisibilityTransitionController:
             self._start_center[1] + ((target_center[1] - self._start_center[1]) * blend),
         )
 
-    def _resolved_window_tiling_target_center(self) -> Optional[tuple[float, float]]:
+    def _resolved_window_tiling_target_center(self) -> tuple[float, float] | None:
         rect = getattr(self.window, "_window_tiling_target_rect", None)
         if isinstance(rect, pygame.Rect):
             return (float(rect.centerx), float(rect.centery))
@@ -125,7 +125,7 @@ class WindowVisibilityTransitionController:
         return self._target_center
 
     @staticmethod
-    def _resolve_anchor_rect(app, binding) -> Optional[pygame.Rect]:
+    def _resolve_anchor_rect(app, binding) -> pygame.Rect | None:
         if app is None or binding is None:
             return None
         control_id = str(getattr(binding, "task_panel_toggle_button_id", "")).strip()
@@ -250,9 +250,9 @@ class WindowVisibilityTransitionController:
             if dx != 0 or dy != 0:
                 move_by(dx, dy)
 
-        setattr(self.window, "_window_tiling_target_rect", pygame.Rect(target_rect))
+        self.window._window_tiling_target_rect = pygame.Rect(target_rect)
 
-        setattr(self.window, "_window_tiling_animating", False)
+        self.window._window_tiling_animating = False
 
         app = self._post_transition_tile_app
         tweens = getattr(app, "tweens", None) if app is not None else None

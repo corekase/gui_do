@@ -4,7 +4,8 @@ from dataclasses import dataclass
 import inspect
 import logging
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Optional
+from collections.abc import Mapping
 
 _LOGGER = logging.getLogger("gui_do.errors")
 
@@ -16,9 +17,9 @@ class ErrorContext:
     operation: str
     reason: str
     source: str
-    path: Optional[str] = None
-    details: Optional[Mapping[str, Any]] = None
-    cause: Optional[BaseException] = None
+    path: str | None = None
+    details: Mapping[str, Any] | None = None
+    cause: BaseException | None = None
 
 
 def _safe_text(value: Any) -> str:
@@ -77,10 +78,10 @@ def _build_context(
     subsystem: str,
     operation: str,
     reason: str,
-    source: Optional[str],
-    path: Optional[str],
-    details: Optional[Mapping[str, Any]],
-    cause: Optional[BaseException],
+    source: str | None,
+    path: str | None,
+    details: Mapping[str, Any] | None,
+    cause: BaseException | None,
     source_skip_frames: int,
 ) -> ErrorContext:
     resolved_source = source or discover_error_source(skip_frames=source_skip_frames + 1)
@@ -103,8 +104,8 @@ def logical_error(
     subsystem: str,
     operation: str,
     exc_type: type[Exception] = ValueError,
-    source: Optional[str] = None,
-    details: Optional[Mapping[str, Any]] = None,
+    source: str | None = None,
+    details: Mapping[str, Any] | None = None,
     source_skip_frames: int = 0,
 ) -> Exception:
     context = _build_context(
@@ -127,10 +128,10 @@ def io_error(
     subsystem: str,
     operation: str,
     cause: BaseException,
-    path: Optional[str] = None,
+    path: str | None = None,
     exc_type: type[Exception] = RuntimeError,
-    source: Optional[str] = None,
-    details: Optional[Mapping[str, Any]] = None,
+    source: str | None = None,
+    details: Mapping[str, Any] | None = None,
     source_skip_frames: int = 0,
 ) -> Exception:
     context = _build_context(
@@ -153,10 +154,10 @@ def report_nonfatal_error(
     kind: str,
     subsystem: str,
     operation: str,
-    cause: Optional[BaseException] = None,
-    path: Optional[str] = None,
-    source: Optional[str] = None,
-    details: Optional[Mapping[str, Any]] = None,
+    cause: BaseException | None = None,
+    path: str | None = None,
+    source: str | None = None,
+    details: Mapping[str, Any] | None = None,
     source_skip_frames: int = 0,
 ) -> None:
     context = _build_context(

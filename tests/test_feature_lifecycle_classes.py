@@ -449,7 +449,6 @@ class _StubAppWithScenes:
 
     def tile_windows(self, *args, **kwargs):
         _ = args, kwargs
-        return None
 
 
 class TestFeatureWindowPresentationModelRaise(unittest.TestCase):
@@ -717,7 +716,7 @@ class TestFeatureWindowPresentationModelRaise(unittest.TestCase):
     def test_visibility_flip_cancels_stale_window_tiling_tween(self):
         app = _StubAppForTilingTweenCancel()
         window = _StubWindowNode("life_window", visible=True)
-        setattr(window, "_window_tiling_animating", True)
+        window._window_tiling_animating = True
         host = _StubHostForPresentation(app, "life_feature", _StubWindowFeature(window))
         model = FeatureWindowPresentationModel(host, tile_windows=app.tile_windows)
         model.register_feature_window("life", feature_attribute_name="life_feature")

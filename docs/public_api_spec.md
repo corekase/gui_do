@@ -157,5 +157,5 @@ Automated tests that enforce this spec include:
 Run command:
 
 ```bash
-python -m pytest -q tests/test_public_api_exports.py tests/test_public_api_docs_contracts.py tests/test_runtime_operating_contracts.py tests/test_boundary_contracts.py
+python -m unittest tests.test_public_api_exports tests.test_public_api_docs_contracts tests.test_runtime_operating_contracts tests.test_boundary_contracts
 ```

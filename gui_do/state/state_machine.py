@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Optional, Tuple
+from collections.abc import Callable
 
 from ..data.presentation_model import ObservableValue
 
@@ -12,8 +13,8 @@ class _TransitionRecord:
     from_state: str
     to_state: str
     trigger: str
-    guard: Optional[Callable[[], bool]]
-    action: Optional[Callable[[], None]]
+    guard: Callable[[], bool] | None
+    action: Callable[[], None] | None
 
 
 class StateMachine:
@@ -39,9 +40,9 @@ class StateMachine:
             raise ValueError("initial_state must be a non-empty string")
         self._states: set[str] = {initial}
         # Keyed by (from_state, trigger)
-        self._transitions: Dict[Tuple[str, str], _TransitionRecord] = {}
-        self._on_enter: Dict[str, List[Callable[[], None]]] = {}
-        self._on_exit: Dict[str, List[Callable[[], None]]] = {}
+        self._transitions: dict[tuple[str, str], _TransitionRecord] = {}
+        self._on_enter: dict[str, list[Callable[[], None]]] = {}
+        self._on_exit: dict[str, list[Callable[[], None]]] = {}
         self.current: ObservableValue[str] = ObservableValue(initial)
 
     # ------------------------------------------------------------------
@@ -52,8 +53,8 @@ class StateMachine:
         self,
         name: str,
         *,
-        on_enter: Optional[Callable[[], None]] = None,
-        on_exit: Optional[Callable[[], None]] = None,
+        on_enter: Callable[[], None] | None = None,
+        on_exit: Callable[[], None] | None = None,
     ) -> None:
         """Declare a state, optionally with entry and exit callbacks."""
         name = str(name).strip()
@@ -71,8 +72,8 @@ class StateMachine:
         to_state: str,
         *,
         trigger: str,
-        guard: Optional[Callable[[], bool]] = None,
-        action: Optional[Callable[[], None]] = None,
+        guard: Callable[[], bool] | None = None,
+        action: Callable[[], None] | None = None,
     ) -> None:
         """Declare a transition.
 
@@ -150,7 +151,7 @@ class StateMachine:
             return False
         return True
 
-    def available_triggers(self) -> List[str]:
+    def available_triggers(self) -> list[str]:
         """Return all trigger names that would fire from the current state."""
         current = self.current.value
         return [
@@ -159,7 +160,7 @@ class StateMachine:
             if from_state == current and self.can_trigger(trigger)
         ]
 
-    def triggers_from(self, state: str) -> List[str]:
+    def triggers_from(self, state: str) -> list[str]:
         """Return all declared triggers from a given state (regardless of guards)."""
         state = str(state)
         return [trigger for (from_state, trigger) in self._transitions if from_state == state]
@@ -169,7 +170,7 @@ class StateMachine:
     # ------------------------------------------------------------------
 
     @property
-    def states(self) -> FrozenSet[str]:
+    def states(self) -> frozenset[str]:
         """Return the set of all declared state names."""
         return frozenset(self._states)
 

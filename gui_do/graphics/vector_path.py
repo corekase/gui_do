@@ -45,7 +45,7 @@ _QUAD = "Q"
 _ARC = "A"
 _CLOSE = "Z"
 
-_Segment = Tuple  # (type, *data)
+_Segment = tuple  # (type, *data)
 
 
 def _lerp(a: float, b: float, t: float) -> float:
@@ -53,11 +53,11 @@ def _lerp(a: float, b: float, t: float) -> float:
 
 
 def _quad_bezier_points(
-    p0: Tuple[float, float],
-    p1: Tuple[float, float],
-    p2: Tuple[float, float],
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
     segments: int,
-) -> List[Tuple[float, float]]:
+) -> list[tuple[float, float]]:
     pts = []
     for i in range(segments + 1):
         t = i / segments
@@ -68,12 +68,12 @@ def _quad_bezier_points(
 
 
 def _cubic_bezier_points(
-    p0: Tuple[float, float],
-    p1: Tuple[float, float],
-    p2: Tuple[float, float],
-    p3: Tuple[float, float],
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    p3: tuple[float, float],
     segments: int,
-) -> List[Tuple[float, float]]:
+) -> list[tuple[float, float]]:
     pts = []
     for i in range(segments + 1):
         t = i / segments
@@ -91,7 +91,7 @@ def _arc_points(
     start_rad: float,
     end_rad: float,
     segments: int,
-) -> List[Tuple[float, float]]:
+) -> list[tuple[float, float]]:
     pts = []
     span = end_rad - start_rad
     for i in range(segments + 1):
@@ -108,11 +108,11 @@ class VectorPath:
     """
 
     def __init__(self) -> None:
-        self._segments: List[_Segment] = []
-        self._current: Tuple[float, float] = (0.0, 0.0)
+        self._segments: list[_Segment] = []
+        self._current: tuple[float, float] = (0.0, 0.0)
         # Bézier/arc tessellation granularity per 100 units
         self._segs_per_100: int = 16
-        self._tessellation_cache: List[List[Tuple[int, int]]] | None = None
+        self._tessellation_cache: list[list[tuple[int, int]]] | None = None
 
     def _invalidate_tessellation(self) -> None:
         self._tessellation_cache = None
@@ -121,21 +121,21 @@ class VectorPath:
     # Path commands
     # ------------------------------------------------------------------
 
-    def move_to(self, x: float, y: float) -> "VectorPath":
+    def move_to(self, x: float, y: float) -> VectorPath:
         """Begin a new sub-path at (*x*, *y*)."""
         self._segments.append((_MOVE, float(x), float(y)))
         self._current = (float(x), float(y))
         self._invalidate_tessellation()
         return self
 
-    def line_to(self, x: float, y: float) -> "VectorPath":
+    def line_to(self, x: float, y: float) -> VectorPath:
         """Draw a line from the current position to (*x*, *y*)."""
         self._segments.append((_LINE, float(x), float(y)))
         self._current = (float(x), float(y))
         self._invalidate_tessellation()
         return self
 
-    def close(self) -> "VectorPath":
+    def close(self) -> VectorPath:
         """Close the current sub-path back to its starting point."""
         self._segments.append((_CLOSE,))
         self._invalidate_tessellation()
@@ -147,7 +147,7 @@ class VectorPath:
         cy: float,
         x: float,
         y: float,
-    ) -> "VectorPath":
+    ) -> VectorPath:
         """Quadratic Bézier from current position through (*cx*, *cy*) to (*x*, *y*)."""
         self._segments.append((_QUAD, float(cx), float(cy), float(x), float(y)))
         self._current = (float(x), float(y))
@@ -162,7 +162,7 @@ class VectorPath:
         c2y: float,
         x: float,
         y: float,
-    ) -> "VectorPath":
+    ) -> VectorPath:
         """Cubic Bézier from current position."""
         self._segments.append(
             (_CUBIC, float(c1x), float(c1y), float(c2x), float(c2y), float(x), float(y))
@@ -178,7 +178,7 @@ class VectorPath:
         radius: float,
         start_angle_deg: float,
         end_angle_deg: float,
-    ) -> "VectorPath":
+    ) -> VectorPath:
         """Append an arc centered at (*cx*, *cy*)."""
         self._segments.append(
             (_ARC, float(cx), float(cy), float(radius),
@@ -190,7 +190,7 @@ class VectorPath:
         self._invalidate_tessellation()
         return self
 
-    def rect(self, r: Rect) -> "VectorPath":
+    def rect(self, r: Rect) -> VectorPath:
         """Append a closed rectangular sub-path."""
         x, y, w, h = r.x, r.y, r.width, r.height
         (self.move_to(x, y)
@@ -200,7 +200,7 @@ class VectorPath:
              .close())
         return self
 
-    def rounded_rect(self, r: Rect, radius: float) -> "VectorPath":
+    def rounded_rect(self, r: Rect, radius: float) -> VectorPath:
         """Append a closed rounded-rectangle sub-path."""
         x, y, w, h = float(r.x), float(r.y), float(r.width), float(r.height)
         rr = max(0.0, min(float(radius), w / 2, h / 2))
@@ -220,7 +220,7 @@ class VectorPath:
     # Rendering
     # ------------------------------------------------------------------
 
-    def _tessellate(self) -> List[List[Tuple[int, int]]]:
+    def _tessellate(self) -> list[list[tuple[int, int]]]:
         """Convert path segments into screen-space polygon lists.
 
         Returns a list of sub-paths, each being a list of integer points.
@@ -228,10 +228,10 @@ class VectorPath:
         if self._tessellation_cache is not None:
             return self._tessellation_cache
 
-        sub_paths: List[List[Tuple[int, int]]] = []
-        current_sub: List[Tuple[float, float]] = []
-        start_of_sub: Tuple[float, float] = (0.0, 0.0)
-        pos: Tuple[float, float] = (0.0, 0.0)
+        sub_paths: list[list[tuple[int, int]]] = []
+        current_sub: list[tuple[float, float]] = []
+        start_of_sub: tuple[float, float] = (0.0, 0.0)
+        pos: tuple[float, float] = (0.0, 0.0)
 
         for seg in self._segments:
             kind = seg[0]
@@ -279,7 +279,7 @@ class VectorPath:
     def stroke(
         self,
         surface: Surface,
-        color: Tuple[int, int, int],
+        color: tuple[int, int, int],
         *,
         width: int = 1,
         antialias: bool = False,
@@ -293,7 +293,7 @@ class VectorPath:
             else:
                 pygame.draw.lines(surface, color, False, sub, width)
 
-    def fill(self, surface: Surface, color: Tuple[int, int, int]) -> None:
+    def fill(self, surface: Surface, color: tuple[int, int, int]) -> None:
         """Fill the path area on *surface* (convex or simple polygon only)."""
         for sub in self._tessellate():
             if len(sub) < 3:
@@ -304,9 +304,9 @@ class VectorPath:
     # Geometry queries
     # ------------------------------------------------------------------
 
-    def _flat_points(self) -> List[Tuple[float, float]]:
+    def _flat_points(self) -> list[tuple[float, float]]:
         """Return all tessellated points as a flat list."""
-        pts: List[Tuple[float, float]] = []
+        pts: list[tuple[float, float]] = []
         for sub in self._tessellate():
             pts.extend(sub)
         return pts
@@ -344,10 +344,10 @@ class VectorPath:
     def transform(
         self,
         *,
-        translate: Tuple[float, float] = (0.0, 0.0),
+        translate: tuple[float, float] = (0.0, 0.0),
         scale: float = 1.0,
         rotate_degrees: float = 0.0,
-    ) -> "VectorPath":
+    ) -> VectorPath:
         """Return a **new** :class:`VectorPath` with the given transform applied.
 
         The transform order is: scale → rotate → translate.
@@ -356,7 +356,7 @@ class VectorPath:
         sin_a = math.sin(math.radians(rotate_degrees))
         tx, ty = translate
 
-        def _xform(px: float, py: float) -> Tuple[float, float]:
+        def _xform(px: float, py: float) -> tuple[float, float]:
             # Scale
             px, py = px * scale, py * scale
             # Rotate

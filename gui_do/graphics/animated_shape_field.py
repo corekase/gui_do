@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import Optional, Sequence, Tuple
+from typing import Optional, Tuple
+from collections.abc import Sequence
 
 import pygame
 from pygame import Surface
@@ -13,12 +14,12 @@ from pygame import Surface
 
 def random_shape_sprite(
     rng: random.Random,
-    radius_range: Tuple[int, int],
-    color_palette: Sequence[Tuple[int, int, int]],
-    alpha_range: Tuple[int, int],
-    border_color: Tuple[int, int, int],
-    shape_def: Tuple[int, bool],
-) -> Tuple[int, Surface]:
+    radius_range: tuple[int, int],
+    color_palette: Sequence[tuple[int, int, int]],
+    alpha_range: tuple[int, int],
+    border_color: tuple[int, int, int],
+    shape_def: tuple[int, bool],
+) -> tuple[int, Surface]:
     """Create a sprite surface for a random shape (circle, polygon, star)."""
     num_sides, is_star = shape_def
     radius = rng.randint(*radius_range)
@@ -68,14 +69,14 @@ class AnimatedShapeField:
         self,
         *,
         total_shapes: int = 48,
-        shape_defs: Sequence[Tuple[int, bool]] = ((0, False),),
-        color_palette: Sequence[Tuple[int, int, int]] = ((220, 60, 60),),
-        border_color: Tuple[int, int, int] = (0, 0, 0),
-        radius_range: Tuple[int, int] = (12, 38),
-        alpha_range: Tuple[int, int] = (150, 230),
+        shape_defs: Sequence[tuple[int, bool]] = ((0, False),),
+        color_palette: Sequence[tuple[int, int, int]] = ((220, 60, 60),),
+        border_color: tuple[int, int, int] = (0, 0, 0),
+        radius_range: tuple[int, int] = (12, 38),
+        alpha_range: tuple[int, int] = (150, 230),
         speed_base: float = 2.8,
         speed_variance: float = 1.8,
-        seed: Optional[int] = None,
+        seed: int | None = None,
     ) -> None:
         self._rng = random.Random(seed)
         self._total_shapes = max(0, int(total_shapes))
@@ -115,7 +116,7 @@ class AnimatedShapeField:
                     dy=dy,
                 ))
 
-    def _random_velocity(self) -> Tuple[float, float]:
+    def _random_velocity(self) -> tuple[float, float]:
         speed = self._speed_base + self._rng.uniform(0.0, self._speed_variance)
         angle = self._rng.uniform(0.0, math.tau)
         dx = math.cos(angle) * speed

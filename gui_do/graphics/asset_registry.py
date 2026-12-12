@@ -45,14 +45,14 @@ if TYPE_CHECKING:
 
 
 # Key types
-_SurfaceKey = Tuple[str, Optional[Tuple[int, int]]]  # (path, size_or_None)
-_FontKey = Tuple[str, int, int]                        # (path, size_px, flags)
+_SurfaceKey = tuple[str, tuple[int, int] | None]  # (path, size_or_None)
+_FontKey = tuple[str, int, int]                        # (path, size_px, flags)
 
 
 class _SurfaceEntry:
-    __slots__ = ("surface", "refs", "mtime", "path")
+    __slots__ = ("mtime", "path", "refs", "surface")
 
-    def __init__(self, surface: "pygame.Surface", path: str, mtime: float) -> None:
+    def __init__(self, surface: pygame.Surface, path: str, mtime: float) -> None:
         self.surface = surface
         self.refs: int = 1
         self.mtime: float = mtime
@@ -60,7 +60,7 @@ class _SurfaceEntry:
 
 
 class _FontEntry:
-    __slots__ = ("font", "refs", "mtime", "path")
+    __slots__ = ("font", "mtime", "path", "refs")
 
     def __init__(self, font: object, path: str, mtime: float) -> None:
         self.font = font
@@ -84,14 +84,14 @@ class AssetRegistry:
 
     def __init__(
         self,
-        base_path: "Optional[str | Path]" = None,
+        base_path: str | Path | None = None,
         *,
         enable_hot_reload: bool = False,
     ) -> None:
-        self._base: Optional[Path] = Path(base_path) if base_path is not None else None
+        self._base: Path | None = Path(base_path) if base_path is not None else None
         self._hot_reload: bool = enable_hot_reload
-        self._surfaces: Dict[_SurfaceKey, _SurfaceEntry] = {}
-        self._fonts: Dict[_FontKey, _FontEntry] = {}
+        self._surfaces: dict[_SurfaceKey, _SurfaceEntry] = {}
+        self._fonts: dict[_FontKey, _FontEntry] = {}
 
     # ------------------------------------------------------------------
     # Path resolution
@@ -119,9 +119,9 @@ class AssetRegistry:
         self,
         path: str,
         *,
-        size: Optional[Tuple[int, int]] = None,
+        size: tuple[int, int] | None = None,
         convert_alpha: bool = True,
-    ) -> "pygame.Surface":
+    ) -> pygame.Surface:
         """Return a (possibly cached) ``pygame.Surface`` loaded from *path*.
 
         Parameters
@@ -156,7 +156,7 @@ class AssetRegistry:
         self._surfaces[key] = _SurfaceEntry(surf, str(full_path), mtime)
         return surf
 
-    def release_surface(self, path: str, *, size: Optional[Tuple[int, int]] = None) -> None:
+    def release_surface(self, path: str, *, size: tuple[int, int] | None = None) -> None:
         """Decrement the reference count for a surface; evict when it reaches 0."""
         key: _SurfaceKey = (str(path), size)
         entry = self._surfaces.get(key)
@@ -166,7 +166,7 @@ class AssetRegistry:
         if entry.refs <= 0:
             del self._surfaces[key]
 
-    def has_surface(self, path: str, *, size: Optional[Tuple[int, int]] = None) -> bool:
+    def has_surface(self, path: str, *, size: tuple[int, int] | None = None) -> bool:
         """True if a surface is currently cached for this key."""
         return (str(path), size) in self._surfaces
 
@@ -181,7 +181,7 @@ class AssetRegistry:
         *,
         bold: bool = False,
         italic: bool = False,
-    ) -> "pygame.font.Font":
+    ) -> pygame.font.Font:
         """Return a (possibly cached) ``pygame.font.Font`` for *path* at *size_px*."""
         import pygame
 
@@ -230,7 +230,7 @@ class AssetRegistry:
 
         evicted = False
 
-        stale_surf_keys: List[_SurfaceKey] = []
+        stale_surf_keys: list[_SurfaceKey] = []
         for key, entry in self._surfaces.items():
             current_mtime = self._mtime(Path(entry.path))
             if current_mtime and current_mtime != entry.mtime:
@@ -239,7 +239,7 @@ class AssetRegistry:
             del self._surfaces[key]
             evicted = True
 
-        stale_font_keys: List[_FontKey] = []
+        stale_font_keys: list[_FontKey] = []
         for key, entry in self._fonts.items():
             current_mtime = self._mtime(Path(entry.path))
             if current_mtime and current_mtime != entry.mtime:

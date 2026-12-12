@@ -7,9 +7,10 @@ where multiple in-flight requests may be superseded by newer ones.
 from __future__ import annotations
 
 import threading
-from typing import Any, Callable, Generic, Iterable, Optional, TypeVar, List
+from typing import Any, Generic, Optional, TypeVar, List
+from collections.abc import Callable, Iterable
 
-__all__ = ["CancellationToken", "PipelineStage", "DataflowPipeline", "PipelineHandle"]
+__all__ = ["CancellationToken", "DataflowPipeline", "PipelineHandle", "PipelineStage"]
 
 T = TypeVar("T")
 U = TypeVar("U")
@@ -96,7 +97,7 @@ class PipelineHandle:
         self._token = token
         self._generation = generation
         self._result: Any = _MISSING
-        self._error: Optional[BaseException] = None
+        self._error: BaseException | None = None
         self._done_event = threading.Event()
 
     # ------------------------------------------------------------------
@@ -163,10 +164,10 @@ class DataflowPipeline:
     """
 
     def __init__(self, stages: Iterable[PipelineStage] = ()) -> None:
-        self._stages: List[PipelineStage] = list(stages)
+        self._stages: list[PipelineStage] = list(stages)
         self._lock = threading.Lock()
         self._generation = 0
-        self._current_handle: Optional[PipelineHandle] = None
+        self._current_handle: PipelineHandle | None = None
 
     # ------------------------------------------------------------------
     # Stage management
@@ -177,7 +178,7 @@ class DataflowPipeline:
         self._stages.append(stage)
 
     @property
-    def stages(self) -> List[PipelineStage]:
+    def stages(self) -> list[PipelineStage]:
         return list(self._stages)
 
     # ------------------------------------------------------------------

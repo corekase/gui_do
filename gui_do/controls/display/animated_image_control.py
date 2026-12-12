@@ -96,7 +96,7 @@ class AnimatedImageControl(UiNode):
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
         frame_surf = self._animation.current_surface

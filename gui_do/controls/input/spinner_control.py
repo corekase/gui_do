@@ -1,7 +1,8 @@
 """SpinnerControl — numeric input with increment/decrement buttons."""
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING, Union
+from typing import Optional, TYPE_CHECKING, Union
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -39,13 +40,13 @@ class SpinnerControl(_TextEditFocusBase):
         self,
         control_id: str,
         rect: Rect,
-        value: Union[int, float] = 0,
+        value: float = 0,
         *,
-        min_value: Union[int, float, None] = None,
-        max_value: Union[int, float, None] = None,
-        step: Union[int, float] = 1,
+        min_value: float | None = None,
+        max_value: float | None = None,
+        step: float = 1,
         decimals: int = 0,
-        on_change: Optional[Callable[[Union[int, float], ValueChangeReason], None]] = None,
+        on_change: Callable[[int | float, ValueChangeReason], None] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self._min = min_value
@@ -60,7 +61,7 @@ class SpinnerControl(_TextEditFocusBase):
         self._edit_text: str = ""
         self._btn_font_role: str = "spinner.button"
         self._val_font_role: str = "spinner.value"
-        self._arrow_cache: dict[tuple[int, tuple[int, int, int], str], "pygame.Surface"] = {}
+        self._arrow_cache: dict[tuple[int, tuple[int, int, int], str], pygame.Surface] = {}
 
     _BTN_FONT_SCALE: float = 0.875   # 14/16 — compact arrow glyphs
     _VAL_FONT_SCALE: float = 1.125   # 18/16 — slightly larger value display
@@ -70,14 +71,14 @@ class SpinnerControl(_TextEditFocusBase):
     # ------------------------------------------------------------------
 
     @property
-    def value(self) -> Union[int, float]:
+    def value(self) -> int | float:
         return self._value
 
     @value.setter
-    def value(self, v: Union[int, float]) -> None:
+    def value(self, v: float) -> None:
         self._set_value(v, ValueChangeReason.PROGRAMMATIC)
 
-    def set_value(self, v: Union[int, float]) -> None:
+    def set_value(self, v: float) -> None:
         """Set value programmatically without firing on_change."""
         self._value = self._clamp(v)
         self._editing = False
@@ -99,7 +100,7 @@ class SpinnerControl(_TextEditFocusBase):
     def update(self, dt_seconds: float) -> None:
         self._update_text_edit_blink(dt_seconds)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -170,7 +171,7 @@ class SpinnerControl(_TextEditFocusBase):
                 return True
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
         r = self.rect
@@ -239,7 +240,7 @@ class SpinnerControl(_TextEditFocusBase):
         dn = Rect(r.right - _BTN_W * 2, r.y + r.height // 2, _BTN_W - 1, r.height - r.height // 2 - 1)
         return up, dn
 
-    def _get_arrow_surface(self, font, color, label: str) -> "pygame.Surface":
+    def _get_arrow_surface(self, font, color, label: str) -> pygame.Surface:
         cache_key = (font.point_size, color, label)
         cached = self._arrow_cache.get(cache_key)
         if cached is not None:
@@ -248,7 +249,7 @@ class SpinnerControl(_TextEditFocusBase):
         self._arrow_cache[cache_key] = rendered
         return rendered
 
-    def _clamp(self, v: Union[int, float]) -> Union[int, float]:
+    def _clamp(self, v: float) -> int | float:
         result = float(v)
         if self._min is not None:
             result = max(float(self._min), result)
@@ -258,12 +259,12 @@ class SpinnerControl(_TextEditFocusBase):
             return int(round(result))
         return round(result, self._decimals)
 
-    def _format_value(self, v: Union[int, float]) -> str:
+    def _format_value(self, v: float) -> str:
         if self._decimals == 0:
             return str(int(v))
         return f"{v:.{self._decimals}f}"
 
-    def _set_value(self, v: Union[int, float], reason: ValueChangeReason) -> None:
+    def _set_value(self, v: float, reason: ValueChangeReason) -> None:
         new_val = self._clamp(v)
         if new_val == self._value:
             return
@@ -281,7 +282,7 @@ class SpinnerControl(_TextEditFocusBase):
             return
         self._editing = False
         try:
-            parsed: Union[int, float] = (
+            parsed: int | float = (
                 int(self._edit_text) if self._decimals == 0 else float(self._edit_text)
             )
             self._set_value(parsed, ValueChangeReason.KEYBOARD)

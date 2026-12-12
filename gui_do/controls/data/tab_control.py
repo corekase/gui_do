@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, List, Optional
+from typing import TYPE_CHECKING, List, Optional
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -32,7 +33,7 @@ class TabItem:
 
     key: str
     label: str
-    content: Optional[UiNode] = None
+    content: UiNode | None = None
     enabled: bool = True
 
 
@@ -63,24 +64,24 @@ class TabControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        items: Optional[List[TabItem]] = None,
-        selected_key: Optional[str] = None,
-        on_change: Optional[Callable[[str], None]] = None,
+        items: list[TabItem] | None = None,
+        selected_key: str | None = None,
+        on_change: Callable[[str], None] | None = None,
         font_role: str = "body",
-        font_size: Optional[int] = None,
+        font_size: int | None = None,
         horizontal_padding: int = 0,
     ) -> None:
         super().__init__(control_id, rect)
-        self._items: List[TabItem] = list(items or [])
+        self._items: list[TabItem] = list(items or [])
         self._on_change = on_change
         self._font_role = str(font_role)
-        self._font_size: Optional[int] = None if font_size is None else max(6, int(font_size))
+        self._font_size: int | None = None if font_size is None else max(6, int(font_size))
         self._horizontal_padding: int = max(0, int(horizontal_padding))
         self.tab_index = 0  # the whole control is keyboard-navigable
 
         # Determine initial selection
-        self._selected_key: Optional[str] = None
-        self._selected_item: Optional[TabItem] = None
+        self._selected_key: str | None = None
+        self._selected_item: TabItem | None = None
         if self._items:
             self._selected_key = self._items[0].key
             self._selected_item = self._items[0]
@@ -92,10 +93,10 @@ class TabControl(UiNode):
                     break
 
         # Track tab button rects for hit testing
-        self._tab_rects: List[Rect] = []
+        self._tab_rects: list[Rect] = []
         # Number of tab bar rows (updated during draw/build_tab_rects)
         self._tab_rows: int = 1
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
 
         # Mount tracking
 
@@ -104,7 +105,7 @@ class TabControl(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def selected_key(self) -> Optional[str]:
+    def selected_key(self) -> str | None:
         """The key of the currently selected tab, or *None* if empty."""
         return self._selected_key
 
@@ -152,7 +153,7 @@ class TabControl(UiNode):
                 return True
         return False
 
-    def items(self) -> List[TabItem]:
+    def items(self) -> list[TabItem]:
         """Return a copy of the tab item list."""
         return list(self._items)
 
@@ -176,7 +177,7 @@ class TabControl(UiNode):
         strip_h = self._tab_strip_h()
         return Rect(self.rect.left, self.rect.top + strip_h, self.rect.width, max(0, self.rect.height - strip_h))
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         surface = self._text_cache.get(cache_key)
         if surface is not None:
             self._text_cache.move_to_end(cache_key)
@@ -187,8 +188,8 @@ class TabControl(UiNode):
             self._text_cache.popitem(last=False)
         return surface
 
-    def _build_tab_rects(self, theme: "ColorTheme") -> List[Rect]:
-        rects: List[Rect] = []
+    def _build_tab_rects(self, theme: ColorTheme) -> list[Rect]:
+        rects: list[Rect] = []
         x = self.rect.left + self._horizontal_padding
         y = self.rect.top
         right_padding = max(0, self._horizontal_padding - 1) if self._horizontal_padding > 0 else 0
@@ -218,7 +219,7 @@ class TabControl(UiNode):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -276,7 +277,7 @@ class TabControl(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         tab_rects = self._build_tab_rects(theme)
         self._tab_rects = tab_rects  # cache for hit testing
@@ -316,7 +317,7 @@ class TabControl(UiNode):
         pygame.draw.rect(surface, theme.background, content_rect)
 
         # Draw active content node
-        selected_content: Optional[UiNode] = self._selected_item.content if self._selected_item is not None else None
+        selected_content: UiNode | None = self._selected_item.content if self._selected_item is not None else None
         if selected_content is not None and selected_content.visible:
             # Position content node within content area
             selected_content.rect.topleft = (content_rect.left, content_rect.top)

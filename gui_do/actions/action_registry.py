@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping
+from typing import Any, Dict, List
+from collections.abc import Callable, Mapping
 
 
 ActionCallback = Callable[[Any, object | None], bool | None]
@@ -26,7 +27,7 @@ class ActionDescriptor:
     description: str = ""
     enabled: bool | ActionPredicate = True
     checked: bool | ActionPredicate = False
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def is_enabled(self, context: Any = None) -> bool:
         value = self.enabled
@@ -50,7 +51,7 @@ class ActionRegistry:
     """Registry of canonical actions that can project into multiple UI systems."""
 
     def __init__(self) -> None:
-        self._actions: Dict[str, ActionDescriptor] = {}
+        self._actions: dict[str, ActionDescriptor] = {}
 
     def register(self, descriptor: ActionDescriptor) -> None:
         action_id = str(descriptor.action_id).strip()
@@ -69,9 +70,9 @@ class ActionRegistry:
         category: str = "",
         shortcut_hint: str = "",
         description: str = "",
-        enabled: "bool | ActionPredicate" = True,
-        checked: "bool | ActionPredicate" = False,
-        metadata: "Dict[str, Any] | None" = None,
+        enabled: bool | ActionPredicate = True,
+        checked: bool | ActionPredicate = False,
+        metadata: dict[str, Any] | None = None,
     ) -> ActionDescriptor:
         """Convenience wrapper: create an :class:`ActionDescriptor` and register it.
 
@@ -91,7 +92,7 @@ class ActionRegistry:
         self.register(descriptor)
         return descriptor
 
-    def register_many(self, descriptors: List[ActionDescriptor]) -> None:
+    def register_many(self, descriptors: list[ActionDescriptor]) -> None:
         for descriptor in descriptors:
             self.register(descriptor)
 
@@ -110,10 +111,10 @@ class ActionRegistry:
         except KeyError:
             raise KeyError(f"Action not registered: {action_id!r}") from None
 
-    def descriptors(self) -> List[ActionDescriptor]:
+    def descriptors(self) -> list[ActionDescriptor]:
         return list(self._actions.values())
 
-    def action_ids(self) -> List[str]:
+    def action_ids(self) -> list[str]:
         return sorted(self._actions.keys())
 
     def invoke(self, action_id: str, context: Any = None, event: object | None = None) -> bool:
@@ -131,10 +132,10 @@ class ActionRegistry:
                 lambda event, _descriptor=descriptor, _context=context: _descriptor.invoke(_context, event),
             )
 
-    def command_entries(self, *, context: Any = None) -> List[object]:
+    def command_entries(self, *, context: Any = None) -> list[object]:
         from ..overlays.command_palette_manager import CommandEntry
 
-        entries: List[CommandEntry] = []
+        entries: list[CommandEntry] = []
         for descriptor in self._actions.values():
             entries.append(
                 CommandEntry(
@@ -147,10 +148,10 @@ class ActionRegistry:
             )
         return entries
 
-    def context_menu_items(self, *, context: Any = None, category: str | None = None) -> List[object]:
+    def context_menu_items(self, *, context: Any = None, category: str | None = None) -> list[object]:
         from ..overlays.context_menu_manager import ContextMenuItem
 
-        items: List[ContextMenuItem] = []
+        items: list[ContextMenuItem] = []
         for descriptor in self._actions.values():
             if category is not None and str(descriptor.category) != str(category):
                 continue
@@ -163,7 +164,7 @@ class ActionRegistry:
             )
         return items
 
-    def to_dict(self) -> Dict[str, Mapping[str, Any]]:
+    def to_dict(self) -> dict[str, Mapping[str, Any]]:
         return {
             action_id: {
                 "action_id": descriptor.action_id,

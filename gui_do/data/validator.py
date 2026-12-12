@@ -43,7 +43,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, List, Optional
+from typing import Any, List, Optional
+from collections.abc import Callable
 
 
 # ---------------------------------------------------------------------------
@@ -64,14 +65,14 @@ class ValidationResult:
     """
 
     ok: bool
-    errors: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
 
     @classmethod
-    def passed(cls) -> "ValidationResult":
+    def passed(cls) -> ValidationResult:
         return cls(ok=True)
 
     @classmethod
-    def failed(cls, *messages: str) -> "ValidationResult":
+    def failed(cls, *messages: str) -> ValidationResult:
         return cls(ok=False, errors=list(messages))
 
     def __bool__(self) -> bool:
@@ -83,7 +84,7 @@ class ValidationResult:
 # ---------------------------------------------------------------------------
 
 
-ValidatorFn = Callable[[Any], Optional[str]]  # returns error message or None
+ValidatorFn = Callable[[Any], str | None]  # returns error message or None
 
 
 class Validator:
@@ -93,11 +94,11 @@ class Validator:
     to wrap a plain callable.
     """
 
-    def check(self, value: Any) -> Optional[str]:
+    def check(self, value: Any) -> str | None:
         """Return an error message string, or ``None`` if the value is valid."""
         return None  # pragma: no cover
 
-    def __call__(self, value: Any) -> Optional[str]:
+    def __call__(self, value: Any) -> str | None:
         return self.check(value)
 
 
@@ -112,7 +113,7 @@ class RequiredValidator(Validator):
     def __init__(self, message: str = "This field is required.") -> None:
         self.message = str(message)
 
-    def check(self, value: Any) -> Optional[str]:
+    def check(self, value: Any) -> str | None:
         if value is None:
             return self.message
         if isinstance(value, (str, list, tuple, dict, set)) and len(value) == 0:
@@ -133,16 +134,16 @@ class RangeValidator(Validator):
 
     def __init__(
         self,
-        min_value: Optional[float] = None,
-        max_value: Optional[float] = None,
+        min_value: float | None = None,
+        max_value: float | None = None,
         *,
-        message: Optional[str] = None,
+        message: str | None = None,
     ) -> None:
         self.min_value = min_value
         self.max_value = max_value
         self._message = message
 
-    def check(self, value: Any) -> Optional[str]:
+    def check(self, value: Any) -> str | None:
         try:
             v = float(value)
         except (TypeError, ValueError):
@@ -167,16 +168,16 @@ class LengthValidator(Validator):
 
     def __init__(
         self,
-        min_length: Optional[int] = None,
-        max_length: Optional[int] = None,
+        min_length: int | None = None,
+        max_length: int | None = None,
         *,
-        message: Optional[str] = None,
+        message: str | None = None,
     ) -> None:
         self.min_length = min_length
         self.max_length = max_length
         self._message = message
 
-    def check(self, value: Any) -> Optional[str]:
+    def check(self, value: Any) -> str | None:
         try:
             n = len(value)
         except TypeError:
@@ -212,7 +213,7 @@ class PatternValidator(Validator):
         self.message = str(message)
         self.full_match = full_match
 
-    def check(self, value: Any) -> Optional[str]:
+    def check(self, value: Any) -> str | None:
         text = str(value) if value is not None else ""
         fn = self._pattern.fullmatch if self.full_match else self._pattern.search
         if not fn(text):
@@ -235,7 +236,7 @@ class CustomValidator(Validator):
             raise TypeError("fn must be callable")
         self._fn = fn
 
-    def check(self, value: Any) -> Optional[str]:
+    def check(self, value: Any) -> str | None:
         return self._fn(value)
 
 
@@ -248,15 +249,15 @@ class DependentValidator(Validator):
         A callable ``(value, context: dict) -> Optional[str]``.
     """
 
-    def __init__(self, fn: Callable[[Any, dict], Optional[str]]) -> None:
+    def __init__(self, fn: Callable[[Any, dict], str | None]) -> None:
         if not callable(fn):
             raise TypeError("fn must be callable")
         self._fn = fn
 
-    def check(self, value: Any) -> Optional[str]:
+    def check(self, value: Any) -> str | None:
         return self._fn(value, {})
 
-    def check_with_context(self, value: Any, context: dict) -> Optional[str]:
+    def check_with_context(self, value: Any, context: dict) -> str | None:
         """Validate *value* with external *context* (e.g. other field values)."""
         return self._fn(value, context)
 
@@ -286,21 +287,21 @@ class ValidationPipeline:
 
     def __init__(
         self,
-        validators: Optional[List[Validator]] = None,
+        validators: list[Validator] | None = None,
         *,
         stop_on_first_error: bool = True,
     ) -> None:
-        self._validators: List[Validator] = list(validators) if validators else []
+        self._validators: list[Validator] = list(validators) if validators else []
         self.stop_on_first_error = stop_on_first_error
 
-    def add(self, validator: Validator) -> "ValidationPipeline":
+    def add(self, validator: Validator) -> ValidationPipeline:
         """Append *validator* to the pipeline and return ``self`` (fluent API)."""
         self._validators.append(validator)
         return self
 
-    def validate(self, value: Any, *, context: Optional[dict] = None) -> ValidationResult:
+    def validate(self, value: Any, *, context: dict | None = None) -> ValidationResult:
         """Run all validators against *value* and return a :class:`ValidationResult`."""
-        errors: List[str] = []
+        errors: list[str] = []
         for v in self._validators:
             if isinstance(v, DependentValidator) and context is not None:
                 error = v.check_with_context(value, context)
@@ -314,10 +315,10 @@ class ValidationPipeline:
             return ValidationResult(ok=False, errors=errors)
         return ValidationResult(ok=True)
 
-    def is_valid(self, value: Any, *, context: Optional[dict] = None) -> bool:
+    def is_valid(self, value: Any, *, context: dict | None = None) -> bool:
         """Convenience: return True iff *value* passes all validators."""
         return self.validate(value, context=context).ok
 
     @property
-    def validators(self) -> List[Validator]:
+    def validators(self) -> list[Validator]:
         return list(self._validators)

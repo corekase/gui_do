@@ -1,7 +1,8 @@
 """RangeSliderControl — two-handle slider for selecting a min/max range."""
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING, Union
+from typing import Optional, TYPE_CHECKING, Union
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -44,16 +45,12 @@ class RangeSliderControl(_FocusActivatableControlBase):
         control_id: str,
         rect: Rect,
         *,
-        min_value: Union[int, float] = 0,
-        max_value: Union[int, float] = 100,
-        low_value: Optional[Union[int, float]] = None,
-        high_value: Optional[Union[int, float]] = None,
-        step: Union[int, float] = 1,
-        on_change: Optional[
-            Callable[
-                [Union[int, float], Union[int, float], ValueChangeReason], None
-            ]
-        ] = None,
+        min_value: float = 0,
+        max_value: float = 100,
+        low_value: float | None = None,
+        high_value: float | None = None,
+        step: float = 1,
+        on_change: Callable[[int | float, int | float, ValueChangeReason], None] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self._min = float(min_value)
@@ -74,14 +71,14 @@ class RangeSliderControl(_FocusActivatableControlBase):
     # ------------------------------------------------------------------
 
     @property
-    def low_value(self) -> Union[int, float]:
+    def low_value(self) -> int | float:
         return self._low
 
     @property
-    def high_value(self) -> Union[int, float]:
+    def high_value(self) -> int | float:
         return self._high
 
-    def set_values(self, low: Union[int, float], high: Union[int, float]) -> None:
+    def set_values(self, low: float, high: float) -> None:
         """Set both handles programmatically."""
         self._low = float(low)
         self._high = float(high)
@@ -98,7 +95,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
     def update(self, dt_seconds: float) -> None:
         pass
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -150,7 +147,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
             return True
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 

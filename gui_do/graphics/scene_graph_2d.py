@@ -46,7 +46,8 @@ Usage::
 from __future__ import annotations
 
 from collections import deque
-from typing import Callable, Iterator, List, Optional, Tuple, TYPE_CHECKING
+from typing import List, Optional, Tuple, TYPE_CHECKING
+from collections.abc import Callable, Iterator
 
 if TYPE_CHECKING:
     import pygame
@@ -75,7 +76,7 @@ class Camera2D:
 
     def __init__(
         self,
-        viewport_rect: "pygame.Rect",
+        viewport_rect: pygame.Rect,
         *,
         zoom: float = 1.0,
         x: float = 0.0,
@@ -86,13 +87,13 @@ class Camera2D:
         self.x = float(x)
         self.y = float(y)
 
-    def world_to_screen(self, wx: float, wy: float) -> Tuple[float, float]:
+    def world_to_screen(self, wx: float, wy: float) -> tuple[float, float]:
         """Convert world-space coordinates to screen-space pixels."""
         sx = (wx - self.x) * self.zoom + self.viewport_rect.x
         sy = (wy - self.y) * self.zoom + self.viewport_rect.y
         return sx, sy
 
-    def screen_to_world(self, sx: float, sy: float) -> Tuple[float, float]:
+    def screen_to_world(self, sx: float, sy: float) -> tuple[float, float]:
         """Convert screen-space pixels to world-space coordinates."""
         wx = (sx - self.viewport_rect.x) / self.zoom + self.x
         wy = (sy - self.viewport_rect.y) / self.zoom + self.y
@@ -108,7 +109,7 @@ class Camera2D:
         self.x += float(dx) / self.zoom
         self.y += float(dy) / self.zoom
 
-    def set_zoom(self, zoom: float, *, anchor_screen: Optional[Tuple[float, float]] = None) -> None:
+    def set_zoom(self, zoom: float, *, anchor_screen: tuple[float, float] | None = None) -> None:
         """Set zoom level, optionally anchored to a screen-space point.
 
         When *anchor_screen* is provided the world point under that screen
@@ -154,10 +155,10 @@ class Node2D:
         self,
         name: str,
         *,
-        pos: Tuple[float, float] = (0.0, 0.0),
-        scale: Tuple[float, float] = (1.0, 1.0),
+        pos: tuple[float, float] = (0.0, 0.0),
+        scale: tuple[float, float] = (1.0, 1.0),
         visible: bool = True,
-        on_draw: Optional[DrawHook] = None,
+        on_draw: DrawHook | None = None,
     ) -> None:
         self.name = str(name)
         self.x: float = float(pos[0])
@@ -165,33 +166,33 @@ class Node2D:
         self.scale_x: float = float(scale[0])
         self.scale_y: float = float(scale[1])
         self.visible: bool = bool(visible)
-        self.on_draw: Optional[DrawHook] = on_draw
+        self.on_draw: DrawHook | None = on_draw
 
-        self._children: List["Node2D"] = []
-        self._parent: Optional["Node2D"] = None
+        self._children: list[Node2D] = []
+        self._parent: Node2D | None = None
 
         # Cached world transform: (world_x, world_y, world_sx, world_sy)
-        self._world_transform: Optional[Tuple[float, float, float, float]] = None
+        self._world_transform: tuple[float, float, float, float] | None = None
 
     # ------------------------------------------------------------------
     # Properties
     # ------------------------------------------------------------------
 
     @property
-    def pos(self) -> Tuple[float, float]:
+    def pos(self) -> tuple[float, float]:
         return (self.x, self.y)
 
     @pos.setter
-    def pos(self, value: Tuple[float, float]) -> None:
+    def pos(self, value: tuple[float, float]) -> None:
         self.x, self.y = float(value[0]), float(value[1])
         self._invalidate_transform()
 
     @property
-    def scale(self) -> Tuple[float, float]:
+    def scale(self) -> tuple[float, float]:
         return (self.scale_x, self.scale_y)
 
     @scale.setter
-    def scale(self, value: Tuple[float, float]) -> None:
+    def scale(self, value: tuple[float, float]) -> None:
         self.scale_x, self.scale_y = float(value[0]), float(value[1])
         self._invalidate_transform()
 
@@ -199,7 +200,7 @@ class Node2D:
     # Children
     # ------------------------------------------------------------------
 
-    def add_child(self, child: "Node2D") -> None:
+    def add_child(self, child: Node2D) -> None:
         """Append *child* as a child of this node."""
         if child._parent is not None:
             child._parent.remove_child(child)
@@ -207,7 +208,7 @@ class Node2D:
         child._parent = self
         child._invalidate_transform()
 
-    def remove_child(self, child: "Node2D") -> bool:
+    def remove_child(self, child: Node2D) -> bool:
         """Remove *child* from this node's children.  Returns ``True`` if found."""
         try:
             self._children.remove(child)
@@ -217,10 +218,10 @@ class Node2D:
         except ValueError:
             return False
 
-    def children(self) -> List["Node2D"]:
+    def children(self) -> list[Node2D]:
         return list(self._children)
 
-    def find(self, name: str) -> Optional["Node2D"]:
+    def find(self, name: str) -> Node2D | None:
         """DFS search for a descendant node with the given *name*."""
         for child in self._children:
             if child.name == name:
@@ -231,7 +232,7 @@ class Node2D:
         return None
 
     @property
-    def parent(self) -> Optional["Node2D"]:
+    def parent(self) -> Node2D | None:
         return self._parent
 
     # ------------------------------------------------------------------
@@ -244,7 +245,7 @@ class Node2D:
         for child in self._children:
             child._invalidate_transform()
 
-    def world_transform(self) -> Tuple[float, float, float, float]:
+    def world_transform(self) -> tuple[float, float, float, float]:
         """Return ``(world_x, world_y, world_scale_x, world_scale_y)``."""
         if self._world_transform is not None:
             return self._world_transform
@@ -266,7 +267,7 @@ class Node2D:
 
     def draw(
         self,
-        surface: "pygame.Surface",
+        surface: pygame.Surface,
         camera: Camera2D,
     ) -> None:
         """Draw this node and its visible children using *camera*."""
@@ -308,7 +309,7 @@ class SceneGraph2D:
     """
 
     def __init__(self) -> None:
-        self._roots: List[Node2D] = []
+        self._roots: list[Node2D] = []
 
     # ------------------------------------------------------------------
     # Root management
@@ -331,7 +332,7 @@ class SceneGraph2D:
         """Remove all root nodes."""
         self._roots.clear()
 
-    def find(self, name: str) -> Optional[Node2D]:
+    def find(self, name: str) -> Node2D | None:
         """Search all root nodes and their descendants for *name*."""
         for root in self._roots:
             if root.name == name:
@@ -349,7 +350,7 @@ class SceneGraph2D:
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: "pygame.Surface", camera: Camera2D) -> None:
+    def draw(self, surface: pygame.Surface, camera: Camera2D) -> None:
         """Draw all root nodes (and their subtrees) using *camera*."""
         for root in self._roots:
             root.draw(surface, camera)
@@ -367,7 +368,7 @@ class SceneGraph2D:
             if node._children:
                 stack.extendleft(reversed(node._children))
 
-    def find_all(self, *, visible_only: bool = False) -> List[Node2D]:
+    def find_all(self, *, visible_only: bool = False) -> list[Node2D]:
         """Return all nodes in the graph.
 
         Parameters

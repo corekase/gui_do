@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Sequence, Tuple
+from typing import Tuple
+from collections.abc import Sequence
 
 from pygame import Rect
 
@@ -30,7 +31,7 @@ class CellCaretLayout:
         cell_width: int,
         cell_height: int,
         columns: int,
-        cell_sizes: Sequence[Tuple[int, int]] | None = None,
+        cell_sizes: Sequence[tuple[int, int]] | None = None,
         cell_gap_x: int = 0,
         cell_gap_y: int = 0,
         item_gap_x: int = 0,
@@ -112,7 +113,7 @@ class CellCaretLayout:
         *,
         col: int | None = None,
         row: int | None = None,
-        padding: int | Tuple[int, int] | Tuple[int, int, int, int] = 0,
+        padding: int | tuple[int, int] | tuple[int, int, int, int] = 0,
     ) -> Rect:
         """Return an inset content rect for a cell, suitable for nested layout managers."""
         left, top, right, bottom = self._normalize_padding(padding)
@@ -130,7 +131,7 @@ class CellCaretLayout:
         *,
         col: int | None = None,
         row: int | None = None,
-        padding: int | Tuple[int, int] | Tuple[int, int, int, int] = 0,
+        padding: int | tuple[int, int] | tuple[int, int, int, int] = 0,
     ) -> Rect:
         """Bind a layout manager's anchor bounds to a cell content rect and return that rect."""
         content = self.cell_content_rect(col=col, row=row, padding=padding)
@@ -287,7 +288,7 @@ class CellCaretLayout:
         content_bottom: int,
         preferred_width: int,
         item_gap_y: int,
-    ) -> tuple["CellCaretLayout", int, int, int]:
+    ) -> tuple[CellCaretLayout, int, int, int]:
         """Create a single-column stack aligned to a flow anchor and return stack + geometry."""
         anchor_rect = resolve_rect(anchor)
         col_x = int(anchor_rect.left)
@@ -353,7 +354,7 @@ class CellCaretLayout:
             return Rect(self._cell_rects[self._cell_index])
         return self.cell_rect(self._col, self._row)
 
-    def _build_variable_cell_rects(self, cell_sizes: Sequence[Tuple[int, int]] | None) -> None:
+    def _build_variable_cell_rects(self, cell_sizes: Sequence[tuple[int, int]] | None) -> None:
         assert cell_sizes is not None
         x = self.bounds.left
         y = self.bounds.top
@@ -390,8 +391,8 @@ class CellCaretLayout:
 
     @staticmethod
     def _normalize_padding(
-        padding: int | Tuple[int, int] | Tuple[int, int, int, int]
-    ) -> Tuple[int, int, int, int]:
+        padding: int | tuple[int, int] | tuple[int, int, int, int]
+    ) -> tuple[int, int, int, int]:
         if isinstance(padding, int):
             value = max(0, int(padding))
             return value, value, value, value

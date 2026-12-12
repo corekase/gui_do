@@ -29,7 +29,7 @@ Automated tests enforce the boundary using AST import inspection:
 Run command:
 
 ```bash
-python -m pytest -q tests/test_boundary_contracts.py
+python -m unittest tests.test_boundary_contracts
 ```
 
 ## Related Documents

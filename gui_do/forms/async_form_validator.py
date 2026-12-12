@@ -57,7 +57,8 @@ Usage::
 from __future__ import annotations
 
 import threading
-from typing import Callable, List, Optional, Tuple, TYPE_CHECKING
+from typing import List, Optional, Tuple, TYPE_CHECKING
+from collections.abc import Callable
 
 from ..data.presentation_model import ObservableValue
 
@@ -65,7 +66,7 @@ if TYPE_CHECKING:
     from ..forms.form_model import FormField
 
 # A ValidationRule: callable(value) -> Optional[str] (None = valid).
-ValidationRule = Callable[[object], Optional[str]]
+ValidationRule = Callable[[object], str | None]
 
 
 # ---------------------------------------------------------------------------
@@ -94,20 +95,20 @@ class AsyncFieldValidator:
     def __init__(
         self,
         *,
-        field: "FormField",
-        local_rules: Optional[List[ValidationRule]] = None,
-        async_check: Optional[Callable[[object], Optional[str]]] = None,
+        field: FormField,
+        local_rules: list[ValidationRule] | None = None,
+        async_check: Callable[[object], str | None] | None = None,
         debounce_ms: int = 400,
     ) -> None:
         self._field = field
-        self._local_rules: List[ValidationRule] = list(local_rules or [])
+        self._local_rules: list[ValidationRule] = list(local_rules or [])
         self._async_check = async_check
         self._debounce_s: float = max(0.0, int(debounce_ms)) / 1000.0
 
         # Observable state (mutated on the main thread only)
         self.is_validating: ObservableValue[bool] = ObservableValue(False)
-        self.async_error: ObservableValue[Optional[str]] = ObservableValue(None)
-        self.local_error: ObservableValue[Optional[str]] = ObservableValue(None)
+        self.async_error: ObservableValue[str | None] = ObservableValue(None)
+        self.local_error: ObservableValue[str | None] = ObservableValue(None)
 
         # Debounce elapsed timer
         self._time_since_change: float = 0.0
@@ -115,7 +116,7 @@ class AsyncFieldValidator:
 
         # Thread-safe result slot: (generation, result_or_error, is_error)
         self._result_lock = threading.Lock()
-        self._result_slot: Optional[Tuple[int, object, bool]] = None
+        self._result_slot: tuple[int, object, bool] | None = None
 
         # Generation counter for stale-response rejection
         self._generation: int = 0
@@ -255,8 +256,8 @@ class AsyncFormValidator:
         The field validators to manage.
     """
 
-    def __init__(self, field_validators: List[AsyncFieldValidator]) -> None:
-        self._validators: List[AsyncFieldValidator] = list(field_validators)
+    def __init__(self, field_validators: list[AsyncFieldValidator]) -> None:
+        self._validators: list[AsyncFieldValidator] = list(field_validators)
         self.is_any_validating: ObservableValue[bool] = ObservableValue(False)
 
         # Subscribe each validator's is_validating to update aggregate

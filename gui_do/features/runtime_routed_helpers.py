@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 
 def _apply_logic_bindings(feature, logic_bindings) -> None:
@@ -44,11 +45,11 @@ class RoutedFeatureLifecycleBuilder:
     def __init__(self) -> None:
         self._companions: list[Callable[[], Any]] = []
 
-    def add_companion(self, companion_provider: Callable[[], Any]) -> "RoutedFeatureLifecycleBuilder":
+    def add_companion(self, companion_provider: Callable[[], Any]) -> RoutedFeatureLifecycleBuilder:
         self._companions.append(companion_provider)
         return self
 
-    def extend(self, companion_providers) -> "RoutedFeatureLifecycleBuilder":
+    def extend(self, companion_providers) -> RoutedFeatureLifecycleBuilder:
         for companion_provider in companion_providers:
             self.add_companion(companion_provider)
         return self
@@ -83,7 +84,7 @@ class EventSubscriptionSpecBuilder:
         topic: str,
         handler,
         scope: str | None = None,
-    ) -> "EventSubscriptionSpecBuilder":
+    ) -> EventSubscriptionSpecBuilder:
         self._subscriptions.append(
             {
                 "attr_name": attr_name,
@@ -99,7 +100,7 @@ class EventSubscriptionSpecBuilder:
 
 
 __all__ = [
-    "configure_routed_feature_runtime",
-    "RoutedFeatureLifecycleBuilder",
     "EventSubscriptionSpecBuilder",
+    "RoutedFeatureLifecycleBuilder",
+    "configure_routed_feature_runtime",
 ]

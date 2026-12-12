@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from ..controls.composite.overlay_panel_control import OverlayPanelControl
 
 
-def _wrap_text(font, text: str, max_width: int) -> List[str]:
+def _wrap_text(font, text: str, max_width: int) -> list[str]:
     raw = str(text or "").strip()
     if not raw:
         return [""]
@@ -52,7 +52,7 @@ def _wrap_text(font, text: str, max_width: int) -> List[str]:
     words = raw.split()
     if not words:
         return [raw]
-    lines: List[str] = []
+    lines: list[str] = []
     current = words[0]
     for word in words[1:]:
         candidate = f"{current} {word}"
@@ -84,7 +84,7 @@ def _font_line_height(font) -> int:
 class _ShortcutHelpPanel:
     """Internal overlay panel that renders shortcut sections with wrapped text."""
 
-    def __init__(self, control_id: str, rect: Rect, sections: List["ShortcutSection"]) -> None:
+    def __init__(self, control_id: str, rect: Rect, sections: list[ShortcutSection]) -> None:
         from ..controls.composite.overlay_panel_control import OverlayPanelControl
 
         self._base = OverlayPanelControl(control_id, rect)
@@ -225,7 +225,7 @@ class ShortcutSection:
         Ordered list of shortcut entries in this section.
     """
     title: str
-    entries: List[ShortcutEntry] = field(default_factory=list)
+    entries: list[ShortcutEntry] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -257,12 +257,12 @@ class ShortcutHelpOverlay:
 
     def __init__(
         self,
-        overlay_manager: "OverlayManager",
+        overlay_manager: OverlayManager,
         app=None,
-        action_registry: Optional["ActionRegistry"] = None,
-        key_chord_manager: Optional["KeyChordManager"] = None,
+        action_registry: ActionRegistry | None = None,
+        key_chord_manager: KeyChordManager | None = None,
         *,
-        overlay_rect: Optional[Rect] = None,
+        overlay_rect: Rect | None = None,
         overlay_id: str = _OVERLAY_ID,
         manual_shortcut_lines: tuple[str, ...] = (),
         manual_section_title: str = "Keyboard",
@@ -277,7 +277,7 @@ class ShortcutHelpOverlay:
         self._key_chord_manager = key_chord_manager
         self._rect = overlay_rect or Rect(100, 80, 600, 440)
         self._overlay_id = overlay_id
-        self._handle: Optional["OverlayHandle"] = None
+        self._handle: OverlayHandle | None = None
         self._saved_focus_node = None
         self._pending_focus_restore = False
         self._manual_shortcut_lines = tuple(str(line) for line in manual_shortcut_lines)
@@ -347,7 +347,7 @@ class ShortcutHelpOverlay:
     # ------------------------------------------------------------------
 
     @property
-    def sections(self) -> List[ShortcutSection]:
+    def sections(self) -> list[ShortcutSection]:
         """Build and return the structured shortcut data.
 
         Sections are sorted alphabetically by title; the *General* section
@@ -369,14 +369,14 @@ class ShortcutHelpOverlay:
             return [manual_section]
 
         # Build chord display map: action_id → display string
-        chord_map: Dict[str, str] = {}
+        chord_map: dict[str, str] = {}
         if self._key_chord_manager is not None:
             for chord, action_name in self._key_chord_manager._chords:
                 if action_name not in chord_map:
                     chord_map[action_name] = _format_chord(chord)
 
         # Build sections from action registry
-        section_map: Dict[str, ShortcutSection] = {}
+        section_map: dict[str, ShortcutSection] = {}
         if self._action_registry is not None:
             for desc in self._action_registry.descriptors():
                 category = desc.category or "General"
@@ -444,10 +444,10 @@ class ShortcutHelpOverlay:
         others = [s for s in sorted_sections if s.title != manual_title]
         return manual_only + others
 
-    def _manual_section(self) -> Optional[ShortcutSection]:
+    def _manual_section(self) -> ShortcutSection | None:
         if not self._manual_shortcut_lines:
             return None
-        entries: List[ShortcutEntry] = []
+        entries: list[ShortcutEntry] = []
         for line in self._manual_shortcut_lines:
             text = str(line).strip()
             if not text:
@@ -470,7 +470,7 @@ class ShortcutHelpOverlay:
     # Panel builder
     # ------------------------------------------------------------------
 
-    def _build_panel(self, sections: List[ShortcutSection]) -> "OverlayPanelControl":  # type: ignore[return]
+    def _build_panel(self, sections: list[ShortcutSection]) -> OverlayPanelControl:  # type: ignore[return]
         """Create an :class:`~gui_do.OverlayPanelControl` rendering the shortcut help."""
         return _ShortcutHelpPanel(self._overlay_id, self._rect, sections)  # type: ignore[return-value]
 
@@ -531,7 +531,7 @@ class ShortcutHelpOverlay:
                 return False
         return True
 
-    def _fit_rect_height_to_sections(self, sections: List[ShortcutSection]) -> None:
+    def _fit_rect_height_to_sections(self, sections: list[ShortcutSection]) -> None:
         width = max(120, int(self._rect.width))
         if not pygame.font.get_init():
             pygame.font.init()
@@ -595,7 +595,7 @@ class ShortcutHelpOverlay:
 # ---------------------------------------------------------------------------
 
 
-def _format_chord(chord: "KeyChord") -> str:  # type: ignore[name-defined]
+def _format_chord(chord: KeyChord) -> str:  # type: ignore[name-defined]
     """Return a human-readable string for *chord* (e.g. ``"Ctrl+K, Ctrl+C"``)."""
     import pygame
 

@@ -59,18 +59,18 @@ class NotificationCenter:
 
     def __init__(
         self,
-        event_bus: Optional["EventBus"] = None,
+        event_bus: EventBus | None = None,
         *,
         max_records: int = 500,
     ) -> None:
-        self._event_bus: Optional["EventBus"] = event_bus
+        self._event_bus: EventBus | None = event_bus
         self._max_records: int = max(1, int(max_records))
-        self._subscriptions: List[str] = []  # unsubscribe tokens / topic keys
+        self._subscriptions: list[str] = []  # unsubscribe tokens / topic keys
         self._severity_map: dict[str, ToastSeverity] = {}
         self._title_map: dict[str, str] = {}
         # Public reactive state
-        self._records_list: List[NotificationRecord] = []
-        self.records: ObservableValue[List[NotificationRecord]] = ObservableValue([])
+        self._records_list: list[NotificationRecord] = []
+        self.records: ObservableValue[list[NotificationRecord]] = ObservableValue([])
         self.unread_count: ObservableValue[int] = ObservableValue(0)
 
     # ------------------------------------------------------------------
@@ -143,7 +143,7 @@ class NotificationCenter:
         self.unread_count.value = 0
 
     @property
-    def all_records(self) -> List[NotificationRecord]:
+    def all_records(self) -> list[NotificationRecord]:
         """Return a snapshot of all records (newest first)."""
         return list(self._records_list)
 

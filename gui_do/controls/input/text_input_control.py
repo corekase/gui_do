@@ -1,7 +1,8 @@
 """Single-line text input control with cursor, selection, masking, and IME support."""
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING, Tuple
+from typing import Optional, TYPE_CHECKING, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -100,7 +101,7 @@ class TextInputControl(AbstractTextInputControl):
         self._display_mapping_cache = (display_to_raw, raw_to_display)
         return self._display_mapping_cache
 
-    def __init__(self, control_id: str, rect: Rect, value: str = "", placeholder: str = "", max_length: Optional[int] = None, masked: bool = False, on_change: Optional[Callable[[str], None]] = None, on_submit: Optional[Callable[[str], None]] = None, input_filter: Optional[Callable[[str], str]] = None, font_role: str = "body", display_value_provider: Optional[Callable[[], str]] = None) -> None:
+    def __init__(self, control_id: str, rect: Rect, value: str = "", placeholder: str = "", max_length: int | None = None, masked: bool = False, on_change: Callable[[str], None] | None = None, on_submit: Callable[[str], None] | None = None, input_filter: Callable[[str], str] | None = None, font_role: str = "body", display_value_provider: Callable[[], str] | None = None) -> None:
         super().__init__(control_id, rect)
         self._value = str(value)
         self._placeholder = str(placeholder)
@@ -122,7 +123,7 @@ class TextInputControl(AbstractTextInputControl):
         self._prefix_width_cache: dict[int, int] = {}
     _FONT_SCALE: float = 1.25   # 20/16 — slightly larger for text input legibility
 
-    def get_char_index_at_pixel(self, x: int, y: Optional[int] = None, theme=None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme=None) -> int:
         """Map pixel x to logical (raw) caret index using formatter-aware mapping."""
         font = self._get_font(theme)
         display = self._get_display_value()
@@ -160,7 +161,7 @@ class TextInputControl(AbstractTextInputControl):
                 return raw_idx
         return 0
 
-    def get_pixel_for_char_index(self, index: int, theme=None) -> Tuple[int, int]:
+    def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
         font = self._get_font(theme)
         display = self._get_display_value()
         _, raw_to_display = self._build_display_raw_mapping()
@@ -168,7 +169,7 @@ class TextInputControl(AbstractTextInputControl):
         px, _ = font.text_size(display[:disp_idx])
         return (self.rect.left + _H_PADDING - self._scroll_offset_px + px, self.rect.top)
 
-    def _get_font(self, theme) -> Optional["pygame.font.Font"]:
+    def _get_font(self, theme) -> pygame.font.Font | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
         return None
@@ -219,7 +220,7 @@ class TextInputControl(AbstractTextInputControl):
         return self._cursor_pos
 
     @property
-    def selection_range(self) -> Tuple[int, int]:
+    def selection_range(self) -> tuple[int, int]:
         """Return (start, end) of selection. start == end means no selection."""
         if self._sel_anchor is None or self._sel_active is None:
             return (self._cursor_pos, self._cursor_pos)
@@ -262,7 +263,7 @@ class TextInputControl(AbstractTextInputControl):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -338,7 +339,7 @@ class TextInputControl(AbstractTextInputControl):
             return False
         return True
 
-    def _handle_key(self, key: int, ctrl: bool, shift: bool, app: "GuiApplication", theme=None) -> bool:
+    def _handle_key(self, key: int, ctrl: bool, shift: bool, app: GuiApplication, theme=None) -> bool:
         if ctrl:
             if key == pygame.K_a:
                 self.select_all()
@@ -533,7 +534,7 @@ class TextInputControl(AbstractTextInputControl):
     # Intrinsic sizing
     # ------------------------------------------------------------------
 
-    def preferred_size(self, available_width: int = -1, available_height: int = -1) -> "tuple[int, int]":  # type: ignore[override]
+    def preferred_size(self, available_width: int = -1, available_height: int = -1) -> tuple[int, int]:  # type: ignore[override]
         """Return the natural height of a single text-input row.
 
         The control is not height-constrained by content so the preferred
@@ -547,7 +548,7 @@ class TextInputControl(AbstractTextInputControl):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self._visible:
             return
         # Background

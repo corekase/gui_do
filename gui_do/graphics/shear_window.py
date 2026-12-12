@@ -22,8 +22,8 @@ class ShearWindowController:
 
         self.active = False
         self.dragging = False
-        self.anchor: Optional[tuple[int, int]] = None
-        self._prev_mouse_pos: Optional[tuple[int, int]] = None
+        self.anchor: tuple[int, int] | None = None
+        self._prev_mouse_pos: tuple[int, int] | None = None
 
         self._pool_acquired = False
         self._acquire_surface_pool()
@@ -35,7 +35,7 @@ class ShearWindowController:
         # while preserving high-fidelity deformation on faster systems.
         self._auto_quality_level = 0  # 0=high, 1=balanced, 2=performance
         self._auto_quality_hold_frames = 0
-        self._auto_render_ms_ema: Optional[float] = None
+        self._auto_render_ms_ema: float | None = None
         self._auto_render_ema_alpha = 0.22
         self._auto_degrade_threshold_ms = (2.2, 3.4)
         self._auto_upgrade_threshold_ms = (0.0, 1.4, 2.3)
@@ -118,11 +118,11 @@ class ShearWindowController:
         )
 
     @property
-    def buffer(self) -> Optional[pygame.Surface]:
+    def buffer(self) -> pygame.Surface | None:
         return WindowEffectScratchPad.get_surface(self._BUFFER_SLOT)
 
     @buffer.setter
-    def buffer(self, value: Optional[pygame.Surface]) -> None:
+    def buffer(self, value: pygame.Surface | None) -> None:
         WindowEffectScratchPad.set_surface(self._BUFFER_SLOT, value)
 
     @property
@@ -130,11 +130,11 @@ class ShearWindowController:
         return WindowEffectScratchPad.get_size(self._BUFFER_SLOT)
 
     @property
-    def _scratch(self) -> Optional[pygame.Surface]:
+    def _scratch(self) -> pygame.Surface | None:
         return WindowEffectScratchPad.get_surface(self._SCRATCH_SLOT)
 
     @_scratch.setter
-    def _scratch(self, value: Optional[pygame.Surface]) -> None:
+    def _scratch(self, value: pygame.Surface | None) -> None:
         WindowEffectScratchPad.set_surface(self._SCRATCH_SLOT, value)
 
     @property
@@ -314,7 +314,7 @@ class ShearWindowController:
         distort_per_band = float(max_shear_extent) / float(max(1, num_bands))
         return h <= 240 and distort_per_band > 2.0
 
-    def start_drag(self, mouse_pos, surface: Optional[pygame.Surface] = None):
+    def start_drag(self, mouse_pos, surface: pygame.Surface | None = None):
         self.active = True
         self.dragging = True
         self._prev_mouse_pos = mouse_pos
@@ -455,7 +455,7 @@ class ShearWindowController:
             self._drag_start_handover_active = False
             self._drag_start_blend = 1.0
 
-    def end_drag(self, mouse_pos: Optional[tuple[int, int]] = None, *, blocked: bool = False):
+    def end_drag(self, mouse_pos: tuple[int, int] | None = None, *, blocked: bool = False):
         if mouse_pos is not None and self.active and self.dragging:
             # Fold the release-point mouse sample into drag state so settle starts
             # from the exact final direction/velocity envelope.
@@ -662,7 +662,7 @@ class ShearWindowController:
         drag_handover_blend = max(0.0, min(1.0, self._release_drag_shear_blend))
         return drag_idle_settle_blend, drag_handover_blend
 
-    def _current_shear_factors(self, w: int, h: int, *, capture_drag_frame: bool) -> Optional[tuple[float, float, float, float, float, float, float]]:
+    def _current_shear_factors(self, w: int, h: int, *, capture_drag_frame: bool) -> tuple[float, float, float, float, float, float, float] | None:
         disp_mag = min(self.max_distort_px, math.hypot(self._disp[0], self._disp[1]))
         if disp_mag < 0.001:
             return None
@@ -708,7 +708,7 @@ class ShearWindowController:
         drag_idle_settle_blend: float,
         shear_release_blend: float,
         drag_handover_blend: float,
-        local_bounds: Optional[pygame.Rect] = None,
+        local_bounds: pygame.Rect | None = None,
     ) -> None:
         tile_h, tile_w, overlap_px, _ = self._current_quality_params()
         tile_h, tile_w, overlap_px = self._scaled_quality_for_window(w, h, tile_h, tile_w, overlap_px)
@@ -799,7 +799,7 @@ class ShearWindowController:
         self,
         surface: pygame.Surface,
         overlay: pygame.Surface,
-        local_bounds: Optional[pygame.Rect] = None,
+        local_bounds: pygame.Rect | None = None,
     ) -> bool:
         if not self.active:
             return False

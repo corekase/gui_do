@@ -102,16 +102,16 @@ class FeatureOperationHandle:
     """Mutable handle tracking the lifecycle of one operation request."""
 
     __slots__ = (
-        "request_id",
-        "operation_name",
-        "status",
-        "result",
-        "error",
-        "progress",
         "_bus",
+        "error",
+        "operation_name",
+        "progress",
+        "request_id",
+        "result",
+        "status",
     )
 
-    def __init__(self, bus: "FeatureOperationBus", operation_name: str) -> None:
+    def __init__(self, bus: FeatureOperationBus, operation_name: str) -> None:
         self.request_id = uuid4().hex
         self.operation_name = str(operation_name)
         self.status = "pending"
@@ -148,12 +148,12 @@ class FeatureOperationContext:
     """Execution context passed to operation handlers."""
 
     __slots__ = (
+        "_deferred",
+        "attempt_index",
         "feature",
+        "handle",
         "host",
         "runtime_scope",
-        "handle",
-        "attempt_index",
-        "_deferred",
     )
 
     def __init__(self, *, feature, host, runtime_scope: FeatureRuntimeScope | None, handle: FeatureOperationHandle, attempt_index: int) -> None:

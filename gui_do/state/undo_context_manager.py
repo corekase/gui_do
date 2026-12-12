@@ -48,7 +48,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Callable, Dict, List, Optional, TYPE_CHECKING
+from typing import Dict, List, Optional, TYPE_CHECKING
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..state.command_history import CommandHistory
@@ -69,18 +70,18 @@ class UndoContextManager:
         after the first :meth:`register` call for that key.
     """
 
-    def __init__(self, *, default_key: Optional[str] = None) -> None:
-        self._stacks: Dict[str, "CommandHistory"] = {}
-        self._active_key: Optional[str] = None
+    def __init__(self, *, default_key: str | None = None) -> None:
+        self._stacks: dict[str, CommandHistory] = {}
+        self._active_key: str | None = None
         self._default_key = default_key
-        self._subscribers: List[Callable[[Optional[str]], None]] = []
+        self._subscribers: list[Callable[[str | None], None]] = []
 
     # ------------------------------------------------------------------
     # Registration
     # ------------------------------------------------------------------
 
     def register(
-        self, key: str, history: "CommandHistory", *, make_active: bool = False
+        self, key: str, history: CommandHistory, *, make_active: bool = False
     ) -> None:
         """Register *history* under *key*.
 
@@ -115,7 +116,7 @@ class UndoContextManager:
     # Activation
     # ------------------------------------------------------------------
 
-    def set_active(self, key: Optional[str]) -> None:
+    def set_active(self, key: str | None) -> None:
         """Activate the stack identified by *key*.
 
         Passing ``None`` deactivates all contexts (undo/redo becomes no-op).
@@ -131,12 +132,12 @@ class UndoContextManager:
             self._notify()
 
     @property
-    def active_key(self) -> Optional[str]:
+    def active_key(self) -> str | None:
         """The currently active context key, or ``None``."""
         return self._active_key
 
     @property
-    def active(self) -> Optional["CommandHistory"]:
+    def active(self) -> CommandHistory | None:
         """The currently active :class:`~gui_do.CommandHistory`, or ``None``."""
         if self._active_key is None:
             return None
@@ -184,11 +185,11 @@ class UndoContextManager:
     # Lookup
     # ------------------------------------------------------------------
 
-    def get(self, key: str) -> Optional["CommandHistory"]:
+    def get(self, key: str) -> CommandHistory | None:
         """Return the :class:`~gui_do.CommandHistory` for *key*, or ``None``."""
         return self._stacks.get(str(key))
 
-    def registered_keys(self) -> List[str]:
+    def registered_keys(self) -> list[str]:
         """Sorted list of all registered context keys."""
         return sorted(self._stacks.keys())
 
@@ -203,7 +204,7 @@ class UndoContextManager:
     # ------------------------------------------------------------------
 
     def subscribe_context_change(
-        self, callback: Callable[[Optional[str]], None]
+        self, callback: Callable[[str | None], None]
     ) -> Callable[[], None]:
         """Register *callback* to be notified when the active key changes.
 

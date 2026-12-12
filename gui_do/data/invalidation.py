@@ -10,10 +10,10 @@ class InvalidationTracker:
 
     def __init__(self) -> None:
         self._full_redraw = True
-        self._dirty_rects: List = []
-        self._screen_size: Optional[Tuple[int, int]] = None
+        self._dirty_rects: list = []
+        self._screen_size: tuple[int, int] | None = None
 
-    def set_screen_size(self, size: Tuple[int, int]) -> None:
+    def set_screen_size(self, size: tuple[int, int]) -> None:
         """Register screen dimensions for full-rect promotion check."""
         self._screen_size = (int(size[0]), int(size[1]))
 
@@ -43,7 +43,7 @@ class InvalidationTracker:
         self._full_redraw = False
         self._dirty_rects.clear()
 
-    def merge_dirty_rects(self) -> List:
+    def merge_dirty_rects(self) -> list:
         """Return a merged list of dirty rects (union overlapping rects).
 
         Sorts by (y, x) then performs a single greedy sweep, unioning each
@@ -53,7 +53,7 @@ class InvalidationTracker:
         if not self._dirty_rects:
             return []
         rects = sorted(self._dirty_rects, key=lambda r: (r.y, r.x))
-        merged: List = [PygameRect(rects[0])]
+        merged: list = [PygameRect(rects[0])]
         for r in rects[1:]:
             last = merged[-1]
             if last.colliderect(r):

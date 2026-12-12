@@ -7,7 +7,8 @@ source (for example another layout manager's computed slot).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Protocol, Union, runtime_checkable
+from typing import Protocol, Union, runtime_checkable
+from collections.abc import Callable
 
 from pygame import Rect
 
@@ -59,13 +60,13 @@ class LayoutRect:
     _resolver: Callable[[], Rect]
 
     @classmethod
-    def from_source(cls, source: RectSource) -> "LayoutRect":
+    def from_source(cls, source: RectSource) -> LayoutRect:
         return cls(lambda: resolve_rect(source))
 
     def resolve_layout_rect(self) -> Rect:
         return Rect(self._resolver())
 
-    def inset(self, padding: int | tuple[int, int] | tuple[int, int, int, int]) -> "LayoutRect":
+    def inset(self, padding: int | tuple[int, int] | tuple[int, int, int, int]) -> LayoutRect:
         left, top, right, bottom = _normalize_padding(padding)
 
         def _resolve() -> Rect:

@@ -65,11 +65,11 @@ class CanvasViewport:
     def __init__(
         self,
         *,
-        content_size: Tuple[int, int] = (1024, 1024),
+        content_size: tuple[int, int] = (1024, 1024),
         min_scale: float = 0.05,
         max_scale: float = 32.0,
         initial_scale: float = 1.0,
-        initial_offset: Tuple[float, float] = (0.0, 0.0),
+        initial_offset: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         self._content_w: int = max(1, int(content_size[0]))
         self._content_h: int = max(1, int(content_size[1]))
@@ -89,12 +89,12 @@ class CanvasViewport:
         return self._scale
 
     @property
-    def offset(self) -> Tuple[float, float]:
+    def offset(self) -> tuple[float, float]:
         """Current pan offset in screen pixels (content origin → screen origin)."""
         return (self._offset_x, self._offset_y)
 
     @property
-    def content_size(self) -> Tuple[int, int]:
+    def content_size(self) -> tuple[int, int]:
         """Content dimensions in pixels."""
         return (self._content_w, self._content_h)
 
@@ -110,14 +110,14 @@ class CanvasViewport:
     # Coordinate transforms
     # ------------------------------------------------------------------
 
-    def to_canvas(self, screen_pos: Tuple[float, float]) -> Tuple[float, float]:
+    def to_canvas(self, screen_pos: tuple[float, float]) -> tuple[float, float]:
         """Convert a *screen_pos* (relative to canvas rect) to content coordinates."""
         return (
             (float(screen_pos[0]) - self._offset_x) / self._scale,
             (float(screen_pos[1]) - self._offset_y) / self._scale,
         )
 
-    def to_screen(self, canvas_pos: Tuple[float, float]) -> Tuple[float, float]:
+    def to_screen(self, canvas_pos: tuple[float, float]) -> tuple[float, float]:
         """Convert a *canvas_pos* (content space) to screen coordinates."""
         return (
             float(canvas_pos[0]) * self._scale + self._offset_x,
@@ -128,12 +128,12 @@ class CanvasViewport:
     # Mutation
     # ------------------------------------------------------------------
 
-    def pan(self, delta: Tuple[float, float]) -> None:
+    def pan(self, delta: tuple[float, float]) -> None:
         """Shift the viewport by *delta* screen pixels."""
         self._offset_x += float(delta[0])
         self._offset_y += float(delta[1])
 
-    def zoom_at(self, anchor: Tuple[float, float], factor: float) -> None:
+    def zoom_at(self, anchor: tuple[float, float], factor: float) -> None:
         """Zoom by *factor* keeping *anchor* (screen-space point) fixed in content space.
 
         The content point under *anchor* stays at the same screen position
@@ -159,7 +159,7 @@ class CanvasViewport:
         self,
         scale: float,
         *,
-        anchor: Optional[Tuple[float, float]] = None,
+        anchor: tuple[float, float] | None = None,
     ) -> None:
         """Set the absolute zoom *scale*, optionally anchored at a screen point."""
         new_scale = max(self._min_scale, min(self._max_scale, float(scale)))
@@ -174,7 +174,7 @@ class CanvasViewport:
         else:
             self._scale = new_scale
 
-    def set_offset(self, offset: Tuple[float, float]) -> None:
+    def set_offset(self, offset: tuple[float, float]) -> None:
         """Set absolute pan offset in screen pixels."""
         self._offset_x = float(offset[0])
         self._offset_y = float(offset[1])
@@ -187,7 +187,7 @@ class CanvasViewport:
 
     def fit_content(
         self,
-        viewport_size: Tuple[int, int],
+        viewport_size: tuple[int, int],
         *,
         padding: int = 0,
     ) -> None:

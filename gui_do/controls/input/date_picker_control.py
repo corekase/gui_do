@@ -4,7 +4,8 @@ from __future__ import annotations
 import calendar
 from collections import OrderedDict
 from datetime import date
-from typing import Callable, Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -50,10 +51,10 @@ class DatePickerControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        value: Optional[date] = None,
-        min_date: Optional[date] = None,
-        max_date: Optional[date] = None,
-        on_change: Optional[Callable[[date], None]] = None,
+        value: date | None = None,
+        min_date: date | None = None,
+        max_date: date | None = None,
+        on_change: Callable[[date], None] | None = None,
         font_role: str = "body",
     ) -> None:
         super().__init__(control_id, rect)
@@ -69,8 +70,8 @@ class DatePickerControl(UiNode):
         # Hover state
         self._btn_hovered = False
         self._field_hovered = False
-        self._cal_hovered_day: Optional[int] = None   # 1-based or None
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
+        self._cal_hovered_day: int | None = None   # 1-based or None
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
         self.tab_index = 0
 
     # ------------------------------------------------------------------
@@ -144,7 +145,7 @@ class DatePickerControl(UiNode):
         self._open = False
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self._open = False
             return False
@@ -192,7 +193,7 @@ class DatePickerControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)
@@ -328,7 +329,7 @@ class DatePickerControl(UiNode):
             self._nav_month += 1
         self.invalidate()
 
-    def _pos_to_day(self, pos: tuple, cal_rect: Rect, fonts) -> Optional[int]:
+    def _pos_to_day(self, pos: tuple, cal_rect: Rect, fonts) -> int | None:
         """Return the 1-based day under ``pos``, or ``None``."""
         font_size = fonts.scaled_size(_FONT_SCALE) if fonts else 14
         header_h = max(20, round(font_size * _CAL_HEADER_H_RATIO))
@@ -350,7 +351,7 @@ class DatePickerControl(UiNode):
         day = cal_matrix[row][col]
         return day if day != 0 else None
 
-    def _draw_calendar(self, surface: "pygame.Surface", theme: "ColorTheme", fonts) -> None:
+    def _draw_calendar(self, surface: pygame.Surface, theme: ColorTheme, fonts) -> None:
         font_size = fonts.scaled_size(_FONT_SCALE)
         cr = self._calendar_rect(fonts)
         header_h = max(20, round(font_size * _CAL_HEADER_H_RATIO))
@@ -411,7 +412,7 @@ class DatePickerControl(UiNode):
                 if is_today and not is_selected:
                     pygame.draw.rect(surface, theme.highlight, cell_rect, 1)
 
-    def _get_cached_text_surface(self, font, text: str, color) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
         cache_key = (
             self._font_role,
             font.point_size,

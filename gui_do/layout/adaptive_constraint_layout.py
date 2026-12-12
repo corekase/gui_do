@@ -12,16 +12,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional, Sequence, Dict, List
+from typing import Optional, Dict, List
+from collections.abc import Sequence
 
 from pygame import Rect
 
 __all__ = [
-    "ConstraintAttr",
-    "LayoutConstraint",
-    "ConstraintSet",
-    "ConstraintLayoutEngine",
     "AdaptivePolicy",
+    "ConstraintAttr",
+    "ConstraintLayoutEngine",
+    "ConstraintSet",
+    "LayoutConstraint",
 ]
 
 
@@ -107,7 +108,7 @@ class ConstraintSet:
     """
 
     def __init__(self) -> None:
-        self._constraints: List[LayoutConstraint] = []
+        self._constraints: list[LayoutConstraint] = []
 
     def add(self, constraint: LayoutConstraint) -> None:
         """Add *constraint*, detecting and handling conflicts.
@@ -139,12 +140,12 @@ class ConstraintSet:
             if not (c.target_id == target_id and c.attribute == attribute)
         ]
 
-    def for_target(self, target_id: str) -> List[LayoutConstraint]:
+    def for_target(self, target_id: str) -> list[LayoutConstraint]:
         """Return all constraints for *target_id*."""
         return [c for c in self._constraints if c.target_id == target_id]
 
     @property
-    def all_constraints(self) -> List[LayoutConstraint]:
+    def all_constraints(self) -> list[LayoutConstraint]:
         return list(self._constraints)
 
     def __len__(self) -> int:
@@ -181,7 +182,7 @@ class ConstraintLayoutEngine:
     """
 
     def __init__(self) -> None:
-        self._initial_rects: Dict[str, Rect] = {}
+        self._initial_rects: dict[str, Rect] = {}
 
     def set_initial_rect(self, target_id: str, rect: Rect) -> None:
         """Set the fallback rect for *target_id*."""
@@ -191,14 +192,14 @@ class ConstraintLayoutEngine:
         self,
         constraint_set: ConstraintSet,
         container: Rect,
-    ) -> Dict[str, Rect]:
+    ) -> dict[str, Rect]:
         """Solve all constraints in *constraint_set* against *container*.
 
         Returns a dict mapping target IDs to resolved ``pygame.Rect`` objects.
         """
         # Build a per-target group in a single O(m) pass, sorted descending by priority.
         # This replaces the O(K*m) pattern of calling for_target() per target.
-        by_target: Dict[str, list] = {}
+        by_target: dict[str, list] = {}
         for c in constraint_set._constraints:
             bucket = by_target.get(c.target_id)
             if bucket is None:
@@ -211,7 +212,7 @@ class ConstraintLayoutEngine:
         # Collect all target IDs (constraints + initial rects)
         target_ids = by_target.keys() | self._initial_rects.keys()
 
-        results: Dict[str, Rect] = {}
+        results: dict[str, Rect] = {}
 
         for tid in sorted(target_ids):
             base = self._initial_rects.get(tid, Rect(0, 0, 0, 0)).copy()
@@ -270,7 +271,7 @@ class AdaptivePolicy:
 
     name: str
     min_width: int
-    constraints: List[LayoutConstraint] = field(default_factory=list)
+    constraints: list[LayoutConstraint] = field(default_factory=list)
 
     def build_constraint_set(self) -> ConstraintSet:
         """Return a :class:`ConstraintSet` populated with this policy's constraints."""
@@ -283,7 +284,7 @@ class AdaptivePolicy:
 def resolve_adaptive_policy(
     policies: Sequence[AdaptivePolicy],
     container: Rect,
-) -> Optional[AdaptivePolicy]:
+) -> AdaptivePolicy | None:
     """Return the most-specific policy whose ``min_width`` <= container width.
 
     Policies are tried in descending ``min_width`` order.  If *policies* is

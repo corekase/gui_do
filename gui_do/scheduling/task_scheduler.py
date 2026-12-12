@@ -9,7 +9,8 @@ import inspect
 from queue import Empty, Queue
 from threading import Condition, RLock
 from time import perf_counter
-from typing import Any, Callable, Hashable, Optional, Deque, Dict, List, Set
+from typing import Any, Optional, Deque, Dict, List, Set
+from collections.abc import Callable, Hashable
 
 from ..telemetry.telemetry import telemetry_collector
 
@@ -18,16 +19,16 @@ from ..telemetry.telemetry import telemetry_collector
 class TaskEvent:
     operation: str
     task_id: Hashable
-    error: Optional[str] = None
+    error: str | None = None
 
 
 @dataclass
 class _Task:
     task_id: Hashable
     run_callable: Callable[[], Any]
-    message_method: Optional[Callable[[Any], None]]
+    message_method: Callable[[Any], None] | None
     generation: int
-    future: Optional[Future] = None
+    future: Future | None = None
 
 
 @dataclass
@@ -63,23 +64,23 @@ class TaskScheduler:
         self._execution_state_changed = Condition(self._lock)
         self._execution_paused = False
 
-        self._tasks: Dict[Hashable, _Task] = {}
+        self._tasks: dict[Hashable, _Task] = {}
         # _pending and _suspended use insertion-ordered dicts (Python 3.7+) so that
         # membership testing, ordered iteration, and by-key removal are all O(1).
         # The value is always None; only the key matters.
-        self._pending: Dict[Hashable, None] = {}
-        self._suspended: Dict[Hashable, None] = {}
-        self._running: Set[Hashable] = set()
+        self._pending: dict[Hashable, None] = {}
+        self._suspended: dict[Hashable, None] = {}
+        self._running: set[Hashable] = set()
 
-        self._results: Dict[Hashable, Any] = {}
-        self._task_generation: Dict[Hashable, int] = {}
-        self._task_message_counts: Dict[Hashable, int] = {}
+        self._results: dict[Hashable, Any] = {}
+        self._task_generation: dict[Hashable, int] = {}
+        self._task_message_counts: dict[Hashable, int] = {}
 
-        self._task_messages: Deque[_TaskMessage] = deque()
-        self._message_dispatch_limit: Optional[int] = None
-        self._message_dispatch_time_budget_ms: Optional[float] = None
-        self._message_ingest_limit: Optional[int] = 256
-        self._max_queued_messages_per_task: Optional[int] = 768
+        self._task_messages: deque[_TaskMessage] = deque()
+        self._message_dispatch_limit: int | None = None
+        self._message_dispatch_time_budget_ms: float | None = None
+        self._message_ingest_limit: int | None = 256
+        self._max_queued_messages_per_task: int | None = 768
 
         self._incoming_messages: Queue[_TaskMessage] = Queue()
         self._incoming_failures: Queue[_TaskFailure] = Queue()
@@ -90,11 +91,11 @@ class TaskScheduler:
         self._dispatch_decrement_buffer: dict[Hashable, int] = {}
 
         # Keyed by task_id for O(1) insert/remove instead of O(n) list filtering.
-        self._failed_events: Dict[Hashable, TaskEvent] = {}
-        self._finished_events: Dict[Hashable, TaskEvent] = {}
+        self._failed_events: dict[Hashable, TaskEvent] = {}
+        self._finished_events: dict[Hashable, TaskEvent] = {}
 
     @staticmethod
-    def recommended_worker_count(logical_cpus: Optional[int] = None, reserve_for_ui: int = 1, cap: int = 4) -> int:
+    def recommended_worker_count(logical_cpus: int | None = None, reserve_for_ui: int = 1, cap: int = 4) -> int:
         """Return a conservative worker count that keeps capacity for the UI loop."""
         cpu_count = os.cpu_count() if logical_cpus is None else logical_cpus
         try:
@@ -127,7 +128,7 @@ class TaskScheduler:
         task_id: Hashable,
         logic: Callable[..., Any],
         parameters: Any = None,
-        message_method: Optional[Callable[[Any], None]] = None,
+        message_method: Callable[[Any], None] | None = None,
     ) -> None:
         self._validate_task_id(task_id)
         if not callable(logic):
@@ -203,7 +204,7 @@ class TaskScheduler:
                     if task_id in self._tasks and task_id not in self._pending:
                         self._pending[task_id] = None
 
-    def read_suspended(self) -> List[Hashable]:
+    def read_suspended(self) -> list[Hashable]:
         with self._lock:
             return list(self._suspended)
 
@@ -263,7 +264,7 @@ class TaskScheduler:
         with self._lock:
             return len(self._pending) + len(self._running) + len(self._suspended)
 
-    def set_max_queued_messages_per_task(self, max_queued_messages: Optional[int]) -> None:
+    def set_max_queued_messages_per_task(self, max_queued_messages: int | None) -> None:
         if max_queued_messages is not None:
             if not isinstance(max_queued_messages, int):
                 raise ValueError(f"max_queued_messages must be int or None, got: {type(max_queued_messages).__name__}")
@@ -273,11 +274,11 @@ class TaskScheduler:
             self._max_queued_messages_per_task = max_queued_messages
             self._message_slots_changed.notify_all()
 
-    def get_max_queued_messages_per_task(self) -> Optional[int]:
+    def get_max_queued_messages_per_task(self) -> int | None:
         with self._lock:
             return self._max_queued_messages_per_task
 
-    def set_message_dispatch_limit(self, max_messages_per_update: Optional[int]) -> None:
+    def set_message_dispatch_limit(self, max_messages_per_update: int | None) -> None:
         if max_messages_per_update is not None:
             if not isinstance(max_messages_per_update, int):
                 raise ValueError(f"max_messages_per_update must be int or None, got: {type(max_messages_per_update).__name__}")
@@ -286,11 +287,11 @@ class TaskScheduler:
         with self._lock:
             self._message_dispatch_limit = max_messages_per_update
 
-    def get_message_dispatch_limit(self) -> Optional[int]:
+    def get_message_dispatch_limit(self) -> int | None:
         with self._lock:
             return self._message_dispatch_limit
 
-    def set_message_dispatch_time_budget_ms(self, budget_ms: Optional[float]) -> None:
+    def set_message_dispatch_time_budget_ms(self, budget_ms: float | None) -> None:
         if budget_ms is not None:
             if not isinstance(budget_ms, (int, float)):
                 raise ValueError(f"budget_ms must be number or None, got: {type(budget_ms).__name__}")
@@ -299,11 +300,11 @@ class TaskScheduler:
         with self._lock:
             self._message_dispatch_time_budget_ms = None if budget_ms is None else float(budget_ms)
 
-    def get_message_dispatch_time_budget_ms(self) -> Optional[float]:
+    def get_message_dispatch_time_budget_ms(self) -> float | None:
         with self._lock:
             return self._message_dispatch_time_budget_ms
 
-    def set_message_ingest_limit(self, max_messages_per_update: Optional[int]) -> None:
+    def set_message_ingest_limit(self, max_messages_per_update: int | None) -> None:
         if max_messages_per_update is not None:
             if not isinstance(max_messages_per_update, int):
                 raise ValueError(f"max_messages_per_update must be int or None, got: {type(max_messages_per_update).__name__}")
@@ -312,7 +313,7 @@ class TaskScheduler:
         with self._lock:
             self._message_ingest_limit = max_messages_per_update
 
-    def get_message_ingest_limit(self) -> Optional[int]:
+    def get_message_ingest_limit(self) -> int | None:
         with self._lock:
             return self._message_ingest_limit
 
@@ -351,20 +352,20 @@ class TaskScheduler:
     def pop_result(self, task_id: Hashable, default: Any = None) -> Any:
         return self._results.pop(task_id, default)
 
-    def get_finished_events(self) -> List[TaskEvent]:
+    def get_finished_events(self) -> list[TaskEvent]:
         return list(self._finished_events.values())
 
-    def get_finished_tasks(self) -> List[Hashable]:
+    def get_finished_tasks(self) -> list[Hashable]:
         return [event.task_id for event in self._finished_events.values() if event.operation == "finished"]
 
-    def get_failed_events(self) -> List[TaskEvent]:
+    def get_failed_events(self) -> list[TaskEvent]:
         return list(self._failed_events.values())
 
-    def pop_failed_event(self, task_id: Hashable) -> Optional[TaskEvent]:
+    def pop_failed_event(self, task_id: Hashable) -> TaskEvent | None:
         """Remove and return the failed event for *task_id*, if present."""
         return self._failed_events.pop(task_id, None)
 
-    def get_failed_tasks(self) -> List[tuple[Hashable, str]]:
+    def get_failed_tasks(self) -> list[tuple[Hashable, str]]:
         return [(event.task_id, event.error or "") for event in self._failed_events.values() if event.operation == "failed"]
 
     def clear_events(self) -> None:
@@ -377,7 +378,7 @@ class TaskScheduler:
     def clear_failed_tasks(self) -> None:
         self._failed_events.clear()
 
-    def update(self) -> List[Hashable]:
+    def update(self) -> list[Hashable]:
         collector = telemetry_collector()
         with collector.span("task_scheduler", "update"):
             with self._lock:
@@ -443,9 +444,9 @@ class TaskScheduler:
         if submitted:
             collector.record_duration("task_scheduler", "submitted_count", 0.0, metadata={"count": submitted})
 
-    def _collect_finished_tasks(self) -> List[Hashable]:
+    def _collect_finished_tasks(self) -> list[Hashable]:
         collector = telemetry_collector()
-        finished_task_ids: List[Hashable] = []
+        finished_task_ids: list[Hashable] = []
         completions = self._completion_buffer
         completions.clear()
         while True:

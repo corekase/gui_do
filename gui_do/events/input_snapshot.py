@@ -30,7 +30,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import FrozenSet, Optional, Sequence, Tuple, TYPE_CHECKING
+from typing import FrozenSet, Optional, Tuple, TYPE_CHECKING
+from collections.abc import Sequence
 
 if TYPE_CHECKING:
     from .gui_event import GuiEvent
@@ -66,42 +67,42 @@ class InputSnapshot:
     """
 
     __slots__ = (
-        "pointer_pos",
-        "pointer_delta",
+        "accumulated_wheel_delta",
         "buttons_held",
         "buttons_just_pressed",
         "buttons_just_released",
-        "modifiers",
+        "hover_chain",
         "keys_just_pressed",
         "keys_just_released",
-        "accumulated_wheel_delta",
-        "hover_chain",
+        "modifiers",
+        "pointer_delta",
+        "pointer_pos",
     )
 
     def __init__(
         self,
         *,
-        pointer_pos: Tuple[int, int] = (0, 0),
-        pointer_delta: Tuple[int, int] = (0, 0),
-        buttons_held: FrozenSet[int] = frozenset(),
-        buttons_just_pressed: FrozenSet[int] = frozenset(),
-        buttons_just_released: FrozenSet[int] = frozenset(),
+        pointer_pos: tuple[int, int] = (0, 0),
+        pointer_delta: tuple[int, int] = (0, 0),
+        buttons_held: frozenset[int] = frozenset(),
+        buttons_just_pressed: frozenset[int] = frozenset(),
+        buttons_just_released: frozenset[int] = frozenset(),
         modifiers: int = 0,
-        keys_just_pressed: FrozenSet[int] = frozenset(),
-        keys_just_released: FrozenSet[int] = frozenset(),
+        keys_just_pressed: frozenset[int] = frozenset(),
+        keys_just_released: frozenset[int] = frozenset(),
         accumulated_wheel_delta: float = 0.0,
-        hover_chain: Tuple[str, ...] = (),
+        hover_chain: tuple[str, ...] = (),
     ) -> None:
-        self.pointer_pos: Tuple[int, int] = pointer_pos
-        self.pointer_delta: Tuple[int, int] = pointer_delta
-        self.buttons_held: FrozenSet[int] = buttons_held
-        self.buttons_just_pressed: FrozenSet[int] = buttons_just_pressed
-        self.buttons_just_released: FrozenSet[int] = buttons_just_released
+        self.pointer_pos: tuple[int, int] = pointer_pos
+        self.pointer_delta: tuple[int, int] = pointer_delta
+        self.buttons_held: frozenset[int] = buttons_held
+        self.buttons_just_pressed: frozenset[int] = buttons_just_pressed
+        self.buttons_just_released: frozenset[int] = buttons_just_released
         self.modifiers: int = modifiers
-        self.keys_just_pressed: FrozenSet[int] = keys_just_pressed
-        self.keys_just_released: FrozenSet[int] = keys_just_released
+        self.keys_just_pressed: frozenset[int] = keys_just_pressed
+        self.keys_just_released: frozenset[int] = keys_just_released
         self.accumulated_wheel_delta: float = accumulated_wheel_delta
-        self.hover_chain: Tuple[str, ...] = hover_chain
+        self.hover_chain: tuple[str, ...] = hover_chain
 
     # ------------------------------------------------------------------
     # Convenience queries
@@ -132,7 +133,7 @@ class InputSnapshot:
         return keysym in self.keys_just_released
 
     @property
-    def topmost_hovered_id(self) -> Optional[str]:
+    def topmost_hovered_id(self) -> str | None:
         """Return the innermost hovered ``control_id``, or ``None``."""
         return self.hover_chain[-1] if self.hover_chain else None
 
@@ -143,9 +144,9 @@ class InputSnapshot:
     @classmethod
     def build(
         cls,
-        events: "Sequence[GuiEvent]",
-        previous: "Optional[InputSnapshot]" = None,
-    ) -> "InputSnapshot":
+        events: Sequence[GuiEvent],
+        previous: InputSnapshot | None = None,
+    ) -> InputSnapshot:
         """Build a snapshot from a sequence of :class:`~gui_do.GuiEvent` objects.
 
         ``previous`` is used to derive ``buttons_held`` across frames and to
@@ -158,8 +159,8 @@ class InputSnapshot:
         prev_pos = previous.pointer_pos if previous is not None else (0, 0)
         prev_held = previous.buttons_held if previous is not None else empty_int_set
 
-        pointer_pos: Tuple[int, int] = prev_pos
-        pointer_delta: Tuple[int, int] = (0, 0)
+        pointer_pos: tuple[int, int] = prev_pos
+        pointer_delta: tuple[int, int] = (0, 0)
         held: set[int] | None = set(prev_held) if prev_held else None
         just_pressed: set[int] | None = None
         just_released: set[int] | None = None
@@ -244,11 +245,11 @@ class InputSnapshot:
         )
 
     @classmethod
-    def empty(cls) -> "InputSnapshot":
+    def empty(cls) -> InputSnapshot:
         """Return a zero-state snapshot (no buttons, no pointer movement)."""
         return cls()
 
-    def with_hover_chain(self, chain: Tuple[str, ...]) -> "InputSnapshot":
+    def with_hover_chain(self, chain: tuple[str, ...]) -> InputSnapshot:
         """Return a copy of this snapshot with a different *hover_chain*."""
         return InputSnapshot(
             pointer_pos=self.pointer_pos,

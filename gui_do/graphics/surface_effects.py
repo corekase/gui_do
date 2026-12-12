@@ -104,7 +104,7 @@ class SurfaceEffects:
     @staticmethod
     def tint(
         surface: Surface,
-        color: Tuple[int, int, int],
+        color: tuple[int, int, int],
         alpha: int = 128,
     ) -> Surface:
         """Blend a solid color over *surface* at the given *alpha* (0–255).

@@ -42,7 +42,7 @@ class LifeFeature(RoutedFeature):
 
     def __init__(self) -> None:
         super().__init__("life_simulation", scene_name="main")
-        self.life_cells: Set[Tuple[int, int]] = set()
+        self.life_cells: set[tuple[int, int]] = set()
         self.life_origin = [0.0, 0.0]
         self.life_cell_size = 12
         self.life_dragging = False
@@ -119,7 +119,7 @@ class LifeFeature(RoutedFeature):
         if normalized is not None:
             self.life_cells = normalized
 
-    def _normalize_life_cells_payload(self, cells: Any) -> Set[Tuple[int, int]] | None:
+    def _normalize_life_cells_payload(self, cells: Any) -> set[tuple[int, int]] | None:
         return normalize_life_cells_payload_helper(self, cells)
 
     def _send_life_logic_command(self, command: str, **extra: Any) -> bool:
@@ -129,7 +129,7 @@ class LifeFeature(RoutedFeature):
         """Reset simulation state, viewport origin, zoom level, and run toggle."""
         life_reset_helper(self)
 
-    def zoom_life_view_about(self, anchor_local: Tuple[float, float], new_size: int) -> None:
+    def zoom_life_view_about(self, anchor_local: tuple[float, float], new_size: int) -> None:
         """Zoom around a local canvas anchor while preserving the anchored world point."""
         zoom_life_view_about_helper(self, anchor_local, new_size)
 

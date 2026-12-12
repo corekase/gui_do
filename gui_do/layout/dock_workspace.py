@@ -10,9 +10,9 @@ from typing import Any, Dict, List, Optional, Union
 class DockPane:
     pane_id: str
     title: str = ""
-    payload: Dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "kind": "pane",
             "pane_id": self.pane_id,
@@ -24,8 +24,8 @@ class DockPane:
 @dataclass(slots=True)
 class DockTabs:
     tabs_id: str
-    panes: List[DockPane] = field(default_factory=list)
-    active_pane_id: Optional[str] = None
+    panes: list[DockPane] = field(default_factory=list)
+    active_pane_id: str | None = None
 
     def __post_init__(self) -> None:
         if self.active_pane_id is None and self.panes:
@@ -46,7 +46,7 @@ class DockTabs:
             self.active_pane_id = self.panes[0].pane_id if self.panes else None
         return True
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "kind": "tabs",
             "tabs_id": self.tabs_id,
@@ -61,8 +61,8 @@ DockNode = Union[DockPane, DockTabs, "DockSplit"]
 @dataclass(slots=True)
 class DockSplit:
     axis: str
-    children: List[DockNode] = field(default_factory=list)
-    ratios: List[float] = field(default_factory=list)
+    children: list[DockNode] = field(default_factory=list)
+    ratios: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.axis not in {"horizontal", "vertical"}:
@@ -73,7 +73,7 @@ class DockSplit:
         if self.children and len(self.children) != len(self.ratios):
             raise ValueError("children and ratios must have matching lengths")
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "kind": "split",
             "axis": self.axis,
@@ -111,28 +111,28 @@ class DockWorkspace:
             container_rect.height - 2 * pad - inset_t - inset_b - margin_t - margin_b,
         )
 
-    def pane_ids(self) -> List[str]:
+    def pane_ids(self) -> list[str]:
         return sorted(self._collect_panes(self.root).keys())
 
-    def find_pane(self, pane_id: str) -> Optional[DockPane]:
+    def find_pane(self, pane_id: str) -> DockPane | None:
         return self._collect_panes(self.root).get(str(pane_id))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {"root": None if self.root is None else self.node_to_dict(self.root)}
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "DockWorkspace":
+    def from_dict(cls, data: dict[str, Any]) -> DockWorkspace:
         root = data.get("root")
         if root is None:
             return cls()
         return cls(root=cls.node_from_dict(root))
 
     @classmethod
-    def node_to_dict(cls, node: DockNode) -> Dict[str, Any]:
+    def node_to_dict(cls, node: DockNode) -> dict[str, Any]:
         return node.to_dict()
 
     @classmethod
-    def node_from_dict(cls, data: Dict[str, Any]) -> DockNode:
+    def node_from_dict(cls, data: dict[str, Any]) -> DockNode:
         kind = str(data.get("kind", "")).strip()
         if kind == "pane":
             return DockPane(
@@ -172,9 +172,9 @@ class DockWorkspace:
             if len(node.panes) == 1:
                 return node.panes[0], removed
             return node, removed
-        new_children: List[DockNode] = []
+        new_children: list[DockNode] = []
         removed_any = False
-        new_ratios: List[float] = []
+        new_ratios: list[float] = []
         for child, ratio in zip(node.children, node.ratios):
             new_child, removed = self._remove_pane(child, pane_id)
             removed_any = removed_any or removed
@@ -191,8 +191,8 @@ class DockWorkspace:
         return node, removed_any
 
     @staticmethod
-    def _collect_panes(node: DockNode | None) -> Dict[str, DockPane]:
-        result: Dict[str, DockPane] = {}
+    def _collect_panes(node: DockNode | None) -> dict[str, DockPane]:
+        result: dict[str, DockPane] = {}
         if node is None:
             return result
         if isinstance(node, DockPane):

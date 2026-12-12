@@ -409,8 +409,8 @@ class TestPanelControlWindowDrag(unittest.TestCase):
         app = _StubApp()
         app.tweens = _StubTweens()
 
-        setattr(window, "_window_tiling_animating", True)
-        setattr(window, "_window_tiling_target_rect", Rect(340, 220, window.rect.width, window.rect.height))
+        window._window_tiling_animating = True
+        window._window_tiling_target_rect = Rect(340, 220, window.rect.width, window.rect.height)
 
         down = GuiEvent(
             kind=EventType.MOUSE_BUTTON_DOWN,
@@ -423,7 +423,7 @@ class TestPanelControlWindowDrag(unittest.TestCase):
         self.assertTrue(consumed)
         self.assertEqual([f"window_tiling:{id(window)}"], app.tweens.cancelled_tags)
         self.assertFalse(bool(getattr(window, "_window_tiling_animating", True)))
-        target_rect = getattr(window, "_window_tiling_target_rect")
+        target_rect = window._window_tiling_target_rect
         self.assertEqual(window.rect.topleft, target_rect.topleft)
 
     def test_titlebar_drag_uses_mouse_anchor_in_shear_mode(self):

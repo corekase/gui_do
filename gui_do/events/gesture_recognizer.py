@@ -36,7 +36,8 @@ a ``dt_seconds`` accumulator.  No OS-level pointer APIs are used.
 from __future__ import annotations
 
 import math
-from typing import Callable, Optional, Tuple, TYPE_CHECKING
+from typing import Optional, Tuple, TYPE_CHECKING
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from .gui_event import GuiEvent
@@ -51,7 +52,7 @@ _DEFAULT_SWIPE_MIN_PX = 40
 
 
 SwipeCallback = Callable[[str, float], None]   # (direction, velocity_px_per_s)
-GestureCallback = Callable[[Tuple[int, int]], None]   # (pos,)
+GestureCallback = Callable[[tuple[int, int]], None]   # (pos,)
 
 
 class GestureRecognizer:
@@ -83,9 +84,9 @@ class GestureRecognizer:
     def __init__(
         self,
         *,
-        on_double_click: Optional[GestureCallback] = None,
-        on_long_press: Optional[GestureCallback] = None,
-        on_swipe: Optional[SwipeCallback] = None,
+        on_double_click: GestureCallback | None = None,
+        on_long_press: GestureCallback | None = None,
+        on_swipe: SwipeCallback | None = None,
         double_click_ms: int = _DEFAULT_DOUBLE_CLICK_MS,
         double_click_slop: int = _DEFAULT_DOUBLE_CLICK_SLOP_PX,
         long_press_ms: int = _DEFAULT_LONG_PRESS_MS,
@@ -106,16 +107,16 @@ class GestureRecognizer:
 
         # Double-click state
         self._last_click_time_s: float = -999.0
-        self._last_click_pos: Optional[Tuple[int, int]] = None
+        self._last_click_pos: tuple[int, int] | None = None
 
         # Long-press state
         self._press_active: bool = False
-        self._press_pos: Optional[Tuple[int, int]] = None
+        self._press_pos: tuple[int, int] | None = None
         self._press_elapsed_s: float = 0.0
         self._long_press_fired: bool = False
 
         # Swipe state (reuses press pos as start)
-        self._swipe_start_pos: Optional[Tuple[int, int]] = None
+        self._swipe_start_pos: tuple[int, int] | None = None
         self._swipe_start_time_s: float = 0.0
         self._total_elapsed_s: float = 0.0
 
@@ -133,7 +134,7 @@ class GestureRecognizer:
                 if self._on_long_press is not None and self._press_pos is not None:
                     self._on_long_press(self._press_pos)
 
-    def process_event(self, event: "GuiEvent") -> None:
+    def process_event(self, event: GuiEvent) -> None:
         """Feed a :class:`~gui_do.GuiEvent` into the recognizer.
 
         Call from the owning node's ``handle_event()`` or ``on_event()``.
@@ -162,7 +163,7 @@ class GestureRecognizer:
     # Internal event handlers
     # ------------------------------------------------------------------
 
-    def _on_mouse_down(self, event: "GuiEvent") -> None:
+    def _on_mouse_down(self, event: GuiEvent) -> None:
         pos = self._event_pos(event)
         if pos is None:
             return
@@ -190,7 +191,7 @@ class GestureRecognizer:
         self._swipe_start_pos = pos
         self._swipe_start_time_s = now
 
-    def _on_mouse_up(self, event: "GuiEvent") -> None:
+    def _on_mouse_up(self, event: GuiEvent) -> None:
         if not self._press_active:
             return
         pos = self._event_pos(event)
@@ -214,7 +215,7 @@ class GestureRecognizer:
         self._press_pos = None
         self._long_press_fired = False
 
-    def _on_mouse_motion(self, event: "GuiEvent") -> None:
+    def _on_mouse_motion(self, event: GuiEvent) -> None:
         if not self._press_active or self._long_press_fired:
             return
         pos = self._event_pos(event)
@@ -228,14 +229,14 @@ class GestureRecognizer:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _event_pos(event: "GuiEvent") -> Optional[Tuple[int, int]]:
+    def _event_pos(event: GuiEvent) -> tuple[int, int] | None:
         pos = getattr(event, "pos", None)
         if isinstance(pos, tuple) and len(pos) == 2:
             return (int(pos[0]), int(pos[1]))
         return None
 
     @staticmethod
-    def _dist(a: Tuple[int, int], b: Tuple[int, int]) -> float:
+    def _dist(a: tuple[int, int], b: tuple[int, int]) -> float:
         return math.hypot(a[0] - b[0], a[1] - b[1])
 
     @staticmethod

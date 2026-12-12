@@ -44,7 +44,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from .tween_manager import TweenManager
@@ -96,7 +97,7 @@ class TransitionSpec:
     end_value: Any
     duration_seconds: float = 0.2
     easing: Any = "ease_in_out"
-    on_done: Optional[Callable[[], None]] = None
+    on_done: Callable[[], None] | None = None
     start_value: Any = None
 
 
@@ -104,7 +105,7 @@ class TransitionSpec:
 # TransitionManager
 # ---------------------------------------------------------------------------
 
-_SpecMap = Dict[TransitionEvent, List[TransitionSpec]]
+_SpecMap = dict[TransitionEvent, list[TransitionSpec]]
 
 
 class TransitionManager:
@@ -117,9 +118,9 @@ class TransitionManager:
         (one per scene, available as ``app.tweens``).
     """
 
-    def __init__(self, tween_manager: "TweenManager") -> None:
-        self._tweens: "TweenManager" = tween_manager
-        self._specs: Dict[str, _SpecMap] = {}
+    def __init__(self, tween_manager: TweenManager) -> None:
+        self._tweens: TweenManager = tween_manager
+        self._specs: dict[str, _SpecMap] = {}
 
     # ------------------------------------------------------------------
     # Registration

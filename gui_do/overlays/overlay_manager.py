@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -18,19 +19,19 @@ if TYPE_CHECKING:
 @dataclass
 class OverlayRecord:
     owner_id: str
-    control: "OverlayPanelControl"
+    control: OverlayPanelControl
     dismiss_on_outside_click: bool = True
     dismiss_on_escape: bool = True
     dismiss_on_focus_lost: bool = False
-    focus_owner_id: Optional[str] = None
+    focus_owner_id: str | None = None
     consume_unhandled_keys: bool = False
-    on_dismiss: Optional[Callable[[], None]] = None
+    on_dismiss: Callable[[], None] | None = None
 
 
 @dataclass
 class OverlayHandle:
     owner_id: str
-    _manager: "OverlayManager"
+    _manager: OverlayManager
 
     def dismiss(self) -> None:
         self._manager.hide(self.owner_id)
@@ -44,21 +45,21 @@ class OverlayManager:
     """Manages transient overlay controls drawn above the scene graph."""
 
     def __init__(self) -> None:
-        self._records: List[OverlayRecord] = []
+        self._records: list[OverlayRecord] = []
         self._record_by_owner: dict[str, OverlayRecord] = {}
         self._index_by_owner: dict[str, int] = {}
 
     def show(
         self,
         owner_id: str,
-        control: "OverlayPanelControl",
+        control: OverlayPanelControl,
         *,
         dismiss_on_outside_click: bool = True,
         dismiss_on_escape: bool = True,
         dismiss_on_focus_lost: bool = False,
-        focus_owner_id: Optional[str] = None,
+        focus_owner_id: str | None = None,
         consume_unhandled_keys: bool = False,
-        on_dismiss: Optional[Callable[[], None]] = None,
+        on_dismiss: Callable[[], None] | None = None,
     ) -> OverlayHandle:
         """Register and show an overlay. Replaces any existing overlay with the same id."""
         self.hide(owner_id)
@@ -119,7 +120,7 @@ class OverlayManager:
     def overlay_count(self) -> int:
         return len(self._records)
 
-    def dismiss_for_focus(self, focused_control_id: Optional[str]) -> int:
+    def dismiss_for_focus(self, focused_control_id: str | None) -> int:
         """Dismiss overlays that opt into blur behavior when focus moves away."""
         owner_ids: list[str] = []
         for rec in self._records:
@@ -149,7 +150,7 @@ class OverlayManager:
             return False
         return bool(rec.control.rect.collidepoint(pos))
 
-    def route_event(self, event: GuiEvent, app: "GuiApplication") -> bool:
+    def route_event(self, event: GuiEvent, app: GuiApplication) -> bool:
         """Route an event to overlays. Returns True only if event was consumed."""
         if not self._records:
             return False
@@ -211,7 +212,7 @@ class OverlayManager:
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         """Draw all overlay controls in registration order (bottom to top)."""
         for rec in self._records:
             if rec.control.visible:
@@ -219,13 +220,13 @@ class OverlayManager:
 
     @staticmethod
     def anchor_position(
-        control_size: Tuple[int, int],
+        control_size: tuple[int, int],
         target_rect: Rect,
         *,
         side: str = "below",
         align: str = "left",
-        screen_rect: Optional[Rect] = None,
-    ) -> Tuple[int, int]:
+        screen_rect: Rect | None = None,
+    ) -> tuple[int, int]:
         """Compute overlay top-left position anchored to target_rect.
 
         side: "below" | "above" | "right" | "left"

@@ -39,10 +39,10 @@ class DirtyRegionTracker:
     """
 
     def __init__(self) -> None:
-        self._dirty: List[Rect] = []
-        self._dirty_union: Optional[Rect] = None
+        self._dirty: list[Rect] = []
+        self._dirty_union: Rect | None = None
         self._full_dirty: bool = False
-        self._full_dirty_rect: Optional[Rect] = None
+        self._full_dirty_rect: Rect | None = None
 
     # ------------------------------------------------------------------
     # Marking
@@ -84,7 +84,7 @@ class DirtyRegionTracker:
     # Consuming
     # ------------------------------------------------------------------
 
-    def consume_dirty_regions(self) -> List[Rect]:
+    def consume_dirty_regions(self) -> list[Rect]:
         """Return accumulated dirty rects and reset for the next frame.
 
         If :meth:`mark_all_dirty` was called the list contains the single
@@ -102,7 +102,7 @@ class DirtyRegionTracker:
         self._dirty_union = None
         return result
 
-    def dirty_union(self) -> Optional[Rect]:
+    def dirty_union(self) -> Rect | None:
         """Return the union of all pending dirty rects without consuming them.
 
         Returns ``None`` when nothing is dirty.
@@ -120,7 +120,7 @@ class DirtyRegionTracker:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def rects_union(rects: List[Rect]) -> Optional[Rect]:
+    def rects_union(rects: list[Rect]) -> Rect | None:
         """Union a list of rects. Returns None for empty list."""
         if not rects:
             return None

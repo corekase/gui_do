@@ -1,7 +1,8 @@
 """Internal menu-style overlay panel base with shared input and drawing behavior."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, List, Tuple
+from typing import TYPE_CHECKING, List, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -22,7 +23,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         self,
         control_id: str,
         rect: Rect,
-        items: List[object],
+        items: list[object],
         on_close: Callable[[], None],
         *,
         item_height: int,
@@ -49,7 +50,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
     @classmethod
     def measure(
         cls,
-        items: List[object],
+        items: list[object],
         *,
         item_height: int,
         separator_height: int,
@@ -58,7 +59,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         min_width: int,
         font_size: int,
         theme=None,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         h = int(padding) * 2
         for item in items:
             h += int(separator_height) if bool(getattr(item, "separator", False)) else int(item_height)
@@ -92,8 +93,8 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
             pass
         return int(min_width), h
 
-    def _item_rects(self) -> List[Rect]:
-        rects: List[Rect] = []
+    def _item_rects(self) -> list[Rect]:
+        rects: list[Rect] = []
         y = self.rect.y + self._padding
         for item in self._items:
             h = self._separator_height if bool(getattr(item, "separator", False)) else self._item_height
@@ -101,7 +102,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
             y += h
         return rects
 
-    def _hover_index_from_pointer(self, pointer_pos, rects: List[Rect]) -> int:
+    def _hover_index_from_pointer(self, pointer_pos, rects: list[Rect]) -> int:
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return -1
         for i, r in enumerate(rects):
@@ -109,7 +110,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                 return i
         return -1
 
-    def _selectable_indices(self) -> List[int]:
+    def _selectable_indices(self) -> list[int]:
         return [
             i
             for i, item in enumerate(self._items)
@@ -130,7 +131,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                     return
         self._on_close()
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         rects = self._item_rects()
 
         if event.kind == EventType.MOUSE_MOTION:
@@ -174,7 +175,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 

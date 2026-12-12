@@ -9,7 +9,8 @@ Only the *top-level* node of the workspace is rendered:
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, List, Optional
+from typing import TYPE_CHECKING, List, Optional
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -49,16 +50,16 @@ class DockWorkspacePanel(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        workspace: Optional[DockWorkspace] = None,
+        workspace: DockWorkspace | None = None,
         *,
         tab_height: int = _TAB_H,
-        on_change: Optional[Callable[[str], None]] = None,
+        on_change: Callable[[str], None] | None = None,
         font_role: str = "body",
     ) -> None:
         super().__init__(control_id, rect)
-        self._workspace: Optional[DockWorkspace] = workspace
+        self._workspace: DockWorkspace | None = workspace
         self._tab_height: int = max(16, int(tab_height))
-        self._on_change: Optional[Callable[[str], None]] = on_change
+        self._on_change: Callable[[str], None] | None = on_change
         self.font_role: str = str(font_role)
         self.tab_index = 0
         self._draw_font_role: str = "dock_workspace.tab"
@@ -70,16 +71,16 @@ class DockWorkspacePanel(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def workspace(self) -> Optional[DockWorkspace]:
+    def workspace(self) -> DockWorkspace | None:
         return self._workspace
 
-    def set_workspace(self, workspace: Optional[DockWorkspace]) -> None:
+    def set_workspace(self, workspace: DockWorkspace | None) -> None:
         """Replace the backing workspace model and redraw."""
         self._workspace = workspace
         self.invalidate()
 
     @property
-    def active_pane_id(self) -> Optional[str]:
+    def active_pane_id(self) -> str | None:
         """Return the active pane id from the root DockTabs, or *None*."""
         tabs = self._active_tabs()
         return tabs.active_pane_id if tabs is not None else None
@@ -105,7 +106,7 @@ class DockWorkspacePanel(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 
@@ -122,7 +123,7 @@ class DockWorkspacePanel(UiNode):
             is_active = pane.pane_id == tabs.active_pane_id
             self._draw_tab(surface, theme, tab_rect, pane.title or pane.pane_id, is_active)
 
-    def _draw_placeholder(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def _draw_placeholder(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         fg = getattr(theme, "label_fg", (160, 160, 160))
         root = self._workspace.root if self._workspace else None
         if root is None:
@@ -146,7 +147,7 @@ class DockWorkspacePanel(UiNode):
     def _draw_tab(
         self,
         surface: pygame.Surface,
-        theme: "ColorTheme",
+        theme: ColorTheme,
         tab_rect: Rect,
         label: str,
         active: bool,
@@ -173,7 +174,7 @@ class DockWorkspacePanel(UiNode):
     # Events
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -197,20 +198,20 @@ class DockWorkspacePanel(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _active_tabs(self) -> Optional[DockTabs]:
+    def _active_tabs(self) -> DockTabs | None:
         if self._workspace is None or self._workspace.root is None:
             return None
         if isinstance(self._workspace.root, DockTabs):
             return self._workspace.root
         return None
 
-    def _tab_rects(self, tabs: DockTabs) -> List[Rect]:
+    def _tab_rects(self, tabs: DockTabs) -> list[Rect]:
         """Divide the panel rect evenly into one tab button per pane."""
         n = len(tabs.panes)
         if n == 0:
             return []
         tab_w = max(1, self.rect.width // n)
-        rects: List[Rect] = []
+        rects: list[Rect] = []
         x = self.rect.x
         for i in range(n):
             w = tab_w if i < n - 1 else self.rect.right - x

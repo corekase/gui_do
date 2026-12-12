@@ -4,7 +4,8 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Any, Callable, Optional, TYPE_CHECKING, Deque
+from typing import Any, Optional, TYPE_CHECKING, Deque
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -24,7 +25,7 @@ class ToastSeverity(Enum):
 @dataclass
 class ToastHandle:
     toast_id: int
-    _manager: "ToastManager"
+    _manager: ToastManager
 
     def dismiss(self) -> None:
         self._manager.dismiss(self)
@@ -38,12 +39,12 @@ class ToastHandle:
 class _ToastEntry:
     toast_id: int
     message: str
-    title: Optional[str]
+    title: str | None
     severity: ToastSeverity
-    duration_seconds: Optional[float]  # None = persistent
-    background_color: Optional[tuple] = None
-    outline_color: Optional[tuple] = None
-    on_click: Optional[Callable[[], None]] = None
+    duration_seconds: float | None  # None = persistent
+    background_color: tuple | None = None
+    outline_color: tuple | None = None
+    on_click: Callable[[], None] | None = None
     elapsed: float = 0.0
     alpha: float = 1.0
 
@@ -75,12 +76,12 @@ class ToastManager:
         self._toast_width = int(toast_width)
         self._margin = int(margin)
         self._gap = int(gap)
-        self._toasts: Deque[_ToastEntry] = deque(maxlen=self._max_visible)
+        self._toasts: deque[_ToastEntry] = deque(maxlen=self._max_visible)
         self._suspended_toasts: dict[str, _SuspendedToastState] = {}
         self._next_id: int = 1
         self._draw_font: object = None  # cached from pygame.font.SysFont(None, 18)
         self._draw_font_theme: object = None
-        self._layout_cache_key: Optional[tuple] = None
+        self._layout_cache_key: tuple | None = None
         self._layout_cache: list[tuple[_ToastEntry, Rect]] = []
 
     # ------------------------------------------------------------------
@@ -91,12 +92,12 @@ class ToastManager:
         self,
         message: str,
         *,
-        title: Optional[str] = None,
+        title: str | None = None,
         severity: ToastSeverity = ToastSeverity.INFO,
-        duration_seconds: Optional[float] = None,
-        background_color: Optional[tuple] = None,
-        outline_color: Optional[tuple] = None,
-        on_click: Optional[Callable[[], None]] = None,
+        duration_seconds: float | None = None,
+        background_color: tuple | None = None,
+        outline_color: tuple | None = None,
+        on_click: Callable[[], None] | None = None,
     ) -> ToastHandle:
         toast_id = self._next_id
         self._next_id += 1
@@ -119,11 +120,11 @@ class ToastManager:
         self,
         message: str,
         *,
-        title: Optional[str] = None,
+        title: str | None = None,
         severity: ToastSeverity = ToastSeverity.INFO,
-        background_color: Optional[tuple] = None,
-        outline_color: Optional[tuple] = None,
-        on_click: Optional[Callable[[], None]] = None,
+        background_color: tuple | None = None,
+        outline_color: tuple | None = None,
+        on_click: Callable[[], None] | None = None,
     ) -> ToastHandle:
         toast_id = self._next_id
         self._next_id += 1
@@ -212,7 +213,7 @@ class ToastManager:
     # Update / draw
     # ------------------------------------------------------------------
 
-    def update(self, dt_seconds: float, tweens: "Optional[TweenManager]" = None) -> None:
+    def update(self, dt_seconds: float, tweens: TweenManager | None = None) -> None:
         """Advance toast timers and remove expired ones."""
         expired = []
         for entry in self._toasts:
@@ -227,7 +228,7 @@ class ToastManager:
                 maxlen=self._max_visible,
             )
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self._toasts:
             return
         font = self._ensure_draw_font(theme)
@@ -235,7 +236,7 @@ class ToastManager:
         default_background_color = getattr(theme, "medium", (0, 150, 150))
         default_outline_color = getattr(theme, "shadow", (0, 0, 0))
         if hasattr(theme, "none"):
-            default_outline_color = getattr(theme, "none")
+            default_outline_color = theme.none
         text_color = (240, 240, 240)
         layout = self._layout_toasts(font)
 

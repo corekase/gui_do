@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, TYPE_CHECKING, List
+from typing import Any, Optional, TYPE_CHECKING, List
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -41,7 +42,7 @@ class DropdownControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        options: Optional[List[DropdownOption]] = None,
+        options: list[DropdownOption] | None = None,
         *,
         selected_index: int = -1,
         on_change: ChangeCallback = None,
@@ -50,14 +51,14 @@ class DropdownControl(UiNode):
         max_visible_items: int = 8,
     ) -> None:
         super().__init__(control_id, rect)
-        self._options: List[DropdownOption] = list(options) if options else []
+        self._options: list[DropdownOption] = list(options) if options else []
         self._selected_index: int = -1
         self._on_change: ChangeCallback = on_change
         self._placeholder: str = placeholder
         self._font_role: str = font_role
         self._max_visible_items: int = max(1, int(max_visible_items))
         self._is_open: bool = False
-        self._arrow_cache: dict[tuple[int, tuple[int, int, int]], "pygame.Surface"] = {}
+        self._arrow_cache: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
         self.tab_index = 0
         self._draw_font_role: str = "dropdown.option"
 
@@ -85,7 +86,7 @@ class DropdownControl(UiNode):
         self.invalidate()
 
     @property
-    def selected_option(self) -> Optional[DropdownOption]:
+    def selected_option(self) -> DropdownOption | None:
         if 0 <= self._selected_index < len(self._options):
             return self._options[self._selected_index]
         return None
@@ -98,7 +99,7 @@ class DropdownControl(UiNode):
     # Public API
     # ------------------------------------------------------------------
 
-    def set_options(self, options: List[DropdownOption]) -> None:
+    def set_options(self, options: list[DropdownOption]) -> None:
         self._options = list(options)
         self._selected_index = -1
         self._ensure_selection_invariant()
@@ -113,14 +114,14 @@ class DropdownControl(UiNode):
             return
         self._selected_index = 0
 
-    def open(self, app: "GuiApplication") -> None:
+    def open(self, app: GuiApplication) -> None:
         if self._is_open or not self._options:
             return
         self._is_open = True
         self._show_overlay(app)
         self.invalidate()
 
-    def close(self, app: "GuiApplication") -> None:
+    def close(self, app: GuiApplication) -> None:
         if not self._is_open:
             return
         self._is_open = False
@@ -135,7 +136,7 @@ class DropdownControl(UiNode):
     def _overlay_id(self) -> str:
         return f"{_OVERLAY_ID_PREFIX}{self.control_id}"
 
-    def _show_overlay(self, app: "GuiApplication") -> None:
+    def _show_overlay(self, app: GuiApplication) -> None:
         from ..composite.overlay_panel_control import OverlayPanelControl
         from ..data.list_view_control import ListViewControl
 
@@ -178,7 +179,7 @@ class DropdownControl(UiNode):
             on_dismiss=lambda: self._on_overlay_dismiss(),
         )
 
-    def _on_list_select(self, idx: int, app: "GuiApplication") -> None:
+    def _on_list_select(self, idx: int, app: GuiApplication) -> None:
         old_idx = self._selected_index
         self._selected_index = idx
         self.close(app)
@@ -200,7 +201,7 @@ class DropdownControl(UiNode):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled and self.tab_index >= 0
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -249,7 +250,7 @@ class DropdownControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
         r = self.rect
@@ -267,7 +268,7 @@ class DropdownControl(UiNode):
         arrow_surf = self._get_arrow_surface(font, font_size, text_color)
         surface.blit(arrow_surf, (r.right - arrow_surf.get_width() - 6, r.y + (r.height - arrow_surf.get_height()) // 2))
 
-    def _get_arrow_surface(self, font, font_size: int, color) -> "pygame.Surface":
+    def _get_arrow_surface(self, font, font_size: int, color) -> pygame.Surface:
         cache_key = (font_size, color)
         cached = self._arrow_cache.get(cache_key)
         if cached is not None:

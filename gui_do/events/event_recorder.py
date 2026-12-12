@@ -46,7 +46,8 @@ import json
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional, Dict, List
+from typing import Any, Optional, Dict, List
+from collections.abc import Callable
 
 
 # ---------------------------------------------------------------------------
@@ -82,13 +83,13 @@ class RecordedEvent:
 
     time_offset_ms: float
     event_type: str
-    pos: List[int] = field(default_factory=lambda: [0, 0])
+    pos: list[int] = field(default_factory=lambda: [0, 0])
     key: int = 0
     mod: int = 0
     button: int = 0
     wheel_delta: int = 0
     text: str = ""
-    extra: Dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +107,7 @@ class EventRecorder:
     def __init__(self) -> None:
         self._recording: bool = False
         self._start_time: float = 0.0
-        self._events: List[RecordedEvent] = []
+        self._events: list[RecordedEvent] = []
 
     @property
     def is_recording(self) -> bool:
@@ -124,7 +125,7 @@ class EventRecorder:
         self._start_time = time.perf_counter()
         self._recording = True
 
-    def stop(self) -> List[RecordedEvent]:
+    def stop(self) -> list[RecordedEvent]:
         """End the recording and return the captured events."""
         self._recording = False
         return list(self._events)
@@ -154,13 +155,13 @@ class EventRecorder:
         )
         self._events.append(rec)
 
-    def save(self, path: "str | Path") -> None:
+    def save(self, path: str | Path) -> None:
         """Persist the current recording to a JSON file."""
         data = [asdict(e) for e in self._events]
         Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     @staticmethod
-    def load_file(path: "str | Path") -> List[RecordedEvent]:
+    def load_file(path: str | Path) -> list[RecordedEvent]:
         """Load a previously saved recording from *path*.
 
         Returns an empty list if the file does not exist.
@@ -172,7 +173,7 @@ class EventRecorder:
         return [RecordedEvent(**entry) for entry in raw]
 
     @staticmethod
-    def from_events(events: List[RecordedEvent]) -> "EventRecorder":
+    def from_events(events: list[RecordedEvent]) -> EventRecorder:
         """Create a recorder pre-populated with *events* (useful for testing)."""
         rec = EventRecorder()
         rec._events = list(events)
@@ -205,11 +206,11 @@ class EventPlayback:
 
     def __init__(
         self,
-        events: List[RecordedEvent],
+        events: list[RecordedEvent],
         *,
         handler: Callable[[RecordedEvent], None],
         loop: bool = False,
-        on_complete: Optional[Callable[[], None]] = None,
+        on_complete: Callable[[], None] | None = None,
     ) -> None:
         self._events = sorted(events, key=lambda e: e.time_offset_ms)
         self._handler = handler

@@ -1,7 +1,8 @@
 """AnimationSequence — composable sequential and parallel animation builder."""
 from __future__ import annotations
 
-from typing import Any, Callable, Optional, Dict, List
+from typing import Any, Optional, Dict, List
+from collections.abc import Callable
 
 from .tween_manager import Easing, TweenManager
 
@@ -50,8 +51,8 @@ class AnimationSequence:
 
     def __init__(self, manager: TweenManager) -> None:
         self._manager = manager
-        self._steps: List[Dict[str, Any]] = []
-        self._done_callback: Optional[Callable[[], None]] = None
+        self._steps: list[dict[str, Any]] = []
+        self._done_callback: Callable[[], None] | None = None
 
     # ------------------------------------------------------------------
     # Builder methods
@@ -65,7 +66,7 @@ class AnimationSequence:
         end_value: Any,
         duration_seconds: float,
         easing: Any = Easing.EASE_IN_OUT,
-    ) -> "AnimationSequence":
+    ) -> AnimationSequence:
         """Add a sequential animation step that runs after all previous steps."""
         self._steps.append(
             {
@@ -80,8 +81,8 @@ class AnimationSequence:
         return self
 
     def parallel(
-        self, steps: List[Dict[str, Any]]
-    ) -> "AnimationSequence":
+        self, steps: list[dict[str, Any]]
+    ) -> AnimationSequence:
         """Add a group of animations that all start simultaneously.
 
         Each entry in *steps* is a dict with keys ``target``, ``attr``,
@@ -91,12 +92,12 @@ class AnimationSequence:
         self._steps.append({"type": "par", "steps": list(steps)})
         return self
 
-    def wait(self, seconds: float) -> "AnimationSequence":
+    def wait(self, seconds: float) -> AnimationSequence:
         """Add a pause between steps."""
         self._steps.append({"type": "wait", "seconds": max(0.0, float(seconds))})
         return self
 
-    def on_done(self, callback: Callable[[], None]) -> "AnimationSequence":
+    def on_done(self, callback: Callable[[], None]) -> AnimationSequence:
         """Register a callback to invoke once all steps complete."""
         self._done_callback = callback
         return self
@@ -111,7 +112,7 @@ class AnimationSequence:
         self._run(list(self._steps), handle)
         return handle
 
-    def _run(self, remaining: List[Dict[str, Any]], handle: AnimationHandle) -> None:
+    def _run(self, remaining: list[dict[str, Any]], handle: AnimationHandle) -> None:
         if handle.cancelled:
             return
         if not remaining:
@@ -142,7 +143,7 @@ class AnimationSequence:
             )
 
         elif stype == "par":
-            sub_steps: List[Dict[str, Any]] = step.get("steps", [])
+            sub_steps: list[dict[str, Any]] = step.get("steps", [])
             if not sub_steps:
                 _next()
                 return

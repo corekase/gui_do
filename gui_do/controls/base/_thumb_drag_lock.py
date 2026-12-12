@@ -16,15 +16,13 @@ def _anchor_adjusted_lock_rect(axis: str, track_rect: Rect, handle_rect: Rect, a
     if axis == "y":
         min_py = int(track_rect.y) + anchor
         max_py = int(track_rect.bottom) - int(handle_rect.height) + anchor
-        if max_py < min_py:
-            max_py = min_py
+        max_py = max(max_py, min_py)
         lock_x = int(track_rect.x + (track_rect.width // 2))
         return Rect(lock_x, min_py, 1, max(1, (max_py - min_py) + 1))
     else:  # x
         min_px = int(track_rect.x) + anchor
         max_px = int(track_rect.right) - int(handle_rect.width) + anchor
-        if max_px < min_px:
-            max_px = min_px
+        max_px = max(max_px, min_px)
         lock_y = int(track_rect.y + (track_rect.height // 2))
         return Rect(min_px, lock_y, max(1, (max_px - min_px) + 1), 1)
 
@@ -53,7 +51,7 @@ def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_po
     return anchor
 
 
-def captured_pointer_pos(app, owner_id: str, axis: str) -> Optional[Tuple[int, int]]:
+def captured_pointer_pos(app, owner_id: str, axis: str) -> tuple[int, int] | None:
     """Return the logical pointer clamped to the current capture lock rect.
 
     Clamps on the drag axis only (matching ScrollbarControl motion handler) and calls

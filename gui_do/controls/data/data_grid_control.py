@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Callable, Optional, TYPE_CHECKING, Any, Dict, List
+from typing import Optional, TYPE_CHECKING, Any, Dict, List
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -41,7 +42,7 @@ class GridColumn:
 class GridRow:
     """A single data row for :class:`DataGridControl`."""
 
-    data: Dict[str, Any]
+    data: dict[str, Any]
     row_id: Any = None
 
 
@@ -66,8 +67,8 @@ class DataGridControl(_VirtualizedScrollListBase):
         self,
         control_id: str,
         rect: Rect,
-        columns: Optional[List[GridColumn]] = None,
-        rows: Optional[List[GridRow]] = None,
+        columns: list[GridColumn] | None = None,
+        rows: list[GridRow] | None = None,
         *,
         row_height: int = _ROW_HEIGHT,
         show_scrollbar: bool = True,
@@ -76,8 +77,8 @@ class DataGridControl(_VirtualizedScrollListBase):
         on_sort: SortCallback = None,
     ) -> None:
         super().__init__(control_id, rect)
-        self._columns: List[GridColumn] = list(columns) if columns else []
-        self._rows: List[GridRow] = list(rows) if rows else []
+        self._columns: list[GridColumn] = list(columns) if columns else []
+        self._rows: list[GridRow] = list(rows) if rows else []
         self._row_height: int = max(8, int(row_height))
         self._show_scrollbar: bool = bool(show_scrollbar)
         self._font_role: str = font_role
@@ -86,21 +87,21 @@ class DataGridControl(_VirtualizedScrollListBase):
 
         self._selected_row: int = -1
 
-        self._sort_col: Optional[str] = None
+        self._sort_col: str | None = None
         self._sort_asc: bool = True
 
         # Column resize state
-        self._resize_col: Optional[int] = None  # index being resized
+        self._resize_col: int | None = None  # index being resized
         self._resize_start_x: int = 0
         self._resize_start_w: int = 0
 
         # Hot-path caches
-        self._col_offsets_cache: List[int] = [0]
+        self._col_offsets_cache: list[int] = [0]
         self._col_offsets_dirty: bool = True
         self._draw_font_role: str = "data_grid.cell"
         # Cache rendered text surfaces: (str_value, color_rgb) -> Surface.
         # Avoids re-rendering identical cell text on every frame.
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
 
         self.tab_index = 0
 
@@ -110,18 +111,18 @@ class DataGridControl(_VirtualizedScrollListBase):
     # Data API
     # ------------------------------------------------------------------
 
-    def set_columns(self, columns: List[GridColumn]) -> None:
+    def set_columns(self, columns: list[GridColumn]) -> None:
         self._columns = list(columns)
         self._col_offsets_dirty = True
         self.invalidate()
 
-    def set_rows(self, rows: List[GridRow]) -> None:
+    def set_rows(self, rows: list[GridRow]) -> None:
         self._rows = list(rows)
         self._selected_row = -1
         self._scroll_offset = 0
         self.invalidate()
 
-    def set_collection_view(self, cv: "CollectionView | None") -> None:
+    def set_collection_view(self, cv: CollectionView | None) -> None:
         """Populate rows from a :class:`~gui_do.core.collection_view.CollectionView`.
 
         Each item in *cv* is converted to a :class:`GridRow` if it is not
@@ -144,7 +145,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             except TypeError:
                 return ("i", id(data))
 
-        reusable: Dict[tuple[str, Any], List[GridRow]] = {}
+        reusable: dict[tuple[str, Any], list[GridRow]] = {}
         for row in old_rows:
             reusable.setdefault(_row_key(row), []).append(row)
 
@@ -152,7 +153,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         if 0 <= self._selected_row < len(old_rows):
             selected_key = _row_key(old_rows[self._selected_row])
 
-        converted: List[GridRow] = []
+        converted: list[GridRow] = []
         for item in cv.iter_items():
             if isinstance(item, GridRow):
                 converted.append(item)
@@ -185,8 +186,8 @@ class DataGridControl(_VirtualizedScrollListBase):
 
     def bind_collection_view(
         self,
-        cv: "CollectionView",
-        on_refresh: Optional[Callable[[], None]] = None,
+        cv: CollectionView,
+        on_refresh: Callable[[], None] | None = None,
     ) -> Callable[[], None]:
         """Subscribe to *cv* so this control auto-updates whenever *cv* refreshes.
 
@@ -227,7 +228,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         return len(self._rows)
 
     @property
-    def rows(self) -> "List[GridRow]":
+    def rows(self) -> list[GridRow]:
         return list(self._rows)
 
     @property
@@ -235,7 +236,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         return self._selected_row
 
     @property
-    def selected_row(self) -> Optional[GridRow]:
+    def selected_row(self) -> GridRow | None:
         if 0 <= self._selected_row < len(self._rows):
             return self._rows[self._selected_row]
         return None
@@ -245,7 +246,7 @@ class DataGridControl(_VirtualizedScrollListBase):
     # ------------------------------------------------------------------
 
     @property
-    def sort_column(self) -> Optional[str]:
+    def sort_column(self) -> str | None:
         return self._sort_col
 
     @property
@@ -273,13 +274,13 @@ class DataGridControl(_VirtualizedScrollListBase):
     def _content_height(self) -> int:
         return len(self._rows) * self._row_height
 
-    def _scrollbar_rect(self) -> Optional[Rect]:
+    def _scrollbar_rect(self) -> Rect | None:
         if not (self._show_scrollbar and self._content_height() > self._viewport_height()):
             return None
         cr = self._content_rect()
         return Rect(cr.right, cr.y, _SCROLLBAR_WIDTH, cr.height)
 
-    def _scrollbar_handle_rect(self) -> Optional[Rect]:
+    def _scrollbar_handle_rect(self) -> Rect | None:
         sb_rect = self._scrollbar_rect()
         if sb_rect is None:
             return None
@@ -290,7 +291,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         thumb_y = int(sb_rect.y + (self._scroll_offset / max(1, ch - vh)) * (sb_rect.height - thumb_h))
         return Rect(sb_rect.x + 2, thumb_y, sb_rect.width - 4, thumb_h)
 
-    def _col_x_offsets(self) -> List[int]:
+    def _col_x_offsets(self) -> list[int]:
         """Return list of x pixel offsets (from content_rect.x) for each column."""
         if self._col_offsets_dirty:
             offsets = [0]
@@ -304,7 +305,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         """Return row index at pixel y relative to content area top."""
         return (y + self._scroll_offset) // self._row_height
 
-    def _get_cached_text_surface(self, font, text: str, color: tuple) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, text: str, color: tuple) -> pygame.Surface:
         cache_key = (str(text), tuple(color))
         cached = self._text_cache.get(cache_key)
         if cached is not None:
@@ -336,7 +337,7 @@ class DataGridControl(_VirtualizedScrollListBase):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled and self.tab_index >= 0
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -469,7 +470,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         if not self._rows:
             return False
         cur = self._selected_row
-        new_idx: Optional[int] = None
+        new_idx: int | None = None
         if key == pygame.K_UP:
             new_idx = max(0, cur - 1) if cur > 0 else 0
         elif key == pygame.K_DOWN:
@@ -480,10 +481,10 @@ class DataGridControl(_VirtualizedScrollListBase):
             new_idx = len(self._rows) - 1
         elif key == pygame.K_PAGEUP:
             rows_per_page = max(1, self._viewport_height() // self._row_height)
-            new_idx = max(0, (cur if cur >= 0 else 0) - rows_per_page)
+            new_idx = max(0, (max(cur, 0)) - rows_per_page)
         elif key == pygame.K_PAGEDOWN:
             rows_per_page = max(1, self._viewport_height() // self._row_height)
-            new_idx = min(len(self._rows) - 1, (cur if cur >= 0 else 0) + rows_per_page)
+            new_idx = min(len(self._rows) - 1, (max(cur, 0)) + rows_per_page)
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) and 0 <= cur < len(self._rows):
             if self._on_select is not None:
                 try:
@@ -503,7 +504,7 @@ class DataGridControl(_VirtualizedScrollListBase):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 

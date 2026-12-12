@@ -30,7 +30,7 @@ class StatusSlot:
     """
     slot_id: str
     text: str = ""
-    width: Optional[int] = None
+    width: int | None = None
     align: str = "left"
     separator_after: bool = True
 
@@ -60,13 +60,13 @@ class StatusBarControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        slots: Optional[List[StatusSlot]] = None,
+        slots: list[StatusSlot] | None = None,
         font_role: str = "body",
     ) -> None:
         super().__init__(control_id, rect)
-        self._slots: List[StatusSlot] = list(slots or [])
+        self._slots: list[StatusSlot] = list(slots or [])
         self._font_role = font_role
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
         self.tab_index = -1
 
     # ------------------------------------------------------------------
@@ -74,7 +74,7 @@ class StatusBarControl(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def slots(self) -> List[StatusSlot]:
+    def slots(self) -> list[StatusSlot]:
         return self._slots
 
     def set_slot_text(self, slot_id: str, text: str) -> bool:
@@ -86,13 +86,13 @@ class StatusBarControl(UiNode):
                 return True
         return False
 
-    def get_slot_text(self, slot_id: str) -> Optional[str]:
+    def get_slot_text(self, slot_id: str) -> str | None:
         for slot in self._slots:
             if slot.slot_id == slot_id:
                 return slot.text
         return None
 
-    def set_slots(self, slots: List[StatusSlot]) -> None:
+    def set_slots(self, slots: list[StatusSlot]) -> None:
         self._slots = list(slots)
         self.invalidate()
 
@@ -109,7 +109,7 @@ class StatusBarControl(UiNode):
     def handle_event(self, event, app, theme=None) -> bool:
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)
@@ -146,7 +146,7 @@ class StatusBarControl(UiNode):
                 pygame.draw.line(surface, sep_color, (x, r.top + 2), (x, r.bottom - 3))
                 x += _SEP_W + 2
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, text: str, color) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, cache_key: tuple, text: str, color) -> pygame.Surface:
         cached = self._text_cache.get(cache_key)
         if cached is not None:
             self._text_cache.move_to_end(cache_key)

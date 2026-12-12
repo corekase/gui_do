@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Optional, Union, List
+from typing import Any, Optional, Union, List
+from collections.abc import Callable
 
 
 EasingFn = Callable[[float], float]
@@ -44,7 +45,7 @@ _EASING_MAP = {
 }
 
 
-def resolve_easing(easing: Union[str, Easing, EasingFn]) -> EasingFn:
+def resolve_easing(easing: str | Easing | EasingFn) -> EasingFn:
     """Return the easing function for a name, Easing member, or callable."""
     if callable(easing):
         return easing
@@ -84,7 +85,7 @@ def _lerp_tuple(start: tuple, end: tuple, t: float) -> tuple:
 class TweenHandle:
     """Handle for a running tween that allows cancellation and progress queries."""
 
-    def __init__(self, tween_id: int, manager: "TweenManager") -> None:
+    def __init__(self, tween_id: int, manager: TweenManager) -> None:
         self._tween_id = tween_id
         self._manager = manager
 
@@ -121,8 +122,8 @@ class _TweenEntry:
     duration: float
     fn: Callable[[float], None]
     easing_fn: EasingFn
-    on_complete: Optional[Callable[[], None]]
-    tag: Optional[str]
+    on_complete: Callable[[], None] | None
+    tag: str | None
     elapsed: float = 0.0
     complete: bool = False
     cancelled: bool = False
@@ -132,7 +133,7 @@ class TweenManager:
     """Frame-driven property interpolation manager. One instance per scene."""
 
     def __init__(self) -> None:
-        self._entries: List[_TweenEntry] = []
+        self._entries: list[_TweenEntry] = []
         self._entry_by_id: dict[int, _TweenEntry] = {}
         self._next_id: int = 1
         self._has_cancelled: bool = False
@@ -142,9 +143,9 @@ class TweenManager:
         duration_seconds: float,
         fn: Callable[[float], None],
         *,
-        easing: Union[str, Easing, EasingFn] = Easing.EASE_IN_OUT,
-        on_complete: Optional[Callable[[], None]] = None,
-        tag: Optional[str] = None,
+        easing: str | Easing | EasingFn = Easing.EASE_IN_OUT,
+        on_complete: Callable[[], None] | None = None,
+        tag: str | None = None,
     ) -> TweenHandle:
         """Core primitive: calls fn(eased_t) each frame until duration elapses."""
         tween_id = self._next_id
@@ -182,9 +183,9 @@ class TweenManager:
         end_value: Any,
         duration_seconds: float,
         *,
-        easing: Union[str, Easing, EasingFn] = Easing.EASE_IN_OUT,
-        on_complete: Optional[Callable[[], None]] = None,
-        tag: Optional[str] = None,
+        easing: str | Easing | EasingFn = Easing.EASE_IN_OUT,
+        on_complete: Callable[[], None] | None = None,
+        tag: str | None = None,
     ) -> TweenHandle:
         """Animate target.attr from its current value to end_value."""
         start_value = getattr(target, attr)
@@ -275,8 +276,7 @@ class TweenManager:
                 t = 1.0
             else:
                 t = entry.elapsed / duration
-                if t > 1.0:
-                    t = 1.0
+                t = min(t, 1.0)
             eased_t = entry.easing_fn(t)
             try:
                 entry.fn(eased_t)
@@ -303,5 +303,5 @@ class TweenManager:
                     write += 1
             del self._entries[write:]
 
-    def _get_entry(self, tween_id: int) -> Optional[_TweenEntry]:
+    def _get_entry(self, tween_id: int) -> _TweenEntry | None:
         return self._entry_by_id.get(tween_id)

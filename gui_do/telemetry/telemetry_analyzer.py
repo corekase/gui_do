@@ -5,7 +5,8 @@ from datetime import datetime
 import json
 from pathlib import Path
 from statistics import mean
-from typing import Any, Dict, Iterable, List, Sequence
+from typing import Any, Dict, List
+from collections.abc import Iterable, Sequence
 from ..app.error_handling import io_error
 
 
@@ -37,7 +38,7 @@ def _percentile(values: Sequence[float], fraction: float) -> float:
     return ordered[index]
 
 
-def _as_record_dict(record: Any) -> Dict[str, Any]:
+def _as_record_dict(record: Any) -> dict[str, Any]:
     if isinstance(record, dict):
         return dict(record)
     return {
@@ -49,8 +50,8 @@ def _as_record_dict(record: Any) -> Dict[str, Any]:
     }
 
 
-def _build_hotspots(groups: Dict[str, List[float]], top_n: int) -> tuple[TelemetryHotspot, ...]:
-    hotspots: List[TelemetryHotspot] = []
+def _build_hotspots(groups: dict[str, list[float]], top_n: int) -> tuple[TelemetryHotspot, ...]:
+    hotspots: list[TelemetryHotspot] = []
     for key, samples in groups.items():
         if not samples:
             continue
@@ -70,8 +71,8 @@ def _build_hotspots(groups: Dict[str, List[float]], top_n: int) -> tuple[Telemet
 
 
 def analyze_telemetry_records(records: Iterable[Any], *, top_n: int = 12) -> TelemetryAnalysis:
-    by_point: Dict[str, List[float]] = {}
-    by_feature: Dict[str, List[float]] = {}
+    by_point: dict[str, list[float]] = {}
+    by_feature: dict[str, list[float]] = {}
     systems: set[str] = set()
     sample_count = 0
 

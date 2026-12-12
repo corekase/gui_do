@@ -20,17 +20,17 @@ if TYPE_CHECKING:
 class DragPayload:
     drag_id: str
     data: Any = None
-    ghost_surface: "Optional[pygame.Surface]" = None
-    ghost_offset: Tuple[int, int] = (0, 0)
+    ghost_surface: pygame.Surface | None = None
+    ghost_offset: tuple[int, int] = (0, 0)
 
 
 @dataclass
 class _DragSession:
-    source: "UiNode"
+    source: UiNode
     payload: DragPayload
-    start_pos: Tuple[int, int]
-    current_pos: Tuple[int, int]
-    current_target: "Optional[UiNode]" = None
+    start_pos: tuple[int, int]
+    current_pos: tuple[int, int]
+    current_target: UiNode | None = None
     drag_threshold_met: bool = False
 
     DRAG_THRESHOLD: int = 6
@@ -40,7 +40,7 @@ class DragDropManager:
     """Manages drag-and-drop sessions within a scene."""
 
     def __init__(self, drag_threshold: int = 6) -> None:
-        self._session: Optional[_DragSession] = None
+        self._session: _DragSession | None = None
         self._drag_threshold: int = drag_threshold
 
     @property
@@ -48,12 +48,12 @@ class DragDropManager:
         return self._session is not None and self._session.drag_threshold_met
 
     @property
-    def active_payload(self) -> Optional[DragPayload]:
+    def active_payload(self) -> DragPayload | None:
         if self._session is not None and self._session.drag_threshold_met:
             return self._session.payload
         return None
 
-    def route_event(self, event: GuiEvent, scene: "Scene", app: "GuiApplication") -> bool:
+    def route_event(self, event: GuiEvent, scene: Scene, app: GuiApplication) -> bool:
         """Process mouse events for drag-and-drop. Returns True if consumed."""
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             pos = event.pos
@@ -120,7 +120,7 @@ class DragDropManager:
 
         return False
 
-    def cancel(self, app: "GuiApplication") -> None:
+    def cancel(self, app: GuiApplication) -> None:
         if self._session is None:
             return
         session = self._session
@@ -136,7 +136,7 @@ class DragDropManager:
             pass
         app.invalidation.invalidate_all()
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.is_active or self._session is None:
             return
         payload = self._session.payload
@@ -149,7 +149,7 @@ class DragDropManager:
     # Helpers
     # ------------------------------------------------------------------
 
-    def _find_draggable(self, scene: "Scene", pos: Tuple[int, int]) -> "Optional[UiNode]":
+    def _find_draggable(self, scene: Scene, pos: tuple[int, int]) -> UiNode | None:
         """Walk scene nodes and find first that accepts drag-start at pos."""
         for node in reversed(list(scene._nodes)):
             found = self._find_draggable_in_node(node, pos)
@@ -157,7 +157,7 @@ class DragDropManager:
                 return found
         return None
 
-    def _find_draggable_in_node(self, node: "UiNode", pos: Tuple[int, int]) -> "Optional[UiNode]":
+    def _find_draggable_in_node(self, node: UiNode, pos: tuple[int, int]) -> UiNode | None:
         if not node.visible or not node.enabled:
             return None
         # Check children first (depth-first)
@@ -175,14 +175,14 @@ class DragDropManager:
                 pass
         return None
 
-    def _find_drop_target(self, scene: "Scene", pos: Tuple[int, int], payload: DragPayload) -> "Optional[UiNode]":
+    def _find_drop_target(self, scene: Scene, pos: tuple[int, int], payload: DragPayload) -> UiNode | None:
         for node in reversed(list(scene._nodes)):
             found = self._find_drop_target_in_node(node, pos, payload)
             if found is not None:
                 return found
         return None
 
-    def _find_drop_target_in_node(self, node: "UiNode", pos: Tuple[int, int], payload: DragPayload) -> "Optional[UiNode]":
+    def _find_drop_target_in_node(self, node: UiNode, pos: tuple[int, int], payload: DragPayload) -> UiNode | None:
         if not node.visible or not node.enabled:
             return None
         for child in reversed(node.children):

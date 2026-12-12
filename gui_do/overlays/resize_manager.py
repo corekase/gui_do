@@ -1,7 +1,8 @@
 """ResizeManager — listens for window resize events and reflows constrained layouts."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -42,21 +43,21 @@ class ResizeManager:
 
     def __init__(
         self,
-        initial_size: Tuple[int, int] = (800, 600),
-        event_bus: "Optional[EventBus]" = None,
+        initial_size: tuple[int, int] = (800, 600),
+        event_bus: EventBus | None = None,
     ) -> None:
         w, h = int(initial_size[0]), int(initial_size[1])
-        self._size: Tuple[int, int] = (max(1, w), max(1, h))
-        self._event_bus: "Optional[EventBus]" = event_bus
-        self._layouts: List["ConstraintLayout"] = []
-        self._callbacks: List[Callable[[int, int], None]] = []
+        self._size: tuple[int, int] = (max(1, w), max(1, h))
+        self._event_bus: EventBus | None = event_bus
+        self._layouts: list[ConstraintLayout] = []
+        self._callbacks: list[Callable[[int, int], None]] = []
         self._resize_count: int = 0
 
     # ------------------------------------------------------------------
     # Registration
     # ------------------------------------------------------------------
 
-    def register_layout(self, layout: "ConstraintLayout") -> None:
+    def register_layout(self, layout: ConstraintLayout) -> None:
         """Register a :class:`ConstraintLayout` to be reflowed on resize.
 
         The layout is applied immediately with the current window size so
@@ -67,7 +68,7 @@ class ResizeManager:
         parent_rect = self._window_rect()
         layout.apply(parent_rect)
 
-    def unregister_layout(self, layout: "ConstraintLayout") -> bool:
+    def unregister_layout(self, layout: ConstraintLayout) -> bool:
         """Unregister a layout.  Returns True if it was registered."""
         try:
             self._layouts.remove(layout)
@@ -145,7 +146,7 @@ class ResizeManager:
     # ------------------------------------------------------------------
 
     @property
-    def size(self) -> Tuple[int, int]:
+    def size(self) -> tuple[int, int]:
         """Current window size as ``(width, height)``."""
         return self._size
 

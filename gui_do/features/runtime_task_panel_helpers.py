@@ -79,7 +79,7 @@ def add_right_anchored_task_panel_button(host, task_panel, spec) -> object:
     )
     if not bool(spec.include_in_task_panel_focus_cycle):
         button.set_tab_index(-1)
-        setattr(button, "task_panel_focus_excluded", True)
+        button.task_panel_focus_excluded = True
     else:
         peers = getattr(task_panel, "children", None)
         if not isinstance(peers, list):

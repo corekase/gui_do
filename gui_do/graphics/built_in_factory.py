@@ -69,8 +69,8 @@ class BuiltInGraphicsFactory:
     def _center(bigger: int, smaller: int) -> int:
         return int((bigger / 2) - (smaller / 2))
 
-    def _flood_fill(self, surface: Surface, start: Tuple[int, int], colour: Tuple[int, int, int]) -> None:
-        pixels: Optional[PixelArray] = None
+    def _flood_fill(self, surface: Surface, start: tuple[int, int], colour: tuple[int, int, int]) -> None:
+        pixels: PixelArray | None = None
         try:
             pixels = PixelArray(surface)
             new_colour = surface.map_rgb(colour)
@@ -102,7 +102,7 @@ class BuiltInGraphicsFactory:
         out.fill((160, 160, 160, 255), special_flags=pygame.BLEND_RGBA_MULT)
         return out
 
-    def build_hidden_bitmap(self, size: Tuple[int, int]) -> Surface:
+    def build_hidden_bitmap(self, size: tuple[int, int]) -> Surface:
         return Surface(size, pygame.SRCALPHA)
 
     def resolve_visual_state(
@@ -133,14 +133,14 @@ class BuiltInGraphicsFactory:
         surface.blit(text_bitmap, text_rect)
         return surface
 
-    def _draw_angle_state(self, size: Tuple[int, int], state: str) -> Surface:
+    def _draw_angle_state(self, size: tuple[int, int], state: str) -> Surface:
         if state == "hover":
             return self._draw_angle_style_bitmap(size, BUILT_IN_COLOURS["light"], BUILT_IN_COLOURS["light"])
         if state == "armed":
             return self._draw_angle_style_bitmap(size, BUILT_IN_COLOURS["none"], BUILT_IN_COLOURS["dark"])
         return self._draw_angle_style_bitmap(size, BUILT_IN_COLOURS["light"], BUILT_IN_COLOURS["medium"])
 
-    def _draw_angle_style_bitmap(self, size: Tuple[int, int], border, background) -> Surface:
+    def _draw_angle_style_bitmap(self, size: tuple[int, int], border, background) -> Surface:
         width, height = size
         supersampled = Surface((width * 10, height * 10), pygame.SRCALPHA).convert_alpha()
         _, _, sw, sh = supersampled.get_rect()

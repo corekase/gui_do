@@ -3,7 +3,7 @@ Generalized staged/async task queue for scheduling.
 User code only enqueues tasks; draining and rate-limiting is automatic.
 """
 from collections import deque
-from typing import Callable
+from collections.abc import Callable
 
 class StagedTaskQueue:
     def __init__(self):

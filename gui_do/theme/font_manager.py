@@ -16,8 +16,8 @@ from ..app.error_handling import logical_error, report_nonfatal_error
 class _FontRole:
     name: str
     size: int
-    file_path: Optional[str]
-    system_name: Optional[str]
+    file_path: str | None
+    system_name: str | None
     bold: bool
     italic: bool
 
@@ -94,7 +94,7 @@ class FontManager:
     caches rendered bitmaps can detect the change and rebuild.
     """
 
-    def __init__(self, resource_root: Optional[Path] = None) -> None:
+    def __init__(self, resource_root: Path | None = None) -> None:
         self._resource_root = None if resource_root is None else Path(resource_root)
         self._roles: dict[str, _FontRole] = {}
         self._role_order: list[str] = []
@@ -134,8 +134,8 @@ class FontManager:
         role_name: str,
         *,
         size: int,
-        file_path: Optional[str] = None,
-        system_name: Optional[str] = None,
+        file_path: str | None = None,
+        system_name: str | None = None,
         bold: bool = False,
         italic: bool = False,
     ) -> None:
@@ -157,7 +157,7 @@ class FontManager:
             )
 
         normalized_size = max(1, int(size))
-        resolved_path: Optional[str] = None
+        resolved_path: str | None = None
         if file_path is not None:
             candidate = Path(file_path)
             if not candidate.is_absolute() and self._resource_root is not None:
@@ -181,7 +181,7 @@ class FontManager:
         self._drop_role_cache(normalized_name)
         self._revision += 1
 
-    def get_font(self, role_name: str, *, size: Optional[int] = None) -> pygame.font.Font:
+    def get_font(self, role_name: str, *, size: int | None = None) -> pygame.font.Font:
         role = self._resolve_role(role_name)
         resolved_size = role.size if size is None else max(1, int(size))
         cache_key = (role.name, resolved_size)
@@ -193,7 +193,7 @@ class FontManager:
             pygame.font.init()
 
         load_start = perf_counter()
-        loaded: Optional[pygame.font.Font] = None
+        loaded: pygame.font.Font | None = None
         if role.file_path is not None:
             try:
                 loaded = pygame.font.Font(role.file_path, resolved_size)
@@ -223,7 +223,7 @@ class FontManager:
         )
         return loaded
 
-    def font_instance(self, role_name: str, *, size: Optional[int] = None) -> _FontInstance:
+    def font_instance(self, role_name: str, *, size: int | None = None) -> _FontInstance:
         role = self._resolve_role(role_name)
         resolved_size = role.size if size is None else max(1, int(size))
         cache_key = (role.name, resolved_size)
@@ -235,7 +235,7 @@ class FontManager:
         self._instance_cache[cache_key] = inst
         return inst
 
-    def render_text(self, text: str, color, *, role_name: str, size: Optional[int] = None) -> pygame.Surface:
+    def render_text(self, text: str, color, *, role_name: str, size: int | None = None) -> pygame.Surface:
         str_text = str(text)
         timer = first_frame_profiler().time_once(
             "text.render",
@@ -254,7 +254,7 @@ class FontManager:
         shadow_color,
         *,
         role_name: str,
-        size: Optional[int] = None,
+        size: int | None = None,
         shadow_offset: tuple[int, int] = (1, 1),
     ) -> pygame.Surface:
         str_text = str(text)

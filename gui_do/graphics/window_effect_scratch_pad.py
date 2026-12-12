@@ -35,11 +35,11 @@ class WindowEffectScratchPad:
             del surface
 
     @classmethod
-    def get_surface(cls, slot: str) -> Optional[pygame.Surface]:
+    def get_surface(cls, slot: str) -> pygame.Surface | None:
         return cls._surfaces.get(str(slot))
 
     @classmethod
-    def set_surface(cls, slot: str, surface: Optional[pygame.Surface]) -> None:
+    def set_surface(cls, slot: str, surface: pygame.Surface | None) -> None:
         key = str(slot)
         old_surface = cls._surfaces.get(key)
         if surface is None:

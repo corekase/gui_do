@@ -7,13 +7,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Callable, Optional, Tuple, List
+from typing import Optional, Tuple, List
+from collections.abc import Callable
 
 __all__ = [
-    "InteractionPhase",
     "InteractionContext",
-    "InteractionTransition",
+    "InteractionPhase",
     "InteractionStateMachine",
+    "InteractionTransition",
 ]
 
 
@@ -46,10 +47,10 @@ class InteractionContext:
     """
 
     event_kind: str = ""
-    pos: Tuple[int, int] = (0, 0)
+    pos: tuple[int, int] = (0, 0)
     button: int = 0
     modifiers: int = 0
-    delta: Tuple[int, int] = (0, 0)
+    delta: tuple[int, int] = (0, 0)
     extra: dict = field(default_factory=dict)
 
 
@@ -83,8 +84,8 @@ class InteractionTransition:
     from_phase: InteractionPhase
     event_kind: str
     to_phase: InteractionPhase
-    guard: Optional[GuardFn] = None
-    action: Optional[ActionFn] = None
+    guard: GuardFn | None = None
+    action: ActionFn | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -116,12 +117,12 @@ class InteractionStateMachine:
         initial_phase: InteractionPhase = InteractionPhase.IDLE,
     ) -> None:
         self._phase = initial_phase
-        self._transitions: List[InteractionTransition] = []
+        self._transitions: list[InteractionTransition] = []
         # Index: (from_phase, event_kind) -> list[Transition]  (for non-wildcard transitions)
         self._index: dict = {}  # dict[(InteractionPhase, str), List[InteractionTransition]]
         # Wildcard (from_phase=None) transitions, keyed by event_kind
         self._wildcards: dict = {}  # dict[str, List[InteractionTransition]]
-        self._on_phase_change: List[Callable[[InteractionPhase, InteractionPhase], None]] = []
+        self._on_phase_change: list[Callable[[InteractionPhase, InteractionPhase], None]] = []
 
     # ------------------------------------------------------------------
     # State
@@ -227,7 +228,7 @@ class InteractionStateMachine:
     # ------------------------------------------------------------------
 
     @classmethod
-    def with_standard_pointer_transitions(cls) -> "InteractionStateMachine":
+    def with_standard_pointer_transitions(cls) -> InteractionStateMachine:
         """Return a pre-wired machine with standard pointer interactions.
 
         Transitions::

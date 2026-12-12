@@ -1,7 +1,8 @@
 """SplitterControl — resizable two-pane divider control."""
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING, Tuple
+from typing import Optional, TYPE_CHECKING, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -143,7 +144,7 @@ class SplitterControl(UiNode):
         hi = (avail - self._min_pane_size) / avail
         return max(lo, min(ratio, hi))
 
-    def _ratio_from_pos(self, pos: Tuple[int, int]) -> float:
+    def _ratio_from_pos(self, pos: tuple[int, int]) -> float:
         avail = max(1, self._available_size())
         if self.is_horizontal:
             pixel = pos[0] - self.rect.x
@@ -151,7 +152,7 @@ class SplitterControl(UiNode):
             pixel = pos[1] - self.rect.y
         return max(0.0, min(1.0, pixel / avail))
 
-    def _in_divider(self, pos: Tuple[int, int]) -> bool:
+    def _in_divider(self, pos: tuple[int, int]) -> bool:
         hit = Rect(self.divider_rect)
         # Expand hit zone by 2px on each side for easier grab
         if self.is_horizontal:
@@ -172,7 +173,7 @@ class SplitterControl(UiNode):
     def update(self, dt_seconds: float) -> None:
         pass
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -249,7 +250,7 @@ class SplitterControl(UiNode):
                     pass
             self.invalidate()
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 

@@ -238,8 +238,8 @@ def on_timer_probe_complete(feature: SystemsFeature) -> None:
 
 
 __all__ = [
-    "build_scheduling_panel",
     "build_artifact_job",
+    "build_scheduling_panel",
     "on_debounced_burst_commit",
     "on_throttled_burst_input",
     "on_timer_probe_complete",
@@ -247,6 +247,6 @@ __all__ = [
     "queue_background_job",
     "refresh_scheduling_labels",
     "simulate_rate_limited_input",
-    "start_timer_probe",
     "start_rollout_sequence",
+    "start_timer_probe",
 ]

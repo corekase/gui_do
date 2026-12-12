@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, List, Optional
+from typing import TYPE_CHECKING, List, Optional
+from collections.abc import Callable
 
 from pygame import Rect
 
@@ -13,7 +14,7 @@ if TYPE_CHECKING:
 @dataclass
 class DialogHandle:
     dialog_id: int
-    _manager: "DialogManager"
+    _manager: DialogManager
 
     def dismiss(self) -> None:
         self._manager.dismiss(self)
@@ -31,10 +32,10 @@ _DEFAULT_WIDTH = 320
 class DialogManager:
     """Creates and manages modal dialogs using OverlayManager."""
 
-    def __init__(self, app: "GuiApplication") -> None:
+    def __init__(self, app: GuiApplication) -> None:
         self._app = app
         self._next_id: int = 1
-        self._open_ids: List[int] = []
+        self._open_ids: list[int] = []
 
     # ------------------------------------------------------------------
     # Public API
@@ -45,7 +46,7 @@ class DialogManager:
         title: str,
         message: str,
         *,
-        on_close: Optional[Callable[[], None]] = None,
+        on_close: Callable[[], None] | None = None,
         width: int = _DEFAULT_WIDTH,
     ) -> DialogHandle:
         dialog_id = self._alloc_id()
@@ -59,8 +60,8 @@ class DialogManager:
         title: str,
         message: str,
         *,
-        on_confirm: Optional[Callable[[], None]] = None,
-        on_cancel: Optional[Callable[[], None]] = None,
+        on_confirm: Callable[[], None] | None = None,
+        on_cancel: Callable[[], None] | None = None,
         width: int = _DEFAULT_WIDTH,
     ) -> DialogHandle:
         dialog_id = self._alloc_id()
@@ -76,10 +77,10 @@ class DialogManager:
         *,
         default_value: str = "",
         placeholder: str = "",
-        max_length: Optional[int] = None,
+        max_length: int | None = None,
         masked: bool = False,
-        on_submit: Optional[Callable[[str], None]] = None,
-        on_cancel: Optional[Callable[[], None]] = None,
+        on_submit: Callable[[str], None] | None = None,
+        on_cancel: Callable[[], None] | None = None,
         width: int = _DEFAULT_WIDTH,
     ) -> DialogHandle:
         dialog_id = self._alloc_id()
@@ -178,7 +179,7 @@ class DialogManager:
         prompt: str,
         default_value: str,
         placeholder: str,
-        max_length: Optional[int],
+        max_length: int | None,
         masked: bool,
         on_submit: Callable[[str], None],
         on_cancel: Callable[[], None],

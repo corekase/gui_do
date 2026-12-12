@@ -66,7 +66,7 @@ class TestTaskPanelFocusManagerOrder(unittest.TestCase):
     def test_excluded_controls_are_not_candidates(self):
         exit_button = _Node("exit", tab_index=0)
         help_button = _Node("help", tab_index=1)
-        setattr(help_button, "task_panel_focus_excluded", True)
+        help_button.task_panel_focus_excluded = True
         systems_toggle = _Node("systems_toggle", tab_index=2)
         panel = _Panel([exit_button, help_button, systems_toggle])
 

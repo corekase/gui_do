@@ -15,7 +15,7 @@ class SettingDescriptor:
     building settings UI (label, default, type hint, etc.).
     """
 
-    __slots__ = ("namespace", "key", "default", "label")
+    __slots__ = ("default", "key", "label", "namespace")
 
     def __init__(self, namespace: str, key: str, default: Any, label: str = "") -> None:
         self.namespace = str(namespace)
@@ -54,12 +54,12 @@ class SettingsRegistry:
         registry.save()
     """
 
-    def __init__(self, file_path: "str | Path | None" = None) -> None:
-        self._file_path: Optional[Path] = Path(file_path) if file_path is not None else None
+    def __init__(self, file_path: str | Path | None = None) -> None:
+        self._file_path: Path | None = Path(file_path) if file_path is not None else None
         # namespace -> key -> ObservableValue
-        self._values: Dict[str, Dict[str, ObservableValue[Any]]] = {}
+        self._values: dict[str, dict[str, ObservableValue[Any]]] = {}
         # namespace -> key -> SettingDescriptor
-        self._descriptors: Dict[str, Dict[str, SettingDescriptor]] = {}
+        self._descriptors: dict[str, dict[str, SettingDescriptor]] = {}
 
     # ------------------------------------------------------------------
     # Declaration
@@ -140,21 +140,21 @@ class SettingsRegistry:
     # Inspection
     # ------------------------------------------------------------------
 
-    def namespaces(self) -> List[str]:
+    def namespaces(self) -> list[str]:
         """Return all declared namespaces, sorted."""
         return sorted(self._values.keys())
 
-    def keys(self, namespace: str) -> List[str]:
+    def keys(self, namespace: str) -> list[str]:
         """Return all declared keys in *namespace*, sorted."""
         return sorted(self._values.get(str(namespace).strip(), {}).keys())
 
-    def describe(self, namespace: str, key: str) -> Optional[SettingDescriptor]:
+    def describe(self, namespace: str, key: str) -> SettingDescriptor | None:
         """Return the :class:`SettingDescriptor` for a setting, or *None*."""
         return self._descriptors.get(str(namespace).strip(), {}).get(str(key).strip())
 
-    def all_descriptors(self) -> List[SettingDescriptor]:
+    def all_descriptors(self) -> list[SettingDescriptor]:
         """Return descriptors for every declared setting, ordered by namespace then key."""
-        result: List[SettingDescriptor] = []
+        result: list[SettingDescriptor] = []
         for ns in sorted(self._descriptors.keys()):
             for k in sorted(self._descriptors[ns].keys()):
                 result.append(self._descriptors[ns][k])
@@ -164,12 +164,12 @@ class SettingsRegistry:
     # Persistence
     # ------------------------------------------------------------------
 
-    def set_file_path(self, file_path: "str | Path") -> None:
+    def set_file_path(self, file_path: str | Path) -> None:
         """Point the registry at a JSON file for load/save operations."""
         self._file_path = Path(file_path)
 
     @property
-    def file_path(self) -> Optional[Path]:
+    def file_path(self) -> Path | None:
         return self._file_path
 
     def save(self) -> bool:
@@ -177,7 +177,7 @@ class SettingsRegistry:
         if self._file_path is None:
             return False
         try:
-            data: Dict[str, Any] = {
+            data: dict[str, Any] = {
                 ns: {k: ov.value for k, ov in entries.items()}
                 for ns, entries in self._values.items()
             }
@@ -200,7 +200,7 @@ class SettingsRegistry:
         if self._file_path is None or not self._file_path.exists():
             return False
         try:
-            data: Dict[str, Any] = json.loads(self._file_path.read_text(encoding="utf-8"))
+            data: dict[str, Any] = json.loads(self._file_path.read_text(encoding="utf-8"))
         except Exception:
             return False
         for ns, entries in data.items():

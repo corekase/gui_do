@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import Optional
+from collections.abc import Callable
 
 import pygame
 
@@ -29,7 +30,7 @@ class KeyboardManager:
             and event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN)
         )
 
-    def route_key_event(self, scene, event, app, screen_event_handler: Optional[Callable[[object], bool]] = None) -> bool:
+    def route_key_event(self, scene, event, app, screen_event_handler: Callable[[object], bool] | None = None) -> bool:
         def _end_drag_if_any() -> bool:
             ended = False
             for node in getattr(scene, "nodes", ()):

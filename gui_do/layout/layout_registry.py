@@ -3,18 +3,18 @@ from typing import Dict, Type
 
 class LayoutRegistry:
     """Registry for named layout handler classes."""
-    _registry: Dict[str, Type] = {}
+    _registry: dict[str, type] = {}
 
     @classmethod
-    def register(cls, name: str, handler: Type) -> None:
+    def register(cls, name: str, handler: type) -> None:
         cls._registry[name] = handler
 
     @classmethod
-    def get(cls, name: str) -> Type:
+    def get(cls, name: str) -> type:
         return cls._registry[name]
 
     @classmethod
-    def all(cls) -> Dict[str, Type]:
+    def all(cls) -> dict[str, type]:
         return dict(cls._registry)
 
 # Example usage:

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Callable, Dict, Optional, Tuple, TYPE_CHECKING
+from typing import Dict, Optional, Tuple, TYPE_CHECKING
+from collections.abc import Callable
 
 import pygame
 
@@ -58,7 +59,7 @@ class SceneTransitionManager:
 
     def __init__(
         self,
-        app: "GuiApplication",
+        app: GuiApplication,
         *,
         default_style: SceneTransitionStyle = SceneTransitionStyle.FADE,
         default_duration: float = 0.30,
@@ -69,14 +70,14 @@ class SceneTransitionManager:
         self._default_duration: float = float(default_duration)
         self._easing: Easing = easing
         # Per-scene overrides: scene_name -> (style, duration)
-        self._overrides: Dict[str, Tuple[SceneTransitionStyle, float]] = {}
+        self._overrides: dict[str, tuple[SceneTransitionStyle, float]] = {}
         # Active animation state
-        self._snapshot: Optional[pygame.Surface] = None
+        self._snapshot: pygame.Surface | None = None
         self._active: bool = False
         self._progress: float = 0.0
-        self._active_style: Optional[SceneTransitionStyle] = None
+        self._active_style: SceneTransitionStyle | None = None
         # Register with app draw pipeline (GuiApplication checks this attribute).
-        setattr(self._app, "_scene_transition_manager", self)
+        self._app._scene_transition_manager = self
 
     # ------------------------------------------------------------------
     # Configuration
@@ -86,7 +87,7 @@ class SceneTransitionManager:
         self,
         style: SceneTransitionStyle,
         *,
-        duration: Optional[float] = None,
+        duration: float | None = None,
     ) -> None:
         """Set the default transition style and optional duration."""
         self._default_style = style
@@ -98,7 +99,7 @@ class SceneTransitionManager:
         scene_name: str,
         style: SceneTransitionStyle,
         *,
-        duration: Optional[float] = None,
+        duration: float | None = None,
     ) -> None:
         """Set a per-scene transition override for the named scene."""
         dur = self._default_duration if duration is None else max(0.0, float(duration))
@@ -112,9 +113,9 @@ class SceneTransitionManager:
         self,
         scene_name: str,
         *,
-        style: Optional[SceneTransitionStyle] = None,
-        duration: Optional[float] = None,
-        on_complete: Optional[Callable[[], None]] = None,
+        style: SceneTransitionStyle | None = None,
+        duration: float | None = None,
+        on_complete: Callable[[], None] | None = None,
     ) -> None:
         """Switch to *scene_name* with an animated transition.
 
@@ -214,7 +215,7 @@ class SceneTransitionManager:
         """True while a transition animation is in progress."""
         return self._active
 
-    def draw(self, surface: Optional[pygame.Surface] = None) -> None:
+    def draw(self, surface: pygame.Surface | None = None) -> None:
         """Draw active transition overlay on top of the current frame."""
         if not self._active or self._snapshot is None or self._active_style is None:
             return

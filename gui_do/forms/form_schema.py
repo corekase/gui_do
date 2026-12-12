@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, List, Sequence
+from typing import Any, List
+from collections.abc import Sequence
 
 from .form_model import FieldError, FormModel, ValidationRule
 
@@ -27,7 +28,7 @@ class FormSchema:
         self._fields = normalized
 
     @property
-    def fields(self) -> List[SchemaField]:
+    def fields(self) -> list[SchemaField]:
         return list(self._fields)
 
     def build_form(self) -> FormModel:
@@ -41,7 +42,7 @@ class FormSchema:
             )
         return form
 
-    def validate_values(self, values: dict[str, Any]) -> List[FieldError]:
+    def validate_values(self, values: dict[str, Any]) -> list[FieldError]:
         form = self.build_form()
         for field_name, value in dict(values).items():
             if field_name in form.fields:

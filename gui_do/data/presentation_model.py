@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Generic, List, Optional, TypeVar
+from typing import Any, Generic, List, Optional, TypeVar
+from collections.abc import Callable
 
 # Imported lazily inside methods to avoid circular import during module init.
 from . import reactive_batch as _batch_mod
@@ -18,13 +19,13 @@ Observer = Callable[[T], None]
 # whose .value getter is called during that evaluation can automatically
 # register the ComputedValue as a subscriber.  This eliminates the need for
 # the explicit ``deps=[...]`` list.
-_current_tracker: Optional["_AutoTrackingComputedMixin"] = None
+_current_tracker: _AutoTrackingComputedMixin | None = None
 
 
 class _AutoTrackingComputedMixin:
     """Internal mixin used by ComputedValue for dependency auto-registration."""
 
-    def _register_as_dep(self, observable: "ObservableValue") -> None:  # pragma: no cover
+    def _register_as_dep(self, observable: ObservableValue) -> None:  # pragma: no cover
         raise NotImplementedError
 
 
@@ -182,13 +183,13 @@ class ComputedValue(Generic[T], _AutoTrackingComputedMixin):
     def __init__(
         self,
         compute_fn: Callable[[], T],
-        deps: Optional[List] = None,
+        deps: list | None = None,
     ) -> None:
         self._compute_fn = compute_fn
-        self._observers: List[Observer[T]] = []
-        self._cached: Optional[T] = None
+        self._observers: list[Observer[T]] = []
+        self._cached: T | None = None
         self._dirty: bool = True
-        self._unsub_fns: List[Callable[[], None]] = []
+        self._unsub_fns: list[Callable[[], None]] = []
         # Set of observables already subscribed to avoid duplicate subscriptions
         self._tracked_ids: set = set()
 
@@ -199,7 +200,7 @@ class ComputedValue(Generic[T], _AutoTrackingComputedMixin):
     # _AutoTrackingComputedMixin implementation
     # ------------------------------------------------------------------
 
-    def _register_as_dep(self, observable: "ObservableValue") -> None:
+    def _register_as_dep(self, observable: ObservableValue) -> None:
         """Register *observable* as a dependency if not already subscribed."""
         oid = id(observable)
         if oid in self._tracked_ids:
@@ -207,7 +208,7 @@ class ComputedValue(Generic[T], _AutoTrackingComputedMixin):
         self._tracked_ids.add(oid)
         self._unsub_fns.append(observable.subscribe(self._on_dep_changed))
 
-    def _force_register_dep(self, dep: "ObservableValue") -> None:
+    def _force_register_dep(self, dep: ObservableValue) -> None:
         """Register an explicitly supplied dependency."""
         self._register_as_dep(dep)
 
@@ -246,7 +247,7 @@ class ComputedValue(Generic[T], _AutoTrackingComputedMixin):
 
     def _evaluate(self) -> T:
         """Run compute_fn under the auto-tracking context."""
-        global _current_tracker  # noqa: PLW0603
+        global _current_tracker
         previous = _current_tracker
         _current_tracker = self
         try:

@@ -18,7 +18,7 @@ from .life_logic_helpers import (
 class LifeLogicFeature(LogicFeature):
 	"""Domain logic service for Conway life cycles."""
 
-	DEFAULT_SEED: Set[Tuple[int, int]] = {
+	DEFAULT_SEED: set[tuple[int, int]] = {
 		(0, 0),
 		(1, 0),
 		(-1, 0),
@@ -33,12 +33,12 @@ class LifeLogicFeature(LogicFeature):
 
 	def __init__(self) -> None:
 		super().__init__("life_simulation_logic", scene_name="main")
-		self.life_cells: Set[Tuple[int, int]] = set(self.DEFAULT_SEED)
+		self.life_cells: set[tuple[int, int]] = set(self.DEFAULT_SEED)
 		self._command_handlers = build_command_handlers_helper(self)
 
 	@classmethod
-	def next_life_cycle(cls, cells: Set[Tuple[int, int]]) -> Set[Tuple[int, int]]:
-		new_life: Set[Tuple[int, int]] = set()
+	def next_life_cycle(cls, cells: set[tuple[int, int]]) -> set[tuple[int, int]]:
+		new_life: set[tuple[int, int]] = set()
 		for cell in cells:
 			pop = cls._life_population(cells, cell)
 			if pop in (2, 3):
@@ -50,7 +50,7 @@ class LifeLogicFeature(LogicFeature):
 		return new_life
 
 	@classmethod
-	def _life_population(cls, cells: Set[Tuple[int, int]], cell: Tuple[int, int]) -> int:
+	def _life_population(cls, cells: set[tuple[int, int]], cell: tuple[int, int]) -> int:
 		count = 0
 		for dx, dy in cls.NEIGHBOURS:
 			if (cell[0] + dx, cell[1] + dy) in cells:

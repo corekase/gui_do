@@ -39,7 +39,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, Optional, Tuple
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..graphics.dirty_region import DirtyRegionTracker
@@ -78,10 +79,10 @@ class ThemeInvalidationBus:
         self,
         *,
         theme_manager: object,
-        dirty_tracker: Optional["DirtyRegionTracker"] = None,
-        graphics_factory: Optional[object] = None,
-        font_manager: Optional[object] = None,
-        screen_rect: Optional[object] = None,
+        dirty_tracker: DirtyRegionTracker | None = None,
+        graphics_factory: object | None = None,
+        font_manager: object | None = None,
+        screen_rect: object | None = None,
     ) -> None:
         self._theme_manager = theme_manager
         self._dirty_tracker = dirty_tracker
@@ -90,7 +91,7 @@ class ThemeInvalidationBus:
         self._screen_rect = screen_rect
 
         # widget id -> (widget, invalidate_fn)
-        self._registrations: Dict[int, Tuple[object, Callable[[], None]]] = {}
+        self._registrations: dict[int, tuple[object, Callable[[], None]]] = {}
 
         self._active_tokens = getattr(theme_manager, "active_tokens", None)
         self._unsubscribe: Callable[[], None] = lambda: None

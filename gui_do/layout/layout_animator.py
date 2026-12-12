@@ -23,7 +23,8 @@ All animation is done through :class:`~gui_do.TweenManager` using
 """
 from __future__ import annotations
 
-from typing import Any, Sequence, TYPE_CHECKING, Dict, List
+from typing import Any, TYPE_CHECKING, Dict, List
+from collections.abc import Sequence
 
 from pygame import Rect
 
@@ -63,7 +64,7 @@ class LayoutAnimator:
         self._tweens = tweens
         self._duration = max(0.0, float(duration))
         self._easing = easing
-        self._handles: List[TweenHandle] = []
+        self._handles: list[TweenHandle] = []
 
     # ------------------------------------------------------------------
     # Public API
@@ -71,7 +72,7 @@ class LayoutAnimator:
 
     def apply_constraint(
         self,
-        layout: "ConstraintLayout",
+        layout: ConstraintLayout,
         parent_rect: RectSource,
     ) -> None:
         """Animate nodes to the positions computed by *layout*.
@@ -93,7 +94,7 @@ class LayoutAnimator:
 
     def apply_targets(
         self,
-        node_rect_pairs: "Sequence[tuple[UiNode, Rect]]",
+        node_rect_pairs: Sequence[tuple[UiNode, Rect]],
     ) -> None:
         """Animate each node to the supplied target rect directly.
 
@@ -128,8 +129,8 @@ class LayoutAnimator:
 
     def _animate_to_targets(
         self,
-        nodes: "List[UiNode]",
-        targets: "Dict[int, Rect]",
+        nodes: list[UiNode],
+        targets: dict[int, Rect],
     ) -> None:
         """Cancel previous layout tweens then start new ones for each node."""
         self.cancel()

@@ -87,7 +87,7 @@ def _pygame_cursor(shape: CursorShape):
 class CursorHandle:
     """Returned by :meth:`CursorManager.push`.  Call :meth:`release` when done."""
 
-    def __init__(self, shape: CursorShape, priority: int, manager: "CursorManager") -> None:
+    def __init__(self, shape: CursorShape, priority: int, manager: CursorManager) -> None:
         self._shape = shape
         self._priority = priority
         self._manager = manager
@@ -136,8 +136,8 @@ class CursorManager:
 
     def __init__(self, default_shape: CursorShape = CursorShape.ARROW) -> None:
         self._default = default_shape
-        self._stack: List[CursorHandle] = []
-        self._current: Optional[CursorShape] = None
+        self._stack: list[CursorHandle] = []
+        self._current: CursorShape | None = None
 
     @property
     def default_shape(self) -> CursorShape:

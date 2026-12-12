@@ -48,7 +48,8 @@ A middleware is any callable with the signature::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, TYPE_CHECKING, Dict, List, Optional
+from typing import Any, TYPE_CHECKING, Dict, List, Optional
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..events.gui_event import GuiEvent
@@ -76,8 +77,8 @@ class ActionContext:
     """
 
     action_name: str
-    event: Optional["GuiEvent"] = None
-    extras: Dict[str, Any] = field(default_factory=dict)
+    event: GuiEvent | None = None
+    extras: dict[str, Any] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -96,9 +97,9 @@ ActionMiddleware = Callable[["ActionContext", Callable[["ActionContext"], bool]]
 
 
 def build_middleware_chain(
-    middlewares: List[ActionMiddleware],
-    terminal: Callable[["ActionContext"], bool],
-) -> Callable[["ActionContext"], bool]:
+    middlewares: list[ActionMiddleware],
+    terminal: Callable[[ActionContext], bool],
+) -> Callable[[ActionContext], bool]:
     """Compose a list of middlewares and a terminal handler into one callable.
 
     Middlewares are applied in *reverse* order so the last-added middleware
@@ -116,14 +117,14 @@ def build_middleware_chain(
     Callable[[ActionContext], bool]
         A single callable that runs the full pipeline.
     """
-    chain: Callable[["ActionContext"], bool] = terminal
+    chain: Callable[[ActionContext], bool] = terminal
     for mw in middlewares:
         # Capture mw and chain in a closure to avoid loop-variable aliasing.
         def _make_link(
             middleware: ActionMiddleware,
-            next_fn: Callable[["ActionContext"], bool],
-        ) -> Callable[["ActionContext"], bool]:
-            def _link(ctx: "ActionContext") -> bool:
+            next_fn: Callable[[ActionContext], bool],
+        ) -> Callable[[ActionContext], bool]:
+            def _link(ctx: ActionContext) -> bool:
                 return bool(middleware(ctx, next_fn))
             return _link
 

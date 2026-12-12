@@ -1,7 +1,8 @@
 """TimePickerControl — hour/minute selector with spin-button affordances."""
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING, Tuple
+from typing import Optional, TYPE_CHECKING, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -42,7 +43,7 @@ class TimePickerControl(UiNode):
         hour: int = 0,
         minute: int = 0,
         use_24h: bool = True,
-        on_change: Optional[Callable[[int, int], None]] = None,
+        on_change: Callable[[int, int], None] | None = None,
         font_role: str = "body",
     ) -> None:
         super().__init__(control_id, rect)
@@ -74,7 +75,7 @@ class TimePickerControl(UiNode):
         return self._minute
 
     @property
-    def value(self) -> Tuple[int, int]:
+    def value(self) -> tuple[int, int]:
         return (self._hour, self._minute)
 
     def set_time(self, hour: int, minute: int) -> None:
@@ -123,7 +124,7 @@ class TimePickerControl(UiNode):
         self._ampm_hov = False
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self._hour_up_hov = False
             self._hour_dn_hov = False
@@ -195,7 +196,7 @@ class TimePickerControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)
         rects = self._build_rects(fonts)

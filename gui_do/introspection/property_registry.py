@@ -82,7 +82,7 @@ class PropertyDescriptor:
     max: Any = None
     group: str = "General"
     read_only: bool = False
-    owner_class: Optional[type] = None
+    owner_class: type | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -100,9 +100,9 @@ _UI_PROPERTY_ATTR = "_ui_property_meta"
 def ui_property(
     label: str,
     *,
-    type: str = "str",          # noqa: A002
-    min: Any = None,            # noqa: A002
-    max: Any = None,            # noqa: A002
+    type: str = "str",
+    min: Any = None,
+    max: Any = None,
     group: str = "General",
     read_only: bool = False,
 ) -> Any:
@@ -152,10 +152,10 @@ class PropertyRegistry:
 
     def __init__(self) -> None:
         # class -> list of PropertyDescriptor
-        self._cache: Dict[type, List[PropertyDescriptor]] = {}
-        self._scanned: Set[type] = set()
+        self._cache: dict[type, list[PropertyDescriptor]] = {}
+        self._scanned: set[type] = set()
 
-    def register(self, cls: Type, descriptor: PropertyDescriptor) -> None:
+    def register(self, cls: type, descriptor: PropertyDescriptor) -> None:
         """Manually register a :class:`PropertyDescriptor` for *cls*.
 
         Use this when the ``@ui_property`` decorator cannot be applied directly
@@ -173,7 +173,7 @@ class PropertyRegistry:
         )
         self._cache.setdefault(cls, []).append(descriptor)
 
-    def descriptors_for(self, node_or_class: Any) -> List[PropertyDescriptor]:
+    def descriptors_for(self, node_or_class: Any) -> list[PropertyDescriptor]:
         """Return all :class:`PropertyDescriptor` objects for *node_or_class*.
 
         Scans the full MRO for ``@ui_property`` annotations so descriptors
@@ -184,7 +184,7 @@ class PropertyRegistry:
             return list(self._cache[cls])
         return self._scan(cls)
 
-    def all_classes(self) -> List[type]:
+    def all_classes(self) -> list[type]:
         """Return all classes that have at least one registered descriptor."""
         return [c for c, descs in self._cache.items() if descs]
 
@@ -192,12 +192,12 @@ class PropertyRegistry:
     # Internal scanning
     # ------------------------------------------------------------------
 
-    def _scan(self, cls: type) -> List[PropertyDescriptor]:
+    def _scan(self, cls: type) -> list[PropertyDescriptor]:
         if cls in self._scanned:
             return list(self._cache.get(cls, []))
         self._scanned.add(cls)
-        descs: List[PropertyDescriptor] = list(self._cache.get(cls, []))
-        seen_names: Set[str] = {d.name for d in descs}
+        descs: list[PropertyDescriptor] = list(self._cache.get(cls, []))
+        seen_names: set[str] = {d.name for d in descs}
 
         # Walk the MRO (skip `object`)
         for klass in cls.__mro__:

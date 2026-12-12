@@ -67,7 +67,7 @@ class DrawContext:
         clipped children.
     """
 
-    __slots__ = ("surface", "clip_rect", "phase", "opacity", "local_offset")
+    __slots__ = ("clip_rect", "local_offset", "opacity", "phase", "surface")
 
     def __init__(
         self,
@@ -76,13 +76,13 @@ class DrawContext:
         *,
         phase: DrawPhase = DrawPhase.FOREGROUND,
         opacity: float = 1.0,
-        local_offset: Tuple[int, int] = (0, 0),
+        local_offset: tuple[int, int] = (0, 0),
     ) -> None:
         self.surface: Surface = surface
         self.clip_rect: Rect = Rect(clip_rect)
         self.phase: DrawPhase = phase
         self.opacity: float = max(0.0, min(1.0, float(opacity)))
-        self.local_offset: Tuple[int, int] = local_offset
+        self.local_offset: tuple[int, int] = local_offset
 
     # ------------------------------------------------------------------
     # Phase helpers
@@ -120,7 +120,7 @@ class DrawContext:
         r = self.clip_rect
         return Rect(r.x - ox, r.y - oy, r.width, r.height)
 
-    def clip_to(self, rect: Rect, *, opacity: Optional[float] = None) -> "DrawContext":
+    def clip_to(self, rect: Rect, *, opacity: float | None = None) -> DrawContext:
         """Return a child :class:`DrawContext` clipped to *rect*.
 
         The child context intersects the parent ``clip_rect`` with *rect* so
@@ -141,7 +141,7 @@ class DrawContext:
             local_offset=self.local_offset,
         )
 
-    def with_offset(self, dx: int, dy: int) -> "DrawContext":
+    def with_offset(self, dx: int, dy: int) -> DrawContext:
         """Return a child context with *local_offset* shifted by ``(dx, dy)``.
 
         Scroll containers use this to inform children of the cumulative
@@ -158,7 +158,7 @@ class DrawContext:
             local_offset=(ox + dx, oy + dy),
         )
 
-    def with_phase(self, phase: DrawPhase) -> "DrawContext":
+    def with_phase(self, phase: DrawPhase) -> DrawContext:
         """Return a copy of this context with a different *phase*."""
         if phase == self.phase:
             return self
@@ -170,7 +170,7 @@ class DrawContext:
             local_offset=self.local_offset,
         )
 
-    def with_opacity(self, opacity: float) -> "DrawContext":
+    def with_opacity(self, opacity: float) -> DrawContext:
         """Return a copy of this context with a new *opacity* (clamped 0-1)."""
         clamped = max(0.0, min(1.0, float(opacity)))
         if clamped == self.opacity:
@@ -195,7 +195,7 @@ class DrawContext:
         """Remove the pygame surface clip rect."""
         self.surface.set_clip(None)
 
-    def fill(self, color: Tuple[int, int, int], rect: Optional[Rect] = None) -> None:
+    def fill(self, color: tuple[int, int, int], rect: Rect | None = None) -> None:
         """Fill *rect* (defaults to ``clip_rect``) with *color*."""
         target = rect if rect is not None else self.clip_rect
         self.surface.fill(color, target)

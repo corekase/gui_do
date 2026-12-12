@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Callable, Deque, List, Optional, Protocol, runtime_checkable
+from typing import Deque, List, Optional, Protocol, runtime_checkable
+from collections.abc import Callable
 
 
 @runtime_checkable
@@ -31,7 +32,7 @@ class CommandTransaction:
 
     def __init__(self, description: str = "Transaction") -> None:
         self._description: str = description
-        self._commands: List[Command] = []
+        self._commands: list[Command] = []
 
     @property
     def description(self) -> str:
@@ -80,10 +81,10 @@ class CommandHistory:
 
     def __init__(self, max_size: int = 100) -> None:
         self._max_size: int = max(1, int(max_size))
-        self._undo_stack: Deque[Command] = deque(maxlen=self._max_size)
-        self._redo_stack: List[Command] = []
-        self._open_transaction: Optional[CommandTransaction] = None
-        self._change_listeners: List[Callable[[str], None]] = []
+        self._undo_stack: deque[Command] = deque(maxlen=self._max_size)
+        self._redo_stack: list[Command] = []
+        self._open_transaction: CommandTransaction | None = None
+        self._change_listeners: list[Callable[[str], None]] = []
 
     # ------------------------------------------------------------------
     # Properties
@@ -100,12 +101,12 @@ class CommandHistory:
         return bool(self._redo_stack)
 
     @property
-    def undo_description(self) -> Optional[str]:
+    def undo_description(self) -> str | None:
         """Description of the next undo operation, or None."""
         return self._undo_stack[-1].description if self._undo_stack else None
 
     @property
-    def redo_description(self) -> Optional[str]:
+    def redo_description(self) -> str | None:
         """Description of the next redo operation, or None."""
         return self._redo_stack[-1].description if self._redo_stack else None
 
@@ -209,7 +210,7 @@ class CommandHistory:
         self._open_transaction = None
 
     class _TransactionContext:
-        def __init__(self, history: "CommandHistory", description: str) -> None:
+        def __init__(self, history: CommandHistory, description: str) -> None:
             self._history = history
             self._tx = history.begin_transaction(description)
 
@@ -227,7 +228,7 @@ class CommandHistory:
                 self._history.abort_transaction()
             return False
 
-    def transaction(self, description: str = "Transaction") -> "_TransactionContext":
+    def transaction(self, description: str = "Transaction") -> _TransactionContext:
         """Context manager that wraps :meth:`begin_transaction` / :meth:`end_transaction`.
 
         Example::
@@ -241,7 +242,7 @@ class CommandHistory:
     # Maintenance
     # ------------------------------------------------------------------
 
-    def subscribe(self, callback: "Callable[[str], None]") -> "Callable[[], None]":
+    def subscribe(self, callback: Callable[[str], None]) -> Callable[[], None]:
         """Register *callback* to be called after each push/undo/redo.
 
         The argument passed to *callback* is a string event name:

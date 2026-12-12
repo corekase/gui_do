@@ -43,7 +43,7 @@ from typing import List, Tuple
 
 class RowBoundsCalculator:
     @staticmethod
-    def calculate(num_rows: int, height: int, padding: int = 0) -> List[Tuple[int, int]]:
+    def calculate(num_rows: int, height: int, padding: int = 0) -> list[tuple[int, int]]:
         """Returns (y_start, y_end) for each row, evenly spaced."""
         row_height = (height - (num_rows - 1) * padding) // num_rows
         return [
@@ -52,12 +52,12 @@ class RowBoundsCalculator:
         ]
 
 class VerticalGridSequencePlacer:
-    def __init__(self, cols: int, cell_size: Tuple[int, int], padding: int = 0):
+    def __init__(self, cols: int, cell_size: tuple[int, int], padding: int = 0):
         self.cols = cols
         self.cell_size = cell_size
         self.padding = padding
         self._count = 0
-    def next(self) -> Tuple[int, int]:
+    def next(self) -> tuple[int, int]:
         row = self._count // self.cols
         col = self._count % self.cols
         x = col * (self.cell_size[0] + self.padding)
@@ -67,7 +67,7 @@ class VerticalGridSequencePlacer:
 
 class ControlStackLayout:
     @staticmethod
-    def stack(count: int, start: int = 0, spacing: int = 8) -> List[int]:
+    def stack(count: int, start: int = 0, spacing: int = 8) -> list[int]:
         """Returns y positions for stacking controls vertically."""
         return [start + i * spacing for i in range(count)]
 
@@ -184,10 +184,8 @@ def partition_rects(
     width = getattr(padded_rect, "width", padded_rect[2]) - (padding * 2) - right_padding
     height = getattr(padded_rect, "height", padded_rect[3]) - (padding * 2) - bottom_padding - controls_and_status_height
 
-    if rows < 1:
-        rows = 1
-    if cols < 1:
-        cols = 1
+    rows = max(rows, 1)
+    cols = max(cols, 1)
 
     total_gap_x = gap * (cols - 1)
     total_gap_y = gap * (rows - 1)

@@ -21,7 +21,7 @@ class TaskPanelFocusManager:
 
     def __init__(self) -> None:
         self._active_panel = None
-        self._remembered_control_id_by_scope: Dict[str, str] = {}
+        self._remembered_control_id_by_scope: dict[str, str] = {}
         self._saved_focus_node = None
 
     @property
@@ -147,7 +147,7 @@ class TaskPanelFocusManager:
             return False
         return not panel.rect.collidepoint(pointer)
 
-    def _find_task_panel(self, scene) -> Optional["TaskPanelControl"]:
+    def _find_task_panel(self, scene) -> TaskPanelControl | None:
         for node in scene._walk_nodes():
             if node.is_task_panel() and node.visible and node.enabled:
                 return node

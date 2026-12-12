@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Callable, List, Optional
+from typing import List, Optional
+from collections.abc import Callable
 
 import pygame
 
@@ -30,16 +31,16 @@ class FocusManager:
         self._armed_focus_elapsed_seconds = 0.0
         self._scope_focus_memory = {"__screen__": None}
         # Stack of root nodes that constrain Tab traversal (focus scopes).
-        self._scope_stack: List = []
-        self._focus_change_listeners: List[Callable[[Optional[UiNode], Optional[UiNode]], None]] = []
-        self._last_hover_probe: Optional[tuple[int, int, int, int]] = None
+        self._scope_stack: list = []
+        self._focus_change_listeners: list[Callable[[UiNode | None, UiNode | None], None]] = []
+        self._last_hover_probe: tuple[int, int, int, int] | None = None
 
-    def add_focus_change_listener(self, listener: Callable[[Optional[UiNode], Optional[UiNode]], None]) -> None:
+    def add_focus_change_listener(self, listener: Callable[[UiNode | None, UiNode | None], None]) -> None:
         if listener in self._focus_change_listeners:
             return
         self._focus_change_listeners.append(listener)
 
-    def remove_focus_change_listener(self, listener: Callable[[Optional[UiNode], Optional[UiNode]], None]) -> None:
+    def remove_focus_change_listener(self, listener: Callable[[UiNode | None, UiNode | None], None]) -> None:
         try:
             self._focus_change_listeners.remove(listener)
         except ValueError:
@@ -50,7 +51,7 @@ class FocusManager:
         return self._focused_node
 
     @property
-    def focused_control_id(self) -> Optional[str]:
+    def focused_control_id(self) -> str | None:
         """Return the ``control_id`` of the currently focused node, or ``None``."""
         if self._focused_node is None:
             return None
@@ -452,7 +453,7 @@ class FocusManager:
         self.set_focus(candidates[0])
 
     @staticmethod
-    def _find_ancestor_window(node) -> "object | None":
+    def _find_ancestor_window(node) -> object | None:
         """Walk ancestors to find the nearest enclosing WindowControl, or None."""
         current = node.parent
         while current is not None:

@@ -57,13 +57,13 @@ class FlexItem:
             ``None`` inherits the container's *align* setting.
     """
 
-    node: "UiNode"
+    node: UiNode
     grow: float = 0.0
     shrink: float = 1.0
-    basis: Optional[int] = None
-    min_size: Optional[int] = None
-    max_size: Optional[int] = None
-    align_self: Optional[FlexAlign] = None
+    basis: int | None = None
+    min_size: int | None = None
+    max_size: int | None = None
+    align_self: FlexAlign | None = None
 
 
 
@@ -98,7 +98,7 @@ class FlexLayout:
         padding: int = 0,
         inset: int | tuple = 0,
         margin: int | tuple = 0,
-        items: Optional[list] = None,
+        items: list | None = None,
     ) -> None:
         self.direction: FlexDirection = FlexDirection(direction) if isinstance(direction, str) else direction
         self.gap: int = max(0, int(gap))
@@ -254,13 +254,13 @@ class FlexLayout:
     # Convenience helpers
     # ------------------------------------------------------------------
 
-    def add(self, node: "UiNode", **kwargs) -> "FlexItem":
+    def add(self, node: UiNode, **kwargs) -> FlexItem:
         """Append a new :class:`FlexItem` for *node* and return it."""
         item = FlexItem(node, **kwargs)
         self.items.append(item)
         return item
 
-    def remove(self, node: "UiNode") -> bool:
+    def remove(self, node: UiNode) -> bool:
         """Remove the :class:`FlexItem` wrapping *node*.  Returns True if found."""
         for i, item in enumerate(self.items):
             if item.node is node:

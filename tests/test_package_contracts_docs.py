@@ -13,12 +13,12 @@ class TestPackageContractsDocs(unittest.TestCase):
         self.assertIn("docs/runtime_operating_contracts.md", content)
         self.assertIn("docs/library_demo_separation_contract.md", content)
 
-    def test_package_contracts_includes_unittest_and_pytest_commands(self):
+    def test_package_contracts_includes_unittest_command(self):
         path = Path(__file__).resolve().parents[1] / "docs" / "package_contracts.md"
         content = path.read_text(encoding="utf-8")
 
         self.assertIn("python -m unittest", content)
-        self.assertIn("python -m pytest -q", content)
+        self.assertNotIn("python -m pytest", content)
 
     def test_package_contracts_declares_named_import_policy(self):
         path = Path(__file__).resolve().parents[1] / "docs" / "package_contracts.md"

@@ -40,7 +40,8 @@ Usage::
 from __future__ import annotations
 
 import threading
-from typing import Callable, Generic, Optional, TypeVar
+from typing import Generic, Optional, TypeVar
+from collections.abc import Callable
 
 
 T = TypeVar("T")
@@ -66,7 +67,7 @@ class ObjectPool(Generic[T]):
         self,
         factory: Callable[[], T],
         *,
-        reset: Optional[Callable[[T], None]] = None,
+        reset: Callable[[T], None] | None = None,
         max_size: int = 128,
     ) -> None:
         self._factory = factory

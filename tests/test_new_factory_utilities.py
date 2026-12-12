@@ -622,23 +622,23 @@ class TestFeatureEventSubscriptionHelpers(unittest.TestCase):
         result = bind_feature_event_subscription(feature, app_events, spec)
         self.assertIs(result, token)
         app_events.subscribe.assert_called_once_with("status", handler, scope="scope")
-        self.assertIs(getattr(feature, "status_subscription"), token)
+        self.assertIs(feature.status_subscription, token)
 
     def test_unbind_feature_event_subscription_unsubscribes_and_clears_attr(self):
         from gui_do import unbind_feature_event_subscription
         feature = MagicMock()
         token = object()
-        setattr(feature, "status_subscription", token)
+        feature.status_subscription = token
         app_events = MagicMock()
         result = unbind_feature_event_subscription(feature, app_events, attr_name="status_subscription")
         self.assertTrue(result)
         app_events.unsubscribe.assert_called_once_with(token)
-        self.assertIsNone(getattr(feature, "status_subscription"))
+        self.assertIsNone(feature.status_subscription)
 
     def test_unbind_feature_event_subscription_noop_when_missing(self):
         from gui_do import unbind_feature_event_subscription
         feature = MagicMock()
-        setattr(feature, "status_subscription", None)
+        feature.status_subscription = None
         app_events = MagicMock()
         result = unbind_feature_event_subscription(feature, app_events, attr_name="status_subscription")
         self.assertFalse(result)
@@ -650,16 +650,16 @@ class TestFeatureEventSubscriptionHelpers(unittest.TestCase):
         spec = EventSubscriptionSpec(attr_name="sub", topic="t", handler=MagicMock())
         result = bind_feature_event_subscription(feature, None, spec)
         self.assertIsNone(result)
-        self.assertIsNone(getattr(feature, "sub"))
+        self.assertIsNone(feature.sub)
 
     def test_unbind_feature_event_subscription_clears_attr_without_app_events(self):
         from gui_do import unbind_feature_event_subscription
         feature = MagicMock()
         token = object()
-        setattr(feature, "sub", token)
+        feature.sub = token
         result = unbind_feature_event_subscription(feature, None, attr_name="sub")
         self.assertFalse(result)
-        self.assertIsNone(getattr(feature, "sub"))
+        self.assertIsNone(feature.sub)
 
 
 # ===========================================================================

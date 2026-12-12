@@ -43,7 +43,8 @@ Binding interop::
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Generic, Optional, TypeVar, List
+from typing import Any, Generic, Optional, TypeVar, List
+from collections.abc import Callable
 
 T = TypeVar("T")
 
@@ -54,11 +55,11 @@ class SignalConnection:
     Call :meth:`disconnect` to remove the callback.
     """
 
-    __slots__ = ("_signal_instance", "_callback", "_once")
+    __slots__ = ("_callback", "_once", "_signal_instance")
 
     def __init__(
         self,
-        signal_instance: "_SignalInstance",
+        signal_instance: _SignalInstance,
         callback: Callable,
         *,
         once: bool = False,
@@ -80,10 +81,10 @@ class _SignalInstance(Generic[T]):
     """Per-instance signal state stored on the owning object."""
 
     def __init__(self) -> None:
-        self._callbacks: List[Callable[[T], Any]] = []
+        self._callbacks: list[Callable[[T], Any]] = []
         self._callbacks_snapshot: tuple[Callable[[T], Any], ...] = ()
         self._callbacks_dirty: bool = False
-        self._once: List[Callable[[T], Any]] = []
+        self._once: list[Callable[[T], Any]] = []
 
     def connect(self, callback: Callable[[T], Any]) -> SignalConnection:
         """Register *callback* and return a :class:`SignalConnection` handle."""
@@ -169,7 +170,7 @@ class Signal(Generic[T]):
         self._name = name
         self._attr = self._ATTR_PREFIX + name
 
-    def __get__(self, obj: Any, objtype: Optional[type] = None) -> "_SignalInstance[T]":
+    def __get__(self, obj: Any, objtype: type | None = None) -> _SignalInstance[T]:
         if obj is None:
             # Class-level access — return descriptor itself for introspection
             return self  # type: ignore[return-value]

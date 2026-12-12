@@ -21,12 +21,12 @@ class LabelControl(UiNode):
         super().__init__(control_id, rect)
         self._text = str(text)
         self._font_role = "body"
-        self._font_size: Optional[int] = None
+        self._font_size: int | None = None
         if align not in self._VALID_ALIGNS:
             raise logical_error(f"align must be one of {self._VALID_ALIGNS!r}, got {align!r}", subsystem="gui.controls", operation="LabelControl.__init__", source_skip_frames=1)
         self._align = align
-        self._rendered_surface: Optional["pygame.Surface"] = None
-        self._render_key: Optional[tuple] = None
+        self._rendered_surface: pygame.Surface | None = None
+        self._render_key: tuple | None = None
 
     def accepts_mouse_focus(self) -> bool:
         """Labels are informational and should not steal focus on mouse clicks."""

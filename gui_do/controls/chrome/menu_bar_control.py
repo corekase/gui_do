@@ -4,7 +4,8 @@ from __future__ import annotations
 from collections import OrderedDict
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from collections.abc import Callable, Sequence
 
 import pygame
 from pygame import Rect
@@ -29,9 +30,9 @@ class MenuEntry:
     """One top-level menu in the menu strip (for example File/Edit/View)."""
 
     label: str
-    items: List[ContextMenuItem] = field(default_factory=list)
+    items: list[ContextMenuItem] = field(default_factory=list)
     enabled: bool = True
-    flyout_min_width: Optional[int] = None
+    flyout_min_width: int | None = None
 
 
 @dataclass(frozen=True)
@@ -69,7 +70,7 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
         self,
         control_id: str,
         rect: Rect,
-        items: List[ContextMenuItem],
+        items: list[ContextMenuItem],
         on_close: Callable[[], None],
     ) -> None:
         super().__init__(
@@ -88,11 +89,11 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
     @classmethod
     def measure(
         cls,
-        items: List[ContextMenuItem],
+        items: list[ContextMenuItem],
         *,
         theme=None,
-        min_width: Optional[int] = None,
-    ) -> Tuple[int, int]:
+        min_width: int | None = None,
+    ) -> tuple[int, int]:
         resolved_min_width = cls._MIN_W if min_width is None else max(1, int(min_width))
         return _MenuOverlayPanelBase.measure(
             items,
@@ -114,17 +115,17 @@ class MenuStripControl(UiNode):
     def __init__(
         self,
         control_id: str,
-        entries: Optional[List[MenuEntry]] = None,
+        entries: list[MenuEntry] | None = None,
         *,
-        app: Optional["GuiApplication"] = None,
-        scene_name: Optional[str] = None,
-        scene_menu: Optional[SceneMenuOptions] = None,
-        window_menu: Optional[WindowMenuOptions] = None,
-        scene_items_provider: Optional[Callable[[], List[ContextMenuItem]]] = None,
-        window_items_provider: Optional[Callable[[], List[ContextMenuItem]]] = None,
-        on_scene_selected: Optional[Callable[[str], None]] = None,
-        on_window_toggled: Optional[Callable[[UiNode, bool], None]] = None,
-        window_presentation: Optional[object] = None,
+        app: GuiApplication | None = None,
+        scene_name: str | None = None,
+        scene_menu: SceneMenuOptions | None = None,
+        window_menu: WindowMenuOptions | None = None,
+        scene_items_provider: Callable[[], list[ContextMenuItem]] | None = None,
+        window_items_provider: Callable[[], list[ContextMenuItem]] | None = None,
+        on_scene_selected: Callable[[str], None] | None = None,
+        on_window_toggled: Callable[[UiNode, bool], None] | None = None,
+        window_presentation: object | None = None,
     ) -> None:
         super().__init__(control_id, Rect(0, 0, 0, self.__class__.preferred_height()))
         self._app = app
@@ -137,23 +138,23 @@ class MenuStripControl(UiNode):
         self._on_window_toggled = on_window_toggled
         self._window_presentation = window_presentation
 
-        self._base_entries: List[MenuEntry] = list(entries) if entries else []
-        self._entries: List[MenuEntry] = []
+        self._base_entries: list[MenuEntry] = list(entries) if entries else []
+        self._entries: list[MenuEntry] = []
         self._open_index: int = -1
         self._hovered_index: int = -1
-        self._open_flyout_rect: Optional[Rect] = None
-        self._last_app: Optional["GuiApplication"] = None
+        self._open_flyout_rect: Rect | None = None
+        self._last_app: GuiApplication | None = None
         self.tab_index = 0
         self._draw_font_role: str = "menu_bar.entry"
-        self._entry_rects_cache_key: Optional[tuple] = None
-        self._entry_rects_cache: List[Rect] = []
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
-        self._dynamic_flyout_min_width_by_label: Dict[str, int] = {}
-        self._window_order_rank_by_scene: Dict[str, Dict[str, int]] = {}
-        self._window_order_next_by_scene: Dict[str, int] = {}
+        self._entry_rects_cache_key: tuple | None = None
+        self._entry_rects_cache: list[Rect] = []
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
+        self._dynamic_flyout_min_width_by_label: dict[str, int] = {}
+        self._window_order_rank_by_scene: dict[str, dict[str, int]] = {}
+        self._window_order_next_by_scene: dict[str, int] = {}
         self.refresh_entries()
 
-    def on_mount(self, parent: "UiNode | None") -> None:
+    def on_mount(self, parent: UiNode | None) -> None:
         """Infer position and width from parent on attachment."""
         if parent is not None:
             existing = next(
@@ -192,7 +193,7 @@ class MenuStripControl(UiNode):
         """
         return 28
 
-    def set_entries(self, entries: List[MenuEntry]) -> None:
+    def set_entries(self, entries: list[MenuEntry]) -> None:
         self._base_entries = list(entries)
         self.refresh_entries()
 
@@ -218,12 +219,12 @@ class MenuStripControl(UiNode):
         self._dismiss_flyout(self._last_app)
 
     @property
-    def entries(self) -> List[MenuEntry]:
+    def entries(self) -> list[MenuEntry]:
         return list(self._entries)
 
     def refresh_entries(self) -> None:
-        merged_entries: List[MenuEntry] = list(self._base_entries)
-        dynamic_insertions: List[Tuple[int, MenuEntry]] = []
+        merged_entries: list[MenuEntry] = list(self._base_entries)
+        dynamic_insertions: list[tuple[int, MenuEntry]] = []
 
         if self._scene_menu.shown:
             scene_items = self._build_scene_items()
@@ -263,7 +264,7 @@ class MenuStripControl(UiNode):
     # Geometry helpers
     # ------------------------------------------------------------------
 
-    def _entry_rects(self, theme) -> List[Rect]:
+    def _entry_rects(self, theme) -> list[Rect]:
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
             raise RuntimeError("MenuStripControl requires a non-None theme with a valid 'fonts' attribute.")
         scaled_size = theme.fonts.scaled_size(self._FONT_SCALE)
@@ -280,7 +281,7 @@ class MenuStripControl(UiNode):
         if self._entry_rects_cache_key == cache_key:
             return self._entry_rects_cache
 
-        rects: List[Rect] = []
+        rects: list[Rect] = []
         x = self.rect.x
         y = self.rect.y
         h = self.rect.height
@@ -300,7 +301,7 @@ class MenuStripControl(UiNode):
         self._entry_rects_cache = rects
         return rects
 
-    def _hover_index_from_pointer(self, pointer_pos, er: List[Rect]) -> int:
+    def _hover_index_from_pointer(self, pointer_pos, er: list[Rect]) -> int:
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return -1
         for i, r in enumerate(er):
@@ -308,7 +309,7 @@ class MenuStripControl(UiNode):
                 return i
         return -1
 
-    def _sync_open_menu_with_highlight(self, app: "GuiApplication", er: List[Rect]) -> None:
+    def _sync_open_menu_with_highlight(self, app: GuiApplication, er: list[Rect]) -> None:
         if self._open_index < 0 or self._hovered_index < 0:
             return
         if self._hovered_index == self._open_index:
@@ -320,7 +321,7 @@ class MenuStripControl(UiNode):
         self._dismiss_flyout(app)
         self._open_flyout(self._hovered_index, app, er)
 
-    def _navigable_entry_indices(self) -> List[int]:
+    def _navigable_entry_indices(self) -> list[int]:
         return [
             i
             for i, entry in enumerate(self._entries)
@@ -328,7 +329,7 @@ class MenuStripControl(UiNode):
         ]
 
     @staticmethod
-    def _cycle_entry_index(indices: List[int], current: int, step: int) -> int:
+    def _cycle_entry_index(indices: list[int], current: int, step: int) -> int:
         if not indices:
             return -1
         if current not in indices:
@@ -336,7 +337,7 @@ class MenuStripControl(UiNode):
         current_pos = indices.index(current)
         return indices[(current_pos + step) % len(indices)]
 
-    def _open_for_keyboard(self, app: "GuiApplication", er: List[Rect], *, index: int | None = None) -> bool:
+    def _open_for_keyboard(self, app: GuiApplication, er: list[Rect], *, index: int | None = None) -> bool:
         indices = self._navigable_entry_indices()
         if not indices:
             return False
@@ -349,7 +350,7 @@ class MenuStripControl(UiNode):
         self.invalidate()
         return True
 
-    def _cycle_top_level_menu(self, app: "GuiApplication", er: List[Rect], *, step: int) -> bool:
+    def _cycle_top_level_menu(self, app: GuiApplication, er: list[Rect], *, step: int) -> bool:
         indices = self._navigable_entry_indices()
         if not indices:
             return False
@@ -372,7 +373,7 @@ class MenuStripControl(UiNode):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
@@ -438,7 +439,7 @@ class MenuStripControl(UiNode):
         super().update(dt_seconds)
         self._refresh_open_flyout_if_needed()
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 
@@ -478,7 +479,7 @@ class MenuStripControl(UiNode):
     # Internals
     # ------------------------------------------------------------------
 
-    def _set_entries_preserving_state(self, entries: List[MenuEntry]) -> None:
+    def _set_entries_preserving_state(self, entries: list[MenuEntry]) -> None:
         old_open_label = None
         old_hover_label = None
         if 0 <= self._open_index < len(self._entries):
@@ -491,7 +492,7 @@ class MenuStripControl(UiNode):
         self._entry_rects_cache = []
         self._text_cache.clear()
 
-        def _index_for_label(label: Optional[str]) -> int:
+        def _index_for_label(label: str | None) -> int:
             if label is None:
                 return -1
             for i, entry in enumerate(self._entries):
@@ -518,7 +519,7 @@ class MenuStripControl(UiNode):
             )
         return (str(entry.label), bool(entry.enabled), tuple(items), entry.flyout_min_width)
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         surface = self._text_cache.get(cache_key)
         if surface is not None:
             self._text_cache.move_to_end(cache_key)
@@ -565,7 +566,7 @@ class MenuStripControl(UiNode):
         self._dismiss_flyout(app)
         self._open_flyout(target_index, app, er)
 
-    def _dismiss_flyout(self, app: "GuiApplication") -> None:
+    def _dismiss_flyout(self, app: GuiApplication) -> None:
         if self._open_index >= 0:
             owner = f"_menubar_{self.control_id}_{self._open_index}"
             app.overlay.hide(owner)
@@ -573,7 +574,7 @@ class MenuStripControl(UiNode):
             self._open_flyout_rect = None
             self.invalidate()
 
-    def _open_flyout(self, index: int, app: "GuiApplication", er: List[Rect]) -> None:
+    def _open_flyout(self, index: int, app: GuiApplication, er: list[Rect]) -> None:
         if index < 0 or index >= len(self._entries):
             return
         entry = self._entries[index]
@@ -611,14 +612,14 @@ class MenuStripControl(UiNode):
             self._open_flyout_rect = None
             self.invalidate()
 
-    def _build_scene_items(self) -> List[ContextMenuItem]:
+    def _build_scene_items(self) -> list[ContextMenuItem]:
         if self._scene_items_provider is not None:
             try:
                 provider_items = self._scene_items_provider() or []
             except Exception:
                 provider_items = []
             for item in provider_items:
-                setattr(item, "_menu_scene_compact", True)
+                item._menu_scene_compact = True
             self._set_auto_scene_menu_flyout_min_width(self._scene_menu.label, provider_items, theme=getattr(self._app, "theme", None))
             return provider_items
 
@@ -628,7 +629,7 @@ class MenuStripControl(UiNode):
 
         active = str(getattr(self._app, "active_scene_name", ""))
         scene_pretty_name_fn = getattr(self._app, "scene_pretty_name", None)
-        items: List[ContextMenuItem] = []
+        items: list[ContextMenuItem] = []
         for scene in self._allowed_scene_names():
             if scene == active and not bool(self._scene_menu.include_current_scene):
                 continue
@@ -636,12 +637,12 @@ class MenuStripControl(UiNode):
             if callable(scene_pretty_name_fn):
                 pretty = str(scene_pretty_name_fn(scene))
             item = ContextMenuItem(pretty, action=lambda selected=scene: self._select_scene(selected))
-            setattr(item, "_menu_scene_compact", True)
+            item._menu_scene_compact = True
             items.append(item)
         self._set_auto_scene_menu_flyout_min_width(self._scene_menu.label, items, theme=getattr(self._app, "theme", None))
         return items
 
-    def _set_auto_scene_menu_flyout_min_width(self, menu_label: str, items: List[ContextMenuItem], theme=None) -> None:
+    def _set_auto_scene_menu_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme=None) -> None:
         longest = 0
         font = None
         if theme is not None and getattr(theme, "fonts", None) is not None:
@@ -667,7 +668,7 @@ class MenuStripControl(UiNode):
             return
         self._dynamic_flyout_min_width_by_label.pop(str(menu_label), None)
 
-    def _allowed_scene_names(self) -> List[str]:
+    def _allowed_scene_names(self) -> list[str]:
         if self._app is None:
             return []
         scene_names_fn = getattr(self._app, "scene_names", None)
@@ -692,7 +693,7 @@ class MenuStripControl(UiNode):
             if isinstance(scene_name, str) and scene_name:
                 scene_counts[scene_name] += 1
 
-        allowed: List[str] = []
+        allowed: list[str] = []
         for name in names:
             if name == "default" and scene_counts.get("default", 0) <= 0:
                 continue
@@ -701,7 +702,7 @@ class MenuStripControl(UiNode):
             allowed.append(name)
         return allowed
 
-    def _build_window_items(self) -> List[ContextMenuItem]:
+    def _build_window_items(self) -> list[ContextMenuItem]:
         if self._window_items_provider is not None:
             try:
                 provider_items = self._window_items_provider() or []
@@ -729,22 +730,22 @@ class MenuStripControl(UiNode):
                 pairs = None
 
             if pairs is not None:
-                items: List[ContextMenuItem] = []
+                items: list[ContextMenuItem] = []
                 for _binding, window in pairs:
                     window_name = str(getattr(window, "title", "") or window.control_id)
                     item = ContextMenuItem(window_name, action=lambda target=window: self._toggle_window(target))
-                    setattr(item, "_menu_window_checkbox", True)
-                    setattr(item, "_menu_window_visible", bool(window.visible))
+                    item._menu_window_checkbox = True
+                    item._menu_window_visible = bool(window.visible)
                     items.append(item)
                 self._set_auto_window_menu_flyout_min_width(self._window_menu.label, items, theme=getattr(self._app, "theme", None))
                 return items
 
         # Get all windows from the scene
-        windows: List[UiNode] = [node for node in scene._walk_nodes() if node.is_window()]  # noqa: SLF001
+        windows: list[UiNode] = [node for node in scene._walk_nodes() if node.is_window()]
 
         # Filter by presentation-model registration when available; otherwise include all.
         if self._window_presentation is not None and hasattr(self._window_presentation, "bindings"):
-            bindings = getattr(self._window_presentation, "bindings")() or ()
+            bindings = self._window_presentation.bindings() or ()
             registered_bindings = {
                 str(getattr(b, "key", "")): b
                 for b in bindings
@@ -762,18 +763,18 @@ class MenuStripControl(UiNode):
 
         scene_order_key = self._window_scene_order_key(scene)
         windows.sort(key=lambda window: self._window_order_rank(scene_order_key, window))
-        items: List[ContextMenuItem] = []
+        items: list[ContextMenuItem] = []
         for window in windows:
             window_name = str(getattr(window, "title", "") or window.control_id)
             item = ContextMenuItem(window_name, action=lambda target=window: self._toggle_window(target))
             # Tag auto-generated window items so flyout drawing can render checkbox glyphs.
-            setattr(item, "_menu_window_checkbox", True)
-            setattr(item, "_menu_window_visible", bool(window.visible))
+            item._menu_window_checkbox = True
+            item._menu_window_visible = bool(window.visible)
             items.append(item)
         self._set_auto_window_menu_flyout_min_width(self._window_menu.label, items, theme=getattr(self._app, "theme", None))
         return items
 
-    def _set_auto_window_menu_flyout_min_width(self, menu_label: str, items: List[ContextMenuItem], theme=None) -> None:
+    def _set_auto_window_menu_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme=None) -> None:
         longest = 0
         line_height = int(_FlyoutPanel._ITEM_H)
         checkbox_size = max(1, line_height - 4)
@@ -813,7 +814,7 @@ class MenuStripControl(UiNode):
             text_w = len(text) * 8
         return int(text_w) + 40
 
-    def _set_dynamic_flyout_min_width(self, menu_label: str, items: List[ContextMenuItem], theme=None) -> None:
+    def _set_dynamic_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme=None) -> None:
         longest = 0
         for item in items:
             if bool(getattr(item, "separator", False)):
@@ -904,7 +905,7 @@ class MenuStripControl(UiNode):
                         tile_windows()
 
     @staticmethod
-    def _resolve_builtin_visibility_setter(app: "GuiApplication", window):
+    def _resolve_builtin_visibility_setter(app: GuiApplication, window):
         control_id = str(getattr(window, "control_id", "")).strip()
         if not control_id.endswith("_window"):
             return None
@@ -942,8 +943,8 @@ class MenuStripControl(UiNode):
 
 __all__ = [
     "MenuEntry",
+    "MenuStripControl",
     "SceneMenuOptions",
     "WindowMenuOptions",
-    "MenuStripControl",
     "_FlyoutPanel",
 ]

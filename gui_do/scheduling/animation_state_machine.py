@@ -49,7 +49,8 @@ Usage::
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Callable, Optional, TYPE_CHECKING, Dict, List
+from typing import Any, Optional, TYPE_CHECKING, Dict, List
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..scheduling.tween_manager import TweenManager
@@ -87,17 +88,17 @@ class AnimationStateMachine:
 
     def __init__(
         self,
-        tweens: "TweenManager",
+        tweens: TweenManager,
         *,
-        initial_state: Optional[str] = None,
+        initial_state: str | None = None,
     ) -> None:
         self._tweens = tweens
-        self._states: Dict[str, SequenceBuilder] = {}
-        self._transitions: Dict[str, Dict[str, AnimationTransitionMode]] = {}
-        self._current_state: Optional[str] = None
-        self._pending_state: Optional[str] = None
-        self._current_handle: Optional[Any] = None   # AnimationHandle
-        self._state_changed_cbs: List[StateChangedCallback] = []
+        self._states: dict[str, SequenceBuilder] = {}
+        self._transitions: dict[str, dict[str, AnimationTransitionMode]] = {}
+        self._current_state: str | None = None
+        self._pending_state: str | None = None
+        self._current_handle: Any | None = None   # AnimationHandle
+        self._state_changed_cbs: list[StateChangedCallback] = []
 
         if initial_state is not None:
             self.register_state(initial_state, lambda seq: None)
@@ -193,7 +194,7 @@ class AnimationStateMachine:
     # ------------------------------------------------------------------
 
     @property
-    def current_state(self) -> Optional[str]:
+    def current_state(self) -> str | None:
         """The currently active animation state name, or ``None``."""
         return self._current_state
 
@@ -207,7 +208,7 @@ class AnimationStateMachine:
 
     def _resolve_mode(
         self,
-        from_state: Optional[str],
+        from_state: str | None,
         to_state: str,
     ) -> AnimationTransitionMode:
         if from_state is None:

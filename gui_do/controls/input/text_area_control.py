@@ -1,7 +1,8 @@
 """TextAreaControl — multi-line editable text field with word wrap and scrolling."""
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING, List, Tuple
+from typing import Optional, TYPE_CHECKING, List, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -30,7 +31,7 @@ class TextAreaControl(AbstractTextInputControl):
             return theme.fonts.scaled_size(self._FONT_SCALE)
         return max(8, round(16 * float(self._FONT_SCALE)))
 
-    def get_char_index_at_pixel(self, x: int, y: Optional[int] = None, theme=None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme=None) -> int:
         font = self._get_font(theme)
         if font is None:
             return 0
@@ -79,7 +80,7 @@ class TextAreaControl(AbstractTextInputControl):
                 idx -= 1
         return abs_offset + idx
 
-    def get_pixel_for_char_index(self, index: int, theme=None) -> Tuple[int, int]:
+    def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
         font = self._get_font(theme)
         line_spans = self._get_visual_line_spans()
         line_idx, line_start, _, line_text = self._get_visual_line_span_at_index(index, line_spans)
@@ -93,7 +94,7 @@ class TextAreaControl(AbstractTextInputControl):
         y = self.rect.top + _V_PAD + (len(line_spans) - 1) * font.line_height
         return (self.rect.left + _H_PAD + px, y)
 
-    def _get_font(self, theme) -> Optional["pygame.font.Font"]:
+    def _get_font(self, theme) -> pygame.font.Font | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme))
         return None
@@ -104,11 +105,11 @@ class TextAreaControl(AbstractTextInputControl):
         rect: Rect,
         value: str = "",
         placeholder: str = "",
-        max_length: Optional[int] = None,
+        max_length: int | None = None,
         read_only: bool = False,
-        on_change: Optional[Callable[[str], None]] = None,
+        on_change: Callable[[str], None] | None = None,
         font_role: str = "body",
-        font_size: Optional[int] = None,
+        font_size: int | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self._value = str(value)
@@ -117,7 +118,7 @@ class TextAreaControl(AbstractTextInputControl):
         self._read_only = bool(read_only)
         self._on_change = on_change
         self._font_role = str(font_role)
-        self._font_size: Optional[int] = None if font_size is None else max(6, int(font_size))
+        self._font_size: int | None = None if font_size is None else max(6, int(font_size))
         self.tab_index = 0  # focusable by default
         self.key_activatable = False  # K_RETURN inserts newline, not button-activate
         self._line_prefix_width_cache_key = None
@@ -125,15 +126,15 @@ class TextAreaControl(AbstractTextInputControl):
 
         # Cursor / selection (absolute char offsets into self._value)
         self._cursor_pos: int = len(self._value)
-        self._sel_anchor: Optional[int] = None
-        self._sel_active: Optional[int] = None
+        self._sel_anchor: int | None = None
+        self._sel_active: int | None = None
 
         # Scroll state (in pixel rows from top of content)
         self._scroll_top: int = 0
 
         # Render cache
-        self._line_cache_key: Optional[tuple] = None
-        self._wrapped_lines: List[str] = []  # wrapped text segments
+        self._line_cache_key: tuple | None = None
+        self._wrapped_lines: list[str] = []  # wrapped text segments
         self._measure_font = None
 
     # ------------------------------------------------------------------
@@ -165,7 +166,7 @@ class TextAreaControl(AbstractTextInputControl):
         return self._cursor_pos
 
     @property
-    def selection_range(self) -> Tuple[int, int]:
+    def selection_range(self) -> tuple[int, int]:
         """Return ``(start, end)`` of selection; equal means no selection."""
         if self._sel_anchor is None or self._sel_active is None:
             return (self._cursor_pos, self._cursor_pos)
@@ -212,7 +213,7 @@ class TextAreaControl(AbstractTextInputControl):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -291,7 +292,7 @@ class TextAreaControl(AbstractTextInputControl):
     # Key handling
     # ------------------------------------------------------------------
 
-    def _handle_key(self, key: int, mod: int, app: "GuiApplication") -> bool:
+    def _handle_key(self, key: int, mod: int, app: GuiApplication) -> bool:
         ctrl = bool(mod & pygame.KMOD_CTRL)
         shift = bool(mod & pygame.KMOD_SHIFT)
 
@@ -389,7 +390,7 @@ class TextAreaControl(AbstractTextInputControl):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
 
         # Background
@@ -415,8 +416,8 @@ class TextAreaControl(AbstractTextInputControl):
 
         sel_lo, sel_hi = self.selection_range
         y = r.top + _V_PAD - self._scroll_top
-        cursor_y: Optional[int] = None
-        cursor_x: Optional[int] = None
+        cursor_y: int | None = None
+        cursor_x: int | None = None
         line_spans = self._get_visual_line_spans(lines)
         cursor_line = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
 
@@ -501,7 +502,7 @@ class TextAreaControl(AbstractTextInputControl):
         self._cursor_pos = new_pos
         self.invalidate()
 
-    def _move_vertical(self, direction: int, app: "GuiApplication") -> int:
+    def _move_vertical(self, direction: int, app: GuiApplication) -> int:
         """Return a new cursor position after moving up (-1) or down (+1) one visual line."""
         try:
             line_h = self._line_height(app)
@@ -529,7 +530,7 @@ class TextAreaControl(AbstractTextInputControl):
         new_col = min(cursor_col, target_len)
         return target_start + new_col
 
-    def _measure_prefix_width(self, app: "GuiApplication", line_text: str):
+    def _measure_prefix_width(self, app: GuiApplication, line_text: str):
         """Return a callable that measures width of line_text[:n] with cached font usage."""
         try:
             theme_font = app.theme.fonts.font_instance(self._font_role, size=self._resolve_fs(app.theme))
@@ -559,12 +560,12 @@ class TextAreaControl(AbstractTextInputControl):
 
             return _measure
 
-    def _get_visual_line_spans(self, lines: Optional[List[str]] = None) -> List[Tuple[int, int, str]]:
+    def _get_visual_line_spans(self, lines: list[str] | None = None) -> list[tuple[int, int, str]]:
         if lines is None:
             lines = self._get_wrapped_lines_cached()
         if not lines:
             return [(0, 0, "")]
-        spans: List[Tuple[int, int, str]] = []
+        spans: list[tuple[int, int, str]] = []
         raw_index = 0
         value = self._value
         value_len = len(value)
@@ -577,7 +578,7 @@ class TextAreaControl(AbstractTextInputControl):
                 raw_index += 1
         return spans
 
-    def _get_visual_line_bounds(self) -> Tuple[int, int]:
+    def _get_visual_line_bounds(self) -> tuple[int, int]:
         line_spans = self._get_visual_line_spans()
         line_idx, line_start, line_end, _ = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
         if line_idx >= 0:
@@ -597,8 +598,8 @@ class TextAreaControl(AbstractTextInputControl):
     def _get_visual_line_span_at_index(
         self,
         index: int,
-        line_spans: Optional[List[Tuple[int, int, str]]] = None,
-    ) -> Tuple[int, int, int, Optional[str]]:
+        line_spans: list[tuple[int, int, str]] | None = None,
+    ) -> tuple[int, int, int, str | None]:
         if line_spans is None:
             line_spans = self._get_visual_line_spans()
         if not line_spans:
@@ -624,26 +625,26 @@ class TextAreaControl(AbstractTextInputControl):
                         return (line_idx, line_start, line_end, line_text)
                 return (line_idx, line_start, line_end, line_text)
 
-    def _text_width(self, theme: "ColorTheme", text: str) -> int:
+    def _text_width(self, theme: ColorTheme, text: str) -> int:
         try:
             w, _ = theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme)).text_size(text)
             return w
         except Exception:
             return len(text) * (self._resolve_fs() // 2)
 
-    def _get_line_height(self, theme: "ColorTheme") -> int:
+    def _get_line_height(self, theme: ColorTheme) -> int:
         try:
             return theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme)).line_height
         except Exception:
             return self._resolve_fs() + 2
 
-    def _line_height(self, app: "GuiApplication") -> int:
+    def _line_height(self, app: GuiApplication) -> int:
         try:
             return app.theme.fonts.font_instance(self._font_role, size=self._resolve_fs(app.theme)).line_height
         except Exception:
             return self._resolve_fs() + 2
 
-    def _get_wrapped_lines(self, theme: "ColorTheme") -> List[str]:
+    def _get_wrapped_lines(self, theme: ColorTheme) -> list[str]:
         max_width = self.rect.width - _H_PAD * 2
         cache_key = (self._value, self._font_role, self._resolve_fs(), max_width)
         if self._line_cache_key == cache_key:
@@ -652,7 +653,7 @@ class TextAreaControl(AbstractTextInputControl):
         self._line_cache_key = cache_key
         return self._wrapped_lines
 
-    def _get_wrapped_lines_cached(self) -> List[str]:
+    def _get_wrapped_lines_cached(self) -> list[str]:
         """Return cached wrapped lines; falls back to raw split if no cache available."""
         if self._wrapped_lines is not None and self._line_cache_key is not None:
             return self._wrapped_lines
@@ -662,11 +663,11 @@ class TextAreaControl(AbstractTextInputControl):
             self._wrapped_lines = self._get_wrapped_lines(theme)
         return self._wrapped_lines
 
-    def _wrap(self, theme: "ColorTheme", max_width: int) -> List[str]:
+    def _wrap(self, theme: ColorTheme, max_width: int) -> list[str]:
         """Word-wrap self._value into a list of display line strings."""
         if max_width < 1:
             return self._value.split("\n")
-        result: List[str] = []
+        result: list[str] = []
         for para in self._value.split("\n"):
             if not para:
                 result.append("")

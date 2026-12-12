@@ -1,4 +1,5 @@
-from typing import Callable, Optional
+from typing import Optional
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 from time import perf_counter
 
@@ -23,7 +24,7 @@ class ButtonControl(_TextButtonControlBase):
         control_id: str,
         rect: Rect,
         text: str,
-        on_click: Optional[Callable[[], None]] = None,
+        on_click: Callable[[], None] | None = None,
         style: str = "box",
         font_role: str = "body",
     ) -> None:
@@ -36,7 +37,7 @@ class ButtonControl(_TextButtonControlBase):
         if self.on_click is not None:
             self.on_click()
 
-    def set_on_click(self, callback: Optional[Callable[[], None]]) -> None:
+    def set_on_click(self, callback: Callable[[], None] | None) -> None:
         """Replace the click callback at runtime. Pass None to remove it."""
         if callback is not None and not callable(callback):
             raise logical_error("on_click callback must be callable or None", subsystem="gui.controls", operation="ButtonControl.set_on_click", source_skip_frames=1)

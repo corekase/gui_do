@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, List, Optional
+from typing import TYPE_CHECKING, List, Optional
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -24,7 +25,7 @@ class BreadcrumbItem:
     """A single segment in a :class:`BreadcrumbControl`."""
     label: str
     value: object = None
-    on_click: Optional[Callable[["BreadcrumbItem"], None]] = None
+    on_click: Callable[[BreadcrumbItem], None] | None = None
 
 
 class BreadcrumbControl(UiNode):
@@ -49,15 +50,15 @@ class BreadcrumbControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        items: Optional[List[BreadcrumbItem]] = None,
+        items: list[BreadcrumbItem] | None = None,
         font_role: str = "body",
-        on_navigate: Optional[Callable[[BreadcrumbItem, int], None]] = None,
+        on_navigate: Callable[[BreadcrumbItem, int], None] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
-        self._items: List[BreadcrumbItem] = list(items or [])
+        self._items: list[BreadcrumbItem] = list(items or [])
         self._font_role = font_role
         self._on_navigate = on_navigate
-        self._hit_rects: List[Optional[Rect]] = []
+        self._hit_rects: list[Rect | None] = []
         self._hovered_index: int = -1
         self.tab_index = 0
 
@@ -66,10 +67,10 @@ class BreadcrumbControl(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def items(self) -> List[BreadcrumbItem]:
+    def items(self) -> list[BreadcrumbItem]:
         return self._items
 
-    def set_items(self, items: List[BreadcrumbItem]) -> None:
+    def set_items(self, items: list[BreadcrumbItem]) -> None:
         self._items = list(items)
         self._hit_rects = []
         self._hovered_index = -1
@@ -80,7 +81,7 @@ class BreadcrumbControl(UiNode):
         self._hit_rects = []
         self.invalidate()
 
-    def pop(self) -> Optional[BreadcrumbItem]:
+    def pop(self) -> BreadcrumbItem | None:
         if not self._items:
             return None
         item = self._items.pop()
@@ -125,7 +126,7 @@ class BreadcrumbControl(UiNode):
         self._hovered_index = -1
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self._hovered_index = -1
             return False
@@ -149,7 +150,7 @@ class BreadcrumbControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)

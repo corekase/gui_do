@@ -43,7 +43,8 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Generator, Optional, List
+from typing import Any, Optional, List
+from collections.abc import Callable, Generator
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +89,7 @@ class WaitForEvent:
     """
     event_type: str
     bus: Any  # EventBus — typed as Any to avoid circular import
-    predicate: Optional[Callable[[Any], bool]] = None
+    predicate: Callable[[Any], bool] | None = None
 
 
 @dataclass
@@ -103,7 +104,7 @@ class WaitForSignal:
         Optional filter applied to the emitted value.
     """
     signal: Any  # Signal — typed as Any to avoid circular import
-    predicate: Optional[Callable[[Any], bool]] = None
+    predicate: Callable[[Any], bool] | None = None
 
 
 @dataclass
@@ -124,7 +125,7 @@ class WaitForAll:
     handles:
         :class:`CoroutineHandle` objects to wait for.
     """
-    handles: List["CoroutineHandle"]
+    handles: list[CoroutineHandle]
 
 
 # ---------------------------------------------------------------------------
@@ -149,9 +150,9 @@ class CoroutineHandle:
         self._gen = gen
         self._is_complete = False
         self._is_cancelled = False
-        self._wait_state: Optional[Any] = None  # current yield token being awaited
+        self._wait_state: Any | None = None  # current yield token being awaited
         self._wait_elapsed: float = 0.0
-        self._wait_unsub: Optional[Callable[[], None]] = None
+        self._wait_unsub: Callable[[], None] | None = None
         self._wait_triggered: bool = False
 
     @property
@@ -214,8 +215,8 @@ class CooperativeScheduler:
     """
 
     def __init__(self) -> None:
-        self._handles: List[CoroutineHandle] = []
-        self._pending_starts: List[CoroutineHandle] = []
+        self._handles: list[CoroutineHandle] = []
+        self._pending_starts: list[CoroutineHandle] = []
         self._updating: bool = False
 
     # ------------------------------------------------------------------

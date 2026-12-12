@@ -20,7 +20,7 @@ class WindowToggleButtonControl(ToggleControl):
         rect: Rect,
         window_id: str,
         text_on: str,
-        text_off: Optional[str] = None,
+        text_off: str | None = None,
         pushed: bool = False,
         on_toggle=None,
         on_show=None,

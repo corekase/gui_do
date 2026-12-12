@@ -7,8 +7,8 @@ class PointerCapture:
     """Capture and clamp pointer coordinates during drag operations."""
 
     def __init__(self) -> None:
-        self.owner_id: Optional[str] = None
-        self.lock_rect: Optional[Rect] = None
+        self.owner_id: str | None = None
+        self.lock_rect: Rect | None = None
         self.use_relative_motion: bool = False
 
     @property
@@ -30,7 +30,7 @@ class PointerCapture:
         self.lock_rect = None
         self.use_relative_motion = False
 
-    def force_release(self) -> Optional[str]:
+    def force_release(self) -> str | None:
         """Release pointer capture unconditionally regardless of owner.
 
         Returns the previous owner id, or ``None`` if capture was already idle.
@@ -45,7 +45,7 @@ class PointerCapture:
         """Return whether capture is currently owned by the supplied id."""
         return self.owner_id == owner_id
 
-    def clamp(self, pos: Tuple[int, int]) -> Tuple[int, int]:
+    def clamp(self, pos: tuple[int, int]) -> tuple[int, int]:
         """Clamp point to active lock area when capture is active."""
         if self.lock_rect is None:
             return pos

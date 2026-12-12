@@ -133,7 +133,6 @@ class TestTaskPanelSceneSwitchHoverReconcile(unittest.TestCase):
 
         def _hide(owner_id):
             hide_calls.append(str(owner_id))
-            return None
 
         app.overlay.hide = _hide
 

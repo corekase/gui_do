@@ -74,7 +74,7 @@ class SnapGrid:
         self.offset_x: int = int(offset_x)
         self.offset_y: int = int(offset_y)
 
-    def snap_point(self, x: float, y: float) -> Tuple[int, int]:
+    def snap_point(self, x: float, y: float) -> tuple[int, int]:
         """Round (*x*, *y*) to the nearest grid intersection."""
         sx = round((x - self.offset_x) / self.cell_w) * self.cell_w + self.offset_x
         sy = round((y - self.offset_y) / self.cell_h) * self.cell_h + self.offset_y
@@ -88,7 +88,7 @@ class SnapGrid:
         sx, sy = self.snap_point(rect.x, rect.y)
         return Rect(sx, sy, rect.width, rect.height)
 
-    def nearest_cell(self, x: float, y: float) -> Tuple[int, int]:
+    def nearest_cell(self, x: float, y: float) -> tuple[int, int]:
         """Return the grid cell indices ``(col, row)`` containing (*x*, *y*)."""
         col = int(math.floor((x - self.offset_x) / self.cell_w))
         row = int(math.floor((y - self.offset_y) / self.cell_h))
@@ -98,7 +98,7 @@ class SnapGrid:
         self,
         surface: Surface,
         clip_rect: Rect,
-        color: Tuple[int, int, int],
+        color: tuple[int, int, int],
         *,
         alpha: int = 255,
     ) -> None:
@@ -120,7 +120,7 @@ class SnapGrid:
         self,
         surface: Surface,
         clip: Rect,
-        color: Tuple[int, int, int],
+        color: tuple[int, int, int],
         alpha: int,
     ) -> None:
         draw_color = (color[0], color[1], color[2], alpha)
@@ -178,10 +178,10 @@ class AlignmentGuide:
         the one being dragged).
     """
 
-    def __init__(self, candidate_rects: List[Rect]) -> None:
-        self._candidates: List[Rect] = list(candidate_rects)
+    def __init__(self, candidate_rects: list[Rect]) -> None:
+        self._candidates: list[Rect] = list(candidate_rects)
 
-    def update_candidates(self, candidate_rects: List[Rect]) -> None:
+    def update_candidates(self, candidate_rects: list[Rect]) -> None:
         """Replace the candidate rect list."""
         self._candidates = list(candidate_rects)
 
@@ -189,7 +189,7 @@ class AlignmentGuide:
         self,
         dragged: Rect,
         threshold_px: int = 8,
-    ) -> List[SnapTarget]:
+    ) -> list[SnapTarget]:
         """Return all alignment targets within *threshold_px* pixels.
 
         For each candidate the following alignments are checked:
@@ -202,7 +202,7 @@ class AlignmentGuide:
         The results are sorted by ascending distance so callers can choose
         the closest snap.
         """
-        targets: List[SnapTarget] = []
+        targets: list[SnapTarget] = []
         dl, dr, dt, db = dragged.left, dragged.right, dragged.top, dragged.bottom
         dcx, dcy = dragged.centerx, dragged.centery
 
@@ -274,11 +274,11 @@ class SnapComposer:
     def __init__(
         self,
         *,
-        grid: Optional[SnapGrid] = None,
-        guides: Optional[AlignmentGuide] = None,
+        grid: SnapGrid | None = None,
+        guides: AlignmentGuide | None = None,
     ) -> None:
-        self.grid: Optional[SnapGrid] = grid
-        self.guides: Optional[AlignmentGuide] = guides
+        self.grid: SnapGrid | None = grid
+        self.guides: AlignmentGuide | None = guides
 
     def snap(
         self,

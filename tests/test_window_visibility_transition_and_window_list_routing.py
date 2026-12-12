@@ -439,7 +439,7 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
 
         self.assertFalse(controller.is_active())
         self.assertEqual(external_target.topleft, window.rect.topleft)
-        self.assertEqual(external_target.topleft, getattr(window, "_window_tiling_target_rect").topleft)
+        self.assertEqual(external_target.topleft, window._window_tiling_target_rect.topleft)
 
     def test_show_transition_completion_does_not_retile_or_re_raise(self):
         app = _StubApp()

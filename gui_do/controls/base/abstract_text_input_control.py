@@ -21,11 +21,11 @@ class AbstractTextInputControl(_TextEditFocusBase):
         self._font_size = 16
 
     # --- Abstract pixel/char mapping ---
-    def get_char_index_at_pixel(self, x: int, y: Optional[int] = None, theme=None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme=None) -> int:
         """Map pixel (x, y) to character index. Must be implemented by subclass."""
         raise NotImplementedError
 
-    def get_pixel_for_char_index(self, index: int, theme=None) -> Tuple[int, int]:
+    def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
         """Map character index to pixel (x, y). Must be implemented by subclass."""
         raise NotImplementedError
 
@@ -35,7 +35,7 @@ class AbstractTextInputControl(_TextEditFocusBase):
         return self._cursor_pos
 
     @property
-    def selection_range(self) -> Tuple[int, int]:
+    def selection_range(self) -> tuple[int, int]:
         if self._sel_anchor is None or self._sel_active is None:
             return (self._cursor_pos, self._cursor_pos)
         return (min(self._sel_anchor, self._sel_active), max(self._sel_anchor, self._sel_active))
@@ -51,7 +51,7 @@ class AbstractTextInputControl(_TextEditFocusBase):
         self._sel_active = None
         self.invalidate()
 
-    def _get_line_bounds(self, position: Optional[int] = None) -> Tuple[int, int]:
+    def _get_line_bounds(self, position: int | None = None) -> tuple[int, int]:
         value_len = len(self._value)
         if position is None:
             position = self._cursor_pos
@@ -80,7 +80,7 @@ class AbstractTextInputControl(_TextEditFocusBase):
     def on_caret_moved(self, old_pos: int, new_pos: int) -> None:
         pass
 
-    def on_selection_changed(self, old_sel: Tuple[int, int], new_sel: Tuple[int, int]) -> None:
+    def on_selection_changed(self, old_sel: tuple[int, int], new_sel: tuple[int, int]) -> None:
         pass
 
     # --- Rendering hooks ---

@@ -66,15 +66,15 @@ class SceneTaskPanelBuilder:
         self._window_toggle_attr_owner = None
         self._tab_sequence_start = None
 
-    def panel(self, spec: SceneTaskPanelBuildSpec) -> "SceneTaskPanelBuilder":
+    def panel(self, spec: SceneTaskPanelBuildSpec) -> SceneTaskPanelBuilder:
         self._panel_spec = spec
         return self
 
-    def slots(self, spec: TaskPanelSlotBuildSpec) -> "SceneTaskPanelBuilder":
+    def slots(self, spec: TaskPanelSlotBuildSpec) -> SceneTaskPanelBuilder:
         self._slot_spec = spec
         return self
 
-    def panel_runtime(self, spec: SceneTaskPanelSpec) -> "SceneTaskPanelBuilder":
+    def panel_runtime(self, spec: SceneTaskPanelSpec) -> SceneTaskPanelBuilder:
         self._panel_spec = SceneTaskPanelBuildSpec(
             scene_name=str(spec.scene_name),
             control_id=str(spec.control_id),
@@ -86,7 +86,7 @@ class SceneTaskPanelBuilder:
         )
         return self
 
-    def slots_runtime(self, spec: TaskPanelSlotLayoutSpec) -> "SceneTaskPanelBuilder":
+    def slots_runtime(self, spec: TaskPanelSlotLayoutSpec) -> SceneTaskPanelBuilder:
         self._slot_spec = TaskPanelSlotBuildSpec(
             left=int(spec.left),
             top_offset=int(spec.top_offset),
@@ -97,11 +97,11 @@ class SceneTaskPanelBuilder:
         )
         return self
 
-    def add_scene_nav(self, spec: SceneNavTaskButtonSpec) -> "SceneTaskPanelBuilder":
+    def add_scene_nav(self, spec: SceneNavTaskButtonSpec) -> SceneTaskPanelBuilder:
         self._nav_specs.append(spec)
         return self
 
-    def add_scene_nav_runtime(self, spec: TaskPanelSceneNavButtonSpec) -> "SceneTaskPanelBuilder":
+    def add_scene_nav_runtime(self, spec: TaskPanelSceneNavButtonSpec) -> SceneTaskPanelBuilder:
         slot_index = None if spec.slot_index is None else int(spec.slot_index)
         tab_index = None if spec.tab_index is None else int(spec.tab_index)
         go_to_attr = None if spec.go_to_attr is None else str(spec.go_to_attr)
@@ -120,7 +120,7 @@ class SceneTaskPanelBuilder:
         )
         return self
 
-    def add_buttons(self, specs) -> "SceneTaskPanelBuilder":
+    def add_buttons(self, specs) -> SceneTaskPanelBuilder:
         self._button_specs.extend(tuple(specs))
         return self
 
@@ -131,7 +131,7 @@ class SceneTaskPanelBuilder:
         window_presentation,
         attr_owner,
         tab_sequence_start=None,
-    ) -> "SceneTaskPanelBuilder":
+    ) -> SceneTaskPanelBuilder:
         self._window_toggle_group_spec = group_spec
         self._window_presentation = window_presentation
         self._window_toggle_attr_owner = attr_owner
@@ -199,8 +199,8 @@ class SceneTaskPanelBuilder:
 
 
 __all__ = [
-    "SceneTaskPanelBuildSpec",
-    "TaskPanelSlotBuildSpec",
     "SceneNavTaskButtonSpec",
+    "SceneTaskPanelBuildSpec",
     "SceneTaskPanelBuilder",
+    "TaskPanelSlotBuildSpec",
 ]

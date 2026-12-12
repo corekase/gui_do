@@ -20,13 +20,13 @@ class WorkspaceState:
 
     version: int = 1
     active_scene_name: str = "default"
-    scene_snapshot: Dict[str, Any] = field(default_factory=dict)
-    feature_states: Dict[str, dict] = field(default_factory=dict)
-    settings_blocks: Dict[str, Dict[str, Any]] = field(default_factory=dict)
-    metadata: Dict[str, Any] = field(default_factory=dict)
-    dock_state: Dict[str, Any] = field(default_factory=dict)
+    scene_snapshot: dict[str, Any] = field(default_factory=dict)
+    feature_states: dict[str, dict] = field(default_factory=dict)
+    settings_blocks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
+    dock_state: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "version": int(self.version),
             "active_scene_name": str(self.active_scene_name),
@@ -38,7 +38,7 @@ class WorkspaceState:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "WorkspaceState":
+    def from_dict(cls, data: dict[str, Any]) -> WorkspaceState:
         return cls(
             version=int(data.get("version", 1)),
             active_scene_name=str(data.get("active_scene_name", "default")),
@@ -55,7 +55,7 @@ class WorkspaceState:
         location.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
 
     @classmethod
-    def load(cls, path: str | Path) -> "WorkspaceState":
+    def load(cls, path: str | Path) -> WorkspaceState:
         location = Path(path)
         if not location.exists():
             return cls()
@@ -66,7 +66,7 @@ class WorkspacePersistenceManager:
     """Coordinates save/restore across scene snapshots, features, and settings."""
 
     def __init__(self) -> None:
-        self._settings_registries: Dict[str, object] = {}
+        self._settings_registries: dict[str, object] = {}
 
     def register_settings(self, block_name: str, registry) -> None:
         name = str(block_name).strip()
@@ -77,13 +77,13 @@ class WorkspacePersistenceManager:
     def unregister_settings(self, block_name: str) -> bool:
         return bool(self._settings_registries.pop(str(block_name), None))
 
-    def registered_blocks(self) -> List[str]:
+    def registered_blocks(self) -> list[str]:
         return sorted(self._settings_registries.keys())
 
-    def capture(self, app, *, feature_manager=None, metadata: Optional[Dict[str, Any]] = None) -> WorkspaceState:
+    def capture(self, app, *, feature_manager=None, metadata: dict[str, Any] | None = None) -> WorkspaceState:
         scene_snapshot = SceneSnapshot.capture(app.scene).to_dict()
         feature_states = {} if feature_manager is None else feature_manager.save_feature_states()
-        settings_blocks: Dict[str, Dict[str, Any]] = {}
+        settings_blocks: dict[str, dict[str, Any]] = {}
         for block_name, registry in self._settings_registries.items():
             settings_blocks[block_name] = self._registry_values(registry)
         return WorkspaceState(
@@ -94,9 +94,9 @@ class WorkspacePersistenceManager:
             metadata=dict(metadata or {}),
         )
 
-    def restore(self, state: WorkspaceState, app, *, feature_manager=None) -> Dict[str, Any]:
+    def restore(self, state: WorkspaceState, app, *, feature_manager=None) -> dict[str, Any]:
         """Restore workspace state and return a structured summary report."""
-        report: Dict[str, Any] = {
+        report: dict[str, Any] = {
             "target_scene": str(state.active_scene_name),
             "switched_scene": False,
             "restored_feature_states": bool(feature_manager is not None),
@@ -140,8 +140,8 @@ class WorkspacePersistenceManager:
         return report
 
     @staticmethod
-    def _registry_values(registry) -> Dict[str, Dict[str, Any]]:
-        result: Dict[str, Dict[str, Any]] = {}
+    def _registry_values(registry) -> dict[str, dict[str, Any]]:
+        result: dict[str, dict[str, Any]] = {}
         for namespace in registry.namespaces():
             result[namespace] = {}
             for key in registry.keys(namespace):
@@ -153,7 +153,7 @@ class WorkspacePersistenceManager:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def capture_dock(workspace: DockWorkspace) -> Dict[str, Any]:
+    def capture_dock(workspace: DockWorkspace) -> dict[str, Any]:
         """Serialize a :class:`DockWorkspace` layout to a plain dict.
 
         The returned dict can be stored in :attr:`WorkspaceState.dock_state`
@@ -162,7 +162,7 @@ class WorkspacePersistenceManager:
         return workspace.to_dict()
 
     @staticmethod
-    def restore_dock(data: Dict[str, Any], workspace: DockWorkspace) -> None:
+    def restore_dock(data: dict[str, Any], workspace: DockWorkspace) -> None:
         """Apply a previously captured dock layout to an existing *workspace*.
 
         The workspace root is replaced with the deserialized layout.

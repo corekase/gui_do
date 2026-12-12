@@ -101,11 +101,11 @@ class FixedItemSource(Generic[T]):
 
     def __init__(
         self,
-        items: Optional[List[T]] = None,
+        items: list[T] | None = None,
         *,
         row_height: int = 0,
     ) -> None:
-        self._items: List[T] = list(items) if items else []
+        self._items: list[T] = list(items) if items else []
         self._row_height: int = max(0, int(row_height))
 
     # ------------------------------------------------------------------
@@ -120,7 +120,7 @@ class FixedItemSource(Generic[T]):
         """Return the item at *index*."""
         return self._items[index]
 
-    def item_height(self, index: int) -> int:  # noqa: ARG002
+    def item_height(self, index: int) -> int:
         """Return the uniform row height (0 = use control default)."""
         return self._row_height
 
@@ -128,7 +128,7 @@ class FixedItemSource(Generic[T]):
     # Mutation helpers
     # ------------------------------------------------------------------
 
-    def set_items(self, items: List[T]) -> None:
+    def set_items(self, items: list[T]) -> None:
         """Replace all items with *items*."""
         self._items = list(items)
 
@@ -152,6 +152,6 @@ class FixedItemSource(Generic[T]):
         """Remove all items."""
         self._items.clear()
 
-    def snapshot(self) -> List[T]:
+    def snapshot(self) -> list[T]:
         """Return a copy of the current item list."""
         return list(self._items)

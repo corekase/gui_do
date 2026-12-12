@@ -1,4 +1,5 @@
-from typing import Callable, List, Optional
+from typing import List, Optional
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from ..events.gui_event import EventPhase, EventType, GuiEvent
@@ -6,7 +7,7 @@ from ..controls.base.ui_node import UiNode
 from ..theme.color_theme import ColorTheme
 
 if TYPE_CHECKING:
-    from typing import Generator
+    from collections.abc import Generator
     import pygame
     from ..app.gui_application import GuiApplication
 
@@ -15,13 +16,13 @@ class Scene:
     """Top-level scene graph container."""
 
     def __init__(self) -> None:
-        self.nodes: List[UiNode] = []
+        self.nodes: list[UiNode] = []
         self._invalidation_tracker = None
         self._window_query_dirty: bool = True
-        self._cached_window_nodes: List[UiNode] = []
-        self._cached_task_panel_nodes: List[UiNode] = []
+        self._cached_window_nodes: list[UiNode] = []
+        self._cached_task_panel_nodes: list[UiNode] = []
         self._walk_nodes_dirty: bool = True
-        self._cached_walk_nodes: List[UiNode] = []
+        self._cached_walk_nodes: list[UiNode] = []
 
     def _invalidate_window_query_cache(self) -> None:
         self._window_query_dirty = True
@@ -30,11 +31,11 @@ class Scene:
         self._walk_nodes_dirty = True
         self._cached_walk_nodes = []
 
-    def _window_query_nodes(self) -> tuple[List[UiNode], List[UiNode]]:
+    def _window_query_nodes(self) -> tuple[list[UiNode], list[UiNode]]:
         if not self._window_query_dirty:
             return self._cached_window_nodes, self._cached_task_panel_nodes
-        windows: List[UiNode] = []
-        task_panels: List[UiNode] = []
+        windows: list[UiNode] = []
+        task_panels: list[UiNode] = []
         for node in self._walk_nodes():
             if self._is_window_like(node):
                 windows.append(node)
@@ -90,14 +91,14 @@ class Scene:
 
     # --- Query helpers ---
 
-    def find(self, control_id: str) -> "Optional[UiNode]":
+    def find(self, control_id: str) -> "UiNode | None":
         """Return the first node in BFS order whose ``control_id`` matches, or ``None``."""
         for node in self._walk_nodes():
             if node.control_id == control_id:
                 return node
         return None
 
-    def find_all(self, predicate: "Callable[[UiNode], bool]") -> "List[UiNode]":
+    def find_all(self, predicate: "Callable[[UiNode], bool]") -> "list[UiNode]":
         """Return all nodes in BFS order that satisfy *predicate*."""
         return [node for node in self._walk_nodes() if predicate(node)]
 
@@ -114,7 +115,7 @@ class Scene:
 
     # --- Internal traversal ---
 
-    def _get_cached_bfs_walk(self) -> List[UiNode]:
+    def _get_cached_bfs_walk(self) -> list[UiNode]:
         """Return cached list of all nodes in BFS order. Invalidated on add/remove.
 
         Provides O(1) read access to the full scene walk result, avoiding
@@ -125,7 +126,7 @@ class Scene:
         # List-with-index BFS avoids deque object overhead and popleft cost.
         queue: list = list(self.nodes)
         i = 0
-        nodes: List[UiNode] = []
+        nodes: list[UiNode] = []
         while i < len(queue):
             node = queue[i]
             i += 1
@@ -305,7 +306,7 @@ class Scene:
         _window, best = self._pointer_context_at_validated(pos)
         return best
 
-    def _pointer_context_at_validated(self, pos, windows: List[UiNode] | None = None) -> tuple[UiNode | None, UiNode | None]:
+    def _pointer_context_at_validated(self, pos, windows: list[UiNode] | None = None) -> tuple[UiNode | None, UiNode | None]:
         """Find (window_hit, best_focus_target) at pos. Accepts optional cached windows list.
 
         Args:
@@ -341,7 +342,7 @@ class Scene:
                 break
         return top_window, best
 
-    def pointer_context_at(self, pos, windows: List[UiNode] | None = None) -> tuple[bool, UiNode | None]:
+    def pointer_context_at(self, pos, windows: list[UiNode] | None = None) -> tuple[bool, UiNode | None]:
         """Return ``(window_hit, focus_target)`` for one pointer position in one pass.
 
         Args:
@@ -360,12 +361,7 @@ class Scene:
         focused_node = None
         if app is not None:
             focused_node = app.focus.focused_node
-            if focused_node is not None and not self.contains(focused_node):
-                focused_node = None
-            # Scene-level reordering must only operate on scene-root nodes.
-            # Descendants are rendered by their owning root/container and must
-            # not be drawn again as top-level nodes.
-            elif focused_node is not None and focused_node not in self.nodes:
+            if focused_node is not None and not self.contains(focused_node) or focused_node is not None and focused_node not in self.nodes:
                 focused_node = None
 
         for node in self.nodes:

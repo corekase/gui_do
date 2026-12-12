@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -27,14 +28,14 @@ _TEXT_CACHE_LIMIT = 256
 class _InspectorRow:
     """Flattened render unit: either a group header or a property row."""
 
-    __slots__ = ("is_header", "group_name", "prop")
+    __slots__ = ("group_name", "is_header", "prop")
 
     def __init__(
         self,
         *,
         is_header: bool,
         group_name: str = "",
-        prop: Optional[InspectedProperty] = None,
+        prop: InspectedProperty | None = None,
     ) -> None:
         self.is_header = is_header
         self.group_name = group_name
@@ -68,28 +69,28 @@ class PropertyInspectorPanel(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        model: Optional[PropertyInspectorModel] = None,
+        model: PropertyInspectorModel | None = None,
         *,
         header_height: int = _HEADER_HEIGHT,
         row_height: int = _ROW_HEIGHT,
         show_scrollbar: bool = True,
         font_role: str = "body",
-        on_select: Optional[Callable[[InspectedProperty], None]] = None,
+        on_select: Callable[[InspectedProperty], None] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
-        self._model: Optional[PropertyInspectorModel] = model
+        self._model: PropertyInspectorModel | None = model
         self._header_height: int = max(8, int(header_height))
         self._row_height: int = max(8, int(row_height))
         self._show_scrollbar: bool = bool(show_scrollbar)
         self._font_role: str = font_role
-        self._on_select: Optional[Callable[[InspectedProperty], None]] = on_select
+        self._on_select: Callable[[InspectedProperty], None] | None = on_select
 
-        self._rows: List[_InspectorRow] = []
+        self._rows: list[_InspectorRow] = []
         self._scroll_offset: int = 0
-        self._selected_prop: Optional[InspectedProperty] = None
+        self._selected_prop: InspectedProperty | None = None
         self._scrollbar_dragging: bool = False
         self._scrollbar_drag_anchor: int = 0
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
 
         self._rebuild()
         self.tab_index = 0
@@ -102,7 +103,7 @@ class PropertyInspectorPanel(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def model(self) -> Optional[PropertyInspectorModel]:
+    def model(self) -> PropertyInspectorModel | None:
         return self._model
 
     @property
@@ -110,10 +111,10 @@ class PropertyInspectorPanel(UiNode):
         return self._scroll_offset
 
     @property
-    def selected_property(self) -> Optional[InspectedProperty]:
+    def selected_property(self) -> InspectedProperty | None:
         return self._selected_prop
 
-    def set_model(self, model: Optional[PropertyInspectorModel]) -> None:
+    def set_model(self, model: PropertyInspectorModel | None) -> None:
         """Replace the inspected model and refresh the display."""
         self._model = model
         self._selected_prop = None
@@ -134,7 +135,7 @@ class PropertyInspectorPanel(UiNode):
         self._rows = []
         if self._model is None:
             return
-        grouped: Dict[str, List[InspectedProperty]] = self._model.grouped()
+        grouped: dict[str, list[InspectedProperty]] = self._model.grouped()
         for group_name, props in grouped.items():
             self._rows.append(_InspectorRow(is_header=True, group_name=group_name))
             for prop in props:
@@ -149,7 +150,7 @@ class PropertyInspectorPanel(UiNode):
     def _viewport_height(self) -> int:
         return max(1, self.rect.height)
 
-    def _scrollbar_rect(self) -> Optional[Rect]:
+    def _scrollbar_rect(self) -> Rect | None:
         if not self._show_scrollbar or self._total_height() <= self._viewport_height():
             return None
         return Rect(
@@ -159,7 +160,7 @@ class PropertyInspectorPanel(UiNode):
             self.rect.height,
         )
 
-    def _scrollbar_handle_rect(self) -> Optional[Rect]:
+    def _scrollbar_handle_rect(self) -> Rect | None:
         sb = self._scrollbar_rect()
         if sb is None:
             return None
@@ -178,7 +179,7 @@ class PropertyInspectorPanel(UiNode):
         max_scroll = max(0, total - vh)
         self._scroll_offset = max(0, min(self._scroll_offset, max_scroll))
 
-    def _prop_at_y(self, pixel_y: int) -> Optional[InspectedProperty]:
+    def _prop_at_y(self, pixel_y: int) -> InspectedProperty | None:
         y = self.rect.y - self._scroll_offset
         for row in self._rows:
             h = self._header_height if row.is_header else self._row_height
@@ -193,7 +194,7 @@ class PropertyInspectorPanel(UiNode):
     # Events
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -251,7 +252,7 @@ class PropertyInspectorPanel(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 
@@ -325,7 +326,7 @@ class PropertyInspectorPanel(UiNode):
             if handle is not None:
                 pygame.draw.rect(surface, theme.medium, handle, border_radius=2)
 
-    def _get_cached_text_surface(self, font, text: str, color) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
         cache_key = (self._draw_font_role, text, color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:

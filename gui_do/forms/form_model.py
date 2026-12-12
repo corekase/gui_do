@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Generic, List, Optional, Sequence, TypeVar
+from typing import Any, Generic, List, Optional, TypeVar
+from collections.abc import Callable, Sequence
 
 from ..data.presentation_model import ObservableValue
 
@@ -10,7 +11,7 @@ from ..data.presentation_model import ObservableValue
 T = TypeVar("T")
 
 # A ValidationRule accepts a value and returns an error string (or None if valid).
-ValidationRule = Callable[[Any], Optional[str]]
+ValidationRule = Callable[[Any], str | None]
 
 
 @dataclass
@@ -33,20 +34,20 @@ class FormField(Generic[T]):
         name: str,
         initial_value: T,
         *,
-        validators: Optional[Sequence[ValidationRule]] = None,
+        validators: Sequence[ValidationRule] | None = None,
         required: bool = False,
     ) -> None:
         self._name: str = name
         self._committed_value: T = initial_value
         self.value: ObservableValue[T] = ObservableValue(initial_value)
-        self._validators: List[ValidationRule] = list(validators or [])
+        self._validators: list[ValidationRule] = list(validators or [])
         self._required: bool = required
-        self._errors: List[str] = []
-        self._on_errors_changed: List[Callable[[List[str]], None]] = []
-        self._on_errors_changed_snapshot: tuple[Callable[[List[str]], None], ...] = ()
+        self._errors: list[str] = []
+        self._on_errors_changed: list[Callable[[list[str]], None]] = []
+        self._on_errors_changed_snapshot: tuple[Callable[[list[str]], None], ...] = ()
         self._on_errors_changed_dirty: bool = False
 
-    def _iter_error_callbacks(self) -> tuple[Callable[[List[str]], None], ...]:
+    def _iter_error_callbacks(self) -> tuple[Callable[[list[str]], None], ...]:
         if self._on_errors_changed_dirty:
             self._on_errors_changed_snapshot = tuple(self._on_errors_changed)
             self._on_errors_changed_dirty = False
@@ -69,11 +70,11 @@ class FormField(Generic[T]):
         return len(self._errors) == 0
 
     @property
-    def errors(self) -> List[str]:
+    def errors(self) -> list[str]:
         return list(self._errors)
 
     @property
-    def first_error(self) -> Optional[str]:
+    def first_error(self) -> str | None:
         return self._errors[0] if self._errors else None
 
     # ------------------------------------------------------------------
@@ -86,7 +87,7 @@ class FormField(Generic[T]):
 
     def validate(self) -> bool:
         """Run all validators against the current value.  Returns True if valid."""
-        errors: List[str] = []
+        errors: list[str] = []
         current = self.value.value
         if self._required and not current:
             errors.append("This field is required.")
@@ -131,7 +132,7 @@ class FormField(Generic[T]):
     # Subscriptions
     # ------------------------------------------------------------------
 
-    def on_errors_changed(self, callback: Callable[[List[str]], None]) -> Callable[[], None]:
+    def on_errors_changed(self, callback: Callable[[list[str]], None]) -> Callable[[], None]:
         """Subscribe to error-list changes.  Returns an unsubscribe callable."""
         self._on_errors_changed.append(callback)
         self._on_errors_changed_dirty = True
@@ -160,8 +161,8 @@ class FormModel:
 
     def __init__(self) -> None:
         self._fields: dict[str, FormField[Any]] = {}
-        self._cross_validators: List[Callable[["FormModel"], Optional[List[FieldError]]]] = []
-        self._cross_errors: List[FieldError] = []
+        self._cross_validators: list[Callable[[FormModel], list[FieldError] | None]] = []
+        self._cross_errors: list[FieldError] = []
 
     # ------------------------------------------------------------------
     # Field management
@@ -172,9 +173,9 @@ class FormModel:
         name: str,
         initial_value: T,
         *,
-        validators: Optional[Sequence[ValidationRule]] = None,
+        validators: Sequence[ValidationRule] | None = None,
         required: bool = False,
-    ) -> "FormField[T]":
+    ) -> FormField[T]:
         """Create, register, and return a new :class:`FormField`."""
         f: FormField[T] = FormField(
             name,
@@ -198,7 +199,7 @@ class FormModel:
     # ------------------------------------------------------------------
 
     def add_cross_validator(
-        self, rule: Callable[["FormModel"], Optional[List[FieldError]]]
+        self, rule: Callable[[FormModel], list[FieldError] | None]
     ) -> None:
         """Register a cross-field validator.
 
@@ -222,7 +223,7 @@ class FormModel:
         return any(f.is_dirty for f in self._fields.values())
 
     @property
-    def cross_errors(self) -> List[FieldError]:
+    def cross_errors(self) -> list[FieldError]:
         return list(self._cross_errors)
 
     # ------------------------------------------------------------------
@@ -232,7 +233,7 @@ class FormModel:
     def validate_all(self) -> bool:
         """Validate every field and run cross validators.  Returns True if valid."""
         field_ok = all(f.validate() for f in self._fields.values())
-        cross: List[FieldError] = []
+        cross: list[FieldError] = []
         for rule in self._cross_validators:
             try:
                 result = rule(self)
@@ -258,9 +259,9 @@ class FormModel:
         """Return a snapshot dict of {field_name: current_value}."""
         return {name: f.value.value for name, f in self._fields.items()}
 
-    def get_errors(self) -> List[FieldError]:
+    def get_errors(self) -> list[FieldError]:
         """Return all field errors plus cross-field errors."""
-        errors: List[FieldError] = []
+        errors: list[FieldError] = []
         for f in self._fields.values():
             for msg in f.errors:
                 errors.append(FieldError(f.name, msg))

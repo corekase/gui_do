@@ -19,22 +19,22 @@ class AnchorConstraint:
     """Describes how a node's rect is derived from its parent's rect."""
 
     # Fixed pixel offsets from parent edges (None = unconstrained)
-    left: Optional[int] = None
-    right: Optional[int] = None
-    top: Optional[int] = None
-    bottom: Optional[int] = None
+    left: int | None = None
+    right: int | None = None
+    top: int | None = None
+    bottom: int | None = None
 
     # Fractional placement (0.0..1.0 of parent dimension)
-    left_frac: Optional[float] = None
-    right_frac: Optional[float] = None
-    top_frac: Optional[float] = None
-    bottom_frac: Optional[float] = None
+    left_frac: float | None = None
+    right_frac: float | None = None
+    top_frac: float | None = None
+    bottom_frac: float | None = None
 
     # Size constraints (applied after edges)
-    min_width: Optional[int] = None
-    max_width: Optional[int] = None
-    min_height: Optional[int] = None
-    max_height: Optional[int] = None
+    min_width: int | None = None
+    max_width: int | None = None
+    min_height: int | None = None
+    max_height: int | None = None
 
     def apply(self, node_rect: Rect, parent_rect: RectSource) -> Rect:
         """Return a new Rect for node given parent_rect. Does not mutate."""
@@ -114,8 +114,8 @@ class ConstraintLayout:
     """Applies AnchorConstraints for registered nodes relative to a parent rect, with standardized padding, inset, and margin."""
 
     def __init__(self, *, padding: int = 0, inset: int | tuple = 0, margin: int | tuple = 0) -> None:
-        self._nodes: List["UiNode"] = []
-        self._constraints: Dict[int, AnchorConstraint] = {}
+        self._nodes: list[UiNode] = []
+        self._constraints: dict[int, AnchorConstraint] = {}
         self._padding: int = int(padding)
         self._inset = self._parse_box_param(inset)
         self._margin = self._parse_box_param(margin)
@@ -128,14 +128,14 @@ class ConstraintLayout:
             return tuple(int(x) for x in val)
         return (0, 0, 0, 0)
 
-    def add(self, node: "UiNode", constraint: AnchorConstraint) -> None:
+    def add(self, node: UiNode, constraint: AnchorConstraint) -> None:
         """Register a node with a constraint."""
         nid = id(node)
         if nid not in self._constraints:
             self._nodes.append(node)
         self._constraints[nid] = constraint
 
-    def remove(self, node: "UiNode") -> bool:
+    def remove(self, node: UiNode) -> bool:
         """Remove a node from the layout. Returns True if it was registered."""
         nid = id(node)
         if nid not in self._constraints:
@@ -147,7 +147,7 @@ class ConstraintLayout:
             pass
         return True
 
-    def has(self, node: "UiNode") -> bool:
+    def has(self, node: UiNode) -> bool:
         return id(node) in self._constraints
 
     def apply(self, parent_rect: RectSource) -> None:
@@ -170,7 +170,7 @@ class ConstraintLayout:
             new_rect = constraint.apply(node.rect, parent)
             node.rect = new_rect
 
-    def apply_to(self, node: "UiNode", parent_rect: RectSource) -> Rect:
+    def apply_to(self, node: UiNode, parent_rect: RectSource) -> Rect:
         """Return resolved rect for one node without mutating."""
         nid = id(node)
         constraint = self._constraints.get(nid)
@@ -189,52 +189,52 @@ LayoutRegistry.register('constraint', ConstraintLayout)
 class ConstraintBuilder:
     """Fluent builder API for constructing an AnchorConstraint and registering it."""
 
-    def __init__(self, node: "UiNode", layout: ConstraintLayout) -> None:
+    def __init__(self, node: UiNode, layout: ConstraintLayout) -> None:
         self._node = node
         self._layout = layout
         self._c = AnchorConstraint()
 
-    def left(self, pixels: int = 0) -> "ConstraintBuilder":
+    def left(self, pixels: int = 0) -> ConstraintBuilder:
         self._c.left = int(pixels)
         return self
 
-    def right(self, pixels: int = 0) -> "ConstraintBuilder":
+    def right(self, pixels: int = 0) -> ConstraintBuilder:
         self._c.right = int(pixels)
         return self
 
-    def top(self, pixels: int = 0) -> "ConstraintBuilder":
+    def top(self, pixels: int = 0) -> ConstraintBuilder:
         self._c.top = int(pixels)
         return self
 
-    def bottom(self, pixels: int = 0) -> "ConstraintBuilder":
+    def bottom(self, pixels: int = 0) -> ConstraintBuilder:
         self._c.bottom = int(pixels)
         return self
 
-    def fill_width(self, left: int = 0, right: int = 0) -> "ConstraintBuilder":
+    def fill_width(self, left: int = 0, right: int = 0) -> ConstraintBuilder:
         """Constrain both left and right edges."""
         self._c.left = int(left)
         self._c.right = int(right)
         return self
 
-    def fill_height(self, top: int = 0, bottom: int = 0) -> "ConstraintBuilder":
+    def fill_height(self, top: int = 0, bottom: int = 0) -> ConstraintBuilder:
         """Constrain both top and bottom edges."""
         self._c.top = int(top)
         self._c.bottom = int(bottom)
         return self
 
-    def min_width(self, pixels: int) -> "ConstraintBuilder":
+    def min_width(self, pixels: int) -> ConstraintBuilder:
         self._c.min_width = int(pixels)
         return self
 
-    def max_width(self, pixels: int) -> "ConstraintBuilder":
+    def max_width(self, pixels: int) -> ConstraintBuilder:
         self._c.max_width = int(pixels)
         return self
 
-    def min_height(self, pixels: int) -> "ConstraintBuilder":
+    def min_height(self, pixels: int) -> ConstraintBuilder:
         self._c.min_height = int(pixels)
         return self
 
-    def max_height(self, pixels: int) -> "ConstraintBuilder":
+    def max_height(self, pixels: int) -> ConstraintBuilder:
         self._c.max_height = int(pixels)
         return self
 

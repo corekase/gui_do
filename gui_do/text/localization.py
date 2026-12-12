@@ -56,14 +56,14 @@ class StringTable:
         Mapping of string keys to translated text.
     """
 
-    def __init__(self, locale_id: str, entries: Dict[str, str]) -> None:
+    def __init__(self, locale_id: str, entries: dict[str, str]) -> None:
         locale_id = str(locale_id).strip()
         if not locale_id:
             raise ValueError("locale_id must be a non-empty string")
         if not isinstance(entries, dict):
             raise TypeError("entries must be a dict")
         self._locale_id = locale_id
-        self._entries: Dict[str, str] = {str(k): str(v) for k, v in entries.items()}
+        self._entries: dict[str, str] = {str(k): str(v) for k, v in entries.items()}
 
     @property
     def locale_id(self) -> str:
@@ -77,7 +77,7 @@ class StringTable:
         """Return ``True`` when this table contains *key*."""
         return str(key) in self._entries
 
-    def keys(self) -> List[str]:
+    def keys(self) -> list[str]:
         """Return a sorted list of all string keys in this table."""
         return sorted(self._entries.keys())
 
@@ -112,11 +112,11 @@ class LocaleRegistry:
         self,
         default_locale: str = "en",
         *,
-        fallback_locale: Optional[str] = None,
+        fallback_locale: str | None = None,
     ) -> None:
-        self._tables: Dict[str, StringTable] = {}
+        self._tables: dict[str, StringTable] = {}
         self.current_locale: ObservableValue[str] = ObservableValue(str(default_locale))
-        self._fallback_locale: Optional[str] = fallback_locale
+        self._fallback_locale: str | None = fallback_locale
 
     # ------------------------------------------------------------------
     # Registration
@@ -146,7 +146,7 @@ class LocaleRegistry:
         return self.current_locale.value
 
     @property
-    def registered_locales(self) -> List[str]:
+    def registered_locales(self) -> list[str]:
         """Sorted list of locale ids that have been registered."""
         return sorted(self._tables.keys())
 
@@ -158,7 +158,7 @@ class LocaleRegistry:
         self,
         key: str,
         *,
-        locale: Optional[str] = None,
+        locale: str | None = None,
         fallback: str = "",
     ) -> str:
         """Return the translated string for *key*.
@@ -194,7 +194,7 @@ class LocaleRegistry:
 
         return fallback
 
-    def has(self, key: str, *, locale: Optional[str] = None) -> bool:
+    def has(self, key: str, *, locale: str | None = None) -> bool:
         """Return ``True`` when *key* exists in the given (or active) locale."""
         active = locale if locale is not None else self.current_locale.value
         table = self._tables.get(active)

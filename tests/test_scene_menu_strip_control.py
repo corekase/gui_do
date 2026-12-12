@@ -518,7 +518,7 @@ class TestMenuStripControl(unittest.TestCase):
 
     def test_scene_menu_compact_width_is_not_clamped_to_legacy_floor(self):
         item = ContextMenuItem("Main")
-        setattr(item, "_menu_scene_compact", True)
+        item._menu_scene_compact = True
         width, _height = _FlyoutPanel.measure([item], min_width=24)
 
         self.assertLess(width, 140)

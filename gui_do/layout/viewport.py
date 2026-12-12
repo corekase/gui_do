@@ -34,7 +34,8 @@ Usage::
 from __future__ import annotations
 
 import math
-from typing import Callable, Optional, List, Tuple
+from typing import Optional, List, Tuple
+from collections.abc import Callable
 
 from pygame import Rect
 
@@ -56,8 +57,8 @@ class Viewport:
 
     def __init__(
         self,
-        content_size: Tuple[int, int] = (0, 0),
-        viewport_size: Tuple[int, int] = (0, 0),
+        content_size: tuple[int, int] = (0, 0),
+        viewport_size: tuple[int, int] = (0, 0),
         *,
         zoom: float = 1.0,
         min_zoom: float = 0.1,
@@ -70,7 +71,7 @@ class Viewport:
         self._max_zoom = float(max_zoom)
         self._scroll_x: float = 0.0
         self._scroll_y: float = 0.0
-        self._subscribers: List[Callable[[], None]] = []
+        self._subscribers: list[Callable[[], None]] = []
 
     # ------------------------------------------------------------------
     # Properties
@@ -85,7 +86,7 @@ class Viewport:
         return self._scroll_y
 
     @property
-    def scroll_offset(self) -> Tuple[float, float]:
+    def scroll_offset(self) -> tuple[float, float]:
         """Current scroll offset as ``(x, y)``."""
         return (self._scroll_x, self._scroll_y)
 
@@ -94,11 +95,11 @@ class Viewport:
         return self._zoom
 
     @property
-    def content_size(self) -> Tuple[int, int]:
+    def content_size(self) -> tuple[int, int]:
         return (self._content_w, self._content_h)
 
     @property
-    def viewport_size(self) -> Tuple[int, int]:
+    def viewport_size(self) -> tuple[int, int]:
         return (self._vp_w, self._vp_h)
 
     # ------------------------------------------------------------------
@@ -153,7 +154,7 @@ class Viewport:
     # Zooming
     # ------------------------------------------------------------------
 
-    def set_zoom(self, zoom: float, *, anchor: Optional[Tuple[float, float]] = None) -> None:
+    def set_zoom(self, zoom: float, *, anchor: tuple[float, float] | None = None) -> None:
         """Set zoom level, optionally anchoring to a screen-space point.
 
         When *anchor* is given the content point under the anchor stays
@@ -176,7 +177,7 @@ class Viewport:
         self.clamp()
         self._notify()
 
-    def adjust_zoom(self, factor: float, *, anchor: Optional[Tuple[float, float]] = None) -> None:
+    def adjust_zoom(self, factor: float, *, anchor: tuple[float, float] | None = None) -> None:
         """Multiply current zoom by *factor*."""
         self.set_zoom(self._zoom * factor, anchor=anchor)
 
@@ -206,14 +207,14 @@ class Viewport:
     # Coordinate transforms
     # ------------------------------------------------------------------
 
-    def screen_to_local(self, screen_pt: Tuple[float, float]) -> Tuple[float, float]:
+    def screen_to_local(self, screen_pt: tuple[float, float]) -> tuple[float, float]:
         """Convert a screen-space point to content-local coordinates."""
         sx, sy = screen_pt
         lx = self._scroll_x + sx / self._zoom
         ly = self._scroll_y + sy / self._zoom
         return (lx, ly)
 
-    def local_to_screen(self, local_pt: Tuple[float, float]) -> Tuple[float, float]:
+    def local_to_screen(self, local_pt: tuple[float, float]) -> tuple[float, float]:
         """Convert a content-local point to screen-space coordinates."""
         lx, ly = local_pt
         sx = (lx - self._scroll_x) * self._zoom

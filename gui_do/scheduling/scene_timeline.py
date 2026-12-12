@@ -42,7 +42,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Callable, Optional, Dict, List, Tuple
+from typing import Optional, Dict, List, Tuple
+from collections.abc import Callable
 
 
 _Callback = Callable[[], None]
@@ -59,25 +60,25 @@ class SceneTimeline:
         pending offsets.
     """
 
-    def __init__(self, *, duration: Optional[float] = None) -> None:
+    def __init__(self, *, duration: float | None = None) -> None:
         # --- point events: (time, callback) ---
-        self._events: List[Tuple[float, _Callback]] = []
+        self._events: list[tuple[float, _Callback]] = []
         # --- loops: (interval, callback, next_trigger) ---
-        self._loops: List[Dict] = []
+        self._loops: list[dict] = []
         # --- regions: (t_start, t_end, on_enter, on_exit, active) ---
-        self._regions: List[Dict] = []
+        self._regions: list[dict] = []
         # --- labels: name → time ---
-        self._labels: Dict[str, float] = {}
+        self._labels: dict[str, float] = {}
         # --- completion ---
-        self._complete_cbs: List[_Callback] = []
+        self._complete_cbs: list[_Callback] = []
         # --- state ---
         self._t: float = 0.0
         self._playing: bool = False
-        self._explicit_duration: Optional[float] = duration
+        self._explicit_duration: float | None = duration
         # Track which events have fired in the current play-through
         self._fired: set = set()   # indices into _events
         # --- after() support: relative offset resolved on play() ---
-        self._after_events: List[Tuple[float, _Callback]] = []
+        self._after_events: list[tuple[float, _Callback]] = []
         self._play_start_extra_events_added: bool = False
         # Lazy sort: set to False whenever events are appended out of order.
         self._events_sorted: bool = True
@@ -86,7 +87,7 @@ class SceneTimeline:
     # Event registration
     # ------------------------------------------------------------------
 
-    def at(self, t_seconds: float, callback: _Callback) -> "SceneTimeline":
+    def at(self, t_seconds: float, callback: _Callback) -> SceneTimeline:
         """Fire *callback* when :attr:`current_time` reaches *t_seconds*."""
         t = max(0.0, float(t_seconds))
         # Mark sort as needed if appending out of order.
@@ -95,7 +96,7 @@ class SceneTimeline:
         self._events.append((t, callback))
         return self
 
-    def after(self, delay: float, callback: _Callback) -> "SceneTimeline":
+    def after(self, delay: float, callback: _Callback) -> SceneTimeline:
         """Fire *callback delay* seconds after :meth:`play` is called.
 
         Unlike :meth:`at`, :meth:`after` offsets are resolved to absolute
@@ -111,8 +112,8 @@ class SceneTimeline:
         t_end: float,
         *,
         on_enter: _Callback,
-        on_exit: Optional[_Callback] = None,
-    ) -> "SceneTimeline":
+        on_exit: _Callback | None = None,
+    ) -> SceneTimeline:
         """Fire *on_enter* when time enters [t_start, t_end) and *on_exit* when leaving."""
         self._regions.append({
             "t_start": max(0.0, float(t_start)),
@@ -123,7 +124,7 @@ class SceneTimeline:
         })
         return self
 
-    def loop_every(self, interval: float, callback: _Callback) -> "SceneTimeline":
+    def loop_every(self, interval: float, callback: _Callback) -> SceneTimeline:
         """Fire *callback* repeatedly every *interval* seconds while playing."""
         self._loops.append({
             "interval": max(1e-6, float(interval)),
@@ -132,12 +133,12 @@ class SceneTimeline:
         })
         return self
 
-    def label(self, name: str, *, t: Optional[float] = None) -> "SceneTimeline":
+    def label(self, name: str, *, t: float | None = None) -> SceneTimeline:
         """Register a named seek label at *t* seconds (or current time if ``None``)."""
         self._labels[name] = float(t) if t is not None else self._t
         return self
 
-    def on_complete(self, callback: _Callback) -> "SceneTimeline":
+    def on_complete(self, callback: _Callback) -> SceneTimeline:
         """Register *callback* to be fired when the timeline completes."""
         self._complete_cbs.append(callback)
         return self

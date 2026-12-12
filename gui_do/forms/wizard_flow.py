@@ -45,7 +45,8 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+from collections.abc import Callable
 
 from ..data.presentation_model import ObservableValue
 
@@ -72,10 +73,10 @@ class WizardStep:
     """
 
     title: str
-    fields: List[str] = field(default_factory=list)
-    on_validate: Optional[Callable[[Dict[str, Any]], List[str]]] = None
-    on_enter: Optional[Callable[[Dict[str, Any]], None]] = None
-    on_leave: Optional[Callable[[Dict[str, Any], str], None]] = None
+    fields: list[str] = field(default_factory=list)
+    on_validate: Callable[[dict[str, Any]], list[str]] | None = None
+    on_enter: Callable[[dict[str, Any]], None] | None = None
+    on_leave: Callable[[dict[str, Any], str], None] | None = None
 
 
 class WizardHandle:
@@ -85,7 +86,7 @@ class WizardHandle:
     used in the package.
     """
 
-    def __init__(self, flow: "WizardFlow") -> None:
+    def __init__(self, flow: WizardFlow) -> None:
         self._flow = flow
         self._cancelled = False
 
@@ -100,7 +101,7 @@ class WizardHandle:
         return self._cancelled
 
     @property
-    def flow(self) -> "WizardFlow":
+    def flow(self) -> WizardFlow:
         return self._flow
 
 
@@ -122,10 +123,10 @@ class WizardFlow:
 
     def __init__(
         self,
-        steps: List[WizardStep],
+        steps: list[WizardStep],
         *,
-        on_complete: Callable[[Dict[str, Any]], None],
-        on_cancel: Optional[Callable[[], None]] = None,
+        on_complete: Callable[[dict[str, Any]], None],
+        on_cancel: Callable[[], None] | None = None,
     ) -> None:
         if not steps:
             raise ValueError("WizardFlow requires at least one step")
@@ -133,10 +134,10 @@ class WizardFlow:
         self._on_complete = on_complete
         self._on_cancel = on_cancel
         self._index: int = 0
-        self._data: Dict[str, Any] = {}
+        self._data: dict[str, Any] = {}
         self._cancelled: bool = False
         self._progress: ObservableValue[float] = ObservableValue(0.0)
-        self._step_data: List[Optional[Dict[str, Any]]] = [None] * len(self._steps)
+        self._step_data: list[dict[str, Any] | None] = [None] * len(self._steps)
 
         # Notify enter callback for step 0
         self._fire_enter(0)
@@ -147,8 +148,8 @@ class WizardFlow:
 
     def advance(
         self,
-        data: Dict[str, Any],
-    ) -> Tuple[bool, List[str]]:
+        data: dict[str, Any],
+    ) -> tuple[bool, list[str]]:
         """Validate *data* and advance to the next step if valid.
 
         Parameters
@@ -165,7 +166,7 @@ class WizardFlow:
             List of validation error messages.  Empty on success.
         """
         step = self._steps[self._index]
-        errors: List[str] = []
+        errors: list[str] = []
 
         if step.on_validate is not None:
             result = step.on_validate(data)
@@ -253,7 +254,7 @@ class WizardFlow:
         return self._progress
 
     @property
-    def collected_data(self) -> Dict[str, Any]:
+    def collected_data(self) -> dict[str, Any]:
         """All data collected so far (merged across steps)."""
         return dict(self._data)
 
@@ -261,7 +262,7 @@ class WizardFlow:
     def is_cancelled(self) -> bool:
         return self._cancelled
 
-    def step_data(self, index: int) -> Optional[Dict[str, Any]]:
+    def step_data(self, index: int) -> dict[str, Any] | None:
         """Return the data submitted for step *index*, or ``None`` if not yet visited."""
         return self._step_data[index]
 
@@ -280,7 +281,7 @@ class WizardFlow:
             except Exception:
                 pass
 
-    def _fire_leave(self, index: int, direction: str, data: Dict[str, Any]) -> None:
+    def _fire_leave(self, index: int, direction: str, data: dict[str, Any]) -> None:
         step = self._steps[index]
         if step.on_leave is not None:
             try:

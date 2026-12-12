@@ -77,7 +77,7 @@ class ResponsiveLayout:
     """
 
     def __init__(self, default_layout: Any = None) -> None:
-        self._breakpoints: List[Breakpoint] = []
+        self._breakpoints: list[Breakpoint] = []
         self._default_layout = default_layout
         self._current_width: int = 0
         self._active_name = ObservableValue("default")
@@ -127,7 +127,7 @@ class ResponsiveLayout:
         self._active_layout = new_layout
         return True
 
-    def _resolve(self, width: int) -> Optional[Breakpoint]:
+    def _resolve(self, width: int) -> Breakpoint | None:
         """Return the widest breakpoint whose min_width ≤ *width*, or None."""
         for bp in self._breakpoints:
             if width >= bp.min_width:
@@ -154,6 +154,6 @@ class ResponsiveLayout:
         return self._current_width
 
     @property
-    def breakpoints(self) -> List[Breakpoint]:
+    def breakpoints(self) -> list[Breakpoint]:
         """All registered breakpoints, sorted widest-first."""
         return list(self._breakpoints)

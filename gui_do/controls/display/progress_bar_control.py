@@ -28,7 +28,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -79,7 +80,7 @@ class ProgressBarControl(UiNode):
         self._indeterminate = bool(indeterminate)
         self._orientation = orientation
         self._marquee_pos: float = 0.0
-        self._binding_unsub: Optional[Callable[[], None]] = None
+        self._binding_unsub: Callable[[], None] | None = None
 
     # ------------------------------------------------------------------
     # Properties
@@ -119,7 +120,7 @@ class ProgressBarControl(UiNode):
     # Binding
     # ------------------------------------------------------------------
 
-    def bind_to(self, observable: "ObservableValue[float]") -> Callable[[], None]:
+    def bind_to(self, observable: ObservableValue[float]) -> Callable[[], None]:
         """Bind this bar's value to *observable*.
 
         Returns an unsubscribe callable.  Previous binding (if any) is
@@ -152,7 +153,7 @@ class ProgressBarControl(UiNode):
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 

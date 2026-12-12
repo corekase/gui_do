@@ -53,8 +53,8 @@ class FocusScope:
         Human-readable identifier for debugging (default: auto-generated).
     """
 
-    def __init__(self, root: "UiNode", scope_id: Optional[str] = None) -> None:
-        self.root: "UiNode" = root
+    def __init__(self, root: UiNode, scope_id: str | None = None) -> None:
+        self.root: UiNode = root
         self.scope_id: str = str(scope_id) if scope_id is not None else f"scope:{id(root):#x}"
         self._active: bool = False
 
@@ -90,15 +90,15 @@ class FocusScopeManager:
         The application's :class:`~gui_do.FocusManager` instance.
     """
 
-    def __init__(self, focus_manager: "FocusManager") -> None:
+    def __init__(self, focus_manager: FocusManager) -> None:
         self._fm = focus_manager
-        self._stack: List[FocusScope] = []
+        self._stack: list[FocusScope] = []
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
-    def push(self, root: "UiNode", *, scope_id: Optional[str] = None) -> FocusScope:
+    def push(self, root: UiNode, *, scope_id: str | None = None) -> FocusScope:
         """Push a new scope rooted at *root* and return the handle.
 
         Parameters
@@ -133,7 +133,7 @@ class FocusScopeManager:
         self._sync()
         return True
 
-    def pop_top(self) -> Optional[FocusScope]:
+    def pop_top(self) -> FocusScope | None:
         """Pop and return the innermost (most recently pushed) scope.
 
         Returns ``None`` if the stack is empty.
@@ -157,7 +157,7 @@ class FocusScopeManager:
     # ------------------------------------------------------------------
 
     @property
-    def active_scope(self) -> Optional[FocusScope]:
+    def active_scope(self) -> FocusScope | None:
         """The innermost active scope, or ``None`` if no scopes are active."""
         return self._stack[-1] if self._stack else None
 
@@ -189,7 +189,7 @@ class FocusScopeManager:
     def move_focus_in_direction(
         self,
         direction: str,
-        scene: "UiNode",
+        scene: UiNode,
     ) -> bool:
         """Move focus to the nearest focusable node in *direction*.
 
@@ -221,7 +221,7 @@ class FocusScopeManager:
         origin_rect = focused.rect
 
         # Determine the candidate pool.
-        search_root: "UiNode" = scene
+        search_root: UiNode = scene
         active = self.active_scope
         if active is not None:
             search_root = active.root
@@ -246,15 +246,15 @@ class FocusScopeManager:
 # ---------------------------------------------------------------------------
 
 
-def _iter_focusable(root: "UiNode"):
+def _iter_focusable(root: UiNode):
     """Yield all focusable, visible, enabled descendants of *root* (BFS)."""
     from collections import deque
     queue = deque([root])
     while queue:
         node = queue.popleft()
-        if not node._visible:  # noqa: SLF001
+        if not node._visible:
             continue
-        if not node._enabled:  # noqa: SLF001
+        if not node._enabled:
             continue
         if node.tab_index >= 0:
             yield node

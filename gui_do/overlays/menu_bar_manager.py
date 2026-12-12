@@ -35,9 +35,9 @@ class MenuBarManager:
     """
 
     def __init__(self) -> None:
-        self._menus: Dict[str, List[ContextMenuItem]] = {}
-        self._order: List[str] = []
-        self._enabled: Dict[str, bool] = {}
+        self._menus: dict[str, list[ContextMenuItem]] = {}
+        self._order: list[str] = []
+        self._enabled: dict[str, bool] = {}
 
     # ------------------------------------------------------------------
     # Registration
@@ -46,7 +46,7 @@ class MenuBarManager:
     def register_menu(
         self,
         label: str,
-        items: List[ContextMenuItem],
+        items: list[ContextMenuItem],
         *,
         enabled: bool = True,
     ) -> None:
@@ -93,8 +93,8 @@ class MenuBarManager:
     def build(
         self,
         control_id: str,
-        app: Optional["GuiApplication"] = None,
-    ) -> "MenuStripControl":
+        app: GuiApplication | None = None,
+    ) -> MenuStripControl:
         """Build and return a :class:`MenuStripControl` from registered menus."""
         entries = [
             MenuEntry(
@@ -112,10 +112,10 @@ class MenuBarManager:
     # ------------------------------------------------------------------
 
     @property
-    def menu_labels(self) -> List[str]:
+    def menu_labels(self) -> list[str]:
         """Return registered top-level menu labels in registration order."""
         return list(self._order)
 
-    def items_for(self, label: str) -> List[ContextMenuItem]:
+    def items_for(self, label: str) -> list[ContextMenuItem]:
         """Return the registered items for a top-level menu, or empty list."""
         return list(self._menus.get(label, []))

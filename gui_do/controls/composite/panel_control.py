@@ -16,17 +16,17 @@ if TYPE_CHECKING:
 class PanelControl(UiNode):
     """Container control that owns child controls."""
 
-    def __init__(self, control_id: str, rect: Rect, draw_background: bool = True, constraints: "Optional[ConstraintLayout]" = None) -> None:
+    def __init__(self, control_id: str, rect: Rect, draw_background: bool = True, constraints: "ConstraintLayout | None" = None) -> None:
         super().__init__(control_id, rect)
-        self.children: List[UiNode] = []
+        self.children: list[UiNode] = []
         self.draw_background = bool(draw_background)
-        self.constraints: "Optional[ConstraintLayout]" = constraints
+        self.constraints: ConstraintLayout | None = constraints
         self._constraints_dirty = constraints is not None
         self._visuals = None
         self._drag_window = None
         self._drag_last_pos = None
         self._drag_offset = None
-        self._active_window: Optional[UiNode] = None
+        self._active_window: UiNode | None = None
         self._pending_capture_release_owner_id = None
         self._visual_size = None
         self._drag_pointer_sync_pending = False
@@ -72,7 +72,7 @@ class PanelControl(UiNode):
                     tile_windows()
         return True
 
-    def _window_drag_limits(self, window: UiNode, app: "GuiApplication") -> Optional[tuple[int, int, int, int]]:
+    def _window_drag_limits(self, window: UiNode, app: "GuiApplication") -> tuple[int, int, int, int] | None:
         bounded_area_rect = getattr(app, "bounded_area_rect", None)
         if not callable(bounded_area_rect):
             return None
@@ -100,9 +100,7 @@ class PanelControl(UiNode):
         else:
             proposed_rect.left = max(min_left, min(int(proposed_rect.left), max_left))
 
-        if max_top < top_limit:
-            proposed_rect.top = top_limit
-        elif proposed_rect.top < top_limit:
+        if max_top < top_limit or proposed_rect.top < top_limit:
             proposed_rect.top = top_limit
         elif proposed_rect.top > max_top:
             proposed_rect.top = max_top
@@ -171,13 +169,9 @@ class PanelControl(UiNode):
                 cancel_for_tag(f"window_tiling:{id(window)}")
             except Exception:
                 pass
-        setattr(window, "_window_tiling_animating", False)
+        window._window_tiling_animating = False
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
-        setattr(
-            window,
-            "_window_tiling_target_rect",
-            Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height)),
-        )
+        window._window_tiling_target_rect = Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
 
     def _preview_window_tiling_during_drag(self, window: UiNode, pointer_pos, app: "GuiApplication") -> None:
         """Live-reflow the non-dragged windows toward the drop slot under the pointer."""
@@ -228,13 +222,13 @@ class PanelControl(UiNode):
         elif self._active_window is window:
             self._active_window = None
 
-    def _top_window_at(self, pos) -> Optional[UiNode]:
+    def _top_window_at(self, pos) -> UiNode | None:
         for child in reversed(self.children):
             if child.visible and child.enabled and self._is_window_like(child) and child.rect.collidepoint(pos):
                 return child
         return None
 
-    def _top_task_panel_at(self, pos) -> Optional[UiNode]:
+    def _top_task_panel_at(self, pos) -> UiNode | None:
         for child in reversed(self.children):
             if not (child.visible and child.enabled and child.is_task_panel()):
                 continue
@@ -465,7 +459,7 @@ class PanelControl(UiNode):
             if self._is_window_like(candidate) and candidate.active:
                 self._set_window_active_state(candidate, False)
 
-    def _next_top_visible_window(self, excluding: Optional[UiNode] = None) -> Optional[UiNode]:
+    def _next_top_visible_window(self, excluding: UiNode | None = None) -> UiNode | None:
         for child in reversed(self.children):
             if child is excluding:
                 continue
@@ -473,7 +467,7 @@ class PanelControl(UiNode):
                 return child
         return None
 
-    def _top_visible_window(self) -> Optional[UiNode]:
+    def _top_visible_window(self) -> UiNode | None:
         for child in reversed(self.children):
             if child.visible and child.enabled and self._is_window_like(child):
                 return child
@@ -538,9 +532,7 @@ class PanelControl(UiNode):
             return
         active_window = self._active_window
         if active_window is not None:
-            if active_window not in self.children:
-                active_window = None
-            elif not (active_window.visible and active_window.enabled and self._is_window_like(active_window)):
+            if active_window not in self.children or not (active_window.visible and active_window.enabled and self._is_window_like(active_window)):
                 active_window = None
         if active_window is None:
             self._set_active_window(window)
@@ -603,7 +595,7 @@ class PanelControl(UiNode):
         offset_x = int(rel_x)
         offset_y = int(rel_y)
         # Track panel-local offsets so these children stay anchored if the panel moves.
-        setattr(child, "_panel_local_offset", (offset_x, offset_y))
+        child._panel_local_offset = offset_x, offset_y
         child.rect.left = self.rect.left + offset_x
         child.rect.top = self.rect.top + offset_y
         return self.add(child)
@@ -706,7 +698,7 @@ class PanelControl(UiNode):
         self._apply_constraints_if_dirty()
         return True
 
-    def set_constraints(self, constraints: "Optional[ConstraintLayout]") -> None:
+    def set_constraints(self, constraints: "ConstraintLayout | None") -> None:
         self.constraints = constraints
         self._mark_constraints_dirty()
         self._apply_constraints_if_dirty()

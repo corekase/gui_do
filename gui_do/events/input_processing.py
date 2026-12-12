@@ -9,7 +9,7 @@ class InputState:
     """Normalized pointer state for one frame."""
 
     def __init__(self) -> None:
-        self.pointer_pos: Tuple[int, int] = (0, 0)
+        self.pointer_pos: tuple[int, int] = (0, 0)
 
     def update_from_event(self, event: object) -> None:
         """Apply event to input state."""
@@ -21,7 +21,7 @@ class InputState:
 class EventManager:
     """Converts raw events into canonical GuiEvent objects."""
 
-    def to_gui_event(self, event, pointer_pos: Optional[Tuple[int, int]] = None) -> GuiEvent:
+    def to_gui_event(self, event, pointer_pos: tuple[int, int] | None = None) -> GuiEvent:
         if isinstance(event, GuiEvent):
             return event
         return GuiEvent.from_pygame(event, pointer_pos=pointer_pos)

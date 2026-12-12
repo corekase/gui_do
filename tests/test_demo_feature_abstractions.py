@@ -756,7 +756,7 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
         self.assertEqual(1, first_toggle.tab_index)
         self.assertEqual(3, later_toggle.tab_index)
         self.assertEqual("first", getattr(first_toggle, "task_panel_window_key", ""))
-        self.assertEqual((1, -100, 120, 30), tuple(getattr(first_toggle, "task_panel_panel_rect")))
+        self.assertEqual((1, -100, 120, 30), tuple(first_toggle.task_panel_panel_rect))
         first_toggle.on_toggle(True)
         later_toggle.on_toggle(False)
         self.assertEqual(
@@ -1581,8 +1581,8 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
 
         instantiate_features_from_specs(host, specs)
 
-        self.assertEqual("one", getattr(host, "first_feature"))
-        self.assertEqual("two", getattr(host, "second_feature"))
+        self.assertEqual("one", host.first_feature)
+        self.assertEqual("two", host.second_feature)
 
     def test_register_features_from_specs_registers_host_features(self):
         class _Host:

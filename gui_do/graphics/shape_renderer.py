@@ -24,8 +24,8 @@ import pygame
 from pygame import Rect, Surface
 
 
-Color = Tuple[int, int, int]
-ColorAlpha = Tuple[int, int, int, int]
+Color = tuple[int, int, int]
+ColorAlpha = tuple[int, int, int, int]
 
 
 class ShapeRenderer:
@@ -140,7 +140,7 @@ class ShapeRenderer:
         text: str,
         bg_color: Color,
         text_color: Color,
-        font: "pygame.font.Font",
+        font: pygame.font.Font,
     ) -> None:
         """Draw a pill-shaped badge with text centered in *rect*."""
         ShapeRenderer.pill(surface, bg_color, rect)
@@ -159,13 +159,13 @@ class ShapeRenderer:
     @staticmethod
     def progress_arc(
         surface: Surface,
-        center: Tuple[int, int],
+        center: tuple[int, int],
         radius: int,
         progress: float,
         color: Color,
         *,
         width: int = 4,
-        bg_color: Optional[Color] = None,
+        bg_color: Color | None = None,
         start_angle: float = -math.pi / 2,
     ) -> None:
         """Draw a circular progress arc from *start_angle* by ``progress * 2π``.

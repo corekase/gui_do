@@ -11,13 +11,14 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from enum import Enum, auto
-from typing import Callable, Generic, TypeVar, List, Optional, Tuple
+from typing import Generic, TypeVar, List, Optional, Tuple
+from collections.abc import Callable
 
 __all__ = [
     "MeasurePolicy",
-    "VirtualizedWindow",
     "RecyclePool",
     "VirtualizationCore",
+    "VirtualizedWindow",
 ]
 
 T = TypeVar("T")
@@ -53,7 +54,7 @@ class MeasurePolicy:
         self,
         mode: MeasureMode = MeasureMode.UNIFORM,
         item_height: int = 30,
-        height_fn: Optional[Callable[[int], int]] = None,
+        height_fn: Callable[[int], int] | None = None,
     ) -> None:
         self.mode = mode
         self.item_height = item_height
@@ -139,7 +140,7 @@ class VirtualizedWindow:
         self,
         viewport_height: int,
         overscan: int = 2,
-        policy: Optional[MeasurePolicy] = None,
+        policy: MeasurePolicy | None = None,
     ) -> None:
         self._viewport_height = viewport_height
         self._overscan = overscan
@@ -156,7 +157,7 @@ class VirtualizedWindow:
         self._scroll_offset = max(0, scroll_offset)
         self._item_count = max(0, item_count)
 
-    def visible_range(self) -> Tuple[int, int]:
+    def visible_range(self) -> tuple[int, int]:
         """Return ``(first_index, last_index)`` inclusive of visible items.
 
         Includes overscan.  Both values are clamped to ``[0, item_count)``.
@@ -201,11 +202,11 @@ class RecyclePool(Generic[T]):
     def __init__(
         self,
         factory: Callable[[], T],
-        reset_fn: Optional[Callable[[T], None]] = None,
+        reset_fn: Callable[[T], None] | None = None,
     ) -> None:
         self._factory = factory
         self._reset_fn = reset_fn
-        self._pool: List[T] = []
+        self._pool: list[T] = []
 
     def acquire(self) -> T:
         """Return a cell from the pool or create a new one."""
@@ -268,7 +269,7 @@ class VirtualizationCore(Generic[T]):
     def pool(self) -> RecyclePool[T]:
         return self._pool
 
-    def refresh(self, *, scroll_offset: int, item_count: int) -> List[Tuple[int, T]]:
+    def refresh(self, *, scroll_offset: int, item_count: int) -> list[tuple[int, T]]:
         """Update scroll state and return the list of ``(index, cell)`` pairs
         that should be rendered this frame.
 
@@ -303,7 +304,7 @@ class VirtualizationCore(Generic[T]):
             self._bind_fn(cell, idx)
             active[idx] = cell
 
-        visible: list[Tuple[int, T]] = []
+        visible: list[tuple[int, T]] = []
         for idx in range(first, last + 1):
             visible.append((idx, active[idx]))
         return visible

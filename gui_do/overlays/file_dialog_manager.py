@@ -4,7 +4,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -36,8 +37,8 @@ class FileDialogOptions:
     """
 
     title: str = "Open File"
-    start_dir: Optional[str] = None
-    filters: List[Tuple[str, List[str]]] = field(default_factory=list)
+    start_dir: str | None = None
+    filters: list[tuple[str, list[str]]] = field(default_factory=list)
     allow_new_file: bool = False
     multi_select: bool = False
 
@@ -51,15 +52,15 @@ class FileDialogHandle:
     """
 
     def __init__(self) -> None:
-        self.result: Optional[List[str]] = None
-        self._on_close: Optional[Callable[[List[str]], None]] = None
+        self.result: list[str] | None = None
+        self._on_close: Callable[[list[str]], None] | None = None
         self._dismissed = False
 
     @property
     def is_open(self) -> bool:
         return self.result is None and not self._dismissed
 
-    def _resolve(self, paths: List[str]) -> None:
+    def _resolve(self, paths: list[str]) -> None:
         self.result = paths
         self._dismissed = True
         if self._on_close:
@@ -80,7 +81,7 @@ _INPUT_H = 28
 _BREADCRUMB_H = 22
 
 
-def _c(theme: "ColorTheme", name: str, fallback: tuple) -> tuple:
+def _c(theme: ColorTheme, name: str, fallback: tuple) -> tuple:
     return getattr(theme, name, fallback)
 
 
@@ -93,16 +94,16 @@ class _FileDialogPanel(OverlayPanelControl):
         rect: Rect,
         opts: FileDialogOptions,
         handle: FileDialogHandle,
-        app: "GuiApplication",
+        app: GuiApplication,
     ) -> None:
         super().__init__(control_id, rect, draw_background=True)
         self._opts = opts
         self._handle = handle
         self._app = app
         self._current_dir = Path(opts.start_dir or os.getcwd()).resolve()
-        self._selected_paths: List[Path] = []
+        self._selected_paths: list[Path] = []
         self._filter_index: int = 0
-        self._entries: List[Path] = []
+        self._entries: list[Path] = []
         self._title_font: object = None   # cached SysFont(None, _FONT_SIZE)
         self._path_font: object = None    # cached SysFont(None, 14)
 
@@ -168,13 +169,13 @@ class _FileDialogPanel(OverlayPanelControl):
             raw = []
         self._entries = raw
         filters = self._opts.filters
-        active_exts: Optional[List[str]] = None
+        active_exts: list[str] | None = None
         if filters and 0 <= self._filter_index < len(filters):
             exts = filters[self._filter_index][1]
             if "*" not in exts:
                 active_exts = [e.lower().lstrip("*") for e in exts]
 
-        items: List[ListItem] = []
+        items: list[ListItem] = []
         # Parent directory entry
         if self._current_dir.parent != self._current_dir:
             items.append(ListItem("..", value=str(self._current_dir.parent), data=self._current_dir.parent))
@@ -225,7 +226,7 @@ class _FileDialogPanel(OverlayPanelControl):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible:
             return False
         if event.kind == EventType.KEY_DOWN and event.key == pygame.K_ESCAPE:
@@ -240,7 +241,7 @@ class _FileDialogPanel(OverlayPanelControl):
                 return True
         return self.rect.collidepoint(event.pos) if hasattr(event, "pos") and event.pos else False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 
@@ -299,7 +300,7 @@ class FileDialogManager:
         )
     """
 
-    def __init__(self, app: "GuiApplication") -> None:
+    def __init__(self, app: GuiApplication) -> None:
         self._app = app
         self._next_id = 1
 
@@ -312,9 +313,9 @@ class FileDialogManager:
 
     def show_open(
         self,
-        opts: Optional[FileDialogOptions] = None,
+        opts: FileDialogOptions | None = None,
         *,
-        on_close: Optional[Callable[[List[str]], None]] = None,
+        on_close: Callable[[list[str]], None] | None = None,
     ) -> FileDialogHandle:
         """Show a file-open dialog.  Returns a :class:`FileDialogHandle`."""
         if opts is None:
@@ -330,9 +331,9 @@ class FileDialogManager:
 
     def show_save(
         self,
-        opts: Optional[FileDialogOptions] = None,
+        opts: FileDialogOptions | None = None,
         *,
-        on_close: Optional[Callable[[List[str]], None]] = None,
+        on_close: Callable[[list[str]], None] | None = None,
     ) -> FileDialogHandle:
         """Show a file-save dialog.  Returns a :class:`FileDialogHandle`."""
         if opts is None:
@@ -349,7 +350,7 @@ class FileDialogManager:
     def _show(
         self,
         opts: FileDialogOptions,
-        on_close: Optional[Callable[[List[str]], None]],
+        on_close: Callable[[list[str]], None] | None,
     ) -> FileDialogHandle:
         owner = f"_file_dialog_{self._next_id}"
         self._next_id += 1

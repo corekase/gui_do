@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import colorsys
-from typing import Callable, Optional, TYPE_CHECKING, Tuple
+from typing import Optional, TYPE_CHECKING, Tuple
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -42,9 +43,9 @@ class ColorPickerControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        color: Tuple[int, int, int] = (255, 0, 0),
+        color: tuple[int, int, int] = (255, 0, 0),
         *,
-        on_change: Optional[Callable[[Tuple[int, int, int]], None]] = None,
+        on_change: Callable[[tuple[int, int, int]], None] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self.on_change = on_change
@@ -67,13 +68,13 @@ class ColorPickerControl(UiNode):
         self._hex_error: bool = False
 
         # Gradient cache — invalidated when hue changes
-        self._sv_surface: Optional[pygame.Surface] = None
+        self._sv_surface: pygame.Surface | None = None
         self._sv_surface_hue: float = -1.0
-        self._sv_surface_size: Optional[Tuple[int, int]] = None
-        self._sv_value_mask: Optional[pygame.Surface] = None
-        self._sv_value_mask_size: Optional[Tuple[int, int]] = None
-        self._hue_surface: Optional[pygame.Surface] = None
-        self._hue_surface_size: Optional[Tuple[int, int]] = None
+        self._sv_surface_size: tuple[int, int] | None = None
+        self._sv_value_mask: pygame.Surface | None = None
+        self._sv_value_mask_size: tuple[int, int] | None = None
+        self._hue_surface: pygame.Surface | None = None
+        self._hue_surface_size: tuple[int, int] | None = None
         self._draw_font_role: str = "color_picker.hex"
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size hex entry
@@ -83,12 +84,12 @@ class ColorPickerControl(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def color(self) -> Tuple[int, int, int]:
+    def color(self) -> tuple[int, int, int]:
         """Current color as an ``(r, g, b)`` tuple with values in 0–255."""
         return self._hsv_to_rgb()
 
     @color.setter
-    def color(self, rgb: Tuple[int, int, int]) -> None:
+    def color(self, rgb: tuple[int, int, int]) -> None:
         r, g, b = (max(0, min(255, int(c))) for c in rgb)
         h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
         self._hue = h
@@ -105,7 +106,7 @@ class ColorPickerControl(UiNode):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -181,7 +182,7 @@ class ColorPickerControl(UiNode):
                 return True
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 
@@ -230,7 +231,7 @@ class ColorPickerControl(UiNode):
     # Layout
     # ------------------------------------------------------------------
 
-    def _layout_rects(self) -> Tuple[Rect, Rect, Rect, Rect]:
+    def _layout_rects(self) -> tuple[Rect, Rect, Rect, Rect]:
         r = self.rect
         bottom_strip_h = _PREVIEW_H + _PAD + _HEX_H
         sv_h = max(1, r.height - bottom_strip_h - _PAD)
@@ -245,7 +246,7 @@ class ColorPickerControl(UiNode):
     # Gradient rendering
     # ------------------------------------------------------------------
 
-    def _draw_sv_gradient(self, surface: "pygame.Surface", sv_rect: Rect) -> None:
+    def _draw_sv_gradient(self, surface: pygame.Surface, sv_rect: Rect) -> None:
         w, h = sv_rect.width, sv_rect.height
         size = (w, h)
         if (
@@ -259,7 +260,7 @@ class ColorPickerControl(UiNode):
             self._sv_surface_size = size
         surface.blit(self._sv_surface, (sv_rect.x, sv_rect.y))
 
-    def _build_sv_value_mask(self, w: int, h: int) -> "pygame.Surface":
+    def _build_sv_value_mask(self, w: int, h: int) -> pygame.Surface:
         width = max(1, w)
         height = max(1, h)
         size = (width, height)
@@ -276,7 +277,7 @@ class ColorPickerControl(UiNode):
         return self._sv_value_mask
 
     @staticmethod
-    def _build_sv_surface(w: int, h: int, hue: float, value_mask: "pygame.Surface") -> "pygame.Surface":
+    def _build_sv_surface(w: int, h: int, hue: float, value_mask: pygame.Surface) -> pygame.Surface:
         width = max(1, w)
         height = max(1, h)
 
@@ -290,7 +291,7 @@ class ColorPickerControl(UiNode):
         surf.blit(value_mask, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         return surf
 
-    def _draw_hue_strip(self, surface: "pygame.Surface", hue_rect: Rect) -> None:
+    def _draw_hue_strip(self, surface: pygame.Surface, hue_rect: Rect) -> None:
         width = max(1, hue_rect.width)
         height = max(1, hue_rect.height)
         size = (width, height)
@@ -300,7 +301,7 @@ class ColorPickerControl(UiNode):
         surface.blit(self._hue_surface, (hue_rect.x, hue_rect.y))
 
     @staticmethod
-    def _build_hue_surface(w: int, h: int) -> "pygame.Surface":
+    def _build_hue_surface(w: int, h: int) -> pygame.Surface:
         width = max(1, w)
         height = max(1, h)
         hue_column = pygame.Surface((1, height))
@@ -314,7 +315,7 @@ class ColorPickerControl(UiNode):
     # Interaction helpers
     # ------------------------------------------------------------------
 
-    def _update_sv_from_pos(self, pos: Tuple[int, int], sv_rect: Rect) -> None:
+    def _update_sv_from_pos(self, pos: tuple[int, int], sv_rect: Rect) -> None:
         s = (pos[0] - sv_rect.x) / max(1, sv_rect.width - 1)
         v = 1.0 - (pos[1] - sv_rect.y) / max(1, sv_rect.height - 1)
         next_sat = max(0.0, min(1.0, s))
@@ -328,7 +329,7 @@ class ColorPickerControl(UiNode):
         self.invalidate()
         self._fire_change()
 
-    def _update_hue_from_pos(self, pos: Tuple[int, int], hue_rect: Rect) -> None:
+    def _update_hue_from_pos(self, pos: tuple[int, int], hue_rect: Rect) -> None:
         h = (pos[1] - hue_rect.y) / max(1, hue_rect.height - 1)
         next_hue = max(0.0, min(1.0, h))
         if abs(next_hue - self._hue) < 1e-9:
@@ -368,7 +369,7 @@ class ColorPickerControl(UiNode):
             except Exception:
                 pass
 
-    def _hsv_to_rgb(self) -> Tuple[int, int, int]:
+    def _hsv_to_rgb(self) -> tuple[int, int, int]:
         r, g, b = colorsys.hsv_to_rgb(self._hue, self._sat, self._val)
         return (int(r * 255), int(g * 255), int(b * 255))
 

@@ -60,7 +60,8 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from typing import Any, Callable, Generic, TypeVar, Tuple
+from typing import Any, Generic, TypeVar, Tuple
+from collections.abc import Callable
 
 
 T = TypeVar("T")
@@ -113,7 +114,7 @@ class ObservableStream(Generic[T]):
     # Operators
     # ------------------------------------------------------------------
 
-    def map(self, fn: Callable[[T], U]) -> "ObservableStream[U]":
+    def map(self, fn: Callable[[T], U]) -> ObservableStream[U]:
         """Transform each emitted value through *fn*."""
         parent = self
 
@@ -122,7 +123,7 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def filter(self, predicate: Callable[[T], bool]) -> "ObservableStream[T]":
+    def filter(self, predicate: Callable[[T], bool]) -> ObservableStream[T]:
         """Suppress values for which *predicate* returns False."""
         parent = self
 
@@ -135,7 +136,7 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def distinct_until_changed(self) -> "ObservableStream[T]":
+    def distinct_until_changed(self) -> ObservableStream[T]:
         """Skip emissions equal to the immediately previous value."""
         parent = self
 
@@ -151,7 +152,7 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def debounce(self, ms: float) -> "ObservableStream[T]":
+    def debounce(self, ms: float) -> ObservableStream[T]:
         """Emit only after *ms* milliseconds of silence.
 
         Uses :func:`time.monotonic` for portable timing (no OS timer APIs).
@@ -196,7 +197,7 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def throttle(self, ms: float) -> "ObservableStream[T]":
+    def throttle(self, ms: float) -> ObservableStream[T]:
         """Emit at most once per *ms* milliseconds; discard intervening values."""
         parent = self
         interval_s = ms / 1000.0
@@ -214,7 +215,7 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def merge(self, *others: "ObservableStream[Any]") -> "ObservableStream[Any]":
+    def merge(self, *others: ObservableStream[Any]) -> ObservableStream[Any]:
         """Emit from this stream or any of *others*; whichever fires first."""
         parent = self
 
@@ -231,13 +232,13 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def zip(self, *others: "ObservableStream[Any]") -> "ObservableStream[Tuple]":
+    def zip(self, *others: ObservableStream[Any]) -> ObservableStream[tuple]:
         """Emit a tuple only when all streams have each produced a new value."""
         parent = self
         all_streams = [parent] + list(others)
         n = len(all_streams)
 
-        def _subscribe(cb: Callable[[Tuple], None]) -> Callable[[], None]:
+        def _subscribe(cb: Callable[[tuple], None]) -> Callable[[], None]:
             buffers: list = [deque() for _ in range(n)]
             has_value = [False] * n
             ready_count = 0
@@ -272,7 +273,7 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def take_until(self, stop_stream: "ObservableStream[Any]") -> "ObservableStream[T]":
+    def take_until(self, stop_stream: ObservableStream[Any]) -> ObservableStream[T]:
         """Unsubscribe automatically on the first emission from *stop_stream*."""
         parent = self
 
@@ -294,7 +295,7 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def take(self, n: int) -> "ObservableStream[T]":
+    def take(self, n: int) -> ObservableStream[T]:
         """Unsubscribe after emitting *n* values."""
         parent = self
 
@@ -315,11 +316,11 @@ class ObservableStream(Generic[T]):
 
         return ObservableStream(_subscribe)
 
-    def pairwise(self) -> "ObservableStream[Tuple[T, T]]":
+    def pairwise(self) -> ObservableStream[tuple[T, T]]:
         """Emit ``(previous, current)`` tuples; skips the very first emission."""
         parent = self
 
-        def _subscribe(cb: Callable[[Tuple[T, T]], None]) -> Callable[[], None]:
+        def _subscribe(cb: Callable[[tuple[T, T]], None]) -> Callable[[], None]:
             prev = [_SENTINEL]
 
             def _on_value(v: T) -> None:
@@ -336,12 +337,12 @@ class ObservableStream(Generic[T]):
     # ------------------------------------------------------------------
 
     @classmethod
-    def from_observable(cls, observable: Any) -> "ObservableStream":
+    def from_observable(cls, observable: Any) -> ObservableStream:
         """Create a stream from any object with a ``.subscribe(cb)->unsub`` method."""
         return cls(observable)
 
     @classmethod
-    def of(cls, *values: T) -> "ObservableStream[T]":
+    def of(cls, *values: T) -> ObservableStream[T]:
         """Create a stream that emits the given values synchronously on subscribe."""
         def _subscribe(cb: Callable[[T], None]) -> Callable[[], None]:
             for v in values:

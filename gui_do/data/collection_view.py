@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Optional, Dict, List
+from typing import Any, Optional, Dict, List
+from collections.abc import Callable, Iterable
 
 
 CollectionPredicate = Callable[[Any], bool]
@@ -13,10 +14,10 @@ RefreshCallback = Callable[[], None]
 
 @dataclass(slots=True)
 class CollectionViewQuery:
-    filters: List[CollectionPredicate] = field(default_factory=list)
-    sort_key: Optional[CollectionSorter] = None
+    filters: list[CollectionPredicate] = field(default_factory=list)
+    sort_key: CollectionSorter | None = None
     reverse: bool = False
-    projector: Optional[CollectionProjector] = None
+    projector: CollectionProjector | None = None
 
 
 class CollectionView:
@@ -27,11 +28,11 @@ class CollectionView:
     def __init__(self, source: Iterable[Any] | Callable[[], Iterable[Any]], *, query: CollectionViewQuery | None = None) -> None:
         self._source = source
         self._query = query or CollectionViewQuery()
-        self._items: List[Any] = []
-        self._refresh_subscribers: Dict[int, RefreshCallback] = {}
+        self._items: list[Any] = []
+        self._refresh_subscribers: dict[int, RefreshCallback] = {}
         self._next_sub_id: int = 0
         self._last_source_obj: Any = None
-        self._last_query_signature: Optional[tuple[Any, ...]] = None
+        self._last_query_signature: tuple[Any, ...] | None = None
         self._has_materialized: bool = False
         self._refresh_initial()
 
@@ -40,7 +41,7 @@ class CollectionView:
         return self._query
 
     @property
-    def items(self) -> List[Any]:
+    def items(self) -> list[Any]:
         return list(self._items)
 
     def iter_items(self) -> Iterable[Any]:
@@ -97,7 +98,7 @@ class CollectionView:
                 predicate = filters[0]
                 items = [item for item in items if predicate(item)]
             else:
-                filtered: List[Any] = []
+                filtered: list[Any] = []
                 for item in items:
                     for predicate in filters:
                         if not predicate(item):
@@ -114,7 +115,7 @@ class CollectionView:
         self._last_query_signature = query_signature
         self._has_materialized = True
 
-    def refresh(self) -> List[Any]:
+    def refresh(self) -> list[Any]:
         self._materialize()
         if self._refresh_subscribers:
             # Iterate values directly; subscriber self-removal during callback
@@ -135,16 +136,16 @@ class CollectionView:
         self._query.filters.clear()
         self.refresh()
 
-    def set_sort(self, sort_key: Optional[CollectionSorter], *, reverse: bool = False) -> None:
+    def set_sort(self, sort_key: CollectionSorter | None, *, reverse: bool = False) -> None:
         self._query.sort_key = sort_key
         self._query.reverse = bool(reverse)
         self.refresh()
 
-    def set_projector(self, projector: Optional[CollectionProjector]) -> None:
+    def set_projector(self, projector: CollectionProjector | None) -> None:
         self._query.projector = projector
         self.refresh()
 
-    def snapshot(self) -> List[Any]:
+    def snapshot(self) -> list[Any]:
         return self.items
 
     def bind_observable_list(self, obs: Any) -> Callable[[], None]:

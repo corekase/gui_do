@@ -16,7 +16,6 @@ class TaskSchedulerDispatchBatchingTests(unittest.TestCase):
         def produce(task_id):
             for i in range(10):
                 scheduler.send_message(task_id, i)
-            return None
 
         scheduler.add_task("producer", produce, message_method=received.append)
 

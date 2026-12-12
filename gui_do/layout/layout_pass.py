@@ -73,14 +73,14 @@ class MeasureContext:
         unconstrained (node may claim as much space as it needs).
     """
 
-    __slots__ = ("available_width", "available_height")
+    __slots__ = ("available_height", "available_width")
 
     def __init__(self, available_width: int, available_height: int) -> None:
         self.available_width: int = int(available_width)
         self.available_height: int = int(available_height)
 
     @property
-    def available_size(self) -> Tuple[int, int]:
+    def available_size(self) -> tuple[int, int]:
         """``(width, height)`` tuple of the available space."""
         return (self.available_width, self.available_height)
 
@@ -120,7 +120,7 @@ class LayoutPass(Protocol):
     before calling ``arrange``.
     """
 
-    def measure(self, context: MeasureContext) -> Tuple[int, int]:
+    def measure(self, context: MeasureContext) -> tuple[int, int]:
         """Return the preferred ``(width, height)`` given *context*.
 
         Parameters
@@ -173,13 +173,13 @@ class LayoutRoot:
         self,
         layout: LayoutPass,
         *,
-        invalidation: Optional["InvalidationTracker"] = None,
+        invalidation: InvalidationTracker | None = None,
     ) -> None:
         self._layout = layout
         self._invalidation = invalidation
         self._dirty: bool = True
-        self._last_rect: Optional[Rect] = None
-        self._last_preferred: Tuple[int, int] = (0, 0)
+        self._last_rect: Rect | None = None
+        self._last_preferred: tuple[int, int] = (0, 0)
 
     @property
     def is_dirty(self) -> bool:
@@ -187,7 +187,7 @@ class LayoutRoot:
         return self._dirty
 
     @property
-    def preferred_size(self) -> Tuple[int, int]:
+    def preferred_size(self) -> tuple[int, int]:
         """Preferred size from the most recent measure pass."""
         return self._last_preferred
 

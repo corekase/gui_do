@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
 
 # Guard signature: (from_route, to_route, params) -> bool
 # Return False to block the navigation.
-NavigationGuard = Callable[[str, str, Dict[str, Any]], bool]
+NavigationGuard = Callable[[str, str, dict[str, Any]], bool]
 
 
 @dataclass
@@ -17,7 +18,7 @@ class RouteEntry:
     """A single entry in the Router's navigation history."""
 
     route: str
-    params: Dict[str, Any] = field(default_factory=dict)
+    params: dict[str, Any] = field(default_factory=dict)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"RouteEntry(route={self.route!r}, params={self.params!r})"
@@ -48,10 +49,10 @@ class Router:
 
     def __init__(self) -> None:
         # route name -> scene name
-        self._routes: Dict[str, str] = {}
-        self._history: List[RouteEntry] = []
-        self._guards: List[NavigationGuard] = []
-        self._on_change: List[Callable[[RouteEntry], None]] = []
+        self._routes: dict[str, str] = {}
+        self._history: list[RouteEntry] = []
+        self._guards: list[NavigationGuard] = []
+        self._on_change: list[Callable[[RouteEntry], None]] = []
 
     # ------------------------------------------------------------------
     # Registration
@@ -106,9 +107,9 @@ class Router:
     def push(
         self,
         route: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         *,
-        app: "Optional[GuiApplication]" = None,
+        app: GuiApplication | None = None,
     ) -> bool:
         """Navigate to *route*, appending to history.
 
@@ -123,7 +124,7 @@ class Router:
         self._activate(entry, app)
         return True
 
-    def pop(self, *, app: "Optional[GuiApplication]" = None) -> bool:
+    def pop(self, *, app: GuiApplication | None = None) -> bool:
         """Navigate back one entry in history.
 
         Returns ``True`` if the navigation occurred.
@@ -144,9 +145,9 @@ class Router:
     def replace(
         self,
         route: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         *,
-        app: "Optional[GuiApplication]" = None,
+        app: GuiApplication | None = None,
     ) -> bool:
         """Replace the current history entry with *route*.
 
@@ -169,17 +170,17 @@ class Router:
     # ------------------------------------------------------------------
 
     @property
-    def current_route(self) -> Optional[str]:
+    def current_route(self) -> str | None:
         """The current route name, or *None* when the history is empty."""
         return self._history[-1].route if self._history else None
 
     @property
-    def current_params(self) -> Dict[str, Any]:
+    def current_params(self) -> dict[str, Any]:
         """A copy of the current route params dict."""
         return dict(self._history[-1].params) if self._history else {}
 
     @property
-    def history(self) -> List[RouteEntry]:
+    def history(self) -> list[RouteEntry]:
         """A shallow copy of the navigation history stack."""
         return list(self._history)
 
@@ -187,7 +188,7 @@ class Router:
         """Return True when there is at least one entry to pop back to."""
         return len(self._history) > 1
 
-    def scene_for(self, route: str) -> Optional[str]:
+    def scene_for(self, route: str) -> str | None:
         """Return the registered scene name for *route*, or *None*."""
         return self._routes.get(str(route))
 
@@ -196,7 +197,7 @@ class Router:
     # ------------------------------------------------------------------
 
     def _allow(
-        self, from_route: str, to_route: str, params: Dict[str, Any]
+        self, from_route: str, to_route: str, params: dict[str, Any]
     ) -> bool:
         for guard in self._guards:
             try:
@@ -206,7 +207,7 @@ class Router:
                 pass
         return True
 
-    def _activate(self, entry: RouteEntry, app: "Optional[GuiApplication]") -> None:
+    def _activate(self, entry: RouteEntry, app: GuiApplication | None) -> None:
         scene_name = self._routes.get(entry.route)
         if app is not None and scene_name is not None:
             if app.has_scene(scene_name):

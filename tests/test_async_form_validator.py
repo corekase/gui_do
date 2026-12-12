@@ -115,7 +115,6 @@ class TestAsyncFieldValidatorAsyncCheck(unittest.TestCase):
 
         def check(val):
             results.append(val)
-            return None
 
         v = AsyncFieldValidator(field=field, async_check=check, debounce_ms=50)
         field.value.value = "hello"

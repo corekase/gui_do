@@ -15,11 +15,11 @@ if TYPE_CHECKING:
 
 @dataclass
 class FlowItem:
-    node: "UiNode"
-    min_width: Optional[int] = None
-    max_width: Optional[int] = None
-    min_height: Optional[int] = None
-    max_height: Optional[int] = None
+    node: UiNode
+    min_width: int | None = None
+    max_width: int | None = None
+    min_height: int | None = None
+    max_height: int | None = None
 
 
 @dataclass
@@ -27,7 +27,7 @@ class FlowRow:
     y_offset: int = 0
     used_width: int = 0
     used_height: int = 0
-    items: List[FlowItem] = field(default_factory=list)
+    items: list[FlowItem] = field(default_factory=list)
 
     def item_count(self) -> int:
         return len(self.items)
@@ -63,8 +63,8 @@ class FlowLayout:
         self._padding = int(padding)
         self._inset = self._parse_box_param(inset)
         self._margin = self._parse_box_param(margin)
-        self._items: List[FlowItem] = []
-        self._last_rows: List[FlowRow] = []
+        self._items: list[FlowItem] = []
+        self._last_rows: list[FlowRow] = []
 
     @staticmethod
     def _parse_box_param(val):
@@ -88,7 +88,7 @@ class FlowLayout:
         self._items.clear()
 
     @property
-    def items(self) -> List[FlowItem]:
+    def items(self) -> list[FlowItem]:
         return list(self._items)
 
     def apply(self, container_rect: RectSource) -> int:
@@ -106,7 +106,7 @@ class FlowLayout:
             return self._apply_row(container)
         return self._apply_column(container)
 
-    def rows(self) -> List[FlowRow]:
+    def rows(self) -> list[FlowRow]:
         return list(self._last_rows)
 
     def _item_size(self, item: FlowItem) -> tuple[int, int]:
@@ -131,7 +131,7 @@ class FlowLayout:
         current_row = FlowRow(y_offset=0)
         x_cursor = 0
         row_h = 0
-        rows: List[FlowRow] = []
+        rows: list[FlowRow] = []
 
         for item in self._items:
             iw, ih = self._item_size(item)
@@ -181,7 +181,7 @@ class FlowLayout:
         current_col = FlowRow(y_offset=0)
         y_cursor = 0
         col_w = 0
-        cols: List[FlowRow] = []
+        cols: list[FlowRow] = []
 
         for item in self._items:
             iw, ih = self._item_size(item)

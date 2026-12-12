@@ -12,14 +12,15 @@ from __future__ import annotations
 import copy
 import threading
 from types import MappingProxyType
-from typing import Any, Callable, Dict, Generic, List, Optional, TypeVar
+from typing import Any, Dict, Generic, List, Optional, TypeVar
+from collections.abc import Callable
 
-__all__ = ["AppStateStore", "StateSelector", "StatePatch", "StateTransaction"]
+__all__ = ["AppStateStore", "StatePatch", "StateSelector", "StateTransaction"]
 
 T = TypeVar("T")
 
 # A patch is simply a flat dict of key→value updates.
-StatePatch = Dict[str, Any]
+StatePatch = dict[str, Any]
 
 
 # ---------------------------------------------------------------------------
@@ -48,13 +49,13 @@ class StateSelector(Generic[T]):
 
     def __init__(
         self,
-        extractor: Callable[[Dict[str, Any]], T],
-        initial_state: Dict[str, Any],
+        extractor: Callable[[dict[str, Any]], T],
+        initial_state: dict[str, Any],
         depends_on: set[str] | None = None,
     ) -> None:
         self._extractor = extractor
         self._cached: T = extractor(initial_state)
-        self._listeners: List[Callable[[T], None]] = []
+        self._listeners: list[Callable[[T], None]] = []
         self._listeners_snapshot: tuple[Callable[[T], None], ...] = ()
         self._listeners_dirty: bool = False
         self._depends_on: set[str] | None = depends_on
@@ -91,7 +92,7 @@ class StateSelector(Generic[T]):
     # Internal — called by the store
     # ------------------------------------------------------------------
 
-    def _update(self, new_state: Dict[str, Any], changed_keys: List[str]) -> None:
+    def _update(self, new_state: dict[str, Any], changed_keys: list[str]) -> None:
         """Update the selector if its dependencies changed.
 
         Args:
@@ -135,12 +136,12 @@ class AppStateStore:
     and non-blocking.
     """
 
-    def __init__(self, initial_state: Optional[Dict[str, Any]] = None) -> None:
-        self._state: Dict[str, Any] = dict(initial_state or {})
+    def __init__(self, initial_state: dict[str, Any] | None = None) -> None:
+        self._state: dict[str, Any] = dict(initial_state or {})
         self._lock = threading.RLock()
-        self._key_subs: Dict[str, List[Callable[[Any], None]]] = {}
-        self._selectors: List[StateSelector] = []
-        self._pending_patches: Optional[List[StatePatch]] = None  # set during tx
+        self._key_subs: dict[str, list[Callable[[Any], None]]] = {}
+        self._selectors: list[StateSelector] = []
+        self._pending_patches: list[StatePatch] | None = None  # set during tx
 
     # ------------------------------------------------------------------
     # Dispatch
@@ -161,7 +162,7 @@ class AppStateStore:
 
     def _apply(self, patch: StatePatch) -> None:
         """Apply one patch and fire notifications (must be called under lock)."""
-        changed_keys: List[str] = []
+        changed_keys: list[str] = []
         for key, value in patch.items():
             if self._state.get(key) != value:
                 self._state[key] = value
@@ -186,7 +187,7 @@ class AppStateStore:
     # Selectors
     # ------------------------------------------------------------------
 
-    def select(self, extractor: Callable[[Dict[str, Any]], T], depends_on: set[str] | None = None) -> StateSelector[T]:
+    def select(self, extractor: Callable[[dict[str, Any]], T], depends_on: set[str] | None = None) -> StateSelector[T]:
         """Create and register a :class:`StateSelector` backed by *extractor*.
 
         Args:
@@ -226,12 +227,12 @@ class AppStateStore:
     # Snapshot / restore
     # ------------------------------------------------------------------
 
-    def snapshot(self) -> Dict[str, Any]:
+    def snapshot(self) -> dict[str, Any]:
         """Return a deep copy of the current state."""
         with self._lock:
             return copy.deepcopy(self._state)
 
-    def restore(self, snapshot: Dict[str, Any]) -> None:
+    def restore(self, snapshot: dict[str, Any]) -> None:
         """Replace the entire state with *snapshot* and notify all subscribers."""
         with self._lock:
             self._state = copy.deepcopy(snapshot)
@@ -303,11 +304,11 @@ class StateTransaction:
     def __init__(self, store: AppStateStore) -> None:
         self._store = store
 
-    def __enter__(self) -> "StateTransaction":
+    def __enter__(self) -> StateTransaction:
         self._store._begin_transaction()
         return self
 
-    def __exit__(self, exc_type: Any, *_: Any) -> None:
+    def __exit__(self, exc_type: Any, *_: object) -> None:
         if exc_type is None:
             self._store._commit_transaction()
         else:

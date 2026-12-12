@@ -37,7 +37,8 @@ Both classes are safe to reuse across frames and safe to cancel at any time.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Hashable, Optional, Tuple
+from typing import Any, Optional, Tuple
+from collections.abc import Callable, Hashable
 
 
 # ---------------------------------------------------------------------------
@@ -70,7 +71,7 @@ class Debouncer:
         callback: Callable,
         timers,
         *,
-        timer_id: Optional[Hashable] = None,
+        timer_id: Hashable | None = None,
     ) -> None:
         if delay_ms <= 0:
             raise ValueError("delay_ms must be > 0")
@@ -80,7 +81,7 @@ class Debouncer:
         self._callback: Callable = callback
         self._timers = timers
         self._timer_id: Hashable = timer_id if timer_id is not None else object()
-        self._pending_args: Tuple = ()
+        self._pending_args: tuple = ()
         self._pending_kwargs: dict = {}
         self._pending: bool = False
 
@@ -166,7 +167,7 @@ class Throttler:
         callback: Callable,
         timers,
         *,
-        timer_id: Optional[Hashable] = None,
+        timer_id: Hashable | None = None,
         leading: bool = True,
     ) -> None:
         if interval_ms <= 0:
@@ -179,8 +180,8 @@ class Throttler:
         self._timer_id: Hashable = timer_id if timer_id is not None else object()
         self._leading: bool = bool(leading)
         self._locked: bool = False        # True while within the throttle interval
-        self._queued_args: Optional[Tuple] = None
-        self._queued_kwargs: Optional[dict] = None
+        self._queued_args: tuple | None = None
+        self._queued_kwargs: dict | None = None
 
     # ------------------------------------------------------------------
     # Public API

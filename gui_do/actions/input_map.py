@@ -93,7 +93,7 @@ class InputMap:
 
     def __init__(self) -> None:
         # action -> InputBinding
-        self._bindings: Dict[str, InputBinding] = {}
+        self._bindings: dict[str, InputBinding] = {}
 
     # ------------------------------------------------------------------
     # Declaration API
@@ -172,7 +172,7 @@ class InputMap:
     # Apply to ActionManager
     # ------------------------------------------------------------------
 
-    def apply(self, actions: "ActionManager", *, scene: Optional[str] = None) -> int:
+    def apply(self, actions: ActionManager, *, scene: str | None = None) -> int:
         """Register all current bindings in *actions*.
 
         Clears any existing key bindings for registered actions before
@@ -195,7 +195,7 @@ class InputMap:
     # Persistence
     # ------------------------------------------------------------------
 
-    def save(self, registry: "SettingsRegistry") -> None:
+    def save(self, registry: SettingsRegistry) -> None:
         """Persist all non-default (user-overridden) bindings to *registry*."""
         for binding in self._bindings.values():
             if not binding.is_default:
@@ -207,7 +207,7 @@ class InputMap:
                 registry.set_value(self._SETTINGS_NAMESPACE, mod_key, binding.mod)
         registry.save()
 
-    def load(self, registry: "SettingsRegistry") -> int:
+    def load(self, registry: SettingsRegistry) -> int:
         """Restore overrides from *registry*.  Returns the number of bindings restored."""
         restored = 0
         for action, binding in list(self._bindings.items()):
@@ -235,15 +235,15 @@ class InputMap:
     # Inspection
     # ------------------------------------------------------------------
 
-    def bindings(self) -> List[InputBinding]:
+    def bindings(self) -> list[InputBinding]:
         """Return all registered bindings in declaration order."""
         return list(self._bindings.values())
 
-    def binding_for(self, action: str) -> Optional[InputBinding]:
+    def binding_for(self, action: str) -> InputBinding | None:
         """Return the binding for *action*, or ``None`` if not declared."""
         return self._bindings.get(str(action))
 
-    def actions(self) -> List[str]:
+    def actions(self) -> list[str]:
         """Return a sorted list of all declared action names."""
         return sorted(self._bindings.keys())
 

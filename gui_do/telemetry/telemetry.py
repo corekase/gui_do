@@ -19,7 +19,7 @@ class TelemetrySample:
     system: str
     point: str
     elapsed_ms: float
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
 
 
 class _NullTelemetrySpan(ContextDecorator):
@@ -39,7 +39,7 @@ _NULL_SPAN = _NullTelemetrySpan()
 
 
 class _TelemetrySpan(ContextDecorator):
-    def __init__(self, collector, system: str, point: str, metadata: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, collector, system: str, point: str, metadata: dict[str, Any] | None = None) -> None:
         self._collector = collector
         self._system = str(system)
         self._point = str(point)
@@ -54,12 +54,12 @@ class _TelemetrySpan(ContextDecorator):
 
     def __exit__(self, exc_type, exc, _tb) -> None:
         if not self._active:
-            return None
+            return
         metadata = dict(self._metadata)
         if exc is not None:
             metadata.setdefault("exception", f"{type(exc).__name__}: {exc}")
         self._collector.record_duration(self._system, self._point, (perf_counter() - self._start) * 1000.0, metadata=metadata)
-        return None
+        return
 
 
 class TelemetryCollector:
@@ -71,12 +71,12 @@ class TelemetryCollector:
         self._file_logging_enabled = False
         self._auto_report_on_shutdown = True
         self._min_duration_ms = 0.0
-        self._system_overrides: Dict[str, bool] = {}
-        self._point_overrides: Dict[str, bool] = {}
+        self._system_overrides: dict[str, bool] = {}
+        self._point_overrides: dict[str, bool] = {}
         self._samples: list[TelemetrySample] = []
         self._log_directory = self._default_log_directory()
-        self._log_file_path: Optional[Path] = None
-        self._run_id: Optional[str] = None
+        self._log_file_path: Path | None = None
+        self._run_id: str | None = None
         self._lock = RLock()
 
     @staticmethod
@@ -202,13 +202,13 @@ class TelemetryCollector:
                 return bool(self._system_overrides[normalized_system])
             return True
 
-    def span(self, system: str, point: str, metadata: Optional[Dict[str, Any]] = None) -> "_TelemetrySpan | _NullTelemetrySpan":
+    def span(self, system: str, point: str, metadata: dict[str, Any] | None = None) -> _TelemetrySpan | _NullTelemetrySpan:
         # Lock-free fast path: return the shared no-op span when disabled.
         if not self._enabled:
             return _NULL_SPAN
         return _TelemetrySpan(self, system, point, metadata=metadata)
 
-    def record_duration(self, system: str, point: str, elapsed_ms: float, *, metadata: Optional[Dict[str, Any]] = None) -> None:
+    def record_duration(self, system: str, point: str, elapsed_ms: float, *, metadata: dict[str, Any] | None = None) -> None:
         # Lock-free fast path: skip all work when globally disabled.
         if not self._enabled:
             return
@@ -245,7 +245,7 @@ class TelemetryCollector:
             samples = list(self._samples)
         return analyze_telemetry_records(samples, top_n=top_n)
 
-    def write_report(self, *, top_n: int = 12, output_path: str | Path | None = None) -> Optional[str]:
+    def write_report(self, *, top_n: int = 12, output_path: str | Path | None = None) -> str | None:
         with self._lock:
             if not self._samples:
                 return None
@@ -271,14 +271,14 @@ class TelemetryCollector:
                 ) from exc
             return str(report_path)
 
-    def shutdown(self) -> Optional[str]:
+    def shutdown(self) -> str | None:
         with self._lock:
             should_write = self._enabled and self._auto_report_on_shutdown and self._live_analysis_enabled and bool(self._samples)
         if not should_write:
             return None
         return self.write_report()
 
-    def _active_log_file_path(self) -> Optional[Path]:
+    def _active_log_file_path(self) -> Path | None:
         if self._log_file_path is None and self._file_logging_enabled:
             self._log_file_path = self._build_output_path("samples", "jsonl")
         return self._log_file_path
@@ -327,11 +327,11 @@ def telemetry_collector() -> TelemetryCollector:
 
 def configure_telemetry(
     *,
-    enabled: Optional[bool] = None,
-    live_analysis_enabled: Optional[bool] = None,
-    file_logging_enabled: Optional[bool] = None,
-    min_duration_ms: Optional[float] = None,
-    log_directory: Optional[str | Path] = None,
+    enabled: bool | None = None,
+    live_analysis_enabled: bool | None = None,
+    file_logging_enabled: bool | None = None,
+    min_duration_ms: float | None = None,
+    log_directory: str | Path | None = None,
 ) -> TelemetryCollector:
     collector = telemetry_collector()
     if enabled is not None:

@@ -29,7 +29,8 @@ Usage::
 from __future__ import annotations
 
 from enum import Enum
-from typing import Callable, Optional, Set, FrozenSet, List
+from typing import Optional, Set, FrozenSet, List
+from collections.abc import Callable
 
 
 # ---------------------------------------------------------------------------
@@ -70,15 +71,15 @@ class SelectionModel:
         *,
         mode: SelectionMode = SelectionMode.SINGLE,
         item_count: int = 0,
-        on_change: Optional[SelectionChangeCallback] = None,
+        on_change: SelectionChangeCallback | None = None,
     ) -> None:
         self._mode: SelectionMode = SelectionMode(mode) if isinstance(mode, str) else mode
         self._item_count: int = max(0, int(item_count))
-        self._selected: Set[int] = set()
-        self._anchor: Optional[int] = None
-        self._active: Optional[int] = None
-        self._range_bounds: Optional[tuple[int, int]] = None
-        self._listeners: List[SelectionChangeCallback] = []
+        self._selected: set[int] = set()
+        self._anchor: int | None = None
+        self._active: int | None = None
+        self._range_bounds: tuple[int, int] | None = None
+        self._listeners: list[SelectionChangeCallback] = []
         if on_change is not None:
             self._listeners.append(on_change)
 
@@ -143,7 +144,7 @@ class SelectionModel:
             self._fire()
 
     @property
-    def selected_indices(self) -> FrozenSet[int]:
+    def selected_indices(self) -> frozenset[int]:
         """Frozenset of currently selected indices."""
         if self._mode is SelectionMode.RANGE:
             return frozenset(self._range_set())
@@ -167,12 +168,12 @@ class SelectionModel:
         return min(indices) if indices else -1
 
     @property
-    def anchor(self) -> Optional[int]:
+    def anchor(self) -> int | None:
         """Range-selection anchor index (``RANGE`` mode)."""
         return self._anchor
 
     @property
-    def active_end(self) -> Optional[int]:
+    def active_end(self) -> int | None:
         """Moving end of the range selection (``RANGE`` mode)."""
         return self._active
 
@@ -245,7 +246,7 @@ class SelectionModel:
 
     def select_all(self) -> None:
         """Select all items."""
-        new: Set[int] = set(range(self._item_count))
+        new: set[int] = set(range(self._item_count))
         if new == self._selected:
             return
         self._selected = new
@@ -272,7 +273,7 @@ class SelectionModel:
     def _valid(self, index: int) -> bool:
         return 0 <= int(index) < self._item_count
 
-    def _range_set(self) -> Set[int]:
+    def _range_set(self) -> set[int]:
         if self._range_bounds is None:
             return set(self._selected)
         lo, hi = self._range_bounds

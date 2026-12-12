@@ -3,7 +3,8 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass
 from enum import Enum
-from typing import Hashable, Optional, Tuple
+from typing import Optional, Tuple
+from collections.abc import Hashable
 
 import pygame
 
@@ -46,23 +47,23 @@ class GuiEvent:
 
     kind: EventType
     type: int
-    key: Optional[int] = None
-    pos: Optional[Tuple[int, int]] = None
-    rel: Optional[Tuple[int, int]] = None
-    raw_pos: Optional[Tuple[int, int]] = None
-    raw_rel: Optional[Tuple[int, int]] = None
-    button: Optional[int] = None
+    key: int | None = None
+    pos: tuple[int, int] | None = None
+    rel: tuple[int, int] | None = None
+    raw_pos: tuple[int, int] | None = None
+    raw_rel: tuple[int, int] | None = None
+    button: int | None = None
     wheel_x: float = 0.0
     wheel_y: float = 0.0
     mod: int = 0
-    text: Optional[str] = None
-    control_id: Optional[str] = None
-    group: Optional[str] = None
-    window: Optional[object] = None
+    text: str | None = None
+    control_id: str | None = None
+    group: str | None = None
+    window: object | None = None
     task_panel: bool = False
-    task_id: Optional[Hashable] = None
-    error: Optional[str] = None
-    source_event: Optional[object] = None
+    task_id: Hashable | None = None
+    error: str | None = None
+    source_event: object | None = None
     phase: EventPhase = EventPhase.TARGET
     propagation_stopped: bool = False
     default_prevented: bool = False
@@ -70,7 +71,7 @@ class GuiEvent:
     def is_kind(self, *kinds: EventType) -> bool:
         return self.kind in kinds
 
-    def with_phase(self, phase: EventPhase) -> "GuiEvent":
+    def with_phase(self, phase: EventPhase) -> GuiEvent:
         self.phase = phase
         return self
 
@@ -84,22 +85,22 @@ class GuiEvent:
         """Return True for application-quit events."""
         return self.kind is EventType.QUIT
 
-    def is_key_down(self, key: Optional[int] = None) -> bool:
+    def is_key_down(self, key: int | None = None) -> bool:
         if self.kind is not EventType.KEY_DOWN:
             return False
         return key is None or self.key == int(key)
 
-    def is_key_up(self, key: Optional[int] = None) -> bool:
+    def is_key_up(self, key: int | None = None) -> bool:
         if self.kind is not EventType.KEY_UP:
             return False
         return key is None or self.key == int(key)
 
-    def is_mouse_down(self, button: Optional[int] = None) -> bool:
+    def is_mouse_down(self, button: int | None = None) -> bool:
         if self.kind is not EventType.MOUSE_BUTTON_DOWN:
             return False
         return button is None or self.button == int(button)
 
-    def is_mouse_up(self, button: Optional[int] = None) -> bool:
+    def is_mouse_up(self, button: int | None = None) -> bool:
         if self.kind is not EventType.MOUSE_BUTTON_UP:
             return False
         return button is None or self.button == int(button)
@@ -138,7 +139,7 @@ class GuiEvent:
         """Return True for text-input or text-editing events."""
         return self.kind in (EventType.TEXT_INPUT, EventType.TEXT_EDITING)
 
-    def clone(self) -> "GuiEvent":
+    def clone(self) -> GuiEvent:
         """Return a shallow copy of this event with an independent propagation state."""
         return dataclasses.replace(self)
 
@@ -150,7 +151,7 @@ class GuiEvent:
         return self.pos is not None and rect.collidepoint(self.pos)
 
     @classmethod
-    def from_pygame(cls, event, pointer_pos: Optional[Tuple[int, int]] = None) -> "GuiEvent":
+    def from_pygame(cls, event, pointer_pos: tuple[int, int] | None = None) -> GuiEvent:
         try:
             event_type = event.type
             payload = event.dict

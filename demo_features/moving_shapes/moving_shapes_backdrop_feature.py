@@ -34,8 +34,8 @@ class MovingShapesBackdropFeature(DirectFeature):
         self,
         *,
         total_shapes: int = 48,
-        seed: Optional[int] = None,
-        scene_name: Optional[str] = None,
+        seed: int | None = None,
+        scene_name: str | None = None,
         feature_name: str = "moving_shapes_backdrop",
     ) -> None:
         super().__init__(feature_name, scene_name=scene_name)

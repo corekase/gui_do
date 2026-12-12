@@ -34,7 +34,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+from collections.abc import Iterator
 
 from pygame import Rect, Surface
 
@@ -72,7 +73,7 @@ class TileSet:
         self._cols = max(1, sw // self._tile_w)
         rows = max(1, sh // self._tile_h)
         self._tile_count = self._cols * rows
-        self._cache: Dict[int, Surface] = {}
+        self._cache: dict[int, Surface] = {}
 
     @property
     def tile_count(self) -> int:
@@ -132,16 +133,16 @@ class TileMap:
         tile_set: TileSet,
     ) -> None:
         if tile_w <= 0 or tile_h <= 0:
-            raise ValueError(f"tile_w and tile_h must be positive")
+            raise ValueError("tile_w and tile_h must be positive")
         if cols <= 0 or rows <= 0:
-            raise ValueError(f"cols and rows must be positive")
+            raise ValueError("cols and rows must be positive")
         self._tile_w = int(tile_w)
         self._tile_h = int(tile_h)
         self._cols = int(cols)
         self._rows = int(rows)
         self._tile_set = tile_set
         # Flat row-major array of tile IDs; -1 = empty
-        self._tiles: List[int] = [TileSet.EMPTY] * (cols * rows)
+        self._tiles: list[int] = [TileSet.EMPTY] * (cols * rows)
 
     # ------------------------------------------------------------------
     # Properties
@@ -191,7 +192,7 @@ class TileMap:
     def _in_bounds(self, col: int, row: int) -> bool:
         return 0 <= col < self._cols and 0 <= row < self._rows
 
-    def tile_at(self, col: int, row: int) -> Optional[int]:
+    def tile_at(self, col: int, row: int) -> int | None:
         """Return the tile ID at *(col, row)*, or ``None`` if out of bounds."""
         if not self._in_bounds(col, row):
             return None
@@ -234,7 +235,7 @@ class TileMap:
     # Coordinate conversion
     # ------------------------------------------------------------------
 
-    def world_to_tile(self, world_x: float, world_y: float) -> Tuple[int, int]:
+    def world_to_tile(self, world_x: float, world_y: float) -> tuple[int, int]:
         """Convert world-space pixel coordinates to *(col, row)*.
 
         The returned col/row may be out of bounds — use :meth:`tile_at` to
@@ -244,7 +245,7 @@ class TileMap:
         row = int(world_y // self._tile_h)
         return col, row
 
-    def tile_to_world(self, col: int, row: int) -> Tuple[int, int]:
+    def tile_to_world(self, col: int, row: int) -> tuple[int, int]:
         """Return the world-space top-left pixel of tile *(col, row)*."""
         return col * self._tile_w, row * self._tile_h
 
@@ -252,7 +253,7 @@ class TileMap:
     # Iteration helpers
     # ------------------------------------------------------------------
 
-    def visible_range(self, camera_rect: Rect) -> Tuple[int, int, int, int]:
+    def visible_range(self, camera_rect: Rect) -> tuple[int, int, int, int]:
         """Return *(col_start, col_end, row_start, row_end)* for *camera_rect*.
 
         Only tile columns/rows that overlap the camera are included.
@@ -282,7 +283,7 @@ class TileMap:
         self,
         surface: Surface,
         camera_rect: Rect,
-        offset: Tuple[int, int] = (0, 0),
+        offset: tuple[int, int] = (0, 0),
     ) -> None:
         """Render the tiles visible within *camera_rect* onto *surface*.
 

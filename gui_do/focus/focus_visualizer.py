@@ -25,7 +25,7 @@ class FocusVisualizer:
         self._window_overlay_cache = None
         self._window_overlay_cache_size = (0, 0)
 
-    def _window_overlay(self, size: tuple[int, int]) -> "pygame.Surface":
+    def _window_overlay(self, size: tuple[int, int]) -> pygame.Surface:
         if self._window_overlay_cache is None or self._window_overlay_cache_size != size:
             self._window_overlay_cache = pygame.Surface(size, pygame.SRCALPHA)
             self._window_overlay_cache_size = size
@@ -51,7 +51,7 @@ class FocusVisualizer:
         # While command palette is open, only draw focus hints for palette-owned controls.
         return module_name != "gui_do.overlays.command_palette_manager"
 
-    def draw_hints(self, surface: "pygame.Surface", theme) -> None:
+    def draw_hints(self, surface: pygame.Surface, theme) -> None:
         """Draw focus hint for the currently focused node."""
         node = self._focused_node()
         if node is None:
@@ -65,7 +65,7 @@ class FocusVisualizer:
             return None
         return self._find_ancestor_window(node)
 
-    def draw_hint_for_scene_root(self, surface: "pygame.Surface", theme, root_node) -> None:
+    def draw_hint_for_scene_root(self, surface: pygame.Surface, theme, root_node) -> None:
         """Draw the current hint only when it belongs to the given scene root subtree.
 
         This allows hints to be rendered inline with scene root draw order so any later
@@ -80,7 +80,7 @@ class FocusVisualizer:
             return
         self._draw_dashed_rect(surface, node, theme=theme)
 
-    def draw_hint_for_window(self, surface: "pygame.Surface", theme, window_node) -> None:
+    def draw_hint_for_window(self, surface: pygame.Surface, theme, window_node) -> None:
         """Draw hint when focused node belongs to the given window subtree."""
         node = self._focused_node()
         if node is None:
@@ -133,7 +133,7 @@ class FocusVisualizer:
 
         self._draw_dashed_rectangle(surface, rect, theme.highlight)
 
-    def draw_window_focus_hint(self, surface: "pygame.Surface", theme) -> None:
+    def draw_window_focus_hint(self, surface: pygame.Surface, theme) -> None:
         """Draw the window-focus hint (Ctrl+Tab cycling) around the focused window.
 
         Suppressed while the command palette overlay is open.
@@ -170,7 +170,7 @@ class FocusVisualizer:
 
     def _draw_dashed_rect(
         self,
-        surface: "pygame.Surface",
+        surface: pygame.Surface,
         node,
         theme,
     ) -> None:
@@ -203,8 +203,8 @@ class FocusVisualizer:
 
     def _draw_dashed_rectangle(
         self,
-        surface: "pygame.Surface",
-        rect: "pygame.Rect",
+        surface: pygame.Surface,
+        rect: pygame.Rect,
         color,
     ) -> None:
         """Draw a dashed rectangle outline."""

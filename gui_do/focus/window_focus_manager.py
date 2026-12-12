@@ -75,10 +75,10 @@ class WindowFocusManager:
 
     def cycle(
         self,
-        scene: "Scene",
+        scene: Scene,
         *,
         forward: bool = True,
-        app: "Optional[GuiApplication]" = None,
+        app: GuiApplication | None = None,
         cached_walk_nodes=None,
     ) -> bool:
         """Cycle window focus forward or backward through visible scene windows.
@@ -139,7 +139,7 @@ class WindowFocusManager:
             if self._hint_elapsed_seconds >= FOCUS_TRAVERSAL_HINT_TIMEOUT_SECONDS:
                 self._hint_visible = False
 
-    def revalidate(self, scene: "Scene", cached_walk_nodes=None) -> None:
+    def revalidate(self, scene: Scene, cached_walk_nodes=None) -> None:
         """If the focused window is no longer valid advance to next or clear.
 
         Called once per frame so that closing or hiding a window
@@ -166,7 +166,7 @@ class WindowFocusManager:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _candidate_windows(self, scene: "Scene", cached_walk_nodes=None) -> List:
+    def _candidate_windows(self, scene: Scene, cached_walk_nodes=None) -> list:
         """Return sorted Ctrl+Tab targets: windows plus screen-level menubars.
 
         Args:
@@ -199,7 +199,7 @@ class WindowFocusManager:
             current = getattr(current, "parent", None)
         return True
 
-    def _activate_window(self, scene: "Scene", app: "Optional[GuiApplication]") -> None:
+    def _activate_window(self, scene: Scene, app: GuiApplication | None) -> None:
         window = self._focused_window
         if window is None or app is None:
             return

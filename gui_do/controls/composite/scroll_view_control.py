@@ -54,8 +54,8 @@ class ScrollViewControl(UiNode):
         self._scroll_x_enabled: bool = bool(scroll_x)
         self._scroll_y_enabled: bool = bool(scroll_y)
         # Parallel lists: children (also in self.children) + their content-space rects
-        self._child_content_rects: List[Rect] = []
-        self._drag_axis: Optional[str] = None
+        self._child_content_rects: list[Rect] = []
+        self._drag_axis: str | None = None
         self._drag_anchor: int = 0
 
     # ------------------------------------------------------------------
@@ -112,7 +112,7 @@ class ScrollViewControl(UiNode):
         """Current vertical scroll offset in pixels."""
         return self._scroll_y_pos
 
-    def set_scroll(self, x: Optional[int] = None, y: Optional[int] = None) -> None:
+    def set_scroll(self, x: int | None = None, y: int | None = None) -> None:
         """Set the scroll position, clamping to valid bounds."""
         if x is not None:
             max_x = max(0, self._content_width - self._viewport_w())
@@ -179,7 +179,7 @@ class ScrollViewControl(UiNode):
         x_handle = self._scrollbar_x_handle_rect() if x_track is not None else None
         return y_track, y_handle, x_track, x_handle
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             if self._drag_axis is not None:
                 end_thumb_drag(app, self.control_id)
@@ -264,7 +264,7 @@ class ScrollViewControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
 
@@ -328,7 +328,7 @@ class ScrollViewControl(UiNode):
                 content_rect.height,
             )
 
-    def _draw_scrollbar_y(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def _draw_scrollbar_y(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         track_rect = self._scrollbar_y_track_rect()
         handle_rect = self._scrollbar_y_handle_rect()
         if track_rect is None or handle_rect is None:
@@ -336,7 +336,7 @@ class ScrollViewControl(UiNode):
         pygame.draw.rect(surface, theme.dark, track_rect)
         pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
 
-    def _draw_scrollbar_x(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def _draw_scrollbar_x(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         track_rect = self._scrollbar_x_track_rect()
         handle_rect = self._scrollbar_x_handle_rect()
         if track_rect is None or handle_rect is None:
@@ -344,7 +344,7 @@ class ScrollViewControl(UiNode):
         pygame.draw.rect(surface, theme.dark, track_rect)
         pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
 
-    def _scrollbar_y_track_rect(self) -> Optional[Rect]:
+    def _scrollbar_y_track_rect(self) -> Rect | None:
         if not self._scroll_y_enabled:
             return None
         content_h = self._content_height
@@ -354,7 +354,7 @@ class ScrollViewControl(UiNode):
         w = self._SCROLLBAR_W
         return Rect(self.rect.right - w, self.rect.y, w, vh)
 
-    def _scrollbar_y_handle_rect(self) -> Optional[Rect]:
+    def _scrollbar_y_handle_rect(self) -> Rect | None:
         track_rect = self._scrollbar_y_track_rect()
         if track_rect is None:
             return None
@@ -365,7 +365,7 @@ class ScrollViewControl(UiNode):
         handle_y = track_rect.y + int((vh - handle_h) * self._scroll_y_pos / max_scroll)
         return Rect(track_rect.x + 2, handle_y, track_rect.width - 4, handle_h)
 
-    def _scrollbar_x_track_rect(self) -> Optional[Rect]:
+    def _scrollbar_x_track_rect(self) -> Rect | None:
         if not self._scroll_x_enabled:
             return None
         content_w = self._content_width
@@ -375,7 +375,7 @@ class ScrollViewControl(UiNode):
         h = self._SCROLLBAR_W
         return Rect(self.rect.x, self.rect.bottom - h, vw, h)
 
-    def _scrollbar_x_handle_rect(self) -> Optional[Rect]:
+    def _scrollbar_x_handle_rect(self) -> Rect | None:
         track_rect = self._scrollbar_x_track_rect()
         if track_rect is None:
             return None

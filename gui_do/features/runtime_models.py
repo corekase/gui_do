@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
 
 
 @dataclass(frozen=True)
@@ -26,7 +26,7 @@ class TabbedPresenterSpec:
 
 
 def build_notification_center(
-    specs: Sequence["NotificationSpec"],
+    specs: Sequence[NotificationSpec],
     *,
     max_records: int = 6,
 ) -> object:

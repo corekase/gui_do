@@ -129,7 +129,7 @@ class PopupPlacement:
     def compute(
         self,
         anchor_rect: Rect,
-        popup_size: Tuple[int, int],
+        popup_size: tuple[int, int],
         screen_bounds: Rect,
     ) -> PlacementResult:
         """Compute the best popup rect given the anchor and screen bounds.
@@ -165,7 +165,7 @@ class PopupPlacement:
 
 def compute_popup_rect(
     anchor: Rect,
-    popup_size: Tuple[int, int],
+    popup_size: tuple[int, int],
     screen_bounds: Rect,
     *,
     preferred_side: Side = Side.BOTTOM,
@@ -202,7 +202,7 @@ def compute_popup_rect(
     pw, ph = int(popup_size[0]), int(popup_size[1])
     off = int(offset)
 
-    def _place(side: Side) -> Tuple[int, int]:
+    def _place(side: Side) -> tuple[int, int]:
         """Return (x, y) top-left for the popup on *side*."""
         ax, ay, aw, ah = anchor.x, anchor.y, anchor.width, anchor.height
         if side == Side.BOTTOM:
@@ -266,7 +266,7 @@ def _align_secondary(
     popup_span: int,
     alignment: Alignment,
     *,
-    horizontal: bool,  # noqa: ARG001  (kept for clarity)
+    horizontal: bool,
 ) -> int:
     if alignment == Alignment.START:
         return anchor_origin

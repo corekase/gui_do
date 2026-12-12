@@ -1,4 +1,5 @@
-from typing import Callable, List, Optional
+from typing import List, Optional
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from pygame import Rect
@@ -7,7 +8,7 @@ from ...events.gui_event import EventPhase, GuiEvent
 from ...theme.color_theme import ColorTheme
 
 if TYPE_CHECKING:
-    from typing import Generator
+    from collections.abc import Generator
     import pygame
     from ...app.gui_application import GuiApplication
     from ...theme.scoped_theme import ScopedTheme
@@ -22,17 +23,17 @@ class UiNode:
         self._enabled = True
         self._visible = True
         self._focused = False
-        self.parent: Optional["UiNode"] = None
-        self.children: list["UiNode"] = []
+        self.parent: UiNode | None = None
+        self.children: list[UiNode] = []
         self.accessibility_role = "control"
-        self.accessibility_label: Optional[str] = None
+        self.accessibility_label: str | None = None
         self.tab_index = -1
         self._disposed = False
         self._dirty = True
         # Set by the scene/app during mount to enable per-rect invalidation.
         self._invalidation_tracker = None
         # Optional ScopedTheme attached to this node; resolved via resolve_theme().
-        self._scoped_theme: Optional["ScopedTheme"] = None
+        self._scoped_theme: ScopedTheme | None = None
         # Cumulative scroll/clip offset this node applies to its children.
         # Set by scroll containers when laying out children so that coordinate
         # transforms can reconstruct the full screen-to-local mapping.
@@ -154,7 +155,7 @@ class UiNode:
             yield current
             current = current.parent
 
-    def find_descendant(self, control_id: str) -> "Optional[UiNode]":
+    def find_descendant(self, control_id: str) -> "UiNode | None":
         """Return the first descendant (BFS) whose ``control_id`` matches, or ``None``."""
         queue = list(self.children)
         i = 0
@@ -167,9 +168,9 @@ class UiNode:
                 queue.extend(candidate.children)
         return None
 
-    def find_descendants(self, predicate: "Callable[[UiNode], bool]") -> "List[UiNode]":
+    def find_descendants(self, predicate: "Callable[[UiNode], bool]") -> "list[UiNode]":
         """Return all descendants (BFS) that satisfy *predicate*."""
-        result: List[UiNode] = []
+        result: list[UiNode] = []
         queue = list(self.children)
         queue_extend = queue.extend
         result_append = result.append
@@ -183,9 +184,9 @@ class UiNode:
                 queue_extend(candidate.children)
         return result
 
-    def find_descendants_of_type(self, node_type: type) -> "List[UiNode]":
+    def find_descendants_of_type(self, node_type: type) -> "list[UiNode]":
         """Return all descendants (BFS) that are instances of *node_type*."""
-        result: List[UiNode] = []
+        result: list[UiNode] = []
         queue = list(self.children)
         queue_extend = queue.extend
         result_append = result.append
@@ -373,7 +374,7 @@ class UiNode:
     # Drag-and-drop hooks
     # ------------------------------------------------------------------
 
-    def on_drag_start(self, event: "GuiEvent") -> "Optional[object]":
+    def on_drag_start(self, event: "GuiEvent") -> "object | None":
         """Return a DragPayload to initiate drag, or None to ignore."""
         return None
 
@@ -629,7 +630,7 @@ class UiNode:
         """
         return base_theme
 
-    def nearest_scoped_theme(self) -> "Optional[ScopedTheme]":
+    def nearest_scoped_theme(self) -> "ScopedTheme | None":
         """Return the nearest :class:`~gui_do.ScopedTheme` in the ancestor chain.
 
         Walks from this node upward through ``parent`` links and returns the
@@ -641,9 +642,9 @@ class UiNode:
             scope = self.nearest_scoped_theme()
             surface_color = scope.resolve("surface") if scope else theme.surface
         """
-        current: Optional["UiNode"] = self
+        current: UiNode | None = self
         while current is not None:
-            if current._scoped_theme is not None:  # noqa: SLF001
+            if current._scoped_theme is not None:
                 return current._scoped_theme
             current = current.parent
         return None
@@ -694,9 +695,9 @@ class UiNode:
         y += self.rect.top
         # Walk ancestors, each parent's _local_offset represents how much
         # this node was shifted inside the parent's content area.
-        current: Optional["UiNode"] = self.parent
+        current: UiNode | None = self.parent
         while current is not None:
-            ox, oy = current._local_offset  # noqa: SLF001
+            ox, oy = current._local_offset
             x += ox
             y += oy
             x += current.rect.left

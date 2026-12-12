@@ -41,7 +41,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Sequence, List, Optional
+from typing import List, Optional
+from collections.abc import Sequence
 
 
 class FocusRing:
@@ -66,14 +67,14 @@ class FocusRing:
         *,
         trap: bool = False,
         wrap: bool = True,
-        parent: Optional["FocusRing"] = None,
+        parent: FocusRing | None = None,
     ) -> None:
-        self._ids: List[str] = list(node_ids)
+        self._ids: list[str] = list(node_ids)
         self._index_by_id: dict[str, int] = {}
         self._rebuild_index()
         self.trap: bool = trap
         self.wrap: bool = wrap
-        self.parent: Optional["FocusRing"] = parent
+        self.parent: FocusRing | None = parent
 
     def _rebuild_index(self) -> None:
         index: dict[str, int] = {}
@@ -91,7 +92,7 @@ class FocusRing:
         return str(node_id) in self._index_by_id
 
     @property
-    def node_ids(self) -> List[str]:
+    def node_ids(self) -> list[str]:
         """Current ordered list of node ids."""
         return list(self._ids)
 
@@ -99,11 +100,11 @@ class FocusRing:
     def size(self) -> int:
         return len(self._ids)
 
-    def first(self) -> Optional[str]:
+    def first(self) -> str | None:
         """Return the first node id, or ``None`` if the ring is empty."""
         return self._ids[0] if self._ids else None
 
-    def last(self) -> Optional[str]:
+    def last(self) -> str | None:
         """Return the last node id, or ``None`` if the ring is empty."""
         return self._ids[-1] if self._ids else None
 
@@ -111,7 +112,7 @@ class FocusRing:
     # Traversal
     # ------------------------------------------------------------------
 
-    def advance(self, current_id: Optional[str], *, forward: bool = True) -> Optional[str]:
+    def advance(self, current_id: str | None, *, forward: bool = True) -> str | None:
         """Return the next node id in the traversal direction.
 
         Parameters
@@ -152,7 +153,7 @@ class FocusRing:
 
         return self._ids[next_idx]
 
-    def first_focusable(self) -> Optional[str]:
+    def first_focusable(self) -> str | None:
         """Return the first node id (entry point for initial focus)."""
         return self._ids[0] if self._ids else None
 
@@ -168,7 +169,7 @@ class FocusRing:
         self._ids.append(normalized)
         self._index_by_id[normalized] = len(self._ids) - 1
 
-    def insert(self, node_id: str, *, after: Optional[str] = None, before: Optional[str] = None) -> None:
+    def insert(self, node_id: str, *, after: str | None = None, before: str | None = None) -> None:
         """Insert *node_id* relative to an existing id.
 
         If neither *after* nor *before* is given, appends to end.

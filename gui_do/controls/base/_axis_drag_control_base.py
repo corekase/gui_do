@@ -26,7 +26,7 @@ class _AxisDragControlBase(_FocusActivatableControlBase):
             current = current.parent
         return None
 
-    def _end_drag(self, app: "GuiApplication", *, sync_pointer: bool = False, release_pos=None) -> None:
+    def _end_drag(self, app: GuiApplication, *, sync_pointer: bool = False, release_pos=None) -> None:
         self.dragging = False
         if app.pointer_capture.is_owned_by(self.control_id):
             app.pointer_capture.end(self.control_id)

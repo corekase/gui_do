@@ -43,7 +43,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional, Sequence, TYPE_CHECKING, List, Tuple
+from typing import Optional, TYPE_CHECKING, List, Tuple
+from collections.abc import Sequence
 
 from pygame import Rect
 
@@ -74,9 +75,9 @@ class GridTrack:
         Maximum pixel size for ``"fr"`` tracks.
     """
 
-    size: "int | str"
+    size: int | str
     min_size: int = 0
-    max_size: Optional[int] = None
+    max_size: int | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.size, int):
@@ -152,16 +153,16 @@ class GridLayout:
         col_tracks: Sequence[GridTrack],
         *,
         gap: int = 0,
-        row_gap: Optional[int] = None,
-        col_gap: Optional[int] = None,
+        row_gap: int | None = None,
+        col_gap: int | None = None,
         padding: int = 0,
         inset: int | tuple = 0,
         margin: int | tuple = 0,
     ) -> None:
-        self._row_tracks: List[GridTrack] = [
+        self._row_tracks: list[GridTrack] = [
             track if isinstance(track, GridTrack) else GridTrack(track) for track in row_tracks
         ]
-        self._col_tracks: List[GridTrack] = [
+        self._col_tracks: list[GridTrack] = [
             track if isinstance(track, GridTrack) else GridTrack(track) for track in col_tracks
         ]
         # row_gap / col_gap override the symmetric gap
@@ -171,7 +172,7 @@ class GridLayout:
         self._inset = self._parse_box_param(inset)
         self._margin = self._parse_box_param(margin)
         # Ordered list of (node, placement) pairs
-        self._placements: List[Tuple["UiNode", GridPlacement]] = []
+        self._placements: list[tuple[UiNode, GridPlacement]] = []
 
     @staticmethod
     def _parse_box_param(val):
@@ -185,7 +186,7 @@ class GridLayout:
     # Placement API
     # ------------------------------------------------------------------
 
-    def place(self, node: "UiNode", placement: GridPlacement) -> None:
+    def place(self, node: UiNode, placement: GridPlacement) -> None:
         """Register *node* at *placement*.
 
         If *node* was previously placed it is re-placed at the new position.
@@ -193,13 +194,13 @@ class GridLayout:
         self._placements = [(n, p) for n, p in self._placements if n is not node]
         self._placements.append((node, placement))
 
-    def remove(self, node: "UiNode") -> bool:
+    def remove(self, node: UiNode) -> bool:
         """Remove *node* from the layout. Returns True if it was registered."""
         before = len(self._placements)
         self._placements = [(n, p) for n, p in self._placements if n is not node]
         return len(self._placements) < before
 
-    def nodes(self) -> List["UiNode"]:
+    def nodes(self) -> list[UiNode]:
         """Return the ordered list of registered nodes."""
         return [n for n, _ in self._placements]
 
@@ -269,16 +270,16 @@ class GridLayout:
 
     def _resolve_tracks(
         self,
-        tracks: List[GridTrack],
+        tracks: list[GridTrack],
         available: int,
         gap: int,
         *,
         axis: str,
-        placements: List[Tuple["UiNode", GridPlacement]],
-    ) -> List[int]:
+        placements: list[tuple[UiNode, GridPlacement]],
+    ) -> list[int]:
         """Return a list of resolved pixel sizes, one per track."""
         n = len(tracks)
-        sizes: List[Optional[int]] = [None] * n
+        sizes: list[int | None] = [None] * n
         total_gap = gap * max(0, n - 1)
         remaining = max(0, available - total_gap)
 
@@ -331,7 +332,7 @@ class GridLayout:
         return content
 
     @staticmethod
-    def _track_origins(sizes: List[int], gap: int, start: int) -> List[int]:
+    def _track_origins(sizes: list[int], gap: int, start: int) -> list[int]:
         origins = []
         cursor = start
         for size in sizes:

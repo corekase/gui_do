@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Mapping
+from collections.abc import Mapping
 
 from pygame import Rect
 
@@ -109,7 +109,7 @@ def add_window_toggle_task_panel_controls(
 
         # Mark this callback so the button can avoid duplicate set_visible
         # when it already routed through app.window_presentation directly.
-        setattr(_toggle_visibility, "_window_presentation_visibility_handler", True)
+        _toggle_visibility._window_presentation_visibility_handler = True
 
         toggle = task_panel.add(
             WindowToggleButtonControl(
@@ -133,8 +133,8 @@ def add_window_toggle_task_panel_controls(
             int(toggle.rect.width),
             int(toggle.rect.height),
         )
-        setattr(toggle, "task_panel_window_key", key)
-        setattr(toggle, "task_panel_panel_rect", panel_rect)
+        toggle.task_panel_window_key = key
+        toggle.task_panel_panel_rect = panel_rect
         if binding.toggle_attribute_name:
             setattr(target, binding.toggle_attribute_name, toggle)
         toggle_controls.append((binding, toggle))

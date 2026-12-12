@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from ..theme.color_theme import ColorTheme
 
 
-Color = Tuple[int, int, int]
+Color = tuple[int, int, int]
 
 
 # ---------------------------------------------------------------------------
@@ -75,11 +75,20 @@ class _Particle:
     """Mutable particle state.  Managed internally by :class:`ParticleSystem`."""
 
     __slots__ = (
-        "x", "y", "vx", "vy",
-        "lifetime", "age",
-        "size", "start_size", "end_size",
-        "color", "alpha", "alive",
-        "gravity", "fade_out",
+        "age",
+        "alive",
+        "alpha",
+        "color",
+        "end_size",
+        "fade_out",
+        "gravity",
+        "lifetime",
+        "size",
+        "start_size",
+        "vx",
+        "vy",
+        "x",
+        "y",
     )
 
     def __init__(self) -> None:
@@ -147,11 +156,11 @@ class Emitter:
     y: float = 0.0
     rate: float = 30.0
     burst_count: int = 0
-    lifetime: Tuple[float, float] = (0.5, 1.5)
-    speed: Tuple[float, float] = (50.0, 150.0)
-    angle_range: Tuple[float, float] = (0.0, 360.0)
-    size: Tuple[float, float] = (4.0, 2.0)
-    colors: List[Color] = field(default_factory=lambda: [(255, 255, 255)])
+    lifetime: tuple[float, float] = (0.5, 1.5)
+    speed: tuple[float, float] = (50.0, 150.0)
+    angle_range: tuple[float, float] = (0.0, 360.0)
+    size: tuple[float, float] = (4.0, 2.0)
+    colors: list[Color] = field(default_factory=lambda: [(255, 255, 255)])
     gravity: float = 0.0
     fade_out: bool = True
     active: bool = True
@@ -188,13 +197,13 @@ class ParticleSystem:
 
     def __init__(self, max_particles: int = 2000) -> None:
         self._max_particles = max_particles
-        self._emitters: List[Emitter] = []
-        self._particles: List[_Particle] = [_Particle() for _ in range(max_particles)]
+        self._emitters: list[Emitter] = []
+        self._particles: list[_Particle] = [_Particle() for _ in range(max_particles)]
         self._active_count: int = 0
         # Free-list of available particle indices — O(1) spawn instead of O(n) scan.
         self._free_indices: deque = deque(range(max_particles))
         # Per-radius surface cache for semi-transparent particles — avoids per-draw Surface allocation.
-        self._alpha_surf_cache: Dict[int, pygame.Surface] = {}
+        self._alpha_surf_cache: dict[int, pygame.Surface] = {}
 
     # ------------------------------------------------------------------
     # Emitter management
@@ -212,7 +221,7 @@ class ParticleSystem:
         except ValueError:
             pass
 
-    def burst(self, emitter: Emitter, count: Optional[int] = None) -> None:
+    def burst(self, emitter: Emitter, count: int | None = None) -> None:
         """Trigger an immediate burst from *emitter*.
 
         Parameters
@@ -302,7 +311,7 @@ class ParticleSystem:
 
         # Advance live particles; collect newly-dead indices for the free-list.
         alive_count = 0
-        newly_dead: Optional[list] = None
+        newly_dead: list | None = None
         for i, p in enumerate(self._particles):
             if not p.alive:
                 continue
@@ -388,7 +397,7 @@ class ParticleLayer(UiNode):
         """Advance the particle simulation.  Call once per frame before draw."""
         self.particle_system.update(dt)
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
         self.particle_system.draw(surface)

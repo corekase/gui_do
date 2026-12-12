@@ -13,7 +13,7 @@ def create_display(
     fullscreen: bool = True,
     scaled: bool = True,
     vsync: bool = True,
-) -> "pygame.Surface":
+) -> pygame.Surface:
     """Create and return a pygame display surface.
 
     Requests vsync when *vsync* is ``True`` and silently degrades to no-vsync

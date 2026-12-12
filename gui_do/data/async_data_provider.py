@@ -44,7 +44,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Generic, List, Optional, TypeVar, TYPE_CHECKING
+from typing import Any, Generic, List, Optional, TypeVar, TYPE_CHECKING
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..scheduling.task_scheduler import TaskScheduler
@@ -92,8 +93,8 @@ class LoadState(Generic[T]):
     """
 
     kind: LoadStateKind = LoadStateKind.IDLE
-    data: Optional[T] = None
-    error: Optional[str] = None
+    data: T | None = None
+    error: str | None = None
     progress: float = 0.0
 
     @property
@@ -130,11 +131,11 @@ class AsyncDataProvider(Generic[T]):
         The application's :class:`~gui_do.TaskScheduler` instance.
     """
 
-    def __init__(self, scheduler: "TaskScheduler") -> None:
-        self._scheduler: "TaskScheduler" = scheduler
+    def __init__(self, scheduler: TaskScheduler) -> None:
+        self._scheduler: TaskScheduler = scheduler
         self._state: LoadState[T] = LoadState(kind=LoadStateKind.IDLE)
-        self._listeners: List[StateChangeCallback] = []
-        self._task_id: Optional[Any] = None
+        self._listeners: list[StateChangeCallback] = []
+        self._task_id: Any | None = None
 
     # ------------------------------------------------------------------
     # Subscription
@@ -177,7 +178,7 @@ class AsyncDataProvider(Generic[T]):
         self,
         fetch_fn: Callable[[], T],
         *,
-        task_id: Optional[Any] = None,
+        task_id: Any | None = None,
     ) -> None:
         """Schedule *fetch_fn* on the task scheduler and transition to LOADING.
 
@@ -198,7 +199,7 @@ class AsyncDataProvider(Generic[T]):
         # scheduler calls logic(task_id) when parameters is None.
         _fn = fetch_fn
 
-        def _logic(_tid: Any) -> T:  # noqa: ANN001
+        def _logic(_tid: Any) -> T:
             return _fn()
 
         self._scheduler.add_task(self._task_id, _logic)

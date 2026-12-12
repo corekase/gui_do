@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+from collections.abc import Iterable
 
 from pygame import Rect
 
@@ -10,11 +11,11 @@ WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
 
 
 # A "placement" is a tuple of (window, x, y) describing an absolute target.
-Placement = Tuple[object, int, int]
+Placement = tuple[object, int, int]
 # A "shelf" is an ordered list of windows that share a row (aligned titlebars).
-Shelf = List[object]
+Shelf = list[object]
 # A "page" is an ordered list of shelves packed into one work-area-sized bin.
-Page = List[Shelf]
+Page = list[Shelf]
 
 
 class WindowLayoutHandler:
@@ -46,17 +47,17 @@ class WindowLayoutHandler:
         self.padding = 16
         self.avoid_task_panel = True
         self.center_on_failure = True
-        self._registration_order: Dict[object, int] = {}
+        self._registration_order: dict[object, int] = {}
         self._next_order = 0
         # Most recent page layering, exposed for diagnostics/tests.
-        self._last_solve_layers: Optional[List[List[object]]] = None
+        self._last_solve_layers: list[list[object]] | None = None
         # Drag-preview hysteresis state. While dragging, the committed drop
         # slot (and the stable target rects it produced) are remembered so the
         # preview animation runs to completion and is only recomputed once the
         # pointer crosses into a different slot zone.
-        self._drag_preview_window: Optional[object] = None
-        self._drag_preview_plan: Optional[tuple] = None
-        self._drag_preview_rects: Optional[Dict[object, Rect]] = None
+        self._drag_preview_window: object | None = None
+        self._drag_preview_plan: tuple | None = None
+        self._drag_preview_rects: dict[object, Rect] | None = None
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -70,11 +71,11 @@ class WindowLayoutHandler:
     def _is_window_like(node: object) -> bool:
         return bool(node.is_window())
 
-    def _scene_layout_snapshot(self) -> Dict[str, object]:
+    def _scene_layout_snapshot(self) -> dict[str, object]:
         """Capture one traversal of scene nodes for layout helper reuse."""
-        windows: List[object] = []
+        windows: list[object] = []
         menu_bottom = 0
-        task_panel_rect: Optional[Rect] = None
+        task_panel_rect: Rect | None = None
         scene = self._bound_scene()
         queue: deque = deque(getattr(scene, "nodes", ()))
         while queue:
@@ -102,10 +103,10 @@ class WindowLayoutHandler:
             "task_panel_rect": task_panel_rect,
         }
 
-    def _scene_windows(self, snapshot: Optional[Dict[str, object]] = None) -> List[object]:
+    def _scene_windows(self, snapshot: dict[str, object] | None = None) -> list[object]:
         if snapshot is not None:
             return list(snapshot.get("windows", ()))
-        windows: List[object] = []
+        windows: list[object] = []
         queue: deque = deque(self._bound_scene().nodes)
         while queue:
             node = queue.popleft()
@@ -120,7 +121,7 @@ class WindowLayoutHandler:
     def _ensure_registration(self, windows: Iterable[object]) -> None:
         ordered = list(windows)
         self._registration_order = {window: index for index, window in enumerate(ordered)}
-        self._next_order = int(len(ordered))
+        self._next_order = len(ordered)
 
     def prime_registration(self) -> None:
         """Register current scene windows without performing layout."""
@@ -144,7 +145,7 @@ class WindowLayoutHandler:
             return
         self._registration_order.pop(window, None)
 
-    def _ordered_windows(self, *, include_hidden: bool, snapshot: Optional[Dict[str, object]] = None) -> List[object]:
+    def _ordered_windows(self, *, include_hidden: bool, snapshot: dict[str, object] | None = None) -> list[object]:
         windows = self._scene_windows(snapshot)
         self._ensure_registration(windows)
         if include_hidden:
@@ -154,7 +155,7 @@ class WindowLayoutHandler:
         ordered.sort(key=lambda w: self._registration_order[w])
         return ordered
 
-    def _visible_windows(self) -> List[object]:
+    def _visible_windows(self) -> list[object]:
         return self._ordered_windows(include_hidden=False)
 
     def visible_windows_snapshot(self) -> tuple[object, ...]:
@@ -164,7 +165,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Work area
     # ------------------------------------------------------------------
-    def _menu_strip_bottom(self, snapshot: Optional[Dict[str, object]] = None) -> int:
+    def _menu_strip_bottom(self, snapshot: dict[str, object] | None = None) -> int:
         if snapshot is not None:
             return int(snapshot.get("menu_bottom", 0))
         menu_bottom = 0
@@ -179,7 +180,7 @@ class WindowLayoutHandler:
                 menu_bottom = max(menu_bottom, int(rect.bottom))
         return int(menu_bottom)
 
-    def _work_area_rect(self, snapshot: Optional[Dict[str, object]] = None) -> Rect:
+    def _work_area_rect(self, snapshot: dict[str, object] | None = None) -> Rect:
         bounded_area_rect = getattr(self.app, "bounded_area_rect", None)
         if callable(bounded_area_rect):
             work = Rect(bounded_area_rect())
@@ -214,7 +215,7 @@ class WindowLayoutHandler:
         window: object,
         target_x: int,
         target_y: int,
-        snapshot: Optional[Dict[str, object]] = None,
+        snapshot: dict[str, object] | None = None,
     ) -> tuple[int, int]:
         rect = Rect(window.rect)
         surface = getattr(self.app, "surface", None)
@@ -245,7 +246,7 @@ class WindowLayoutHandler:
         window: object,
         target_x: int,
         target_y: int,
-        snapshot: Optional[Dict[str, object]] = None,
+        snapshot: dict[str, object] | None = None,
     ) -> tuple[int, int]:
         parent = getattr(window, "parent", None)
         clamp_fn = getattr(parent, "_clamp_window_drag_target", None)
@@ -263,12 +264,12 @@ class WindowLayoutHandler:
     def _animate_window_to(self, window: object, target_x: int, target_y: int, *, duration: float) -> bool:
         current = Rect(window.rect)
         if (current.x, current.y) == (int(target_x), int(target_y)):
-            setattr(window, "_window_tiling_animating", False)
+            window._window_tiling_animating = False
             return True
 
         tweens = getattr(self.app, "tweens", None)
         if tweens is None or not hasattr(tweens, "tween_fn"):
-            setattr(window, "_window_tiling_animating", False)
+            window._window_tiling_animating = False
             window.move_by(int(target_x) - current.x, int(target_y) - current.y)
             return True
 
@@ -276,7 +277,7 @@ class WindowLayoutHandler:
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
         if callable(cancel_for_tag):
             cancel_for_tag(tag)
-        setattr(window, "_window_tiling_animating", True)
+        window._window_tiling_animating = True
 
         start_x = int(current.x)
         start_y = int(current.y)
@@ -297,7 +298,7 @@ class WindowLayoutHandler:
                 last_y = next_y
 
         def _finish() -> None:
-            setattr(window, "_window_tiling_animating", False)
+            window._window_tiling_animating = False
 
         handle = None
         try:
@@ -313,7 +314,7 @@ class WindowLayoutHandler:
                 scheduled = True
 
         if not scheduled:
-            setattr(window, "_window_tiling_animating", False)
+            window._window_tiling_animating = False
             window.move_by(int(target_x) - current.x, int(target_y) - current.y)
             return True
         return True
@@ -321,11 +322,7 @@ class WindowLayoutHandler:
     @staticmethod
     def _set_window_tiling_target(window: object, target_x: int, target_y: int) -> None:
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
-        setattr(
-            window,
-            "_window_tiling_target_rect",
-            Rect(int(target_x), int(target_y), int(rect.width), int(rect.height)),
-        )
+        window._window_tiling_target_rect = Rect(int(target_x), int(target_y), int(rect.width), int(rect.height))
 
     @staticmethod
     def _full_window_rect(window: object) -> Rect:
@@ -344,7 +341,7 @@ class WindowLayoutHandler:
         if isinstance(ref, Rect):
             if bool(getattr(window, "_window_tiling_animating", False)):
                 if abs(int(current.x) - int(ref.x)) > 64 or abs(int(current.y) - int(ref.y)) > 64:
-                    setattr(window, "_window_tiling_animating", False)
+                    window._window_tiling_animating = False
                     return Rect(current)
                 return Rect(ref)
             if abs(int(current.x) - int(ref.x)) > 4 or abs(int(current.y) - int(ref.y)) > 4:
@@ -355,7 +352,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Centering helpers
     # ------------------------------------------------------------------
-    def _center_window(self, window: object, work_area: Optional[Rect] = None) -> None:
+    def _center_window(self, window: object, work_area: Rect | None = None) -> None:
         bounds = Rect(self.app.surface.get_rect()) if work_area is None else Rect(work_area)
         rect = self._full_window_rect(window)
         target = Rect(0, 0, rect.width, rect.height)
@@ -381,8 +378,8 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     def _spatial_rows(
         self,
-        windows: List[object],
-        window_rects: Dict[object, Rect],
+        windows: list[object],
+        window_rects: dict[object, Rect],
     ) -> list[list[object]]:
         """Group windows into spatial rows based on current top alignment."""
         if not windows:
@@ -398,7 +395,7 @@ class WindowLayoutHandler:
         for window in sorted(windows, key=lambda w: (int(window_rects[w].top), int(window_rects[w].left))):
             top_y = int(window_rects[window].top)
             match = None
-            match_dy: Optional[int] = None
+            match_dy: int | None = None
             for row in rows:
                 dy = abs(int(row["y"]) - top_y)
                 if dy <= row_tolerance and (match_dy is None or dy < match_dy):
@@ -420,8 +417,8 @@ class WindowLayoutHandler:
 
     def _spatial_row_major_order(
         self,
-        windows: List[object],
-        window_rects: Dict[object, Rect],
+        windows: list[object],
+        window_rects: dict[object, Rect],
     ) -> list[object]:
         rows = self._spatial_rows(windows, window_rects)
         return [w for row in rows for w in row]
@@ -432,9 +429,9 @@ class WindowLayoutHandler:
 
     def _row_preserving_plan(
         self,
-        windows: List[object],
+        windows: list[object],
         newly_shown: set[object],
-    ) -> tuple[List[object], set[object]]:
+    ) -> tuple[list[object], set[object]]:
         """Keep already-tiled windows on their current rows across relayouts.
 
         Windows that were previously tiled (they carry a stable
@@ -471,15 +468,15 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Core shelf packing
     # ------------------------------------------------------------------
-    def _fit_height(self, window: object, window_rects: Dict[object, Rect], work: Rect) -> int:
+    def _fit_height(self, window: object, window_rects: dict[object, Rect], work: Rect) -> int:
         return min(max(1, int(window_rects[window].height)), max(1, int(work.height)))
 
-    def _shelf_height(self, shelf: Shelf, window_rects: Dict[object, Rect], work: Rect) -> int:
+    def _shelf_height(self, shelf: Shelf, window_rects: dict[object, Rect], work: Rect) -> int:
         if not shelf:
             return 0
         return max(self._fit_height(w, window_rects, work) for w in shelf)
 
-    def _page_height(self, page: Page, window_rects: Dict[object, Rect], work: Rect) -> int:
+    def _page_height(self, page: Page, window_rects: dict[object, Rect], work: Rect) -> int:
         if not page:
             return 0
         total = sum(self._shelf_height(shelf, window_rects, work) for shelf in page)
@@ -487,11 +484,11 @@ class WindowLayoutHandler:
 
     def _pack_pages(
         self,
-        order: List[object],
-        window_rects: Dict[object, Rect],
+        order: list[object],
+        window_rects: dict[object, Rect],
         work: Rect,
-        force_row_before: Optional[set[object]] = None,
-    ) -> tuple[List[Page], set[object]]:
+        force_row_before: set[object] | None = None,
+    ) -> tuple[list[Page], set[object]]:
         """Pack windows into pages of shelves (level-oriented, order preserving).
 
         Returns the list of pages and the set of windows that are too wide to
@@ -499,7 +496,7 @@ class WindowLayoutHandler:
         """
         gap = int(self.gap)
         force_row_before = force_row_before or set()
-        pages: List[Page] = []
+        pages: list[Page] = []
         fallback: set[object] = set()
 
         current_page: Page = []
@@ -580,20 +577,20 @@ class WindowLayoutHandler:
 
     def _position_pages(
         self,
-        pages: List[Page],
-        window_rects: Dict[object, Rect],
+        pages: list[Page],
+        window_rects: dict[object, Rect],
         work: Rect,
-    ) -> tuple[List[Placement], List[List[object]]]:
+    ) -> tuple[list[Placement], list[list[object]]]:
         """Center each shelf horizontally and each page vertically in the work area."""
-        targets: List[Placement] = []
-        page_layers: List[List[object]] = []
+        targets: list[Placement] = []
+        page_layers: list[list[object]] = []
         gap = int(self.gap)
 
         for page in pages:
             page_height = self._page_height(page, window_rects, work)
             top = int(work.y) + max(0, (int(work.height) - page_height) // 2)
             y = top
-            page_windows: List[object] = []
+            page_windows: list[object] = []
             for shelf in page:
                 shelf_height = self._shelf_height(shelf, window_rects, work)
                 row_width = sum(max(1, int(window_rects[w].width)) for w in shelf) + gap * (len(shelf) - 1)
@@ -611,11 +608,11 @@ class WindowLayoutHandler:
 
     def _solve_layout(
         self,
-        order: List[object],
-        window_rects: Dict[object, Rect],
+        order: list[object],
+        window_rects: dict[object, Rect],
         work: Rect,
-        force_row_before: Optional[set[object]] = None,
-    ) -> tuple[List[Placement], set[object], List[List[object]]]:
+        force_row_before: set[object] | None = None,
+    ) -> tuple[list[Placement], set[object], list[list[object]]]:
         pages, fallback = self._pack_pages(order, window_rects, work, force_row_before)
         targets, page_layers = self._position_pages(pages, window_rects, work)
         return targets, fallback, page_layers
@@ -623,7 +620,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Z-order normalization (deeper pages render behind nearer pages)
     # ------------------------------------------------------------------
-    def _reorder_container(self, container: list, desired: List[object]) -> None:
+    def _reorder_container(self, container: list, desired: list[object]) -> None:
         """Reorder, in place, the slots of ``container`` occupied by ``desired``.
 
         Only positions that currently hold windows from ``desired`` are
@@ -638,14 +635,14 @@ class WindowLayoutHandler:
 
     def _apply_layer_z_order(
         self,
-        page_layers: List[List[object]],
-        demote: Optional[set[object]] = None,
-        promote: Optional[set[object]] = None,
+        page_layers: list[list[object]],
+        demote: set[object] | None = None,
+        promote: set[object] | None = None,
     ) -> None:
         demote = demote or set()
         promote = promote or set()
 
-        desired: List[object] = []
+        desired: list[object] = []
         for page in page_layers:
             desired.extend(page)
 
@@ -662,7 +659,7 @@ class WindowLayoutHandler:
         self._last_solve_layers = [list(page) for page in page_layers]
 
         # Group desired windows by their container and reorder each.
-        containers: List[list] = []
+        containers: list[list] = []
         seen_ids: set[int] = set()
         for window in desired:
             parent = getattr(window, "parent", None)
@@ -681,12 +678,12 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     def _apply_targets(
         self,
-        targets: List[Placement],
-        scene_snapshot: Optional[Dict[str, object]],
+        targets: list[Placement],
+        scene_snapshot: dict[str, object] | None,
         *,
         immediate: bool,
-        immediate_windows: Optional[Iterable[object]] = None,
-        skip_windows: Optional[set[object]] = None,
+        immediate_windows: Iterable[object] | None = None,
+        skip_windows: set[object] | None = None,
     ) -> None:
         duration = 0.0 if immediate else WINDOW_TILING_ANIMATION_DURATION_SECONDS
         immediate_window_set = set(immediate_windows or ())
@@ -699,7 +696,7 @@ class WindowLayoutHandler:
             current = Rect(window.rect)
             if int(clamped_x) != int(current.x) or int(clamped_y) != int(current.y):
                 if duration <= 0.0 or window in immediate_window_set:
-                    setattr(window, "_window_tiling_animating", False)
+                    window._window_tiling_animating = False
                     window.move_by(int(clamped_x) - current.x, int(clamped_y) - current.y)
                 else:
                     self._animate_window_to(window, clamped_x, clamped_y, duration=duration)
@@ -709,13 +706,13 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     def arrange_windows(
         self,
-        newly_visible: Optional[Iterable[object]] = None,
-        raised_windows: Optional[Iterable[object]] = None,
-        demoted_windows: Optional[Iterable[object]] = None,
+        newly_visible: Iterable[object] | None = None,
+        raised_windows: Iterable[object] | None = None,
+        demoted_windows: Iterable[object] | None = None,
         *,
         include_hidden: bool = False,
         immediate: bool = False,
-        immediate_windows: Optional[Iterable[object]] = None,
+        immediate_windows: Iterable[object] | None = None,
         force: bool = False,
         preserve_existing_rows: bool = False,
     ) -> None:
@@ -774,9 +771,9 @@ class WindowLayoutHandler:
         self,
         window: object,
         work: Rect,
-        scene_snapshot: Optional[Dict[str, object]],
+        scene_snapshot: dict[str, object] | None,
         immediate: bool,
-        immediate_windows: Optional[Iterable[object]],
+        immediate_windows: Iterable[object] | None,
     ) -> None:
         target = Rect(0, 0, window.rect.width, window.rect.height)
         target.center = work.center
@@ -784,7 +781,7 @@ class WindowLayoutHandler:
         self._set_window_tiling_target(window, int(clamped_x), int(clamped_y))
         immediate_window_set = set(immediate_windows or ())
         if immediate or window in immediate_window_set:
-            setattr(window, "_window_tiling_animating", False)
+            window._window_tiling_animating = False
             current = Rect(window.rect)
             window.move_by(int(clamped_x) - current.x, int(clamped_y) - current.y)
         else:
@@ -796,8 +793,8 @@ class WindowLayoutHandler:
             )
 
     @staticmethod
-    def _filter_visible(candidates: Optional[Iterable[object]], window_set: set[object]) -> List[object]:
-        result: List[object] = []
+    def _filter_visible(candidates: Iterable[object] | None, window_set: set[object]) -> list[object]:
+        result: list[object] = []
         seen: set[object] = set()
         if candidates is None:
             return result
@@ -817,10 +814,10 @@ class WindowLayoutHandler:
         self,
         moving_window: object,
         drop_point: tuple[int, int],
-        other_windows: List[object],
-        layout_rects: Dict[object, Rect],
-        z_rank: Optional[Dict[object, int]] = None,
-    ) -> tuple[List[object], set[object]]:
+        other_windows: list[object],
+        layout_rects: dict[object, Rect],
+        z_rank: dict[object, int] | None = None,
+    ) -> tuple[list[object], set[object]]:
         """Build a packing plan that inserts ``moving_window`` at the drop slot.
 
         Returns ``(order, force_row_before)``:
@@ -911,7 +908,7 @@ class WindowLayoutHandler:
             force.add(reading_order[index])
         return order, force
 
-    def _drop_z_rank(self, scene_snapshot: Optional[Dict[str, object]]) -> Dict[object, int]:
+    def _drop_z_rank(self, scene_snapshot: dict[str, object] | None) -> dict[object, int]:
         """Map each scene window to its z-order rank (higher = drawn in front)."""
         return {window: index for index, window in enumerate(self._scene_windows(scene_snapshot))}
 
@@ -924,8 +921,8 @@ class WindowLayoutHandler:
         include_hidden: bool = False,
         immediate: bool = False,
         force: bool = False,
-        demoted_windows: Optional[Iterable[object]] = None,
-        promoted_windows: Optional[Iterable[object]] = None,
+        demoted_windows: Iterable[object] | None = None,
+        promoted_windows: Iterable[object] | None = None,
     ) -> None:
         scene_snapshot = self._scene_layout_snapshot()
         windows = self._ordered_windows(include_hidden=bool(include_hidden), snapshot=scene_snapshot)
@@ -1047,13 +1044,13 @@ class WindowLayoutHandler:
 
     @staticmethod
     def _targets_to_rects(
-        targets: List[Placement],
-        window_rects: Dict[object, Rect],
+        targets: list[Placement],
+        window_rects: dict[object, Rect],
         *,
-        exclude: Optional[set[object]] = None,
-    ) -> Dict[object, Rect]:
+        exclude: set[object] | None = None,
+    ) -> dict[object, Rect]:
         exclude = exclude or set()
-        result: Dict[object, Rect] = {}
+        result: dict[object, Rect] = {}
         for window, target_x, target_y in targets:
             if window in exclude:
                 continue
@@ -1096,10 +1093,10 @@ class WindowLayoutHandler:
     def configure(
         self,
         *,
-        gap: Optional[int] = None,
-        padding: Optional[int] = None,
-        avoid_task_panel: Optional[bool] = None,
-        center_on_failure: Optional[bool] = None,
+        gap: int | None = None,
+        padding: int | None = None,
+        avoid_task_panel: bool | None = None,
+        center_on_failure: bool | None = None,
         relayout: bool = True,
     ) -> None:
         if gap is not None:
@@ -1113,7 +1110,7 @@ class WindowLayoutHandler:
         if relayout and self.enabled:
             self.arrange_windows()
 
-    def read_settings(self) -> Dict[str, object]:
+    def read_settings(self) -> dict[str, object]:
         return {
             "enabled": self.enabled,
             "gap": self.gap,

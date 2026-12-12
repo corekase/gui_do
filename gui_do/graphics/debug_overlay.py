@@ -117,9 +117,9 @@ class DebugOverlay:
         self.show_event_log = show_event_log
         self.show_focus = show_focus
         self.show_hover = show_hover
-        self._event_log: Deque[str] = deque(maxlen=int(max_event_log))
-        self._dirty_flash: List[Rect] = []
-        self._font: Optional[pygame.font.Font] = None
+        self._event_log: deque[str] = deque(maxlen=int(max_event_log))
+        self._dirty_flash: list[Rect] = []
+        self._font: pygame.font.Font | None = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -133,7 +133,7 @@ class DebugOverlay:
         """Clear the event log."""
         self._event_log.clear()
 
-    def feed_dirty_rects(self, rects: List[Rect]) -> None:
+    def feed_dirty_rects(self, rects: list[Rect]) -> None:
         """Supply dirty rects to flash for the next draw call."""
         self._dirty_flash = [Rect(r) for r in rects]
 
@@ -149,12 +149,12 @@ class DebugOverlay:
     def draw(
         self,
         surface: Surface,
-        scene: "Optional[Scene]",
+        scene: Scene | None,
         *,
-        focused_id: Optional[str] = None,
-        hovered_id: Optional[str] = None,
+        focused_id: str | None = None,
+        hovered_id: str | None = None,
         fps: float = 0.0,
-        dirty_tracker: "Optional[DirtyRegionTracker]" = None,
+        dirty_tracker: DirtyRegionTracker | None = None,
     ) -> None:
         """Draw the debug overlay onto *surface*.
 
@@ -246,7 +246,7 @@ class DebugOverlay:
     # Internal
     # ------------------------------------------------------------------
 
-    def _get_font(self, theme=None) -> Optional["pygame.font.Font"]:
+    def _get_font(self, theme=None) -> pygame.font.Font | None:
         if self._font is None:
             if theme is not None and hasattr(theme, "fonts"):
                 self._font = theme.fonts.font_instance("debug_overlay.text", size=11)

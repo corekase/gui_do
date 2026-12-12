@@ -64,7 +64,7 @@ class Layer:
     def __init__(
         self,
         name: str,
-        size: Tuple[int, int],
+        size: tuple[int, int],
         z_index: int = 0,
         opacity: float = 1.0,
         visible: bool = True,
@@ -92,7 +92,7 @@ class Layer:
         """The backing :class:`pygame.Surface` for this layer."""
         return self._surface
 
-    def resize(self, new_size: Tuple[int, int]) -> None:
+    def resize(self, new_size: tuple[int, int]) -> None:
         """Replace the backing surface with a new one of *new_size*."""
         prev = self._surface
         self._surface = Surface(new_size, pygame.SRCALPHA)
@@ -109,10 +109,10 @@ class SurfaceCompositor:
         ``(width, height)`` of all layers and the composition target.
     """
 
-    def __init__(self, size: Tuple[int, int]) -> None:
-        self._size: Tuple[int, int] = (int(size[0]), int(size[1]))
-        self._layers: Dict[str, Layer] = {}
-        self._z_sorted: List[Layer] = []   # maintained in z_index order
+    def __init__(self, size: tuple[int, int]) -> None:
+        self._size: tuple[int, int] = (int(size[0]), int(size[1]))
+        self._layers: dict[str, Layer] = {}
+        self._z_sorted: list[Layer] = []   # maintained in z_index order
 
     # ------------------------------------------------------------------
     # Layer management
@@ -162,7 +162,7 @@ class SurfaceCompositor:
         """Return the backing :class:`pygame.Surface` for layer *name*."""
         return self._layers[name].surface
 
-    def layer_names(self) -> List[str]:
+    def layer_names(self) -> list[str]:
         """Return layer names in z-order (lowest z first)."""
         return [layer.name for layer in self._z_sorted]
 
@@ -193,7 +193,7 @@ class SurfaceCompositor:
     # Resize
     # ------------------------------------------------------------------
 
-    def resize(self, new_size: Tuple[int, int]) -> None:
+    def resize(self, new_size: tuple[int, int]) -> None:
         """Resize all layers to *new_size*.  Existing content is lost."""
         self._size = (int(new_size[0]), int(new_size[1]))
         for layer in self._layers.values():
@@ -207,7 +207,7 @@ class SurfaceCompositor:
         self,
         target: Surface,
         *,
-        dirty_rects: Optional[List[Rect]] = None,
+        dirty_rects: list[Rect] | None = None,
     ) -> None:
         """Blit all visible layers onto *target* in z-order.
 
@@ -221,7 +221,7 @@ class SurfaceCompositor:
             Pass ``None`` (default) to blit the full layer unconditionally.
         """
         if dirty_rects:
-            union: Optional[Rect] = dirty_rects[0].copy()
+            union: Rect | None = dirty_rects[0].copy()
             for r in dirty_rects[1:]:
                 union = union.union(r)
         else:

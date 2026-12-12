@@ -37,7 +37,7 @@ class SliderControl(_AxisDragControlBase):
         minimum: float,
         maximum: float,
         value: float,
-        on_change: Optional[ValueChangeCallback[float]] = None,
+        on_change: ValueChangeCallback[float] | None = None,
     ) -> None:
         super().__init__(control_id, rect)
         self.axis = axis
@@ -54,7 +54,7 @@ class SliderControl(_AxisDragControlBase):
         self._handle_visuals_size = None
         self._clamp_value()
 
-    def set_on_change_callback(self, callback: Optional[ValueChangeCallback[float]]) -> Optional[ValueChangeCallback[float]]:
+    def set_on_change_callback(self, callback: ValueChangeCallback[float] | None) -> ValueChangeCallback[float] | None:
         """Update callback at runtime."""
         validate_value_change_callback(callback)
         self.on_change = callback
@@ -164,7 +164,7 @@ class SliderControl(_AxisDragControlBase):
         max_pointer = self.rect.top + travel_span + self._drag_anchor_offset
         return Rect(pointer_pos[0], min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _lock_area_axis_rect(self, app: "GuiApplication", pointer_pos, handle_len: int) -> Optional[Rect]:
+    def _lock_area_axis_rect(self, app: "GuiApplication", pointer_pos, handle_len: int) -> Rect | None:
         if app.lock_area is None:
             return None
         lock = Rect(app.lock_area)
@@ -173,13 +173,11 @@ class SliderControl(_AxisDragControlBase):
             # for the full handle footprint.
             min_pointer = int(lock.left + self._drag_anchor_offset)
             max_pointer = int((lock.right - handle_len) + self._drag_anchor_offset)
-            if max_pointer < min_pointer:
-                max_pointer = min_pointer
+            max_pointer = max(max_pointer, min_pointer)
             return Rect(min_pointer, int(pointer_pos[1]), max(1, (max_pointer - min_pointer) + 1), 1)
         min_pointer = int(lock.top + self._drag_anchor_offset)
         max_pointer = int((lock.bottom - handle_len) + self._drag_anchor_offset)
-        if max_pointer < min_pointer:
-            max_pointer = min_pointer
+        max_pointer = max(max_pointer, min_pointer)
         return Rect(int(pointer_pos[0]), min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
     def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos, handle_len: int) -> None:

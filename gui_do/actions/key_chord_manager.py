@@ -48,7 +48,8 @@ Thread safety: this class is single-threaded and intended to be driven from
 the main event loop.
 """
 from __future__ import annotations
-from typing import List, Sequence, Tuple
+from typing import List, Tuple
+from collections.abc import Sequence
 
 from dataclasses import dataclass
 
@@ -91,7 +92,7 @@ class KeyChord:
         match them on the first keypress alone.
     """
 
-    steps: Tuple[ChordStep, ...]
+    steps: tuple[ChordStep, ...]
 
     def __init__(self, steps: Sequence[ChordStep]) -> None:
         if not steps:
@@ -140,12 +141,12 @@ class KeyChordManager:
         self._timers = timers
         self._timeout_s: float = max(0, int(timeout_ms)) / 1000.0
         # Registered chords — each entry: (chord, action_name)
-        self._chords: List[Tuple[KeyChord, str]] = []
-        self._root_step_index: dict[int, List[Tuple[KeyChord, str]]] = {}
+        self._chords: list[tuple[KeyChord, str]] = []
+        self._root_step_index: dict[int, list[tuple[KeyChord, str]]] = {}
         # Current partial chord state
         self._progress: int = 0          # depth into the chord sequence so far
-        self._active_matches: List[Tuple[KeyChord, str]] = []   # candidate chords
-        self._active_step_index: dict[int, List[Tuple[KeyChord, str]]] = {}
+        self._active_matches: list[tuple[KeyChord, str]] = []   # candidate chords
+        self._active_step_index: dict[int, list[tuple[KeyChord, str]]] = {}
 
         self._timer_id = self._TIMER_ID_PREFIX + str(id(self))
 
@@ -176,7 +177,7 @@ class KeyChordManager:
                     self._reset()
         return len(self._chords) < before
 
-    def registered_chords(self) -> List[KeyChord]:
+    def registered_chords(self) -> list[KeyChord]:
         """Return a list of all registered chords."""
         return [c for c, _ in self._chords]
 
@@ -255,7 +256,7 @@ class KeyChordManager:
     # Internal
     # ------------------------------------------------------------------
 
-    def _matching_candidates(self, event, *, step: int) -> List[Tuple[KeyChord, str]]:
+    def _matching_candidates(self, event, *, step: int) -> list[tuple[KeyChord, str]]:
         """Return chords that match *event* at *step* from the current active matches."""
         if step > 0:
             pool = self._active_step_index.get(int(event.key), ())
@@ -289,14 +290,14 @@ class KeyChordManager:
         self._timers.add_once(self._timer_id, self._timeout_s, self._reset)
 
     def _rebuild_root_step_index(self) -> None:
-        index: dict[int, List[Tuple[KeyChord, str]]] = {}
+        index: dict[int, list[tuple[KeyChord, str]]] = {}
         for chord, action_name in self._chords:
             key = int(chord[0].key)
             index.setdefault(key, []).append((chord, action_name))
         self._root_step_index = index
 
     def _rebuild_active_step_index(self) -> None:
-        index: dict[int, List[Tuple[KeyChord, str]]] = {}
+        index: dict[int, list[tuple[KeyChord, str]]] = {}
         for chord, action_name in self._active_matches:
             if self._progress >= len(chord):
                 continue
@@ -304,7 +305,7 @@ class KeyChordManager:
             index.setdefault(key, []).append((chord, action_name))
         self._active_step_index = index
 
-    def _set_active_matches(self, matches: List[Tuple[KeyChord, str]], *, progress: int) -> None:
+    def _set_active_matches(self, matches: list[tuple[KeyChord, str]], *, progress: int) -> None:
         self._active_matches = matches
         self._progress = int(progress)
         self._rebuild_active_step_index()

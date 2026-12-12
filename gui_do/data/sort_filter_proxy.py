@@ -39,7 +39,8 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Optional, List
+from typing import Any, Optional, List
+from collections.abc import Callable
 
 
 class SortFilterProxySource:
@@ -56,12 +57,12 @@ class SortFilterProxySource:
 
     def __init__(self, source: Any) -> None:
         self._source = source
-        self._filter: Optional[Callable[[Any], bool]] = None
-        self._sort_key: Optional[Callable[[Any], Any]] = None
+        self._filter: Callable[[Any], bool] | None = None
+        self._sort_key: Callable[[Any], Any] | None = None
         self._sort_reverse: bool = False
-        self._visible: List[int] = []           # indices into raw source
+        self._visible: list[int] = []           # indices into raw source
         self._dirty: bool = True
-        self._subscribers: List[Callable[[], None]] = []
+        self._subscribers: list[Callable[[], None]] = []
         # Cache dispatch callables once so _raw_count/_source_item_at avoid
         # per-call hasattr lookups during _recompute().
         self._fn_raw_count = source.item_count if hasattr(source, "item_count") else lambda: len(source)
@@ -72,7 +73,7 @@ class SortFilterProxySource:
     # Configuration
     # ------------------------------------------------------------------
 
-    def set_filter(self, predicate: Optional[Callable[[Any], bool]]) -> None:
+    def set_filter(self, predicate: Callable[[Any], bool] | None) -> None:
         """Set or clear the filter predicate.
 
         *predicate* receives each raw item and must return ``True`` to include it.
@@ -83,7 +84,7 @@ class SortFilterProxySource:
 
     def set_sort_key(
         self,
-        key_fn: Optional[Callable[[Any], Any]],
+        key_fn: Callable[[Any], Any] | None,
         *,
         reverse: bool = False,
     ) -> None:

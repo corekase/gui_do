@@ -55,18 +55,18 @@ class SceneSpatialIndex:
     def __init__(self, cell_size: int = 64) -> None:
         self._cell_size = max(1, int(cell_size))
         # cell (col, row) -> list of node control_ids (in insertion/BFS order)
-        self._cells: Dict[Tuple[int, int], List[str]] = defaultdict(list)
+        self._cells: dict[tuple[int, int], list[str]] = defaultdict(list)
         # control_id -> node reference
-        self._nodes: Dict[str, object] = {}
+        self._nodes: dict[str, object] = {}
         # control_id -> set of cells it occupies
-        self._node_cells: Dict[str, List[Tuple[int, int]]] = {}
+        self._node_cells: dict[str, list[tuple[int, int]]] = {}
         # Monotonically increasing counter — assigned to each new node as a
         # stable sort key.  Stale values after removal still give correct
         # relative ordering since removed nodes no longer appear in _nodes.
         self._insert_counter: int = 0
         # control_id -> insertion-order index; used as sort key in queries so
         # we can iterate only the candidate set instead of all nodes.
-        self._order_index: Dict[str, int] = {}
+        self._order_index: dict[str, int] = {}
 
     # ------------------------------------------------------------------
     # Build / rebuild
@@ -81,7 +81,7 @@ class SceneSpatialIndex:
         self.clear()
         if scene is None:
             return
-        for node in scene._walk_nodes():   # noqa: SLF001
+        for node in scene._walk_nodes():
             self._insert(node)
 
     def clear(self) -> None:
@@ -160,7 +160,7 @@ class SceneSpatialIndex:
         """
         r = Rect(rect)
         touched_cells = self._cells_for_rect(r)
-        candidate_set: Dict[str, None] = {}
+        candidate_set: dict[str, None] = {}
         for cell in touched_cells:
             for cid in self._cells.get(cell, []):
                 candidate_set[cid] = None
@@ -168,7 +168,7 @@ class SceneSpatialIndex:
             return []
         order_index = self._order_index
         results = []
-        for cid in candidate_set.keys():
+        for cid in candidate_set:
             node = self._nodes.get(cid)
             if node is None:
                 continue
@@ -205,17 +205,17 @@ class SceneSpatialIndex:
     def _node_visible(self, node: object) -> bool:
         return getattr(node, "visible", True) and getattr(node, "enabled", True)
 
-    def _cell_for(self, x: int, y: int) -> Tuple[int, int]:
+    def _cell_for(self, x: int, y: int) -> tuple[int, int]:
         cs = self._cell_size
         return (int(x) // cs, int(y) // cs)
 
-    def _cells_for_rect(self, r: Rect) -> List[Tuple[int, int]]:
+    def _cells_for_rect(self, r: Rect) -> list[tuple[int, int]]:
         cs = self._cell_size
         col_min = r.left // cs
         col_max = max(col_min, (r.right - 1) // cs)
         row_min = r.top // cs
         row_max = max(row_min, (r.bottom - 1) // cs)
-        result: List[Tuple[int, int]] = []
+        result: list[tuple[int, int]] = []
         for col in range(col_min, col_max + 1):
             for row in range(row_min, row_max + 1):
                 result.append((col, row))

@@ -1,7 +1,8 @@
 """ChipInputControl — multi-value tag input with add/remove chip affordances."""
 from __future__ import annotations
 
-from typing import Callable, Optional, TYPE_CHECKING, List
+from typing import Optional, TYPE_CHECKING, List
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -54,15 +55,15 @@ class ChipInputControl(UiNode):
         self,
         control_id: str,
         rect: Rect,
-        values: Optional[List[str]] = None,
+        values: list[str] | None = None,
         placeholder: str = "Add…",
         max_values: int = 20,
-        separator_keys: Optional[List[int]] = None,
-        on_change: Optional[Callable[[List[str]], None]] = None,
+        separator_keys: list[int] | None = None,
+        on_change: Callable[[list[str]], None] | None = None,
         font_role: str = "body",
     ) -> None:
         super().__init__(control_id, rect)
-        self._values: List[str] = list(values or [])
+        self._values: list[str] = list(values or [])
         self._placeholder = placeholder
         self._max_values = max(1, int(max_values))
         self._separator_keys = separator_keys or [pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_COMMA]
@@ -75,7 +76,7 @@ class ChipInputControl(UiNode):
         self._cursor_visible = True
         self._cursor_timer = 0.0
         # Track per-chip close-button rects (rebuilt on draw)
-        self._chip_close_rects: List[Optional[Rect]] = []
+        self._chip_close_rects: list[Rect | None] = []
         self.tab_index = 0
 
     # ------------------------------------------------------------------
@@ -83,10 +84,10 @@ class ChipInputControl(UiNode):
     # ------------------------------------------------------------------
 
     @property
-    def values(self) -> List[str]:
+    def values(self) -> list[str]:
         return list(self._values)
 
-    def set_values(self, values: List[str]) -> None:
+    def set_values(self, values: list[str]) -> None:
         self._values = list(values)
         self._chip_close_rects = []
         self.invalidate()
@@ -161,7 +162,7 @@ class ChipInputControl(UiNode):
             self._cursor_visible = not self._cursor_visible
             self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -229,7 +230,7 @@ class ChipInputControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
         chip_font_size = fonts.scaled_size(_FONT_SCALE)

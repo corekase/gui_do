@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Callable, Optional, TYPE_CHECKING, Any, Dict, List
+from typing import Optional, TYPE_CHECKING, Any, Dict, List
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -43,7 +44,7 @@ class ListViewControl(_VirtualizedScrollListBase):
         self,
         control_id: str,
         rect: Rect,
-        items: Optional[List[ListItem]] = None,
+        items: list[ListItem] | None = None,
         *,
         row_height: int = 28,
         selected_index: int = -1,
@@ -53,18 +54,18 @@ class ListViewControl(_VirtualizedScrollListBase):
         font_role: str = "medium",
     ) -> None:
         super().__init__(control_id, rect)
-        self._items: List[ListItem] = list(items) if items else []
+        self._items: list[ListItem] = list(items) if items else []
         self._row_height: int = max(8, int(row_height))
         self._on_select: SelectCallback = on_select
         self._multi_select: bool = bool(multi_select)
         self._show_scrollbar: bool = bool(show_scrollbar)
         self._font_role: str = font_role
-        self._selected_indices: List[int] = []
+        self._selected_indices: list[int] = []
         self._selected_set: set = set()
         self._hovered_index: int = -1
         self.tab_index = 0
         self._draw_font_role: str = "list_view.row"
-        self._text_cache: OrderedDict[tuple, "pygame.Surface"] = OrderedDict()
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
 
         if 0 <= selected_index < len(self._items):
             self._selected_indices = [selected_index]
@@ -77,7 +78,7 @@ class ListViewControl(_VirtualizedScrollListBase):
     # ------------------------------------------------------------------
 
     @property
-    def items(self) -> List[ListItem]:
+    def items(self) -> list[ListItem]:
         return list(self._items)
 
     @property
@@ -94,11 +95,11 @@ class ListViewControl(_VirtualizedScrollListBase):
         self.invalidate()
 
     @property
-    def selected_indices(self) -> List[int]:
+    def selected_indices(self) -> list[int]:
         return list(self._selected_indices)
 
     @property
-    def selected_item(self) -> Optional[ListItem]:
+    def selected_item(self) -> ListItem | None:
         idx = self.selected_index
         if 0 <= idx < len(self._items):
             return self._items[idx]
@@ -112,14 +113,14 @@ class ListViewControl(_VirtualizedScrollListBase):
     # Mutation API
     # ------------------------------------------------------------------
 
-    def set_items(self, items: List[ListItem]) -> None:
+    def set_items(self, items: list[ListItem]) -> None:
         self._items = list(items)
         self._selected_indices = []
         self._ensure_selection_invariant()
         self._scroll_offset = 0
         self.invalidate()
 
-    def set_collection_view(self, cv: "CollectionView | None") -> None:
+    def set_collection_view(self, cv: CollectionView | None) -> None:
         """Populate the list from a :class:`~gui_do.core.collection_view.CollectionView`.
 
         Converts each item in *cv* to a :class:`ListItem` if it is not already
@@ -138,7 +139,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             except TypeError:
                 return ("i", id(value))
 
-        reusable: Dict[tuple[str, Any], List[ListItem]] = {}
+        reusable: dict[tuple[str, Any], list[ListItem]] = {}
         for existing in old_items:
             key = _value_key(existing.value)
             reusable.setdefault(key, []).append(existing)
@@ -149,7 +150,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             if 0 <= idx < len(old_items)
         }
 
-        converted: List[ListItem] = []
+        converted: list[ListItem] = []
         for item in cv.iter_items():
             if isinstance(item, ListItem):
                 converted.append(item)
@@ -177,8 +178,8 @@ class ListViewControl(_VirtualizedScrollListBase):
 
     def bind_collection_view(
         self,
-        cv: "CollectionView",
-        on_refresh: Optional[Callable[[], None]] = None,
+        cv: CollectionView,
+        on_refresh: Callable[[], None] | None = None,
     ) -> Callable[[], None]:
         """Subscribe to *cv* so this control auto-updates whenever *cv* refreshes.
 
@@ -313,7 +314,7 @@ class ListViewControl(_VirtualizedScrollListBase):
     def _content_height(self) -> int:
         return len(self._items) * self._row_height
 
-    def preferred_size(self, available_width: int = -1, available_height: int = -1) -> "tuple[int, int]":  # type: ignore[override]
+    def preferred_size(self, available_width: int = -1, available_height: int = -1) -> tuple[int, int]:  # type: ignore[override]
         """Return preferred size as (available_width, content_height clamped to available).
 
         Useful for auto-sizing list views inside scroll containers or dialogs.
@@ -348,14 +349,14 @@ class ListViewControl(_VirtualizedScrollListBase):
             width -= _SCROLLBAR_WIDTH
         return Rect(self.rect.x, self.rect.y, max(1, width), self.rect.height)
 
-    def _scrollbar_rect(self) -> Optional[Rect]:
+    def _scrollbar_rect(self) -> Rect | None:
         if not self._show_scrollbar:
             return None
         if self._content_height() <= self._viewport_height():
             return None
         return Rect(self.rect.right - _SCROLLBAR_WIDTH, self.rect.y, _SCROLLBAR_WIDTH, self.rect.height)
 
-    def _scrollbar_handle_rect(self) -> Optional[Rect]:
+    def _scrollbar_handle_rect(self) -> Rect | None:
         sb_rect = self._scrollbar_rect()
         if sb_rect is None:
             return None
@@ -370,7 +371,7 @@ class ListViewControl(_VirtualizedScrollListBase):
         """Return item index at pixel y (relative to control top)."""
         return (y + self._scroll_offset) // self._row_height
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> "pygame.Surface":
+    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         surface = self._text_cache.get(cache_key)
         if surface is not None:
             self._text_cache.move_to_end(cache_key)
@@ -394,7 +395,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             self._hovered_index = -1
             self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -524,7 +525,7 @@ class ListViewControl(_VirtualizedScrollListBase):
         if not self._items:
             return False
         current = self.selected_index
-        new_idx: Optional[int] = None
+        new_idx: int | None = None
         if key == pygame.K_UP:
             new_idx = max(0, current - 1) if current > 0 else 0
         elif key == pygame.K_DOWN:
@@ -535,10 +536,10 @@ class ListViewControl(_VirtualizedScrollListBase):
             new_idx = len(self._items) - 1
         elif key == pygame.K_PAGEUP:
             rows = max(1, self._viewport_height() // self._row_height)
-            new_idx = max(0, (current if current >= 0 else 0) - rows)
+            new_idx = max(0, (max(current, 0)) - rows)
         elif key == pygame.K_PAGEDOWN:
             rows = max(1, self._viewport_height() // self._row_height)
-            new_idx = min(len(self._items) - 1, (current if current >= 0 else 0) + rows)
+            new_idx = min(len(self._items) - 1, (max(current, 0)) + rows)
         elif key == pygame.K_SPACE and self._multi_select and current >= 0:
             self._toggle_or_select(current)
             return True
@@ -547,7 +548,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             return True
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
@@ -586,10 +587,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             row_rect = Rect(content_rect.x, row_y, content_rect.width, self._row_height)
 
             # Draw hover highlight if this row is hovered (only one row at a time)
-            if i == self._hovered_index:
-                pygame.draw.rect(surface, theme.highlight, row_rect)
-            # Draw selection highlight (but not if hovered)
-            elif i in self._selected_set:
+            if i == self._hovered_index or i in self._selected_set:
                 pygame.draw.rect(surface, theme.highlight, row_rect)
 
             text_color = theme.text

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Optional
+from collections.abc import Callable
 
 from ..telemetry.telemetry import telemetry_collector
 
@@ -14,7 +15,7 @@ EventHandler = Callable[[object], None]
 class Subscription:
     topic: str
     handler: EventHandler
-    scope: Optional[str]
+    scope: str | None
 
 
 class EventBus:
@@ -144,7 +145,7 @@ class EventBus:
 
         collector = telemetry_collector()
         # Fast path: skip all span/metadata overhead when telemetry is off.
-        if not collector._enabled:  # noqa: SLF001 — intentional lock-free check
+        if not collector._enabled:
             if unscoped and scoped:
                 for sub in unscoped:
                     sub.handler(payload)

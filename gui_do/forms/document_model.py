@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
+from typing import Any, Dict, Optional, TYPE_CHECKING
+from collections.abc import Callable
 
 if TYPE_CHECKING:
     from .command_history import CommandHistory
@@ -19,8 +20,8 @@ class DocumentModel:
 
     document_id: str
     content: Any = None
-    path: Optional[Path] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    path: Path | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
     revision: int = 0
     saved_revision: int = 0
 
@@ -40,7 +41,7 @@ class DocumentModel:
             self.path = Path(path)
         self.saved_revision = self.revision
 
-    def save(self, path: str | Path | None = None, *, saver: Optional[DocumentSaver] = None) -> Path:
+    def save(self, path: str | Path | None = None, *, saver: DocumentSaver | None = None) -> Path:
         target = self.path if path is None else Path(path)
         if target is None:
             raise ValueError("Document save requires a path")
@@ -52,7 +53,7 @@ class DocumentModel:
         self.saved_revision = self.revision
         return self.path
 
-    def load(self, path: str | Path, *, loader: Optional[DocumentLoader] = None) -> Any:
+    def load(self, path: str | Path, *, loader: DocumentLoader | None = None) -> Any:
         target = Path(path)
         if loader is None:
             loaded = target.read_text(encoding="utf-8")
@@ -64,7 +65,7 @@ class DocumentModel:
         self.saved_revision = self.revision
         return loaded
 
-    def snapshot(self) -> Dict[str, Any]:
+    def snapshot(self) -> dict[str, Any]:
         return {
             "document_id": self.document_id,
             "content": self.content,
@@ -74,7 +75,7 @@ class DocumentModel:
             "saved_revision": self.saved_revision,
         }
 
-    def restore(self, snapshot: Dict[str, Any]) -> None:
+    def restore(self, snapshot: dict[str, Any]) -> None:
         self.document_id = str(snapshot.get("document_id", self.document_id))
         self.content = snapshot.get("content")
         path_value = snapshot.get("path")
@@ -87,7 +88,7 @@ class DocumentModel:
     # History binding
     # ------------------------------------------------------------------
 
-    def bind_history(self, history: "CommandHistory") -> "Callable[[], None]":
+    def bind_history(self, history: CommandHistory) -> Callable[[], None]:
         """Subscribe to *history* so that commands auto-mark this document dirty.
 
         - Any ``'push'`` event increments the document revision (marks dirty).

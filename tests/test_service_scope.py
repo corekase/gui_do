@@ -77,7 +77,7 @@ class TestServiceScope(unittest.TestCase):
                 called.append(True)
 
         scope = ServiceScope()
-        svc_key: ServiceKey["Svc"] = ServiceKey("svc")
+        svc_key: ServiceKey[Svc] = ServiceKey("svc")
         scope.bind(svc_key, Svc())
         scope.dispose()
         self.assertEqual(called, [True])
@@ -90,7 +90,7 @@ class TestServiceScope(unittest.TestCase):
                 called.append(True)
 
         scope = ServiceScope()
-        svc_key: ServiceKey["Svc"] = ServiceKey("svc2")
+        svc_key: ServiceKey[Svc] = ServiceKey("svc2")
         scope.bind(svc_key, Svc(), owned=False)
         scope.dispose()
         self.assertEqual(called, [])

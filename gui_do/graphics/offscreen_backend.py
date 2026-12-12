@@ -98,19 +98,19 @@ class RenderTarget(Protocol):
         ...
 
     @property
-    def size(self) -> Tuple[int, int]:
+    def size(self) -> tuple[int, int]:
         """Width and height of the render target."""
         ...
 
-    def fill(self, color: Tuple[int, int, int], rect: Optional[Rect] = None) -> None:
+    def fill(self, color: tuple[int, int, int], rect: Rect | None = None) -> None:
         """Fill *rect* (or the entire target) with *color*."""
         ...
 
     def blit(
         self,
         source: Surface,
-        dest: Tuple[int, int],
-        area: Optional[Rect] = None,
+        dest: tuple[int, int],
+        area: Rect | None = None,
     ) -> Rect:
         """Blit *source* onto this target at *dest*."""
         ...
@@ -142,10 +142,10 @@ class LiveRenderTarget:
         return self._surface
 
     @property
-    def size(self) -> Tuple[int, int]:
+    def size(self) -> tuple[int, int]:
         return self._surface.get_size()
 
-    def fill(self, color: Tuple[int, int, int], rect: Optional[Rect] = None) -> None:
+    def fill(self, color: tuple[int, int, int], rect: Rect | None = None) -> None:
         if rect is not None:
             self._surface.fill(color, rect)
         else:
@@ -154,8 +154,8 @@ class LiveRenderTarget:
     def blit(
         self,
         source: Surface,
-        dest: Tuple[int, int],
-        area: Optional[Rect] = None,
+        dest: tuple[int, int],
+        area: Rect | None = None,
     ) -> Rect:
         if area is not None:
             return self._surface.blit(source, dest, area)
@@ -192,10 +192,10 @@ class OffscreenRenderTarget:
         return self._surface
 
     @property
-    def size(self) -> Tuple[int, int]:
+    def size(self) -> tuple[int, int]:
         return self._surface.get_size()
 
-    def fill(self, color: Tuple[int, int, int], rect: Optional[Rect] = None) -> None:
+    def fill(self, color: tuple[int, int, int], rect: Rect | None = None) -> None:
         if rect is not None:
             self._surface.fill(color, rect)
         else:
@@ -204,8 +204,8 @@ class OffscreenRenderTarget:
     def blit(
         self,
         source: Surface,
-        dest: Tuple[int, int],
-        area: Optional[Rect] = None,
+        dest: tuple[int, int],
+        area: Rect | None = None,
     ) -> Rect:
         if area is not None:
             return self._surface.blit(source, dest, area)
@@ -227,7 +227,7 @@ class OffscreenRenderTarget:
         pygame.image.save(self._surface, buf, "png")
         return buf.getvalue()
 
-    def get_at(self, pos: Tuple[int, int]) -> Tuple[int, int, int, int]:
+    def get_at(self, pos: tuple[int, int]) -> tuple[int, int, int, int]:
         """Return the RGBA color of the pixel at *pos* (for test assertions)."""
         return self._surface.get_at(pos)
 
@@ -237,7 +237,7 @@ class OffscreenRenderTarget:
 # ---------------------------------------------------------------------------
 
 
-def create_render_target(width: int, height: int) -> "LiveRenderTarget | OffscreenRenderTarget":
+def create_render_target(width: int, height: int) -> LiveRenderTarget | OffscreenRenderTarget:
     """Return a :class:`LiveRenderTarget` if the display is initialised, else :class:`OffscreenRenderTarget`.
 
     Parameters

@@ -65,11 +65,11 @@ class HierarchicalStateMachine(StateMachine):
     def __init__(self, initial_state: str) -> None:
         super().__init__(initial_state)
         # state_name -> sub-machine
-        self._composites: Dict[str, StateMachine] = {}
+        self._composites: dict[str, StateMachine] = {}
         # state_name -> last active sub-state (for history composites)
-        self._history_state: Dict[str, str] = {}
+        self._history_state: dict[str, str] = {}
         # state_name -> parallel region list
-        self._parallel_regions: Dict[str, List[StateMachine]] = {}
+        self._parallel_regions: dict[str, list[StateMachine]] = {}
 
     # ------------------------------------------------------------------
     # Composite state registration
@@ -127,7 +127,7 @@ class HierarchicalStateMachine(StateMachine):
     def add_parallel(
         self,
         state_name: str,
-        regions: List[StateMachine],
+        regions: list[StateMachine],
     ) -> None:
         """Register *state_name* as a parallel state with independent *regions*.
 
@@ -150,11 +150,11 @@ class HierarchicalStateMachine(StateMachine):
     # Sub-machine queries
     # ------------------------------------------------------------------
 
-    def sub_machine(self, state_name: str) -> Optional[StateMachine]:
+    def sub_machine(self, state_name: str) -> StateMachine | None:
         """Return the sub-machine for a composite/history state, or ``None``."""
         return self._composites.get(str(state_name))
 
-    def sub_current(self, state_name: str) -> Optional[str]:
+    def sub_current(self, state_name: str) -> str | None:
         """Return the current sub-state of a composite/history state, or ``None``."""
         sub = self._composites.get(str(state_name))
         return sub.current.value if sub is not None else None
@@ -170,11 +170,11 @@ class HierarchicalStateMachine(StateMachine):
             return False
         return sub.trigger(event)
 
-    def parallel_regions(self, state_name: str) -> List[StateMachine]:
+    def parallel_regions(self, state_name: str) -> list[StateMachine]:
         """Return the parallel regions for *state_name*, or an empty list."""
         return list(self._parallel_regions.get(str(state_name), []))
 
-    def trigger_parallel(self, state_name: str, event: str) -> List[bool]:
+    def trigger_parallel(self, state_name: str, event: str) -> list[bool]:
         """Fire *event* in all parallel regions of *state_name*.
 
         Returns a list of bools, one per region, indicating whether each

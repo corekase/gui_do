@@ -224,7 +224,6 @@ class TestValidationPipeline(unittest.TestCase):
         ctx_received = {}
         def _fn(val, ctx):
             ctx_received.update(ctx)
-            return None
         p = ValidationPipeline([DependentValidator(_fn)])
         p.validate("x", context={"user": "alice"})
         self.assertEqual({"user": "alice"}, ctx_received)

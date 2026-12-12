@@ -212,7 +212,7 @@ class MandelbrotFeature(RoutedFeature):
     # Status helpers
     # ------------------------------------------------------------------
 
-    def _publish_status(self, kind: str, detail: Optional[str] = None) -> None:
+    def _publish_status(self, kind: str, detail: str | None = None) -> None:
         publish_status_helper(self, kind, detail)
 
     def _on_status_event(self, payload) -> None:

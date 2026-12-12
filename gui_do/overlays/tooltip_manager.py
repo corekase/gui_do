@@ -47,7 +47,7 @@ class TooltipHandle:
     """Returned by :meth:`TooltipManager.register`.  Call :meth:`unregister`
     to remove the tooltip when the owning control is destroyed."""
 
-    def __init__(self, node_id: str, manager: "TooltipManager") -> None:
+    def __init__(self, node_id: str, manager: TooltipManager) -> None:
         self._node_id = node_id
         self._manager = manager
 
@@ -92,10 +92,10 @@ class TooltipManager:
     ) -> None:
         self._default_delay_ms = max(0, int(default_delay_ms))
         self._dismiss_ms = max(0, int(dismiss_ms))
-        self._records: Dict[str, _TooltipRecord] = {}
-        self._hover_node_id: Optional[str] = None
+        self._records: dict[str, _TooltipRecord] = {}
+        self._hover_node_id: str | None = None
         self._elapsed_ms: float = 0.0
-        self._visible_id: Optional[str] = None
+        self._visible_id: str | None = None
         self._visible_elapsed_ms: float = 0.0
 
     # ------------------------------------------------------------------
@@ -107,7 +107,7 @@ class TooltipManager:
         node: Any,
         text: str,
         *,
-        delay_ms: Optional[int] = None,
+        delay_ms: int | None = None,
     ) -> TooltipHandle:
         """Register *node* to display *text* as a tooltip on hover.
 
@@ -148,7 +148,7 @@ class TooltipManager:
     # Update
     # ------------------------------------------------------------------
 
-    def update(self, dt_seconds: float, hovered_node_id: Optional[str]) -> None:
+    def update(self, dt_seconds: float, hovered_node_id: str | None) -> None:
         """Advance hover and dismiss timers.
 
         Call once per frame with the currently hovered node id (``None`` when
@@ -195,7 +195,7 @@ class TooltipManager:
         return self._visible_id is not None
 
     @property
-    def visible_text(self) -> Optional[str]:
+    def visible_text(self) -> str | None:
         """The text of the currently visible tooltip, or ``None``."""
         if self._visible_id is None:
             return None
@@ -203,7 +203,7 @@ class TooltipManager:
         return record.text if record is not None else None
 
     @property
-    def visible_node_id(self) -> Optional[str]:
+    def visible_node_id(self) -> str | None:
         """The ``control_id`` of the node whose tooltip is currently shown."""
         return self._visible_id
 
@@ -214,8 +214,8 @@ class TooltipManager:
     def draw(
         self,
         surface: Any,
-        pointer_pos: Tuple[int, int],
-        theme: "ColorTheme",
+        pointer_pos: tuple[int, int],
+        theme: ColorTheme,
     ) -> None:
         """Render the active tooltip near *pointer_pos* on *surface*.
 

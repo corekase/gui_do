@@ -4,7 +4,8 @@ from pathlib import Path
 from dataclasses import replace
 import os
 from time import perf_counter
-from typing import Callable, Optional
+from typing import Optional
+from collections.abc import Callable
 from pygame import Rect
 
 from ..events.gui_event import EventType
@@ -111,9 +112,9 @@ class GuiApplication:
         self._lock_point_last_raw_pos = None
         self._cursor_assets = {}
         self._active_cursor_name = None
-        self._screen_preamble: Optional[Callable[[], None]] = None
-        self._screen_event_handler: Optional[Callable[[object], bool]] = None
-        self._screen_postamble: Optional[Callable[[], None]] = None
+        self._screen_preamble: Callable[[], None] | None = None
+        self._screen_event_handler: Callable[[object], bool] | None = None
+        self._screen_postamble: Callable[[], None] | None = None
         self._screen_lifecycle_base = _ScreenLifecycleEntry()
         self._screen_lifecycle_layers: list[_ScreenLifecycleEntry] = []
         self._screen_lifecycle_next_layer_id = 1
@@ -123,12 +124,12 @@ class GuiApplication:
         self._init_cursor_system()
         self.configure_first_frame_profiling(enabled=os.getenv("GUI_DO_PROFILE_FIRST_OPEN", "").strip().lower() in {"1", "true", "yes", "on"})
         self._sync_scene_scheduler_activity(self._active_scene_name)
-        self._dialogs: Optional[DialogManager] = None
+        self._dialogs: DialogManager | None = None
         self._startup_scene_prewarm_jobs: deque[tuple[str, bool]] = deque()
         self._startup_scene_prewarm_job_keys: set[str] = set()
-        self._scene_deferred_prewarm_jobs: dict[str, deque[tuple[str, Callable[[pygame.Surface, "ColorTheme"], None]]]] = {}
+        self._scene_deferred_prewarm_jobs: dict[str, deque[tuple[str, Callable[[pygame.Surface, ColorTheme], None]]]] = {}
         self._scene_deferred_prewarm_job_keys: dict[str, set[str]] = {}
-        self._deferred_prewarm_surface: Optional[pygame.Surface] = None
+        self._deferred_prewarm_surface: pygame.Surface | None = None
         self._deferred_prewarm_surface_size: tuple[int, int] = (0, 0)
         self._startup_prewarm_overlay_armed = True
         self._startup_prewarm_overlay_started = False
@@ -242,7 +243,7 @@ class GuiApplication:
             fill_rect = Rect(inner.left, inner.top, fill_width, inner.height)
             pygame.draw.rect(surface, theme.highlight, fill_rect, border_radius=5)
 
-    def queue_scene_prewarm(self, scene_name: Optional[str] = None, *, force: bool = False) -> bool:
+    def queue_scene_prewarm(self, scene_name: str | None = None, *, force: bool = False) -> bool:
         target_scene = self._active_scene_name if scene_name is None else str(scene_name)
         self._ensure_startup_prewarm_state()
         self._ensure_startup_prewarm_overlay_state()
@@ -253,7 +254,7 @@ class GuiApplication:
         self._startup_prewarm_total_steps += 1
         return True
 
-    def _run_startup_scene_prewarm_jobs(self, *, max_steps: Optional[int] = None) -> int:
+    def _run_startup_scene_prewarm_jobs(self, *, max_steps: int | None = None) -> int:
         self._ensure_startup_prewarm_state()
         self._ensure_startup_prewarm_overlay_state()
         if not self._startup_scene_prewarm_jobs:
@@ -303,8 +304,8 @@ class GuiApplication:
         surface: pygame.Surface,
         theme: "ColorTheme",
         *,
-        budget_ms: Optional[float] = None,
-        max_steps: Optional[int] = None,
+        budget_ms: float | None = None,
+        max_steps: int | None = None,
     ) -> int:
         self._ensure_deferred_prewarm_state()
         self._ensure_startup_prewarm_overlay_state()
@@ -447,14 +448,14 @@ class GuiApplication:
             self._dialogs = DialogManager(self)
         return self._dialogs
 
-    def add(self, node, scene_name: Optional[str] = None):
+    def add(self, node, scene_name: str | None = None):
         """Add a root node to the application scene."""
         target_scene = self.scene if scene_name is None else self._scene_runtime(scene_name).scene
         self._normalize_scene_chrome_node(node, target_scene)
         self._validate_window_size_for_scene(node, scene_name=scene_name)
         return target_scene.add(node)
 
-    def _validate_window_size_for_scene(self, node, *, scene_name: Optional[str] = None) -> None:
+    def _validate_window_size_for_scene(self, node, *, scene_name: str | None = None) -> None:
         if not bool(getattr(node, "is_window", lambda: False)()):
             return
         rect = getattr(node, "rect", None)
@@ -539,14 +540,14 @@ class GuiApplication:
                 )
             )
 
-    def scene_menu_bar_height(self, scene_name: Optional[str] = None) -> int:
+    def scene_menu_bar_height(self, scene_name: str | None = None) -> int:
         target_scene = self.scene if scene_name is None else self._scene_runtime(scene_name).scene
         menu_bar = self._scene_menu_bar_node(target_scene)
         if menu_bar is None or not menu_bar.visible or not menu_bar.enabled:
             return 0
         return max(0, int(menu_bar.rect.height))
 
-    def scene_task_panel_height(self, scene_name: Optional[str] = None) -> int:
+    def scene_task_panel_height(self, scene_name: str | None = None) -> int:
         target_scene = self.scene if scene_name is None else self._scene_runtime(scene_name).scene
         task_panel = self._scene_task_panel_node(target_scene)
         if task_panel is None or not task_panel.visible or not task_panel.enabled:
@@ -556,7 +557,7 @@ class GuiApplication:
             return max(0, int(reserved_height()))
         return max(0, int(task_panel.rect.height))
 
-    def bounded_area_rect(self, scene_name: Optional[str] = None) -> Rect:
+    def bounded_area_rect(self, scene_name: str | None = None) -> Rect:
         """Return full-width screen area excluding scene menu/task panel chrome."""
         screen_rect = self.surface.get_rect()
         top_reserved = self.scene_menu_bar_height(scene_name)
@@ -570,7 +571,7 @@ class GuiApplication:
         label.font_size = int(size)
         return label
 
-    def create_scene(self, name: str, *, pretty_name: Optional[str] = None) -> Scene:
+    def create_scene(self, name: str, *, pretty_name: str | None = None) -> Scene:
         runtime = self._scene_runtime(name)
         if pretty_name is not None:
             normalized = str(pretty_name).strip()
@@ -790,13 +791,13 @@ class GuiApplication:
             after = set(scheduler.read_suspended())
             auto_suspended.update(after.difference(before))
 
-    def set_pristine(self, source, scene_name: Optional[str] = None) -> None:
+    def set_pristine(self, source, scene_name: str | None = None) -> None:
         runtime = self._scenes[self._active_scene_name] if scene_name is None else self._scene_runtime(scene_name)
         runtime.screen_pristine = load_pristine_surface(source)
         runtime.screen_pristine_scaled = None
         runtime.screen_pristine_scaled_size = (0, 0)
 
-    def restore_pristine(self, scene_name: Optional[str] = None, surface: Optional[pygame.Surface] = None) -> bool:
+    def restore_pristine(self, scene_name: str | None = None, surface: pygame.Surface | None = None) -> bool:
         runtime = self._scenes[self._active_scene_name] if scene_name is None else self._scene_runtime(scene_name)
         pristine = runtime.screen_pristine
         if pristine is None:
@@ -830,7 +831,7 @@ class GuiApplication:
         *,
         enabled: bool,
         min_ms: float = 0.25,
-        logger: Optional[Callable[[str], None]] = None,
+        logger: Callable[[str], None] | None = None,
     ) -> None:
         """Enable or disable first-open hotspot profiling.
 
@@ -890,7 +891,7 @@ class GuiApplication:
             self._update_startup_prewarm_overlay_state(dt_seconds)
 
     def _compute_scheduler_dispatch_budget_ms(self, dt_seconds: float) -> float:
-        dt_ms = (dt_seconds if dt_seconds > 0.0 else 0.0) * 1000.0
+        dt_ms = (max(0.0, dt_seconds)) * 1000.0
         target_ms = dt_ms * self._SCHEDULER_DISPATCH_BUDGET_FRACTION
         scheduler = getattr(self, "scheduler", None)
         if scheduler is not None:
@@ -912,7 +913,7 @@ class GuiApplication:
         return target_ms
 
     def _compute_deferred_prewarm_budget_ms(self, dt_seconds: float) -> float:
-        dt_ms = (dt_seconds if dt_seconds > 0.0 else 0.0) * 1000.0
+        dt_ms = (max(0.0, dt_seconds)) * 1000.0
         target_ms = dt_ms * self._DEFERRED_PREWARM_BUDGET_FRACTION
         min_ms = self._DEFERRED_PREWARM_BUDGET_MIN_MS
         max_ms = self._DEFERRED_PREWARM_BUDGET_MAX_MS
@@ -1159,7 +1160,7 @@ class GuiApplication:
                 break
         return consumed_count
 
-    def set_screen_lifecycle(self, preamble=None, event_handler=None, postamble=None, scene_name: Optional[str] = None) -> None:
+    def set_screen_lifecycle(self, preamble=None, event_handler=None, postamble=None, scene_name: str | None = None) -> None:
         self._screen_lifecycle_base = _ScreenLifecycleEntry(
             preamble=preamble,
             event_handler=event_handler,
@@ -1169,7 +1170,7 @@ class GuiApplication:
         self._screen_lifecycle_layers.clear()
         self._apply_screen_lifecycle_chain()
 
-    def chain_screen_fallthrough(self, event_handler, *, scene_name: Optional[str] = None):
+    def chain_screen_fallthrough(self, event_handler, *, scene_name: str | None = None):
         """Register a handler that fires only when no earlier handler consumed an event.
 
         The *event_handler* is called at the very end of :meth:`process_event`,
@@ -1195,7 +1196,7 @@ class GuiApplication:
 
         return _dispose
 
-    def chain_screen_lifecycle(self, preamble=None, event_handler=None, postamble=None, scene_name: Optional[str] = None):
+    def chain_screen_lifecycle(self, preamble=None, event_handler=None, postamble=None, scene_name: str | None = None):
         """Compose additional lifecycle callbacks without replacing existing ones.
 
         Returns a disposer callback that removes this layer when invoked.
@@ -1491,7 +1492,7 @@ class GuiApplication:
             self._draw_startup_prewarm_overlay(self.surface, runtime.theme)
             return dirty
 
-    def prewarm_scene(self, scene_name: Optional[str] = None, *, force: bool = False, host=None) -> int:
+    def prewarm_scene(self, scene_name: str | None = None, *, force: bool = False, host=None) -> int:
         """Run one-time feature prewarm hooks for a scene using an offscreen surface.
 
         When ``host`` is omitted, each feature's registered host context is used.
@@ -1523,7 +1524,7 @@ class GuiApplication:
         surface: pygame.Surface,
         theme: "ColorTheme",
         *,
-        scene_name: Optional[str] = None,
+        scene_name: str | None = None,
     ) -> int:
         """Draw hidden windows once so first user show does not hitch on lazy visuals."""
         query_windows = getattr(scene, "_window_query_nodes", None)
@@ -1548,15 +1549,15 @@ class GuiApplication:
         """Render dedicated screen features behind scene controls each frame."""
         self.features.draw_direct_features(surface, theme)
 
-    def set_window_layout_enabled(self, enabled: bool, relayout: bool = True, scene_name: Optional[str] = None) -> None:
+    def set_window_layout_enabled(self, enabled: bool, relayout: bool = True, scene_name: str | None = None) -> None:
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
         tiling.set_enabled(enabled, relayout=relayout)
 
-    def is_window_layout_enabled(self, scene_name: Optional[str] = None) -> bool:
+    def is_window_layout_enabled(self, scene_name: str | None = None) -> bool:
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
         return bool(getattr(tiling, "enabled", False))
 
-    def toggle_window_layout_enabled(self, *, relayout: bool = True, scene_name: Optional[str] = None) -> bool:
+    def toggle_window_layout_enabled(self, *, relayout: bool = True, scene_name: str | None = None) -> bool:
         next_enabled = not self.is_window_layout_enabled(scene_name=scene_name)
         self.set_window_layout_enabled(
             next_enabled,
@@ -1565,13 +1566,13 @@ class GuiApplication:
         )
         return next_enabled
 
-    def set_window_tiling_enabled(self, enabled: bool, relayout: bool = True, scene_name: Optional[str] = None) -> None:
+    def set_window_tiling_enabled(self, enabled: bool, relayout: bool = True, scene_name: str | None = None) -> None:
         self.set_window_layout_enabled(enabled, relayout=relayout, scene_name=scene_name)
 
-    def is_window_tiling_enabled(self, scene_name: Optional[str] = None) -> bool:
+    def is_window_tiling_enabled(self, scene_name: str | None = None) -> bool:
         return self.is_window_layout_enabled(scene_name=scene_name)
 
-    def toggle_window_tiling_enabled(self, *, relayout: bool = True, scene_name: Optional[str] = None) -> bool:
+    def toggle_window_tiling_enabled(self, *, relayout: bool = True, scene_name: str | None = None) -> bool:
         return self.toggle_window_layout_enabled(relayout=relayout, scene_name=scene_name)
 
     def configure_window_tiling(
@@ -1582,7 +1583,7 @@ class GuiApplication:
         avoid_task_panel=None,
         center_on_failure=None,
         relayout: bool = True,
-        scene_name: Optional[str] = None,
+        scene_name: str | None = None,
     ) -> None:
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
         tiling.configure(
@@ -1593,7 +1594,7 @@ class GuiApplication:
             relayout=relayout,
         )
 
-    def _mutate_window_z_order(self, window, *, to_front: bool, scene_name: Optional[str] = None) -> tuple[object, bool]:
+    def _mutate_window_z_order(self, window, *, to_front: bool, scene_name: str | None = None) -> tuple[object, bool]:
         parent = getattr(window, "parent", None)
         method_name = "_raise_window" if to_front else "_lower_window"
         reorder = getattr(parent, method_name, None)
@@ -1619,7 +1620,7 @@ class GuiApplication:
         reorder(window)
         return parent, True
 
-    def raise_window(self, window, *, relayout: bool = True, scene_name: Optional[str] = None) -> bool:
+    def raise_window(self, window, *, relayout: bool = True, scene_name: str | None = None) -> bool:
         if window is None:
             return False
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
@@ -1639,7 +1640,7 @@ class GuiApplication:
                 return True
         return bool(reordered)
 
-    def lower_window(self, window, *, relayout: bool = True, scene_name: Optional[str] = None) -> bool:
+    def lower_window(self, window, *, relayout: bool = True, scene_name: str | None = None) -> bool:
         if window is None:
             return False
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
@@ -1731,11 +1732,11 @@ class GuiApplication:
         role_name: str,
         *,
         size: int,
-        file_path: Optional[str] = None,
-        system_name: Optional[str] = None,
+        file_path: str | None = None,
+        system_name: str | None = None,
         bold: bool = False,
         italic: bool = False,
-        scene_name: Optional[str] = None,
+        scene_name: str | None = None,
     ) -> None:
         # Always update the FontManager for the correct scene
         if scene_name is not None:
@@ -1754,7 +1755,7 @@ class GuiApplication:
 
     # --- Convenience helpers ---
 
-    def run(self, target_fps: int = 60, max_frames: Optional[int] = None) -> int:
+    def run(self, target_fps: int = 60, max_frames: int | None = None) -> int:
         """Run the managed GUI lifecycle loop via UiEngine.
 
         This keeps lifecycle ownership at the application layer while still
@@ -1769,7 +1770,7 @@ class GuiApplication:
         target_fps: int = 120,
         *,
         WORKSPACE_SAVE: bool = False,
-        workspace_manager: Optional[WorkspacePersistenceManager] = None,
+        workspace_manager: WorkspacePersistenceManager | None = None,
         workspace_path: str | Path = DEFAULT_WORKSPACE_STATE_PATH,
     ) -> int:
         """Run app loop with final-layer exception handling and pygame shutdown.
@@ -1813,7 +1814,7 @@ class GuiApplication:
         """Signal the engine to exit the run loop at the end of the current frame."""
         self.running = False
 
-    def capture_workspace(self, workspace_manager, *, metadata: Optional[dict] = None):
+    def capture_workspace(self, workspace_manager, *, metadata: dict | None = None):
         """Capture a coordinated workspace state using the registered features."""
         return workspace_manager.capture(self, feature_manager=self.features, metadata=metadata)
 
@@ -1821,7 +1822,7 @@ class GuiApplication:
         """Restore workspace state and return the manager's structured report."""
         return workspace_manager.restore(state, self, feature_manager=self.features)
 
-    def save_workspace(self, workspace_manager, path: str | Path, *, metadata: Optional[dict] = None):
+    def save_workspace(self, workspace_manager, path: str | Path, *, metadata: dict | None = None):
         """Capture and save a workspace state to disk."""
         state = self.capture_workspace(workspace_manager, metadata=metadata)
         state.save(path)
@@ -1834,7 +1835,7 @@ class GuiApplication:
         state = WorkspaceState.load(path)
         return self.restore_workspace(workspace_manager, state)
 
-    def find(self, control_id: str, scene_name: Optional[str] = None):
+    def find(self, control_id: str, scene_name: str | None = None):
         """Find the first node with *control_id* in the active (or named) scene.
 
         Shorthand for ``app.scene.find(control_id)``.
@@ -1843,7 +1844,7 @@ class GuiApplication:
         scene = self.scene if scene_name is None else self._scene_runtime(scene_name).scene
         return scene.find(control_id)
 
-    def find_all(self, predicate, scene_name: Optional[str] = None) -> list:
+    def find_all(self, predicate, scene_name: str | None = None) -> list:
         """Return all nodes in the active (or named) scene that satisfy *predicate*.
 
         Shorthand for ``app.scene.find_all(predicate)``.
@@ -1851,7 +1852,7 @@ class GuiApplication:
         scene = self.scene if scene_name is None else self._scene_runtime(scene_name).scene
         return scene.find_all(predicate)
 
-    def focus_on(self, control_id: str, scene_name: Optional[str] = None) -> bool:
+    def focus_on(self, control_id: str, scene_name: str | None = None) -> bool:
         """Focus the first focusable node with *control_id* in the active (or named) scene.
 
         Shorthand for ``app.focus.set_focus_by_id(app.scene, control_id)``.
@@ -1919,11 +1920,11 @@ class GuiApplication:
     def configure_telemetry(
         self,
         *,
-        enabled: Optional[bool] = None,
-        live_analysis_enabled: Optional[bool] = None,
-        file_logging_enabled: Optional[bool] = None,
-        min_duration_ms: Optional[float] = None,
-        log_directory: Optional[str] = None,
+        enabled: bool | None = None,
+        live_analysis_enabled: bool | None = None,
+        file_logging_enabled: bool | None = None,
+        min_duration_ms: float | None = None,
+        log_directory: str | None = None,
     ):
         """Configure process-wide telemetry collection and optional file logging."""
         return configure_telemetry(

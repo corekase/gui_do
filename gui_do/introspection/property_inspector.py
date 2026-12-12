@@ -23,14 +23,14 @@ class PropertyInspectorModel:
     def target(self) -> object:
         return self._target
 
-    def properties(self) -> List[InspectedProperty]:
-        result: List[InspectedProperty] = []
+    def properties(self) -> list[InspectedProperty]:
+        result: list[InspectedProperty] = []
         for descriptor in property_registry.descriptors_for(self._target):
             result.append(InspectedProperty(descriptor=descriptor, value=getattr(self._target, descriptor.name)))
         return result
 
-    def grouped(self) -> Dict[str, List[InspectedProperty]]:
-        result: Dict[str, List[InspectedProperty]] = {}
+    def grouped(self) -> dict[str, list[InspectedProperty]]:
+        result: dict[str, list[InspectedProperty]] = {}
         for item in self.properties():
             result.setdefault(item.descriptor.group, []).append(item)
         return result

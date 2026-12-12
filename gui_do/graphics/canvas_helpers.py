@@ -6,15 +6,15 @@ from typing import Dict, Tuple
 
 class CanvasColorTableCache:
     def __init__(self):
-        self._cache: Dict[int, Tuple[int, ...]] = {}
-    def get(self, key: int, generator) -> Tuple[int, ...]:
+        self._cache: dict[int, tuple[int, ...]] = {}
+    def get(self, key: int, generator) -> tuple[int, ...]:
         if key not in self._cache:
             self._cache[key] = generator()
         return self._cache[key]
 
 class CanvasPixelMapper:
     @staticmethod
-    def map_pixels(canvas, color_table: Tuple[int, ...]):
+    def map_pixels(canvas, color_table: tuple[int, ...]):
         # Example: apply color table to canvas pixels
         # User code only provides color table, not mapping logic
         for y in range(canvas.height):

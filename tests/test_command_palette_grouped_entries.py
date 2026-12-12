@@ -31,7 +31,6 @@ class _OverlayLifecycleStub:
         callback = self._dismiss_callbacks.pop(owner, None)
         if callable(callback):
             callback()
-        return None
 
     def show(self, owner_id, control, **kwargs):
         owner = str(owner_id)

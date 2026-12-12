@@ -7,7 +7,7 @@ from pygame import Rect
 from .rect_source import RectSource, resolve_rect
 
 
-Geometry = Union[Rect, Tuple[int, int]]
+Geometry = Union[Rect, tuple[int, int]]
 
 
 class AnchorLayout:
@@ -21,9 +21,9 @@ class AnchorLayout:
 
     def anchored(
         self,
-        size: Tuple[int, int],
+        size: tuple[int, int],
         anchor: str = "center",
-        margin: Tuple[int, int] = (0, 0),
+        margin: tuple[int, int] = (0, 0),
         use_rect: bool = True,
     ) -> Geometry:
         width, height = int(size[0]), int(size[1])

@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Sequence
+from typing import List, Optional
+from collections.abc import Sequence
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +134,7 @@ class TextSearcher:
     # Search
     # ------------------------------------------------------------------
 
-    def find_all(self, query: str) -> List[TextMatch]:
+    def find_all(self, query: str) -> list[TextMatch]:
         """Return all non-overlapping matches of *query* in the text."""
         if not query:
             return []
@@ -146,7 +147,7 @@ class TextSearcher:
             results.append(TextMatch(start=m.start(), end=m.end(), text=m.group()))
         return results
 
-    def find_next(self, query: str, from_pos: int = 0) -> Optional[TextMatch]:
+    def find_next(self, query: str, from_pos: int = 0) -> TextMatch | None:
         """Return the first match at or after *from_pos*, or ``None``."""
         if not query:
             return None
@@ -159,13 +160,13 @@ class TextSearcher:
             return None
         return TextMatch(start=m.start(), end=m.end(), text=m.group())
 
-    def find_prev(self, query: str, from_pos: int) -> Optional[TextMatch]:
+    def find_prev(self, query: str, from_pos: int) -> TextMatch | None:
         """Return the last match that ends before *from_pos*, or ``None``."""
         if not query:
             return None
         matches = self.find_all(query)
         # Walk backwards through all matches
-        result: Optional[TextMatch] = None
+        result: TextMatch | None = None
         for m in matches:
             if m.end <= from_pos:
                 result = m
@@ -206,8 +207,8 @@ class TextSearcher:
     def highlight_spans(
         self,
         matches: Sequence[TextMatch],
-        style: Optional[dict] = None,
-    ) -> List[dict]:
+        style: dict | None = None,
+    ) -> list[dict]:
         """Convert *matches* to TextSpan-style dicts for use with TextFlow.
 
         Returns a list of ``{"start": int, "end": int, "style": dict}``

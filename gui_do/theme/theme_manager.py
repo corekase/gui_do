@@ -6,7 +6,7 @@ from typing import Dict, Tuple, Any, List, Optional
 from ..data.presentation_model import ObservableValue
 
 # Design token map: semantic name -> sRGB tuple (r, g, b) each 0-255.
-TokenMap = Dict[str, Tuple[int, int, int]]
+TokenMap = dict[str, tuple[int, int, int]]
 
 # ---------------------------------------------------------------------------
 # Built-in token sets
@@ -42,7 +42,7 @@ _LIGHT_TOKENS: TokenMap = {
     "accent": (70, 130, 200),
 }
 
-_BUILT_IN_THEMES: Dict[str, TokenMap] = {
+_BUILT_IN_THEMES: dict[str, TokenMap] = {
     "dark": _DARK_TOKENS,
     "light": _LIGHT_TOKENS,
 }
@@ -72,18 +72,18 @@ class DesignTokens:
     def get(
         self,
         token: str,
-        fallback: Tuple[int, int, int] = (128, 128, 128),
-    ) -> Tuple[int, int, int]:
+        fallback: tuple[int, int, int] = (128, 128, 128),
+    ) -> tuple[int, int, int]:
         """Resolve *token* to an sRGB tuple, returning *fallback* if unknown."""
         token_name = token if isinstance(token, str) else str(token)
         result = self._tokens.get(token_name)
         return result if result is not None else fallback
 
-    def set(self, token: str, color: Tuple[int, int, int]) -> None:
+    def set(self, token: str, color: tuple[int, int, int]) -> None:
         """Override or add a token value on this :class:`DesignTokens` object."""
         self._tokens[str(token)] = (int(color[0]), int(color[1]), int(color[2]))
 
-    def token_names(self) -> List[str]:
+    def token_names(self) -> list[str]:
         """Sorted list of all declared token names."""
         return sorted(self._tokens.keys())
 
@@ -91,12 +91,12 @@ class DesignTokens:
         """Return a copy of the underlying token map."""
         return dict(self._tokens)
 
-    def copy(self, new_name: str) -> "DesignTokens":
+    def copy(self, new_name: str) -> DesignTokens:
         """Return a new :class:`DesignTokens` instance with the same tokens."""
         return DesignTokens(str(new_name), dict(self._tokens))
 
     @classmethod
-    def from_dict(cls, name: str, data: Dict[str, Any]) -> "DesignTokens":
+    def from_dict(cls, name: str, data: dict[str, Any]) -> DesignTokens:
         """Construct from a plain dict mapping token names to RGB sequences."""
         tokens: TokenMap = {}
         for k, v in data.items():
@@ -132,7 +132,7 @@ class ThemeManager:
     """
 
     def __init__(self) -> None:
-        self._themes: Dict[str, DesignTokens] = {}
+        self._themes: dict[str, DesignTokens] = {}
         for name, tokens in _BUILT_IN_THEMES.items():
             self._themes[name] = DesignTokens(name, tokens)
 
@@ -148,7 +148,7 @@ class ThemeManager:
     def register_theme(
         self,
         name: str,
-        tokens: "TokenMap | DesignTokens",
+        tokens: TokenMap | DesignTokens,
     ) -> None:
         """Register (or replace) a named theme.
 
@@ -189,8 +189,8 @@ class ThemeManager:
     def token(
         self,
         name: str,
-        fallback: Tuple[int, int, int] = (128, 128, 128),
-    ) -> Tuple[int, int, int]:
+        fallback: tuple[int, int, int] = (128, 128, 128),
+    ) -> tuple[int, int, int]:
         """Resolve a design token from the currently active theme."""
         token_name = name if isinstance(name, str) else str(name)
         return self.active_tokens.value.get(token_name, fallback)
@@ -199,11 +199,11 @@ class ThemeManager:
     # Inspection
     # ------------------------------------------------------------------
 
-    def theme_names(self) -> List[str]:
+    def theme_names(self) -> list[str]:
         """Sorted list of all registered theme names (including built-ins)."""
         return sorted(self._themes.keys())
 
-    def get_theme(self, name: str) -> Optional[DesignTokens]:
+    def get_theme(self, name: str) -> DesignTokens | None:
         """Return the :class:`DesignTokens` for *name*, or *None*."""
         return self._themes.get(str(name))
 

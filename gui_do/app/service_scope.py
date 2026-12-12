@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Generic, Optional, TypeVar, List
 
-__all__ = ["ServiceKey", "ServiceScope", "ScopeStack"]
+__all__ = ["ScopeStack", "ServiceKey", "ServiceScope"]
 
 T = TypeVar("T")
 
@@ -45,10 +45,10 @@ class ServiceScope:
     ``dispose()`` on all *locally-owned* instances that expose the method.
     """
 
-    def __init__(self, parent: Optional["ServiceScope"] = None) -> None:
+    def __init__(self, parent: ServiceScope | None = None) -> None:
         self._parent = parent
         self._bindings: dict[ServiceKey, object] = {}
-        self._owned: List[object] = []
+        self._owned: list[object] = []
 
     # ------------------------------------------------------------------
     # Binding / resolution
@@ -71,7 +71,7 @@ class ServiceScope:
             raise KeyError(key)
         return value  # type: ignore[return-value]
 
-    def get_optional(self, key: ServiceKey[T]) -> Optional[T]:
+    def get_optional(self, key: ServiceKey[T]) -> T | None:
         """Return the instance bound to *key*, or ``None`` if not found."""
         value = self._lookup(key)
         return None if value is _MISSING else value  # type: ignore[return-value]
@@ -87,7 +87,7 @@ class ServiceScope:
     # Scope hierarchy
     # ------------------------------------------------------------------
 
-    def child(self) -> "ServiceScope":
+    def child(self) -> ServiceScope:
         """Return a new child scope that inherits this scope's bindings."""
         return ServiceScope(parent=self)
 
@@ -132,7 +132,7 @@ class ScopeStack:
 
     def __init__(self) -> None:
         self._root = ServiceScope()
-        self._stack: List[ServiceScope] = [self._root]
+        self._stack: list[ServiceScope] = [self._root]
 
     @property
     def current(self) -> ServiceScope:
@@ -144,7 +144,7 @@ class ScopeStack:
         """The root (outermost) scope."""
         return self._root
 
-    def push(self) -> "_PushedScope":
+    def push(self) -> _PushedScope:
         """Push a new child scope onto the stack and return a context manager."""
         return _PushedScope(self)
 
@@ -163,11 +163,11 @@ class ScopeStack:
 class _PushedScope:
     """Context manager returned by :meth:`ScopeStack.push`."""
 
-    __slots__ = ("_stack", "_scope")
+    __slots__ = ("_scope", "_stack")
 
     def __init__(self, stack: ScopeStack) -> None:
         self._stack = stack
-        self._scope: Optional[ServiceScope] = None
+        self._scope: ServiceScope | None = None
 
     def __enter__(self) -> ServiceScope:
         self._scope = self._stack._push_raw()

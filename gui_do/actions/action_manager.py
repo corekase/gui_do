@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Callable, Iterable, List, Optional
+from typing import List, Optional
+from collections.abc import Callable, Iterable
 
 import pygame
 
@@ -24,7 +25,7 @@ _RESERVED_ACCESSIBILITY_KEYS: frozenset[int] = frozenset((
 @dataclass(frozen=True)
 class KeyBinding:
     key: int
-    scene: Optional[str] = None
+    scene: str | None = None
     window_only: bool = False
     mod: int = 0
 
@@ -32,7 +33,7 @@ class KeyBinding:
 @dataclass(frozen=True)
 class PointerBinding:
     button: int
-    scene: Optional[str] = None
+    scene: str | None = None
 
 
 class ActionManager:
@@ -47,7 +48,7 @@ class ActionManager:
         self._global_keymap_fast: dict[tuple[int, str | None, bool, int], list[str]] = {}
         self._global_pointer_map: dict[PointerBinding, list[str]] = defaultdict(list)
         self._global_pointer_map_fast: dict[tuple[int, str | None], list[str]] = {}
-        self._middlewares: List[ActionMiddleware] = []
+        self._middlewares: list[ActionMiddleware] = []
 
     @staticmethod
     def _binding_key(binding: KeyBinding) -> tuple[int, str | None, bool, int]:
@@ -99,7 +100,7 @@ class ActionManager:
         """Return True if *action_name* has a registered handler."""
         return str(action_name) in self._actions
 
-    def registered_actions(self) -> List[str]:
+    def registered_actions(self) -> list[str]:
         """Return a sorted list of all registered action names."""
         return sorted(self._actions.keys())
 
@@ -273,14 +274,14 @@ class ActionManager:
                 return True
         return False
 
-    def bindings_for_action(self, action_name: str) -> List[KeyBinding]:
+    def bindings_for_action(self, action_name: str) -> list[KeyBinding]:
         """Return all key bindings that route to *action_name*."""
         return list(self._bindings_by_action.get(str(action_name), ()))
 
     def replace_bindings_for_action(
         self,
         action_name: str,
-        bindings: "Iterable[KeyBinding]",
+        bindings: Iterable[KeyBinding],
     ) -> int:
         """Replace all key bindings for *action_name* with *bindings*.
 

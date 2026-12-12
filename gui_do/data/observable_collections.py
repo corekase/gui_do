@@ -20,7 +20,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, Generic, Iterable, Iterator, List, Optional, TypeVar
+from typing import Any, Dict, Generic, List, Optional, TypeVar
+from collections.abc import Callable, Iterable, Iterator
 
 T = TypeVar("T")
 K = TypeVar("K")
@@ -58,11 +59,11 @@ class CollectionChange:
     """
 
     kind: ChangeKind
-    index: Optional[int] = None
-    key: Optional[Any] = None
-    old_value: Optional[Any] = None
-    new_value: Optional[Any] = None
-    new_index: Optional[int] = None
+    index: int | None = None
+    key: Any | None = None
+    old_value: Any | None = None
+    new_value: Any | None = None
+    new_index: int | None = None
 
 
 ChangeListener = Callable[[CollectionChange], None]
@@ -90,9 +91,9 @@ class ObservableList(Generic[T]):
         unsub()                # stop receiving notifications
     """
 
-    def __init__(self, initial: Optional[Iterable[T]] = None) -> None:
-        self._items: List[T] = list(initial) if initial is not None else []
-        self._listeners: List[ChangeListener] = []
+    def __init__(self, initial: Iterable[T] | None = None) -> None:
+        self._items: list[T] = list(initial) if initial is not None else []
+        self._listeners: list[ChangeListener] = []
         self._listeners_snapshot: tuple[ChangeListener, ...] = ()
         self._listeners_dirty: bool = False
 
@@ -156,7 +157,7 @@ class ObservableList(Generic[T]):
         """Return the first index of *item*, raising ``ValueError`` if absent."""
         return self._items.index(item)
 
-    def snapshot(self) -> List[T]:
+    def snapshot(self) -> list[T]:
         """Return a shallow copy of the current list contents."""
         return list(self._items)
 
@@ -275,7 +276,7 @@ class ObservableList(Generic[T]):
         self._items = list(items)
         self._notify(CollectionChange(kind=ChangeKind.CLEARED))
 
-    def sort(self, *, key: Optional[Callable[[T], Any]] = None, reverse: bool = False) -> None:
+    def sort(self, *, key: Callable[[T], Any] | None = None, reverse: bool = False) -> None:
         """Sort the list in-place, firing CLEARED then ADDED events for each item.
 
         For simplicity a single CLEARED + N ADDED events are fired rather than
@@ -313,9 +314,9 @@ class ObservableDict(Generic[K, V]):
         unsub()
     """
 
-    def __init__(self, initial: Optional[Dict[K, V]] = None) -> None:
-        self._data: Dict[K, V] = dict(initial) if initial is not None else {}
-        self._listeners: List[ChangeListener] = []
+    def __init__(self, initial: dict[K, V] | None = None) -> None:
+        self._data: dict[K, V] = dict(initial) if initial is not None else {}
+        self._listeners: list[ChangeListener] = []
         self._listeners_snapshot: tuple[ChangeListener, ...] = ()
         self._listeners_dirty: bool = False
 
@@ -374,7 +375,7 @@ class ObservableDict(Generic[K, V]):
     def __contains__(self, key: object) -> bool:
         return key in self._data
 
-    def get(self, key: K, default: Optional[V] = None) -> Optional[V]:
+    def get(self, key: K, default: V | None = None) -> V | None:
         return self._data.get(key, default)  # type: ignore[arg-type]
 
     def keys(self):
@@ -389,7 +390,7 @@ class ObservableDict(Generic[K, V]):
     def __iter__(self) -> Iterator[K]:
         return iter(self._data)
 
-    def snapshot(self) -> Dict[K, V]:
+    def snapshot(self) -> dict[K, V]:
         """Return a shallow copy of the current dict."""
         return dict(self._data)
 
@@ -420,7 +421,7 @@ class ObservableDict(Generic[K, V]):
         self._notify(CollectionChange(kind=ChangeKind.REMOVED, key=key, old_value=old))
         return old
 
-    def update(self, mapping: Dict[K, V]) -> None:
+    def update(self, mapping: dict[K, V]) -> None:
         """Update from *mapping*, firing one event per key."""
         for k, v in mapping.items():
             self[k] = v

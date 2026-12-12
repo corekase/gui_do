@@ -11,7 +11,7 @@ class WindowPresenter:
     WindowControl owns chrome and host-level routing concerns.
     """
 
-    def __init__(self, window: Optional[WindowControl] = None):
+    def __init__(self, window: WindowControl | None = None):
         self.window = window
         self.controls = []
 
@@ -27,7 +27,7 @@ class WindowPresenter:
 
     def on_create(self):
         """Called once when presenter wiring is complete. Override to build controls."""
-        return None
+        return
 
     def on_show(self):
         """Called when the window becomes visible."""

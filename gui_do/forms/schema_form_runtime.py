@@ -13,13 +13,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set
+from typing import Any, Dict, List, Optional, Set
+from collections.abc import Callable, Sequence
 
 __all__ = [
-    "FieldSchema",
     "FieldGraphSchema",
-    "ValidationPolicy",
+    "FieldSchema",
     "SchemaFormRuntime",
+    "ValidationPolicy",
 ]
 
 
@@ -40,7 +41,7 @@ class ValidationPolicy(Enum):
 # FieldSchema
 # ---------------------------------------------------------------------------
 
-ValidatorFn = Callable[[Any], Optional[str]]
+ValidatorFn = Callable[[Any], str | None]
 """``(value) -> error_message_or_None``"""
 
 
@@ -75,9 +76,9 @@ class FieldSchema:
     default: Any = ""
     label: str = ""
     required: bool = False
-    validators: List[ValidatorFn] = field(default_factory=list)
-    depends_on: List[str] = field(default_factory=list)
-    visible_when: Optional[Callable[[Dict[str, Any]], bool]] = None
+    validators: list[ValidatorFn] = field(default_factory=list)
+    depends_on: list[str] = field(default_factory=list)
+    visible_when: Callable[[dict[str, Any]], bool] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -103,10 +104,10 @@ class FieldGraphSchema:
                     raise ValueError(
                         f"Field {fs.name!r} depends on unknown field {dep!r}"
                     )
-        self._fields: List[FieldSchema] = list(fields)
+        self._fields: list[FieldSchema] = list(fields)
 
     @property
-    def fields(self) -> List[FieldSchema]:
+    def fields(self) -> list[FieldSchema]:
         return list(self._fields)
 
     def __len__(self) -> int:
@@ -121,12 +122,12 @@ class FieldGraphSchema:
 class FieldState:
     """Mutable runtime state for a single field."""
 
-    __slots__ = ("schema", "value", "errors", "visible", "dirty")
+    __slots__ = ("dirty", "errors", "schema", "value", "visible")
 
     def __init__(self, schema: FieldSchema) -> None:
         self.schema = schema
         self.value: Any = schema.default
-        self.errors: List[str] = []
+        self.errors: list[str] = []
         self.visible: bool = True
         self.dirty: bool = False
 
@@ -150,15 +151,15 @@ class SchemaFormRuntime:
     ) -> None:
         self._schema = schema
         self._policy = policy
-        self._fields: Dict[str, FieldState] = {
+        self._fields: dict[str, FieldState] = {
             fs.name: FieldState(fs) for fs in schema.fields
         }
-        self._dependents: Dict[str, Set[str]] = {}
+        self._dependents: dict[str, set[str]] = {}
         for fs in schema.fields:
             self._dependents.setdefault(fs.name, set())
             for dep in fs.depends_on:
                 self._dependents.setdefault(dep, set()).add(fs.name)
-        self._change_callbacks: List[Callable[[str, Any], None]] = []
+        self._change_callbacks: list[Callable[[str, Any], None]] = []
         # Evaluate initial visibility
         self._update_visibility()
 
@@ -166,13 +167,13 @@ class SchemaFormRuntime:
     # Field access
     # ------------------------------------------------------------------
 
-    def field_names(self) -> List[str]:
+    def field_names(self) -> list[str]:
         return [fs.name for fs in self._schema.fields]
 
     def get_value(self, name: str) -> Any:
         return self._fields[name].value
 
-    def get_errors(self, name: str) -> List[str]:
+    def get_errors(self, name: str) -> list[str]:
         return list(self._fields[name].errors)
 
     def is_visible(self, name: str) -> bool:
@@ -217,7 +218,7 @@ class SchemaFormRuntime:
 
     def _validate_field(self, name: str) -> None:
         state = self._fields[name]
-        errors: List[str] = []
+        errors: list[str] = []
         value = state.value
         schema = state.schema
         # Required check
@@ -234,10 +235,10 @@ class SchemaFormRuntime:
     # Visibility
     # ------------------------------------------------------------------
 
-    def _dependent_closure(self, start: str) -> Set[str]:
+    def _dependent_closure(self, start: str) -> set[str]:
         """Return fields affected by a change to *start* (including *start*)."""
-        seen: Set[str] = set()
-        stack: List[str] = [start]
+        seen: set[str] = set()
+        stack: list[str] = [start]
         while stack:
             field_name = stack.pop()
             if field_name in seen:
@@ -246,9 +247,9 @@ class SchemaFormRuntime:
             stack.extend(self._dependents.get(field_name, ()))
         return seen
 
-    def _update_visibility(self, changed_name: Optional[str] = None) -> None:
+    def _update_visibility(self, changed_name: str | None = None) -> None:
         values = {n: s.value for n, s in self._fields.items()}
-        affected: Optional[Set[str]] = None
+        affected: set[str] | None = None
         if changed_name is not None:
             affected = self._dependent_closure(changed_name)
         for name, state in self._fields.items():
@@ -284,11 +285,11 @@ class SchemaFormRuntime:
     # Snapshot / restore
     # ------------------------------------------------------------------
 
-    def values_snapshot(self) -> Dict[str, Any]:
+    def values_snapshot(self) -> dict[str, Any]:
         """Return a copy of all current field values."""
         return {n: s.value for n, s in self._fields.items()}
 
-    def restore_values(self, values: Dict[str, Any]) -> None:
+    def restore_values(self, values: dict[str, Any]) -> None:
         """Set multiple field values at once (bypasses on-change policy)."""
         for name, value in values.items():
             if name in self._fields:

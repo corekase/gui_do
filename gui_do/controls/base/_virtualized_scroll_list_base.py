@@ -51,10 +51,10 @@ class _VirtualizedScrollListBase(UiNode):
         self._clamp_scroll()
         self.invalidate()
 
-    def _scrollbar_rect(self) -> Optional["Rect"]:
+    def _scrollbar_rect(self) -> Rect | None:
         """Return scrollbar track rect, or None if scrollbar is not shown."""
         return None
 
-    def _scrollbar_handle_rect(self) -> Optional["Rect"]:
+    def _scrollbar_handle_rect(self) -> Rect | None:
         """Return scrollbar thumb rect, or None if scrollbar is not shown."""
         return None

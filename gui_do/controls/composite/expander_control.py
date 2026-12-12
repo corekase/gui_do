@@ -1,7 +1,8 @@
 """ExpanderControl — collapsible section with animated height transition."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, List, Optional
+from typing import TYPE_CHECKING, List, Optional
+from collections.abc import Callable
 
 import pygame
 from pygame import Rect
@@ -48,7 +49,7 @@ class ExpanderControl(UiNode):
         title: str = "",
         expanded: bool = True,
         body_height: int = 80,
-        on_toggled: Optional[Callable[[bool], None]] = None,
+        on_toggled: Callable[[bool], None] | None = None,
         font_role: str = "body",
     ) -> None:
         super().__init__(control_id, rect)
@@ -58,7 +59,7 @@ class ExpanderControl(UiNode):
         self._current_body_height: float = float(self._target_body_height) if self._expanded else 0.0
         self._on_toggled = on_toggled
         self._font_role = font_role
-        self._children: List[UiNode] = []
+        self._children: list[UiNode] = []
         self.tab_index = 0
         self._hovered = False
 
@@ -155,7 +156,7 @@ class ExpanderControl(UiNode):
         for child in self._children:
             child.visible = visible
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self._hovered = False
             return False
@@ -186,7 +187,7 @@ class ExpanderControl(UiNode):
 
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)
