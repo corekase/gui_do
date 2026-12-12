@@ -37,6 +37,8 @@ Orientation for coding agents working in this repository. Read this before chang
 | `architecture_boundary_spec.md`, `event_system_spec.md`, `library_demo_separation_contract.md` | Boundary and section structure | `test_package_contracts_docs.py` |
 | Contract catalog + command parity | Cross-doc consistency | `test_contract_catalog_consistency.py`, `test_contract_command_parity.py` |
 
+The `docs/intent/` directory is a separate, newer system-level map: the **normative source of truth** for system *intent*, with stable claim IDs (schema and conventions in `docs/intent/index.md`). It is not yet enforced by the unittest suite; after editing anything under `docs/intent/`, run `python docs/intent/audit.py` (documentation and check list in `docs/intent/audit.md`).
+
 ## Verification
 
 Requirements: Python >= 3.11, `pygame>=2.0`, `numpy>=1.24`, `coverage`. The suite is `unittest`-based end to end: CI, the Makefile, and the contract docs all use unittest invocation forms; pytest is not part of the toolchain.
@@ -62,6 +64,9 @@ python -m unittest tests.test_boundary_contracts tests.test_public_api_exports \
   tests.test_package_contracts_public_api tests.test_package_contracts_docs \
   tests.test_contract_docs_helpers tests.test_core_only_bootstrap_contracts \
   tests.test_contract_catalog_consistency
+
+# Intent-layer consistency audit (docs/intent/ is the normative source of truth)
+python docs/intent/audit.py
 ```
 
 If `import pygame` fails, dependencies are missing — this repo intentionally does not auto-resolve them (Windows binary dependency issues). Check `python -c "import pygame"` before assuming the environment is ready; a venv without `--system-site-packages` will not see user-site installs.
