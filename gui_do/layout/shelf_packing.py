@@ -90,7 +90,6 @@ def pack_pages(
     work: Rect,
     gap: int,
     force_row_before: set[object] | None = None,
-    force_page_before: set[object] | None = None,
 ) -> tuple[list[Page], set[object]]:
     """Pack windows into pages of shelves (level-oriented, order preserving).
 
@@ -98,7 +97,6 @@ def pack_pages(
     those sits alone on its own shelf and is later clamped by the caller.
     """
     break_before = set(force_row_before or ())
-    page_break_before = set(force_page_before or ())
     pages: list[Page] = []
     too_wide: set[object] = set()
     page: Page = []
@@ -127,9 +125,7 @@ def pack_pages(
             too_wide.add(window)
 
         wraps = bool(shelf) and (shelf_width + gap + width) > int(work.width)
-        starts_shelf = (
-            window in break_before or window in page_break_before or is_too_wide or wraps
-        )
+        starts_shelf = window in break_before or is_too_wide or wraps
         # A shelf takes the height of its tallest member, so appending a tall
         # window to a shorter shelf can push the page past the work height.
         # Such a window starts its own shelf (and page) instead of being
@@ -146,9 +142,6 @@ def pack_pages(
         # shelf starts a new page when it would not fit the current one -- or
         # when the caller demands a page break here.
         committed = page + ([shelf] if shelf else [])
-        if committed and window in page_break_before:
-            close_page()
-            committed = []
         if committed and page_height(committed, rects, work, gap) + gap + height > int(work.height):
             close_page()
         close_shelf()
@@ -196,10 +189,9 @@ def solve(
     work: Rect,
     gap: int,
     force_row_before: set[object] | None = None,
-    force_page_before: set[object] | None = None,
 ) -> Layout:
     """Pack and position ``order`` -- the only entry point to the solver."""
-    pages, too_wide = pack_pages(order, rects, work, gap, force_row_before, force_page_before)
+    pages, too_wide = pack_pages(order, rects, work, gap, force_row_before)
     placements, page_layers = position_pages(pages, rects, work, gap)
     return Layout(
         pages=pages,

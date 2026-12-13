@@ -418,6 +418,29 @@ BOTTOM  -> (879, 870)  bottom slot of life's page
 All three now move, and the only overlaps left are with the pinned window alone on its page (the back
 layer). Full suite 4,802 tests OK; ruff clean.
 
+### Follow-up 12: a repeated drop is idempotent
+
+**Reported:** drag the non-menu window to the top centre (correct), drag it there again (incorrect —
+it overlapped `life`).
+
+**Cause:** the drop's page-break decision keyed only on "the window it is spliced in front of begins a
+page in the previous layout". That was true before the first drop and false after it (the successor's
+page position had changed), so the second drop omitted the page break; the dropped window then filled
+the previous page's shelf and landed under the pinned back layer, covering `life`.
+
+**Fix:** the drop also forces the page break when a **pinned (back-layer) window precedes it in the
+order**, which is independent of the previous layout's page indices. Repeated drops at the same point
+now produce the same layout.
+
+**Verified** (lower mandelbrot, life→top, then the non-menu window dropped at the top centre twice):
+
+```
+first  pages [mandel] [opt_out+systems] [life]   opt_out (879,69)   overlaps: none
+second pages [mandel] [opt_out+systems] [life]   opt_out (879,69)   overlaps: none
+idempotent: True
+```
+
+
 
 
 

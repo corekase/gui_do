@@ -76,9 +76,6 @@ class WindowLayoutHandler:
         self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
-        # Windows sent to the back: pinned first in the packing order so a
-        # later drag of another window cannot pull them forward again.
-        self._pinned_back: set[object] = set()
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -140,20 +137,15 @@ class WindowLayoutHandler:
     def _ordered_windows(
         self, include_hidden: bool, snapshot: _SceneSnapshot | None = None
     ) -> list[object]:
-        """Layout members in scene (z) order, with lowered windows pinned first.
+        """Layout members in scene (z) order — the layout order *is* the z-order.
 
-        Pages are z-layers, so the packing order *is* the z-order: a page holds a
-        contiguous band of the stack and later pages draw in front. Windows that
-        were sent to the back stay pinned at the front of the order (page 0, the
-        back page) until they are raised or dropped somewhere, so a later drag
-        cannot pull them forward again.
+        Pages are overflow layers derived from this single order, so a page holds
+        a contiguous band of the stack and later pages draw in front.
         """
         windows = list(snapshot.windows) if snapshot is not None else list(self._scene_snapshot().windows)
-        if not include_hidden:
-            windows = [window for window in windows if getattr(window, "visible", False)]
-        pinned = [window for window in windows if window in self._pinned_back]
-        rest = [window for window in windows if window not in self._pinned_back]
-        return pinned + rest
+        if include_hidden:
+            return windows
+        return [window for window in windows if getattr(window, "visible", False)]
 
     def _visible_windows(self) -> list[object]:
         """Visible windows in scene (z) order — the stacking order."""
@@ -450,12 +442,9 @@ class WindowLayoutHandler:
         rects: dict[object, Rect],
         work: Rect,
         force_row_before: set[object] | None = None,
-        force_page_before: set[object] | None = None,
     ) -> tuple[list[Page], set[object]]:
         """Pack into pages of shelves; returns the pages and the too-wide set."""
-        return pack_pages(
-            order, rects, work, int(self.gap), force_row_before, force_page_before
-        )
+        return pack_pages(order, rects, work, int(self.gap), force_row_before)
 
     def _solve(
         self,
@@ -463,12 +452,9 @@ class WindowLayoutHandler:
         rects: dict[object, Rect],
         work: Rect,
         force_row_before: set[object] | None = None,
-        force_page_before: set[object] | None = None,
     ) -> Layout:
         """Pack and position ``order``; the only entry point to the solver."""
-        return solve(
-            order, rects, work, int(self.gap), force_row_before, force_page_before
-        )
+        return solve(order, rects, work, int(self.gap), force_row_before)
 
     # ------------------------------------------------------------------
     # Z-order normalization (deeper pages render behind nearer pages)
@@ -596,10 +582,6 @@ class WindowLayoutHandler:
     ) -> None:
         """Tile the scene's (visible) windows into a centered, non-overlapping packing."""
         snapshot = self._scene_snapshot()
-        # A window named as raised is being pulled to the front, so it must lose
-        # its "sent to the back" pin *before* the packing order is derived.
-        raised = list(raised_windows or ())
-        self._pinned_back.difference_update(raised)
         windows = self._ordered_windows(bool(include_hidden), snapshot)
         if (not self.enabled and not force) or not windows:
             return
@@ -610,7 +592,7 @@ class WindowLayoutHandler:
             self._place_single_window(windows[0], work, snapshot, immediate, immediate_windows)
             return
 
-        promoted = set(self._select(raised, windows))
+        promoted = set(self._select(raised_windows, windows))
         demoted = set(self._select(demoted_windows, windows))
         newly_shown = set(self._select(newly_visible, windows))
 
@@ -639,7 +621,6 @@ class WindowLayoutHandler:
         # windows keep their current row as a peer appears or disappears.
         if preserve_existing_rows:
             order, forced = self._row_preserving_plan(windows, newly_shown)
-            order = self._pin_first(order)
             preferred = self._solve(order, rects, work, forced)
             clean = self._solve(windows, rects, work)
             layout = self._prefer_clean(preferred, clean, work)
@@ -658,30 +639,15 @@ class WindowLayoutHandler:
         )
 
     def move_window_to_back(self, window: object, *, immediate: bool = False) -> None:
-        """Send a window to the back of the layout: pinned to page 0.
+        """Send a window to the back: first in the layout order (page 0).
 
-        The window is pinned at the front of the packing order (the back-most
-        page), where it is centred alone; the other windows re-tile on the pages
-        in front of it. The pin survives later relayouts and drags of other
-        windows until the window is raised or dropped somewhere new.
+        "Lowered" is a position in the single order, not separate state: the
+        window goes to the front of the scene order, which is the packing order,
+        so it lands on the back page and stays there until it is raised.
         """
         if window is None:
             return
-        self._pinned_back.add(window)
         self.arrange_windows(force=True, demoted_windows=(window,), immediate=immediate)
-
-    def _starts_a_page(self, window: object) -> bool:
-        """True when ``window`` is the first member of a non-zero page."""
-        for index, page in enumerate(self._last_solve_layers or []):
-            if page and page[0] is window:
-                return index > 0
-        return False
-
-    def _pin_first(self, order: list[object]) -> list[object]:
-        """Keep windows sent to the back at the front of the packing order."""
-        pinned = [window for window in order if window in self._pinned_back]
-        rest = [window for window in order if window not in self._pinned_back]
-        return pinned + rest
 
     def _placement_rects(
         self, windows: list[object], skipped: set[object]
@@ -721,10 +687,8 @@ class WindowLayoutHandler:
     def _prefer_clean(self, preferred: Layout, clean: Layout, work: Rect) -> Layout:
         """Prefer the canonical re-tile only when the preferred layout is worse.
 
-        The clean layout wins when it is overlap-free, needs no more pages, and
-        the preferred layout either overlaps or strands a window that could be
-        grouped. A huge window that legitimately owns its page (backdrop) is not
-        counted as stranded.
+        The clean layout wins only when it is overlap-free and needs no more
+        pages while the preferred layout overlaps.
         """
         if len(clean.pages) > len(preferred.pages):
             return preferred
@@ -732,19 +696,7 @@ class WindowLayoutHandler:
             return preferred
         if self._layout_has_illegal_overlap(preferred, work):
             return clean
-        if self._stranded_windows(preferred, work) and not self._stranded_windows(clean, work):
-            return clean
         return preferred
-
-    def _stranded_windows(self, layout: Layout, work: Rect) -> set[object]:
-        """Windows alone on a page that are small enough to share one."""
-        rects = self._solved_rects(layout)
-        area_limit = 0.5 * int(work.width) * int(work.height)
-        return {
-            window
-            for window in isolated_windows(layout.page_layers)
-            if rects[window].width * rects[window].height <= area_limit
-        }
 
     @staticmethod
     def _select(candidates: Iterable[object] | None, windows: list[object]) -> list[object]:
@@ -919,7 +871,6 @@ class WindowLayoutHandler:
         promoted_windows: Iterable[object] | None = None,
     ) -> None:
         snapshot = self._scene_snapshot()
-        self._pinned_back.discard(window)
         windows = self._ordered_windows(bool(include_hidden), snapshot)
         if (not self.enabled and not force) or not windows:
             return
@@ -948,52 +899,32 @@ class WindowLayoutHandler:
             return
 
         order, forced = self._insertion_plan_for_drop(window, point, others, rects, snapshot.z_rank)
-        order = self._pin_first(order)
         # A pinned (lowered) window owns page 0. A drop that starts a new row
         # after it must start a new page, or it would land on a lower shelf of
         # the pinned page and cover a peer.
-        page_break: set[object] = set()
-        index_of_drop = order.index(window)
-        if index_of_drop + 1 < len(order) and self._starts_a_page(order[index_of_drop + 1]):
-            # The window it was spliced in front of begins a new page, so the
-            # dropped window must begin that page too instead of filling the
-            # previous page's shelf.
-            page_break = {window}
-
-        layout = self._solve(order, rects, work, forced, page_break)
-        # A window that already floats alone on its page stays floating: prefer a
-        # layout that leaves it on its own page (its centred slot) instead of
-        # merging it into a peer row. An explicit "lower" instead lands in its
-        # own back slot, so isolation is acceptable there too. A drop that
-        # deliberately starts a new row at the work-area edge keeps that slot
-        # even when the window ends up alone.
-        was_isolated = self._was_isolated_on_its_page(window)
-        keep_isolation = was_isolated or window in demoted
-        if was_isolated and window not in isolated_windows(layout.page_layers):
-            isolating = self._first_isolating_clean(windows, window, rects, work)
-            if isolating is not None:
-                layout = isolating
-        if not self._is_acceptable(layout, window, work, keep_isolation=keep_isolation):
-            # A top/left (or bottom/right) edge drop that starts a new row can
-            # be forced onto its own page by a page break, which the acceptance
-            # rule rejects as "stranded". First try the same slot order without
-            # the forced break: the window then joins the edge row at the
-            # requested position (leftmost/rightmost) when it fits. If it
-            # provably cannot share that row's page, keep its own row/page at
-            # the edge -- a deliberate edge drop preserves its location.
-            joined = None
-            if window in forced:
-                candidate = self._solve(order, rects, work)
-                if self._is_acceptable(candidate, window, work, keep_isolation=keep_isolation):
-                    joined = candidate
-            if joined is not None:
+        layout = self._solve(order, rects, work, forced)
+        # A top/bottom edge drop that lands the window on its own page (a tall
+        # window cannot share the edge row) joins that row instead -- the same
+        # order without the forced break. A deliberate gap drop between rows
+        # keeps its own row (not an edge point).
+        edge_isolated = (
+            window in forced
+            and self._is_edge_drop(point, work)
+            and window in isolated_windows(layout.page_layers)
+        )
+        if edge_isolated:
+            joined = self._solve(order, rects, work)
+            if self._is_acceptable(joined, window, work):
                 layout = joined
-            else:
-                clean = self._first_acceptable_clean(
-                    windows, window, rects, work, keep_isolation=keep_isolation
-                )
-                if clean is not None:
+            if window in isolated_windows(layout.page_layers):
+                # Still alone? prefer a canonical order that groups it.
+                clean = self._first_acceptable_clean(windows, window, rects, work)
+                if clean is not None and window not in isolated_windows(clean.page_layers):
                     layout = clean
+        if not self._is_acceptable(layout, window, work):
+            clean = self._first_acceptable_clean(windows, window, rects, work)
+            if clean is not None:
+                layout = clean
 
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted)
         self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
@@ -1020,48 +951,14 @@ class WindowLayoutHandler:
                 rects[window] = self._layout_reference_rect(window)
         return rects
 
-    def _is_acceptable(
-        self,
-        layout: Layout,
-        dragged: object,
-        work: Rect,
-        *,
-        keep_isolation: bool = False,
-    ) -> bool:
+    def _is_acceptable(self, layout: Layout, dragged: object, work: Rect) -> bool:
         """True when a layout may be committed after a drop.
 
-        The dragged window must be grouped (never *stranded* alone on its page)
-        and no illegal overlap may exist (S-22). ``keep_isolation`` is set when
-        the window already owned its page before the drop: a window that floats
-        alone over a backdrop is not "stranded" by staying that way.
+        Pages never overlap within themselves, and cross-page overlap is the
+        overflow design, so the only defect is a collision inside one page.
         """
         rects = self._solved_rects(layout)
-        if has_same_page_overlap(layout.page_layers, rects):
-            return False
-        # A dropped window that shares a page with peers must also not cover an
-        # ordinary window on another page; a window floating alone on its page
-        # legitimately layers over the pages below it.
-        dragged_rect = rects.get(dragged)
-        if dragged_rect is not None and dragged not in isolated_windows(layout.page_layers):
-            area_limit = 0.5 * int(work.width) * int(work.height)
-            if dragged_rect.width * dragged_rect.height <= area_limit:
-                isolated = isolated_windows(layout.page_layers)
-                for window, rect in rects.items():
-                    if window is dragged or rect.width * rect.height > area_limit:
-                        continue
-                    if window in isolated:
-                        continue  # a window alone on its page layers by design
-                    if dragged_rect.colliderect(rect):
-                        return False
-        # Cross-page overlap is the layer model itself (a page-filling backdrop
-        # necessarily overlaps the pages in front of it), so it is not a defect;
-        # only collisions inside one page are.
-        return keep_isolation or dragged not in isolated_windows(layout.page_layers)
-
-    def _was_isolated_on_its_page(self, window: object) -> bool:
-        """True when ``window`` owned its page in the last committed layout."""
-        layers = self._last_solve_layers or []
-        return bool(layers) and window in isolated_windows(layers)
+        return not has_same_page_overlap(layout.page_layers, rects)
 
     def _clean_candidate_orders(
         self, windows: list[object], dragged: object
@@ -1098,29 +995,11 @@ class WindowLayoutHandler:
         dragged: object,
         rects: dict[object, Rect],
         work: Rect,
-        *,
-        keep_isolation: bool = False,
     ) -> Layout | None:
         """First canonical packing that accepts the dragged window, if any."""
         for order in self._clean_candidate_orders(windows, dragged):
             layout = self._solve(order, rects, work)
-            if self._is_acceptable(layout, dragged, work, keep_isolation=keep_isolation):
-                return layout
-        return None
-
-    def _first_isolating_clean(
-        self,
-        windows: list[object],
-        dragged: object,
-        rects: dict[object, Rect],
-        work: Rect,
-    ) -> Layout | None:
-        """First canonical packing that keeps ``dragged`` alone on its page."""
-        for order in self._clean_candidate_orders(windows, dragged):
-            layout = self._solve(order, rects, work)
-            if dragged not in isolated_windows(layout.page_layers):
-                continue
-            if self._is_acceptable(layout, dragged, work, keep_isolation=True):
+            if self._is_acceptable(layout, dragged, work):
                 return layout
         return None
 
@@ -1161,10 +1040,6 @@ class WindowLayoutHandler:
                 self._clear_drag_preview(window, snapshot)
             return
 
-        if self._was_isolated_on_its_page(window):
-            # A floating window keeps its own page; there is no slot to reveal.
-            return
-
         others = [other for other in windows if other is not window]
         latched = (
             self._drag_preview_window is window
@@ -1202,6 +1077,17 @@ class WindowLayoutHandler:
             )
         self._drag_session_rects = rects
         self._drag_session_layers = [list(page) for page in (self._last_solve_layers or [])]
+
+    @staticmethod
+    def _is_edge_drop(point: tuple[int, int], work: Rect, *, zone: int = 20) -> bool:
+        """True when a drop point sits on a work-area edge."""
+        x, y = int(point[0]), int(point[1])
+        return (
+            x <= int(work.left) + zone
+            or x >= int(work.right) - zone
+            or y <= int(work.top) + zone
+            or y >= int(work.bottom) - zone
+        )
 
     @staticmethod
     def _drop_on_own_slot(window: object, point: tuple[int, int]) -> bool:
