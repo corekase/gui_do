@@ -1116,9 +1116,20 @@ class WindowLayoutHandler:
                 else None
             ),
         )
-        self._recently_shown = (
-            set(newly_shown) if preserve_existing_rows and had_visible_before else set()
-        )
+        # A window freed from preservation stays free until a full (non
+        # visibility) layout or until it is hidden. Clearing after one solve
+        # loses this for sequences where another window is shown in between
+        # (mandelbrot, life, systems, systems): showing systems would overwrite
+        # life's transient state and pin it again on the next hide.
+        if preserve_existing_rows and had_visible_before:
+            visible_set = set(windows)
+            self._recently_shown = {
+                window
+                for window in (set(newly_shown) | self._recently_shown)
+                if window in visible_set
+            }
+        else:
+            self._recently_shown = set()
 
     def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
         """Persisted workspace of each window (missing = never assigned)."""
@@ -1507,6 +1518,7 @@ class WindowLayoutHandler:
                 zooms=layout.zooms if self.zoom_to_fit else None,
             )
         self.reset_drag_preview()
+        self._recently_shown = set()
 
     def _drop_rects(self, windows: list[object], dragged: object) -> dict[object, Rect]:
         """Reference rects for drop resolution.

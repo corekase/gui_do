@@ -241,9 +241,53 @@ class TestFocusedWindowLayout(unittest.TestCase):
         # pinned to the transient row it was given when it opened.
         self.assertNotEqual(tuple(life.rect.topleft), before)
         target = getattr(life, "_window_tiling_target_rect", None)
-        self.assertIsInstance(target, pygame.Rect)
+        if not isinstance(target, pygame.Rect):
+            self.fail("life window has no tiling target")
         self.assertEqual(tuple(life.rect.topleft), tuple(target.topleft))
         self.assertIs(app.window_tiling.focused_window, life)
+
+    def test_recently_shown_window_survives_an_intervening_window_show(self):
+        app = GuiApplication(pygame.Surface((1920, 1080)))
+        windows: dict[str, WindowControl] = {}
+        for control_id, size in {
+            "systems": (1536, 864),
+            "life": (620, 656),
+            "mandel": (676, 644),
+        }.items():
+            window = WindowControl(control_id, size, control_id)
+            window.visible = False
+            app.scene.add(window)
+            windows[control_id] = window
+        app.set_window_layout_enabled(True)
+
+        def show(window: WindowControl) -> None:
+            window.visible = True
+            app.tile_windows(
+                newly_visible=(window,),
+                raised_windows=(window,),
+                as_visibility_event=True,
+                force=True,
+                immediate=True,
+            )
+            app.tweens.update(1.0)
+
+        # mandelbrot -> life -> systems -> systems: showing systems must not
+        # forget that life's row is still transient.
+        show(windows["mandel"])
+        show(windows["life"])
+        show(windows["systems"])
+        life = windows["life"]
+        before = tuple(life.rect.topleft)
+
+        windows["systems"].visible = False
+        app.tile_windows(as_visibility_event=True, force=True, immediate=True)
+        app.tweens.update(1.0)
+
+        self.assertNotEqual(tuple(life.rect.topleft), before)
+        target = getattr(life, "_window_tiling_target_rect", None)
+        if not isinstance(target, pygame.Rect):
+            self.fail("life window has no tiling target")
+        self.assertEqual(tuple(life.rect.topleft), tuple(target.topleft))
 
     def test_a_set_that_fits_needs_no_shrinking(self):
         app = GuiApplication(pygame.Surface((1920, 1080)))
