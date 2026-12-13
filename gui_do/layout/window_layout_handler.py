@@ -413,15 +413,28 @@ class WindowLayoutHandler:
         if len(established) < 2:
             return list(windows), set()
 
-        ref_rects = {w: self._layout_reference_rect(w) for w in established}
-        rows = self._spatial_rows(established, ref_rects)
+        established_set = set(established)
+        # Preserve rows *within their page*: page order is the previous layering,
+        # and rows are derived per page. Grouping all windows by y across pages
+        # would pull a backdrop page's window into the front page's ordering.
+        rows: list[list[object]] = []
+        for page in self._last_solve_layers or []:
+            members = [window for window in page if window in established_set]
+            if not members:
+                continue
+            ref_rects = {window: self._layout_reference_rect(window) for window in members}
+            rows.extend(self._spatial_rows(members, ref_rects))
+        placed = {window for row in rows for window in row}
+        remaining = [window for window in established if window not in placed]
+        if remaining:
+            ref_rects = {window: self._layout_reference_rect(window) for window in remaining}
+            rows.extend(self._spatial_rows(remaining, ref_rects))
         if len(rows) < 2:
             return list(windows), set()
 
         force_row_before = {row[0] for row in rows[1:] if row}
-        established_set = set(established)
-        preserved_order = [w for row in rows for w in row]
-        free_windows = [w for w in windows if w not in established_set]
+        preserved_order = [window for row in rows for window in row]
+        free_windows = [window for window in windows if window not in established_set]
         return preserved_order + free_windows, force_row_before
 
     # ------------------------------------------------------------------
@@ -624,7 +637,7 @@ class WindowLayoutHandler:
             layout = self._solve(windows, rects, work)
 
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted | newly_shown)
-        self._packing_order = self._layout_order(layout)
+        self._packing_order = self._merge_packing_order(self._layout_order(layout))
         self._apply_placements(
             layout.placements,
             snapshot,
@@ -664,13 +677,32 @@ class WindowLayoutHandler:
         # share the last page gets its own (the packer decides naturally).
         layout = self._solve(order, rects, work)
         self._apply_layer_z_order(layout.page_layers, demote={window})
-        self._packing_order = self._layout_order(layout)
+        self._packing_order = self._merge_packing_order(self._layout_order(layout))
         self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
         self.reset_drag_preview()
 
     def _layout_order(self, layout: Layout) -> list[object]:
         """Geometry order of a committed layout (pages flattened row-major)."""
         return [window for page in layout.page_layers for window in page]
+
+    def _merge_packing_order(self, committed: list[object]) -> list[object]:
+        """Fold a committed (visible) order into the stable packing order.
+
+        Hidden windows keep their slots so a window that is hidden and shown
+        again returns to its place instead of being appended at the end (which
+        would give it its own page).
+        """
+        visible = set(committed)
+        merged: list[object] = []
+        remaining = iter(committed)
+        for window in self._packing_order:
+            if window in visible:
+                merged.append(next(remaining, window))
+            else:
+                merged.append(window)
+        seen = set(merged)
+        merged.extend(window for window in committed if window not in seen)
+        return merged
 
     def _placement_rects(
         self, windows: list[object], skipped: set[object]
@@ -711,8 +743,9 @@ class WindowLayoutHandler:
         """Prefer the canonical re-tile only when the preferred layout is worse.
 
         The clean layout wins when it is overlap-free, needs no more pages, and
-        the preferred layout either overlaps or isolates a window the clean
-        layout groups. Otherwise the preferred (row-preserving) layout stays.
+        the preferred layout either overlaps or strands a window that could be
+        grouped. A huge window that legitimately owns its page (backdrop) is not
+        counted as stranded.
         """
         if len(clean.pages) > len(preferred.pages):
             return preferred
@@ -720,11 +753,19 @@ class WindowLayoutHandler:
             return preferred
         if self._layout_has_illegal_overlap(preferred, work):
             return clean
-        if isolated_windows(preferred.page_layers) and not isolated_windows(
-            clean.page_layers
-        ):
+        if self._stranded_windows(preferred, work) and not self._stranded_windows(clean, work):
             return clean
         return preferred
+
+    def _stranded_windows(self, layout: Layout, work: Rect) -> set[object]:
+        """Windows alone on a page that are small enough to share one."""
+        rects = self._solved_rects(layout)
+        area_limit = 0.5 * int(work.width) * int(work.height)
+        return {
+            window
+            for window in isolated_windows(layout.page_layers)
+            if rects[window].width * rects[window].height <= area_limit
+        }
 
     @staticmethod
     def _select(candidates: Iterable[object] | None, windows: list[object]) -> list[object]:
@@ -964,7 +1005,7 @@ class WindowLayoutHandler:
                     layout = clean
 
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted)
-        self._packing_order = self._layout_order(layout)
+        self._packing_order = self._merge_packing_order(self._layout_order(layout))
         self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
         self.reset_drag_preview()
 
