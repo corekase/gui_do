@@ -60,6 +60,7 @@ The project docs are split by intent, not by file count:
 | [docs/public_api_spec.md](docs/public_api_spec.md) | The supported root import contract and public API rules. |
 | [docs/runtime_operating_contracts.md](docs/runtime_operating_contracts.md) | Runtime guarantees, safety rails, and deterministic behavior. |
 | [docs/demo_feature_layout.md](docs/demo_feature_layout.md) | The feature-package organization convention used by the demo. |
+| [docs/intent/index.md](docs/intent/index.md) | The normative system-intent map with stable claim IDs. |
 
 Use the tutorial when you want a complete walkthrough, and use the manual when you need a subsystem-level explanation or a contract-backed API decision.
 

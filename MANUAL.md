@@ -566,6 +566,37 @@ Caution: `tile_windows()` without `force=True` is a no-op when automatic layout 
 
 Evidence: direct, from `gui_do/app/gui_application.py`, `gui_do/layout/window_layout_handler.py`, `demo_features/main/main_feature.py`, and `tests/test_gui_application_wheel_pointer_sync.py`.
 
+#### Window tiling model
+
+The window layout handler (`app.window_tiling`) is a single non-overlapping grid solver. It never layers windows on top of one another and never resizes a window definition to fit; it fits the *grid* instead. The operating model has four parts:
+
+1. **Packing** — windows keep their natural (declared) sizes. The handler packs them into rows, opening a new row when the next window does not fit the work-area width, and stacking rows with a fixed gap. The grid is centred vertically when it fits and top-aligned when it does not.
+2. **Zoom to fit** — the whole grid is scaled by one uniform factor so it fits the bounded work area. The factor is reported as `last_zoom`, and window contents/chrome scale with it because the scale is applied in the graphics pipeline rather than per-control.
+3. **Overflow** — when a grid cannot fit even at the legibility floor, `last_overflow` reports how far rows extend past the work area instead of the layout silently clamping or overlapping them.
+4. **Workspaces** — only when the fitted grid would zoom below `min_zoom` (default `0.35`) are rows split into workspaces. Each workspace is an independent grid; one is current (`current_workspace`, `last_workspace_count`) and windows outside it are render-suppressed rather than hidden (`window.visible` stays user-owned for task-panel and transition state).
+
+```python
+# After any show/hide/drag, the handler leaves these diagnostics on the instance.
+tiling = app.window_tiling
+print(tiling.last_zoom, tiling.last_overflow, tiling.last_workspace_count)
+
+# Workspace navigation only matters when the set had to be split.
+window = next(w for w in app.scene.nodes if getattr(w, "is_window", lambda: False)())
+if tiling.last_workspace_count > 1:
+    print(tiling.workspace_of(window))
+    tiling.set_workspace(1)
+```
+
+Expected behavior: `last_zoom` moves toward 1.0 for small sets and drops as the set grows; `last_workspace_count` stays `1` until the fitted grid would go below `min_zoom`.
+
+Caution: do not read window rectangles as screen geometry while a zoom is active. Windows keep their natural rect and expose the presented rect (`display_rect`) for drawing and hit-testing; every conversion belongs to `ViewTransform` (`gui_do/app/view_transform.py`).
+
+Spatial drop semantics: dragging a window resolves an insertion anchor from the pointer and *splices* the dragged window into the existing order, so peers keep their relative order and only the dragged window's slot changes. Lowering a window is spatial too — the lowered window joins the end of the layout instead of floating at an arbitrary position.
+
+Layout is caller-driven. `tile_windows(...)`, `raise_window(...)`, and `lower_window(...)` are the entry points; the framework registers no layout hotkey and no built-in `tile_now` action, so a scene decides its own affordances.
+
+Evidence: direct, from the module docstring of `gui_do/layout/window_layout_handler.py`, `gui_do/layout/shelf_packing.py`, `tests/test_window_layout_workspaces.py`, `tests/test_render_zoom_input_mapping.py`, and `tests/test_window_layout_zoom_to_fit.py`.
+
 Adaptive constraint layout v2 guidance: choose it when priorities, viewport-adaptive constraints, and policy resolution matter more than simple linear or grid placement. Use flex or grid for straightforward content arrangement; use adaptive constraints for responsive panels whose size/placement policy changes with available space.
 
 Virtualization note: `MeasureMode`, `MeasurePolicy`, `VirtualizedWindow`, `RecyclePool`, and `VirtualizationCore` belong conceptually to layout as much as to controls. They exist to keep large data presentations bounded in cost.
@@ -709,7 +740,8 @@ Automatic layout and z-order interactions:
 
 - `raise_window(window, scene_name=...)` relayouts through the handler when layout is enabled;
 - `lower_window(window, scene_name=...)` does the same for demotion;
-- `tile_windows(..., force=True)` is the explicit F3-style one-time relayout path;
+- `tile_windows(..., force=True)` is the caller-driven one-time relayout path; layout does not
+  register any keyboard shortcut of its own;
 - when layout is disabled, direct parent raise/lower behavior applies and automatic interference stops.
 
 This operating contract is important because window z-order and layout are intentionally unified when automatic layout is active. You are not merely changing stacking order; you are potentially asking the handler to recompute the scene's window arrangement.
@@ -985,15 +1017,15 @@ What it proves:
 - feature-window bundle composition for Systems, Life, and Mandelbrot windows;
 - showcase scene for control inventory and layout patterns;
 - systems scene for advanced subsystem demos;
-- scene-scoped keyboard shortcuts including F1, F2, F3, F5, and F9 behavior in the main scene.
+- scene-scoped keyboard shortcuts including F1, F5, and F9 behavior in the main scene.
 
 Validation checklist for the reference app:
 
 1. Launch the demo and confirm the main scene appears.
 2. Press `F5` and confirm the command palette opens regardless of focus.
 3. Use the palette, task panel, and menu strip to show and hide managed windows and verify they stay synchronized.
-4. Press `F2` to toggle automatic window layout.
-5. Press `F3` to force a one-time relayout.
+4. Drag a window to a new position and confirm the grid re-solves spatially without overlapping peers.
+5. Toggle several windows from the task panel in sequence and confirm every reopened window returns to its solved slot.
 6. Press `F1` to raise or lower task-panel focus.
 7. Switch scenes and confirm transitions, scene-specific facilities, and bounded-area behavior remain stable.
 8. Open systems demos that exercise state, validation, scheduling, and graphics subsystems.

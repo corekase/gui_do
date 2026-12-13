@@ -141,59 +141,20 @@ class TestDemoActionSpecs(unittest.TestCase):
 
         ensure_mock.assert_called_once_with(host, palette_requested=True)
 
-    def test_demo_palette_custom_entries_are_main_scene_only_and_invoke_main_feature_commands(self):
+    def test_demo_palette_has_no_layout_command_entries(self):
         palette_spec = DEMO_BOOTSTRAP_CONFIG.palette_spec
         provider = palette_spec.custom_entries_provider
-        calls = []
-
-        class _FeatureStub:
-            def toggle_automatic_layout(self):
-                calls.append("toggle")
-                return True
-
-            def layout_windows_now(self):
-                calls.append("layout")
-                return True
-
-        class _FeatureManagerStub:
-            def __init__(self):
-                self._feature = _FeatureStub()
-
-            def get(self, name: str):
-                if str(name) == "main_demo":
-                    return self._feature
-                return None
 
         class _AppStub:
-            def __init__(self):
-                self.active_scene_name = "main"
-                self.features = _FeatureManagerStub()
+            active_scene_name = "main"
 
             def is_window_tiling_enabled(self, *, scene_name=None):
-                return str(scene_name) == "main"
+                return True
 
-        app = _AppStub()
-        entries = list(provider(app))
-
-        self.assertEqual(
-            ["Automatic Layout On", "Layout Windows Now"],
-            [entry.title for entry in entries],
-        )
-        self.assertEqual(
-            ["main", "main"],
-            [entry.scene_name for entry in entries],
-        )
-        self.assertEqual(
-            ["command_toggle", "command_button"],
-            [entry.render_kind for entry in entries],
-        )
-        self.assertEqual([True, False], [bool(entries[0].toggle_state), bool(entries[1].toggle_state)])
-        self.assertTrue(callable(entries[0].refresh_after_action))
-
-        entries[0].action()
-        entries[1].action()
-
-        self.assertEqual(["toggle", "layout"], calls)
+        entries = list(provider(_AppStub()))
+        titles = {entry.title for entry in entries}
+        self.assertNotIn("Automatic Layout On", titles)
+        self.assertNotIn("Layout Windows Now", titles)
 
 
 if __name__ == "__main__":

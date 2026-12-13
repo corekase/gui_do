@@ -366,6 +366,29 @@ Expected runtime outcome: actions can be triggered from keyboard input, scene na
 
 Caution: use `InputMap` for declarative bindings and `ActionManager` for dispatch. Mixing the two responsibilities makes it harder to reason about who owns the shortcut state.
 
+Scene hotkeys are declared, not registered ad hoc. The demo declares its shortcuts through `ActionHotkeySpec` records on the routed runtime spec, which is why the binding list is discoverable in `demo_features/main/main_specs.py` rather than scattered through feature code:
+
+```python
+import pygame
+
+from gui_do import ActionHotkeySpec
+
+
+scene_hotkeys = (
+    ActionHotkeySpec(
+        action_name="palette_toggle",
+        handler=lambda feature, host, event: True,
+        key=pygame.K_F5,
+        scene_name="main",
+        global_key=True,
+    ),
+)
+```
+
+Expected runtime outcome: a declared hotkey becomes a scene-owned global key that dispatches to the named action while that scene is active.
+
+Caution: only bind keys you actually want to own globally. The demo binds `F1`, `F5`, and `F9`; it deliberately declares no hotkey for window layout — automatic layout, `tile_windows()`, `raise_window()`, and `lower_window()` are caller-driven APIs, and the application registers no built-in layout action. Adding a shortcut is an application decision, not a framework default.
+
 Troubleshooting: if a shortcut does not fire, check the binding order and the action id first. The tests show that duplicate binds may be ignored, missing targets are rejected, and unknown kinds raise errors.
 
 Milestone listing:
@@ -445,6 +468,7 @@ This is the runnable project that the tutorial has been describing.
 │   ├── architecture_boundary_spec.md
 │   ├── demo_feature_layout.md
 │   ├── event_system_spec.md
+│   ├── intent/          (normative system-intent claims; see docs/intent/index.md)
 │   ├── library_demo_separation_contract.md
 │   ├── package_contracts.md
 │   ├── public_api_spec.md

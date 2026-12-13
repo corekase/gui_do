@@ -5,7 +5,6 @@ from __future__ import annotations
 from gui_do import (
     Feature,
     ShortcutHelpOverlay,
-    ToastSeverity,
 )
 from gui_do.features.data_driven_runtime import (
     bind_feature_runtime,
@@ -73,27 +72,3 @@ class MainFeature(Feature):
         if host is None:
             raise RuntimeError("MainFeature host is unavailable.")
         return host
-
-    def toggle_automatic_layout(self) -> bool:
-        host = self._require_host()
-        enabled = bool(host.app.toggle_window_tiling_enabled(relayout=True, scene_name="main"))
-        toast_manager = getattr(host.app, "toasts", None)
-        if toast_manager is not None and hasattr(toast_manager, "show"):
-            toast_manager.show(
-                "Automatic layout ON."
-                if enabled
-                else "Automatic layout OFF.",
-                severity=ToastSeverity.INFO,
-            )
-        return enabled
-
-    def layout_windows_now(self) -> bool:
-        host = self._require_host()
-        host.app.tile_windows(as_visibility_event=True, force=True)
-        toast_manager = getattr(host.app, "toasts", None)
-        if toast_manager is not None and hasattr(toast_manager, "show"):
-            toast_manager.show(
-                "Tiled all visible windows.",
-                severity=ToastSeverity.INFO,
-            )
-        return True

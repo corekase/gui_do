@@ -1441,7 +1441,7 @@ def register_action_hotkeys(app_actions, specs: Sequence[ActionHotkeySpec], *, f
         needs_context_wrap = (feature is not None) or (host is not None)
 
         # If handler is omitted, bind the key to an already-registered action
-        # (e.g. built-in actions like tile_now) without overriding it.
+        # (e.g. built-in actions) without overriding it.
         if spec.handler is not None:
             # Preserve legacy identity semantics when no wrapper behavior is needed.
             # Modifier checks are handled by ActionManager binding matching.
