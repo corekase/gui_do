@@ -237,10 +237,6 @@ class TestRuntimeSceneSpec(unittest.TestCase):
         spec = RuntimeSceneSpec(scene_name="main")
         self.assertFalse(spec.bind_escape_to_exit)
 
-    def test_prewarm_false_default(self):
-        spec = RuntimeSceneSpec(scene_name="main")
-        self.assertFalse(spec.prewarm)
-
     def test_frozen(self):
         spec = RuntimeSceneSpec(scene_name="main")
         with self.assertRaises((AttributeError, TypeError)):

@@ -310,11 +310,10 @@ class _StubDescriptorRegistry:
 
 
 class _StubRuntimeSceneSpec:
-    def __init__(self, *, scene_name: str, pristine_asset=None, bind_escape_to_exit: bool = False, prewarm: bool = False):
+    def __init__(self, *, scene_name: str, pristine_asset=None, bind_escape_to_exit: bool = False):
         self.scene_name = str(scene_name)
         self.pristine_asset = pristine_asset
         self.bind_escape_to_exit = bool(bind_escape_to_exit)
-        self.prewarm = bool(prewarm)
 
 
 class _StubPristineApp:
@@ -354,8 +353,6 @@ class _StubPrewarmApp:
     def __init__(self):
         self.calls = []
 
-    def prewarm_scene(self, scene_name: str):
-        self.calls.append(str(scene_name))
 
 
 class _StubFeatureSpec:

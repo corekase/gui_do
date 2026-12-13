@@ -18,13 +18,10 @@ class _StubApp:
     def __init__(self):
         self.actions = _StubActions()
         self.pristine_calls = []
-        self.prewarm_calls = []
 
     def set_pristine(self, asset_path: str, *, scene_name: str):
         self.pristine_calls.append((str(asset_path), str(scene_name)))
 
-    def prewarm_scene(self, scene_name: str):
-        self.prewarm_calls.append(str(scene_name))
 
 
 class TestDemoRuntimeSceneSpecs(unittest.TestCase):

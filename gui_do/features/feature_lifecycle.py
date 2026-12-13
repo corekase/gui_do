@@ -320,7 +320,7 @@ class ControlRegistry:
         registry.add_control(my_tab_control)   # adds to container + tracks
 
         # Access tracking lists via properties:
-        prewarm_targets = [*registry.control_labels, *registry.controls]
+        tracked_controls = [*registry.control_labels, *registry.controls]
     """
 
     def __init__(self, container) -> None:
@@ -1558,9 +1558,6 @@ class Feature:
     def draw(self, host, surface, theme) -> None:
         return None
 
-    def prewarm(self, host, surface, theme) -> None:
-        return None
-
     def save_state(self) -> dict:
         """Return a JSON-serializable dict of persistent feature state.
 
@@ -1899,7 +1896,6 @@ class FeatureManager:
         "draw_direct",
         "on_logic_command",
         "on_message",
-        "prewarm",
     )
 
     def __init__(self, app) -> None:
@@ -1909,7 +1905,6 @@ class FeatureManager:
         self._runnables: dict[str, dict[str, Callable[..., Any]]] = {}
         self._runtime_bound: set[str] = set()
         self._logic_bindings: dict[str, dict[str, str]] = {}
-        self._prewarmed: set[tuple[str, str]] = set()
         # Pre-partitioned list of DirectFeature instances to avoid per-frame isinstance checks.
         self._direct_features: list[DirectFeature] = []
         self._scene_feature_entries: dict[str, tuple[tuple[Feature, object], ...]] = {}
@@ -2140,49 +2135,6 @@ class FeatureManager:
         for feature, host_obj in self._iter_scene_direct_feature_entries(override_host=host):
             with collector.span("feature_lifecycle", "direct_feature_draw", metadata={"feature_name": feature.name}):
                 feature.draw_direct(host_obj, surface, theme)
-
-    def prewarm_features(self, host, surface, theme, *, scene_name: str | None = None, force: bool = False) -> int:
-        target_scene_name = str(self.app.active_scene_name if scene_name is None else scene_name)
-        warmed = 0
-        for feature in self._features.values():
-            feature_scene = feature.scene_name
-            if feature_scene is not None and feature_scene != target_scene_name:
-                continue
-            cache_key = (feature.name, target_scene_name)
-            if cache_key in self._prewarmed and not force:
-                continue
-            host_obj = self._resolve_host(feature.name, host)
-            feature.validate_host_for(host_obj, "prewarm")
-            start = perf_counter()
-            feature.prewarm(host_obj, surface, theme)
-            elapsed_ms = (perf_counter() - start) * 1000.0
-            self._record_prewarm_sample(target_scene_name, feature.name, elapsed_ms)
-            self._prewarmed.add(cache_key)
-            warmed += 1
-        return warmed
-
-    @staticmethod
-    def _record_prewarm_sample(scene_name: str, feature_name: str, elapsed_ms: float) -> None:
-        try:
-            from ..app.first_frame_profiler import first_frame_profiler
-
-            first_frame_profiler().record_once(
-                "feature.prewarm",
-                f"{scene_name}:{feature_name}",
-                elapsed_ms,
-                detail="feature prewarm hook",
-            )
-        except Exception as exc:
-            report_nonfatal_error(
-                "failed to record feature prewarm telemetry sample",
-                kind="logical",
-                subsystem="feature_lifecycle",
-                operation="FeatureManager._record_prewarm_sample",
-                cause=exc,
-                details={"scene_name": scene_name, "feature_name": feature_name, "elapsed_ms": float(elapsed_ms)},
-                source_skip_frames=1,
-            )
-            return
 
     def build_features(self, host) -> None:
         collector = telemetry_collector()

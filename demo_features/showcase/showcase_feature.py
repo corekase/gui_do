@@ -25,7 +25,6 @@ from .showcase_runtime_helpers import (
     col_width as col_width_helper,
     default_rect as default_rect_helper,
     on_update as on_update_helper,
-    prewarm as prewarm_helper,
     set_active_category as set_active_category_helper,
 )
 from .showcase_specs import (
@@ -83,7 +82,6 @@ class ShowcaseFeature(Feature):
         "build": ("app", "scene_presentation", "control_showcase_root"),
         "bind_runtime": ("app",),
         "on_update": ("app",),
-        "prewarm": ("app",),
     }
 
     # Layout
@@ -279,13 +277,6 @@ class ShowcaseFeature(Feature):
     def on_update(self, host) -> None:
         dt = self._frame_timer.tick()
         on_update_helper(self, host, dt)
-
-    def prewarm(self, host, surface, theme) -> None:
-        prewarm_helper(self, host, surface, theme)
-
-    # ------------------------------------------------------------------
-    # Private helpers
-    # ------------------------------------------------------------------
 
     def _on_live_slider_value(self, value: object) -> None:
         if self._live_slider_label is None:

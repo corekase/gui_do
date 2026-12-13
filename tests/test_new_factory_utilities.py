@@ -408,7 +408,6 @@ class TestRegisterActionHotkeys(unittest.TestCase):
 
 
 # ===========================================================================
-# _legacy_prewarm_helper
 # ===========================================================================
 
 # ===========================================================================
@@ -1447,12 +1446,11 @@ class TestBootstrapCollectionBuilders(unittest.TestCase):
         built = build_runtime_scene_specs(
             (
                 "main",
-                RuntimeSceneBindingSpec("showcase", "asset.png", True, True),
-                ("tools", "tools.png", True, False),
+                RuntimeSceneBindingSpec("showcase", "asset.png", True),
+                ("tools", "tools.png", True),
             ),
             pristine_asset="default.png",
             bind_escape_to_exit=True,
-            prewarm=False,
         )
         self.assertEqual(len(built), 3)
         self.assertEqual(built[0].scene_name, "main")
@@ -1460,7 +1458,6 @@ class TestBootstrapCollectionBuilders(unittest.TestCase):
         self.assertTrue(built[0].bind_escape_to_exit)
         self.assertEqual(built[1].scene_name, "showcase")
         self.assertEqual(built[1].pristine_asset, "asset.png")
-        self.assertTrue(built[1].prewarm)
         self.assertEqual(built[2].scene_name, "tools")
         self.assertEqual(built[2].pristine_asset, "tools.png")
 
@@ -1603,7 +1600,6 @@ class TestBootstrapCollectionBuilders(unittest.TestCase):
                     nav_label="Go to Main",
                     pristine_asset="main.png",
                     bind_escape_to_exit=True,
-                    prewarm=True,
                     emit_scene_root_spec=True,
                     scene_root_id="main_root",
                 ),
@@ -1625,7 +1621,6 @@ class TestBootstrapCollectionBuilders(unittest.TestCase):
         self.assertEqual(runtime_specs[0].scene_name, "main")
         self.assertEqual(runtime_specs[0].pristine_asset, "main.png")
         self.assertTrue(runtime_specs[0].bind_escape_to_exit)
-        self.assertTrue(runtime_specs[0].prewarm)
         self.assertIs(runtime_specs[1], passthrough_runtime)
 
         self.assertEqual(len(root_specs), 2)
@@ -1683,7 +1678,7 @@ class TestBootstrapCollectionBuilders(unittest.TestCase):
                     WindowToggleBindingSpec("main", "_main_feature", task_panel_slot_index=1),
                 ),
                 runtime_scene_entries=(
-                    RuntimeSceneBindingSpec("main", "asset.png", True, False),
+                    RuntimeSceneBindingSpec("main", "asset.png", True),
                 ),
                 action_entries=(
                     ActionBindingSpec(kind="exit", action_id="exit", label="Exit"),
@@ -1747,7 +1742,6 @@ class TestBootstrapCollectionBuilders(unittest.TestCase):
                         emit_nav_action_spec=True,
                         pristine_asset="main.png",
                         bind_escape_to_exit=True,
-                        prewarm=True,
                         emit_scene_root_spec=True,
                         scene_root_id="main_root",
                     ),

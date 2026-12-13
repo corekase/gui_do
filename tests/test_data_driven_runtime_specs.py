@@ -50,18 +50,15 @@ class TestRuntimeSceneSpec(unittest.TestCase):
         spec = RuntimeSceneSpec(scene_name="x")
         self.assertIsNone(spec.pristine_asset)
         self.assertFalse(spec.bind_escape_to_exit)
-        self.assertFalse(spec.prewarm)
 
     def test_custom_values(self):
         spec = RuntimeSceneSpec(
             scene_name="demo",
             pristine_asset="default.json",
             bind_escape_to_exit=True,
-            prewarm=True,
         )
         self.assertEqual("default.json", spec.pristine_asset)
         self.assertTrue(spec.bind_escape_to_exit)
-        self.assertTrue(spec.prewarm)
 
 
 # ===========================================================================

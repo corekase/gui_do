@@ -196,7 +196,6 @@ class RuntimeSceneSpec:
     scene_name: str
     pristine_asset: str | None = None
     bind_escape_to_exit: bool = False
-    prewarm: bool = False
 
 
 @dataclass(frozen=True)
@@ -752,7 +751,6 @@ class RuntimeSceneBindingSpec:
     scene_name: str
     pristine_asset: str | None = None
     bind_escape_to_exit: bool = False
-    prewarm: bool = False
 
 
 @dataclass(frozen=True)
@@ -818,7 +816,6 @@ class SceneBundleBindingSpec:
 
     pristine_asset: str | None = None
     bind_escape_to_exit: bool = False
-    prewarm: bool = False
     emit_runtime_scene_spec: bool = True
 
     emit_nav_action_spec: bool = False
@@ -878,7 +875,6 @@ class HostApplicationBindingSpec:
     scene_default_transition_duration: float | None = None
     runtime_default_pristine_asset: str | None = None
     runtime_default_bind_escape_to_exit: bool = False
-    runtime_default_prewarm: bool = False
     static_accessibility_role: str = "button"
     palette_spec: PaletteBindingSpec | None = None
 
@@ -2958,14 +2954,13 @@ def build_runtime_scene_specs(
     *,
     pristine_asset: str | None = None,
     bind_escape_to_exit: bool = False,
-    prewarm: bool = False,
 ) -> tuple[RuntimeSceneSpec, ...]:
     """Build RuntimeSceneSpec values from shorthand scene names or tuples.
 
     Supported tuple forms:
     - ``(scene_name, pristine_asset)``
     - ``(scene_name, pristine_asset, bind_escape_to_exit)``
-    - ``(scene_name, pristine_asset, bind_escape_to_exit, prewarm)``
+    - ``(scene_name, pristine_asset, bind_escape_to_exit)``
     """
     return _build_runtime_scene_specs(
         entries,
@@ -2973,7 +2968,6 @@ def build_runtime_scene_specs(
         runtime_scene_spec_cls=RuntimeSceneSpec,
         pristine_asset=pristine_asset,
         bind_escape_to_exit=bind_escape_to_exit,
-        prewarm=prewarm,
     )
 
 

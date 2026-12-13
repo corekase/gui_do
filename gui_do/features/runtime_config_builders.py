@@ -81,7 +81,6 @@ def build_runtime_scene_specs(
     runtime_scene_spec_cls,
     pristine_asset: str | None = None,
     bind_escape_to_exit: bool = False,
-    prewarm: bool = False,
 ):
     specs = []
     for entry in entries:
@@ -94,7 +93,6 @@ def build_runtime_scene_specs(
                     scene_name=str(entry.scene_name),
                     pristine_asset=entry.pristine_asset,
                     bind_escape_to_exit=bool(entry.bind_escape_to_exit),
-                    prewarm=bool(entry.prewarm),
                 )
             )
             continue
@@ -104,7 +102,6 @@ def build_runtime_scene_specs(
                     scene_name=str(entry),
                     pristine_asset=pristine_asset,
                     bind_escape_to_exit=bool(bind_escape_to_exit),
-                    prewarm=bool(prewarm),
                 )
             )
             continue
@@ -112,21 +109,16 @@ def build_runtime_scene_specs(
         if len(entry) == 2:
             scene_name, scene_asset = entry
             scene_bind_escape = bind_escape_to_exit
-            scene_prewarm = prewarm
         elif len(entry) == 3:
             scene_name, scene_asset, scene_bind_escape = entry
-            scene_prewarm = prewarm
-        elif len(entry) == 4:
-            scene_name, scene_asset, scene_bind_escape, scene_prewarm = entry
         else:
-            raise ValueError("Runtime scene tuple entries must contain 2-4 values")
+            raise ValueError("Runtime scene tuple entries must contain 2-3 values")
 
         specs.append(
             runtime_scene_spec_cls(
                 scene_name=str(scene_name),
                 pristine_asset=None if scene_asset is None else str(scene_asset),
                 bind_escape_to_exit=bool(scene_bind_escape),
-                prewarm=bool(scene_prewarm),
             )
         )
     return tuple(specs)
@@ -289,7 +281,6 @@ def build_scene_bundle_specs(
                     scene_name=scene_name,
                     pristine_asset=entry.pristine_asset,
                     bind_escape_to_exit=bool(entry.bind_escape_to_exit),
-                    prewarm=bool(entry.prewarm),
                 )
             )
 
@@ -364,7 +355,6 @@ def build_host_application_config(
         config.runtime_scene_entries,
         pristine_asset=config.runtime_default_pristine_asset,
         bind_escape_to_exit=bool(config.runtime_default_bind_escape_to_exit),
-        prewarm=bool(config.runtime_default_prewarm),
     )
     explicit_action_specs = build_action_specs_fn(config.action_entries)
     explicit_root_specs = build_scene_root_specs_fn(config.scene_root_entries)
