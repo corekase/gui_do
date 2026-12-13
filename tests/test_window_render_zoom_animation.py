@@ -18,8 +18,23 @@ from gui_do.controls.chrome.window_control import WindowControl
 from gui_do.graphics.built_in_factory import BuiltInGraphicsFactory
 
 
+def setUpModule() -> None:
+    """Pygame requires a video mode before ``convert_alpha`` in these tests."""
+    pygame.display.init()
+    if pygame.display.get_surface() is None:
+        pygame.display.set_mode((1, 1))
+
+
 def _alpha_bytes(surface: Surface) -> bytes:
     return pygame.image.tobytes(surface, "RGBA")
+
+
+def _themed_app(size: tuple[int, int]) -> GuiApplication:
+    """Plain app with the font roles window chrome and buttons resolve."""
+    app = GuiApplication(pygame.Surface(size))
+    for role in ("title", "body"):
+        app.register_font_role(role, size=14)
+    return app
 
 
 class TestScanlineFloodFill(unittest.TestCase):
@@ -60,7 +75,7 @@ class TestScanlineFloodFill(unittest.TestCase):
 
 class TestButtonBackdropCache(unittest.TestCase):
     def test_same_size_buttons_reuse_one_state_backdrop(self):
-        app = GuiApplication(Surface((640, 480)))
+        app = _themed_app((640, 480))
         factory = getattr(app.theme, "graphics_factory")
         factory._state_bitmap_cache.clear()
         rect = Rect(0, 0, 120, 30)
@@ -77,7 +92,7 @@ class TestButtonBackdropCache(unittest.TestCase):
         )
         self.assertNotEqual(first.idle, second.idle)
         self.assertEqual(first.idle.get_size(), second.idle.get_size())
-        self.assertEqual(first.idle.get_at((60, 15)), second.idle.get_at((60, 15)))
+        self.assertEqual(first.idle.get_at((10, 15)), second.idle.get_at((10, 15)))
 
 
 class TestBufferedZoomDraw(unittest.TestCase):
@@ -119,7 +134,7 @@ class TestBufferedZoomDraw(unittest.TestCase):
 
 
 def _build_surface():
-    app = GuiApplication(pygame.Surface((900, 700)))
+    app = _themed_app((900, 700))
     window = WindowControl("probe", (360, 240), "Probe")
     window.rect.topleft = (30, 30)
     return app, window, pygame.Surface((900, 700))

@@ -185,6 +185,7 @@ class PanelControl(UiNode):
         setattr(window, "_window_zoom_animation_reference", None)
         setattr(window, "_window_zoom_animation_target", None)
         setattr(window, "_window_zoom_warm_at", None)
+        setattr(window, "_window_tiling_animation_deadline", None)
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         window._window_tiling_target_rect = Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
 
@@ -431,7 +432,9 @@ class PanelControl(UiNode):
         return bool(self._is_window_like(child) and self._window_hit_rect(child).collidepoint(pos))
 
     @staticmethod
-    def _set_window_visible_state(window: UiNode, next_visible: bool, app: "GuiApplication") -> bool:
+    def _set_window_visible_state(
+        window: UiNode, next_visible: bool, app: "GuiApplication"
+    ) -> bool:
         for presentation in PanelControl._iter_window_presentations(app):
             handle_window_toggle = getattr(presentation, "handle_window_toggle", None)
             if callable(handle_window_toggle) and bool(handle_window_toggle(window, bool(next_visible))):
@@ -441,6 +444,46 @@ class PanelControl(UiNode):
             setter(bool(next_visible))
             return True
         return False
+
+    @classmethod
+    def _window_in_task_bar(cls, window: UiNode, app: "GuiApplication") -> bool:
+        """True when the window has an entry in the task bar's window list."""
+        for presentation in cls._iter_window_presentations(app):
+            checker = getattr(presentation, "has_task_bar_entry", None)
+            if callable(checker):
+                try:
+                    if checker(window):
+                        return True
+                except Exception:  # noqa: BLE001 - a probe must not break input
+                    pass
+                continue
+            # Older/stub presentations: fall back to registration membership.
+            checker = getattr(presentation, "has_window", None)
+            if callable(checker):
+                try:
+                    if checker(window):
+                        return True
+                except Exception:  # noqa: BLE001 - a probe must not break input
+                    pass
+                continue
+            bindings = getattr(presentation, "bindings", None)
+            get_window = getattr(presentation, "get_window", None)
+            if callable(bindings) and callable(get_window):
+                try:
+                    for binding in bindings():
+                        key = getattr(binding, "key", None)
+                        if key is not None and get_window(key) is window:
+                            return True
+                except Exception:  # noqa: BLE001 - a probe must not break input
+                    pass
+        return False
+
+    def _close_window_from_task_bar(self, window: UiNode, app: "GuiApplication") -> bool:
+        """Close *window* with the same effect its task bar button uses."""
+        if not self._window_in_task_bar(window, app):
+            return False
+        self._dispatch_window_titlebar_control_action(window, "hide", app)
+        return True
 
     @staticmethod
     def _iter_window_presentations(app: "GuiApplication"):
@@ -774,10 +817,31 @@ class PanelControl(UiNode):
         if not drag_pointer_event and self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
 
-        # A fresh left press starts a new gesture: drop any stale release latch
-        # from a press whose release never arrived.
-        if event.is_mouse_down(1):
+        # A fresh pointer press of any button starts a new gesture: drop any
+        # stale release latch from a press whose release never arrived.
+        if event.is_mouse_down():
             self._swallowed_click_button = None
+
+        # Right-click a non-focused window that has a task bar entry: close it
+        # with its own close effect and consume the click. Quick window cleanup
+        # from anywhere on the window (titlebar or content). Middle-click is left
+        # alone for the command palette.
+        if (
+            self._drag_window is None
+            and event.is_mouse_down(3)
+            and isinstance(raw, tuple)
+            and len(raw) == 2
+        ):
+            clicked_window = self._top_window_at(raw)
+            if (
+                clicked_window is not None
+                and not bool(getattr(clicked_window, "active", False))
+                and self._close_window_from_task_bar(clicked_window, app)
+            ):
+                self._swallowed_click_button = 3
+                event.prevent_default()
+                event.stop_propagation()
+                return True
 
         # A press on a shrunken window is a navigation press: selecting it
         # re-tiles the scene, and the press itself must not reach the window

@@ -774,5 +774,40 @@ class TestFeatureWindowPresentationModelRaise(unittest.TestCase):
         self.assertEqual([240], app.heights_seen)
 
 
+class TestWindowPresentationTaskBarMembership(unittest.TestCase):
+    def test_registered_window_without_toggle_is_not_in_task_bar_list(self):
+        from types import SimpleNamespace
+
+        class _Host:
+            pass
+
+        class _Window:
+            def __init__(self, control_id: str) -> None:
+                self.control_id = control_id
+
+        host = _Host()
+        setattr(host, "app", None)
+        model = FeatureWindowPresentationModel(host)
+        listed = _Window("listed_window")
+        unlisted = _Window("unlisted_window")
+        setattr(host, "_listed", SimpleNamespace(window=listed))
+        setattr(host, "_unlisted", SimpleNamespace(window=unlisted))
+        setattr(host, "listed_toggle", object())
+        model.register_feature_window(
+            "listed",
+            feature_attribute_name="_listed",
+            toggle_attribute_name="listed_toggle",
+        )
+        model.register_feature_window("unlisted", feature_attribute_name="_unlisted")
+
+        self.assertTrue(model.has_window(listed))
+        self.assertTrue(model.has_window(unlisted))
+        self.assertTrue(model.has_task_bar_entry(listed))
+        self.assertFalse(
+            model.has_task_bar_entry(unlisted),
+            "registration without a task bar toggle is not a list entry",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

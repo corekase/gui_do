@@ -43,6 +43,7 @@ import contextlib
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
+from time import monotonic
 
 from pygame import Rect
 
@@ -101,6 +102,7 @@ class WindowLayoutHandler:
         self.app = app
         self.scene = scene
         self.enabled = False
+        self._clock = monotonic
         self.gap = 16
         self.padding = 16
         self.avoid_task_panel = True
@@ -395,6 +397,7 @@ class WindowLayoutHandler:
         # Position-only motion: any superseded size tween is gone, so return to
         # the native zoom draw.
         self._clear_zoom_animation_state(window)
+        self._note_animation_started(window, duration)
 
         last = [start_x, start_y]
 
@@ -409,6 +412,7 @@ class WindowLayoutHandler:
 
         def _finish() -> None:
             window._window_tiling_animating = False
+            self._clear_animation_deadline(window)
 
         try:
             handle = tweens.tween_fn(
@@ -475,6 +479,7 @@ class WindowLayoutHandler:
         # Tell the window to draw from a natural-size buffer while the scale is
         # changing; per-frame re-rasterisation of its controls is the hot spot.
         setattr(window, "_window_zoom_animating", True)
+        self._note_animation_started(window, duration)
 
         def _shift(dx: int, dy: int) -> None:
             if (dx != 0 or dy != 0) and callable(move_by):
@@ -504,6 +509,7 @@ class WindowLayoutHandler:
             _shift(int(target_x) - int(rect.x), int(target_y) - int(rect.y))
             setattr(window, "_window_tiling_animating", False)
             self._clear_zoom_animation_state(window)
+            self._clear_animation_deadline(window)
 
         queued_any = False
         for apply_fn in (_apply_position, _apply_zoom):
@@ -551,6 +557,41 @@ class WindowLayoutHandler:
         setattr(window, "_window_zoom_animation_target", None)
         setattr(window, "_window_zoom_warm_at", None)
 
+    def _note_animation_started(self, window: object, duration: float) -> None:
+        """Remember when this window's current layout tween will finish."""
+        if duration > 0.0:
+            setattr(
+                window,
+                "_window_tiling_animation_deadline",
+                float(self._clock()) + float(duration),
+            )
+        else:
+            setattr(window, "_window_tiling_animation_deadline", None)
+
+    def _remaining_animation_seconds(self, window: object) -> float | None:
+        """Remaining time of the in-flight tween, or None when none is running.
+
+        A relayout retargets an animating window instead of restarting the full
+        duration: the new tween reuses the time left on the original one, so
+        repeated solves cannot stretch the animation or snap it to the end.
+        """
+        if not (
+            bool(getattr(window, "_window_tiling_animating", False))
+            or bool(getattr(window, "_window_zoom_animating", False))
+        ):
+            return None
+        deadline = getattr(window, "_window_tiling_animation_deadline", None)
+        if not isinstance(deadline, (int, float)):
+            return None
+        remaining = float(deadline) - float(self._clock())
+        if remaining <= 1e-4:
+            return None
+        return remaining
+
+    @staticmethod
+    def _clear_animation_deadline(window: object) -> None:
+        setattr(window, "_window_tiling_animation_deadline", None)
+
     def _cancel_window_motion(self, window: object) -> None:
         tweens = getattr(self.app, "tweens", None)
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
@@ -559,6 +600,7 @@ class WindowLayoutHandler:
         # A cancelled size tween leaves the live scale where it stopped; draw it
         # natively again rather than through the animation buffer.
         self._clear_zoom_animation_state(window)
+        self._clear_animation_deadline(window)
 
     @staticmethod
     def _set_window_tiling_target(window: object, target_x: int, target_y: int) -> None:
@@ -902,17 +944,28 @@ class WindowLayoutHandler:
             zoom_changes = target_zoom is not None and abs(
                 float(getattr(window, "zoom", 1.0) or 1.0) - float(target_zoom)
             ) > 1e-6
+            window_duration = duration
+            if duration > 0.0:
+                remaining = self._remaining_animation_seconds(window)
+                if remaining is not None:
+                    window_duration = remaining
             if zoom_changes:
                 self._animate_window_scale_and_move(
                     window,
                     clamped_x,
                     clamped_y,
                     float(target_zoom),
-                    duration=duration,
+                    duration=window_duration,
                     warm_at=warm_slots.get(window, 0.8),
                 )
             elif (clamped_x, clamped_y) != (int(current.x), int(current.y)):
-                self._animate_window_to(window, clamped_x, clamped_y, duration=duration)
+                self._animate_window_to(
+                    window, clamped_x, clamped_y, duration=window_duration
+                )
+            elif bool(getattr(window, "_window_tiling_animating", False)):
+                # The new solution is already satisfied in place: stop the old
+                # tween instead of letting it continue toward a stale target.
+                self._cancel_window_motion(window)
 
     def _place_single_window(
         self,

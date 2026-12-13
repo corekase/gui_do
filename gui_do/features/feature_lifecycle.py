@@ -1110,6 +1110,44 @@ class FeatureWindowPresentationModel:
             binding = self.get_binding(key)
             self.set_visible(key, binding.startup_visible if visible is None else bool(visible))
 
+    def _key_for_window(self, window) -> str | None:
+        """Registered binding key for *window*, or None."""
+        if window is None:
+            return None
+        key = self._bindings_by_window_object.get(window)
+        if key is not None:
+            return key
+        control_id = str(getattr(window, "control_id", "")).strip()
+        if control_id:
+            key = self._bindings_by_control_id.get(control_id)
+            if key is not None:
+                return key
+        for candidate_key in self._bindings:
+            if self.get_window(candidate_key) is window:
+                return candidate_key
+        return None
+
+    def has_window(self, window) -> bool:
+        """True when *window* is registered with this presentation."""
+        return self._key_for_window(window) is not None
+
+    def has_task_bar_entry(self, window) -> bool:
+        """True when *window* has a task bar / window-menu toggle entry.
+
+        Registration alone is not enough: the demo's non-menu window is
+        registered for lifecycle management but deliberately has no task bar
+        toggle. Only bindings whose toggle control actually exists on the host
+        are part of the shared window list.
+        """
+        key = self._key_for_window(window)
+        if key is None:
+            return False
+        binding = self._bindings.get(key)
+        toggle_attribute_name = getattr(binding, "toggle_attribute_name", None)
+        if not toggle_attribute_name:
+            return False
+        return getattr(self.host, str(toggle_attribute_name), None) is not None
+
     def toggle_window(self, window) -> bool:
         """Toggle a window by object reference, routing through the presentation model.
 

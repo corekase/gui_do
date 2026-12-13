@@ -45,6 +45,28 @@ class _Probe(UiNode):
         return False
 
 
+class _TaskBarPresentation:
+    """Task bar standing for a window list; toggles are recorded."""
+
+    def __init__(self, windows, registered=None) -> None:
+        self._windows = list(windows)
+        self._registered = list(windows if registered is None else registered)
+        self.toggles: list[tuple[WindowControl, bool]] = []
+
+    def has_window(self, window) -> bool:
+        return any(window is candidate for candidate in self._registered)
+
+    def has_task_bar_entry(self, window) -> bool:
+        return any(window is candidate for candidate in self._windows)
+
+    def handle_window_toggle(self, window, next_visible) -> bool:
+        if not self.has_task_bar_entry(window):
+            return False
+        self.toggles.append((window, bool(next_visible)))
+        window.visible = bool(next_visible)
+        return True
+
+
 def _mouse_down(pos: tuple[int, int]) -> GuiEvent:
     return GuiEvent(
         kind=EventType.MOUSE_BUTTON_DOWN,
@@ -62,6 +84,46 @@ def _mouse_up(pos: tuple[int, int]) -> GuiEvent:
         pos=(int(pos[0]), int(pos[1])),
         raw_pos=(int(pos[0]), int(pos[1])),
         button=1,
+    )
+
+
+def _middle_down(pos: tuple[int, int]) -> GuiEvent:
+    return GuiEvent(
+        kind=EventType.MOUSE_BUTTON_DOWN,
+        type=pygame.MOUSEBUTTONDOWN,
+        pos=(int(pos[0]), int(pos[1])),
+        raw_pos=(int(pos[0]), int(pos[1])),
+        button=2,
+    )
+
+
+def _middle_up(pos: tuple[int, int]) -> GuiEvent:
+    return GuiEvent(
+        kind=EventType.MOUSE_BUTTON_UP,
+        type=pygame.MOUSEBUTTONUP,
+        pos=(int(pos[0]), int(pos[1])),
+        raw_pos=(int(pos[0]), int(pos[1])),
+        button=2,
+    )
+
+
+def _right_down(pos: tuple[int, int]) -> GuiEvent:
+    return GuiEvent(
+        kind=EventType.MOUSE_BUTTON_DOWN,
+        type=pygame.MOUSEBUTTONDOWN,
+        pos=(int(pos[0]), int(pos[1])),
+        raw_pos=(int(pos[0]), int(pos[1])),
+        button=3,
+    )
+
+
+def _right_up(pos: tuple[int, int]) -> GuiEvent:
+    return GuiEvent(
+        kind=EventType.MOUSE_BUTTON_UP,
+        type=pygame.MOUSEBUTTONUP,
+        pos=(int(pos[0]), int(pos[1])),
+        raw_pos=(int(pos[0]), int(pos[1])),
+        button=3,
     )
 
 
@@ -208,6 +270,88 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertIs(app.window_tiling.focused_window, systems)
         self.assertEqual(_layout_state(windows), before, "no re-tile may run")
         panel.end_window_drag(app, release_pos=event.pos)
+
+    def test_right_click_closes_non_focused_task_bar_window_body(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        presentation = _TaskBarPresentation([life])
+        setattr(app, "window_presentation", presentation)
+        probe = _attach_probe(life)
+        self.assertFalse(life.active)
+        point = life.display_rect.center
+
+        self.assertTrue(panel.on_event_capture(_right_down(point), app))
+        self.assertFalse(life.visible)
+        self.assertEqual(presentation.toggles, [(life, False)])
+        self.assertEqual(probe.presses, 0)
+
+        self.assertTrue(panel.on_event_capture(_right_up(point), app))
+        self.assertEqual(probe.releases, 0)
+
+    def test_right_click_closes_from_titlebar_too(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        presentation = _TaskBarPresentation([life])
+        setattr(app, "window_presentation", presentation)
+        self.assertFalse(life.active)
+        titlebar = life.display_rect
+        point = (titlebar.left + 4, titlebar.top + 2)
+
+        self.assertTrue(panel.on_event_capture(_right_down(point), app))
+        self.assertFalse(life.visible)
+        self.assertEqual(presentation.toggles, [(life, False)])
+
+    def test_right_click_ignores_windows_without_a_task_bar_entry(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        presentation = _TaskBarPresentation([windows["systems"]])
+        setattr(app, "window_presentation", presentation)
+
+        panel.on_event_capture(_right_down(life.display_rect.center), app)
+
+        self.assertTrue(life.visible)
+        self.assertEqual(presentation.toggles, [])
+
+    def test_right_click_ignores_registered_window_without_task_bar_entry(self):
+        # The demo's non-menu window is registered for lifecycle management but
+        # has no task bar/menu toggle, so it must not be closable this way.
+        app, panel, windows = _build()
+        life = windows["life"]
+        presentation = _TaskBarPresentation([], registered=[life])
+        setattr(app, "window_presentation", presentation)
+        self.assertTrue(presentation.has_window(life))
+        self.assertFalse(presentation.has_task_bar_entry(life))
+
+        panel.on_event_capture(_right_down(life.display_rect.center), app)
+
+        self.assertTrue(life.visible)
+        self.assertEqual(presentation.toggles, [])
+
+    def test_right_click_ignores_the_focused_window(self):
+        app, panel, windows = _build()
+        systems = windows["systems"]
+        presentation = _TaskBarPresentation([systems])
+        setattr(app, "window_presentation", presentation)
+        self.assertTrue(systems.active)
+
+        panel.on_event_capture(_right_down(systems.display_rect.center), app)
+
+        self.assertTrue(systems.visible)
+        self.assertEqual(presentation.toggles, [])
+
+    def test_middle_click_is_left_for_the_command_palette(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        presentation = _TaskBarPresentation([life])
+        setattr(app, "window_presentation", presentation)
+        self.assertFalse(life.active)
+        point = life.display_rect.center
+
+        panel.on_event_capture(_middle_down(point), app)
+        panel.on_event_capture(_middle_up(point), app)
+
+        self.assertTrue(life.visible, "middle-click must not close a window")
+        self.assertEqual(presentation.toggles, [])
 
 
 if __name__ == "__main__":

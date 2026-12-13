@@ -82,7 +82,7 @@ DEMO_BOOTSTRAP_CONFIG = build_host_application_config(
                 task_panel_label="Systems",
                 task_panel_style="round",
                 task_panel_slot_index=1,
-                window_effects={"grow_shrink_enabled": True},
+                window_effects={"hide_show_enabled": True},
             ),
             FeatureWindowBundleBindingSpec(
                 "_life_feature",

@@ -16,6 +16,7 @@ from gui_do.controls.chrome.window_control import WindowControl
 
 from tests.test_window_layout_handler_single_window_animation import (
     _RecordingTweens,
+    _Tween,
     _WindowNode,
     _make_handler,
 )
@@ -58,6 +59,27 @@ def _assert_no_overlaps(test: unittest.TestCase, windows) -> None:
                 _display(first).colliderect(_display(second)),
                 f"{first.control_id} overlaps {second.control_id}",
             )
+
+
+class _TimedTweens:
+    """Recording tweens that also remember each scheduled duration."""
+
+    def __init__(self) -> None:
+        self.scheduled: list[tuple[str | None, _Tween]] = []
+        self.durations: list[tuple[str | None, float]] = []
+
+    def tween_fn(self, duration, apply_fn, *, easing=None, on_complete=None, tag=None):
+        self.durations.append((tag, float(duration)))
+        tween = _Tween(apply_fn, on_complete)
+        self.scheduled.append((tag, tween))
+        return tween
+
+    def cancel_all_for_tag(self, tag):
+        self.scheduled = [(t, tw) for (t, tw) in self.scheduled if t != tag]
+
+    def finish_all(self):
+        for _tag, tween in list(self.scheduled):
+            tween.finish()
 
 
 class TestFocusedWindowLayout(unittest.TestCase):
@@ -248,6 +270,38 @@ class TestFocusScaleAnimation(unittest.TestCase):
         for index, first in enumerate(shown):
             for second in shown[index + 1:]:
                 self.assertFalse(first.colliderect(second), "animated slots must not overlap")
+
+    def test_relayout_retargets_inflight_tween_with_remaining_time(self):
+        a = _WindowNode(0, 0, 900, 900)
+        b = _WindowNode(0, 0, 900, 900)
+        c = _WindowNode(0, 0, 300, 200)
+        tweens = _TimedTweens()
+        handler, _app, _scene = _make_handler([a, b, c], tweens=tweens)
+        now = [100.0]
+        handler._clock = lambda: now[0]
+
+        handler.arrange_windows(immediate=True)  # settle with c focused
+        handler.arrange_windows(raised_windows=(a,))
+        self.assertTrue(tweens.durations)
+        for _tag, duration in tweens.durations:
+            self.assertAlmostEqual(duration, 0.5, places=6)
+
+        # A solve 0.2 s into the 0.5 s tween retargets with the 0.3s that remain.
+        tweens.durations.clear()
+        now[0] += 0.2
+        handler.arrange_windows(raised_windows=(a,), force=True)
+        self.assertTrue(tweens.durations)
+        for _tag, duration in tweens.durations:
+            self.assertAlmostEqual(duration, 0.3, places=2)
+
+        # Once settled, the next animation gets the full duration again.
+        tweens.finish_all()
+        tweens.durations.clear()
+        now[0] = 200.0
+        handler.arrange_windows(raised_windows=(b,))
+        self.assertTrue(tweens.durations)
+        for _tag, duration in tweens.durations:
+            self.assertAlmostEqual(duration, 0.5, places=6)
 
 
 if __name__ == "__main__":
