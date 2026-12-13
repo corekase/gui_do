@@ -123,6 +123,9 @@ class WindowLayoutHandler:
         self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
+        # Windows whose row was established by their most recent show; these
+        # stay free for one following visibility reflow (rapid task bar presses).
+        self._recently_shown: set[object] = set()
         # Pixels by which the single row grid exceeds the work area (0 when it
         # fits). The layout never overlaps rows; the app can scroll/zoom the
         # overflow instead.
@@ -907,7 +910,9 @@ class WindowLayoutHandler:
             if window in skip:
                 continue
             target_zoom = (
-                zooms.get(window) if zooms is not None else (float(zoom) if zoom is not None else None)
+                zooms.get(window)
+                if zooms is not None
+                else (float(zoom) if zoom is not None else None)
             )
             if target_zoom is None:
                 continue
@@ -1015,6 +1020,7 @@ class WindowLayoutHandler:
             return
         if len(windows) == 1:
             self._place_single_window(windows[0], work, snapshot, immediate, immediate_windows)
+            self._recently_shown = {windows[0]}
             return
 
         promoted = set(self._select(raised_windows, windows))
@@ -1026,6 +1032,7 @@ class WindowLayoutHandler:
         # since the previous solve must take part, or it would be mistaken for a
         # pre-existing mid-animation window and never placed.
         visible_now = {window for window in windows if bool(getattr(window, "visible", False))}
+        had_visible_before = bool(self._last_visible_windows)
         if preserve_existing_rows:
             newly_shown |= visible_now - self._last_visible_windows
         self._last_visible_windows = visible_now
@@ -1063,8 +1070,18 @@ class WindowLayoutHandler:
         # consumes sizes only, so repeating it reproduces the same layout
         # (idempotent). Row preservation is opt-in for visibility events, where
         # windows keep their current row as a peer appears or disappears.
+        #
+        # A window whose row was established only because it just became visible
+        # is kept free for the next visibility reflow too: when several task bar
+        # buttons are pressed quickly, that transient row must not pin the
+        # window after the set changes again (e.g. the old main is hidden), or it
+        # stays at a stale slot until a manual drag re-tiles it.
         if preserve_existing_rows:
-            order, forced = self._row_preserving_plan(windows, newly_shown)
+            free_windows = set(newly_shown)
+            free_windows.update(
+                window for window in self._recently_shown if window in set(windows)
+            )
+            order, forced = self._row_preserving_plan(windows, free_windows)
             preferred = self._solve(order, rects, work, forced)
             clean = self._solve(windows, rects, work)
             layout = self._prefer_clean(
@@ -1098,6 +1115,9 @@ class WindowLayoutHandler:
                 if as_visibility_event
                 else None
             ),
+        )
+        self._recently_shown = (
+            set(newly_shown) if preserve_existing_rows and had_visible_before else set()
         )
 
     def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
