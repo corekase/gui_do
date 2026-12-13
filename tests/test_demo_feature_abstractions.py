@@ -763,7 +763,7 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
             window_presentation.visible_calls,
         )
 
-    def test_window_toggle_button_uses_open_ignore_close_mouse_semantics(self):
+    def test_window_toggle_button_left_click_toggles_visibility(self):
         presentation = _StubWindowPresentation(())
         window = _StubVisibilityWindow(visible=False)
         raise_parent = _StubRaiseParent()
@@ -790,17 +790,14 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
         self.assertTrue(control.pushed)
         self.assertEqual([("logs", True, True)], presentation.visible_calls)
 
+        # A second left click toggles the visible window back to hidden; the
+        # former right-click hide is gone.
         presentation.visible_calls.clear()
+        presentation.show_calls.clear()
         self.assertTrue(control.handle_event(left_click, app))
-        self.assertEqual([], presentation.visible_calls)
-        self.assertEqual(["logs"], presentation.show_calls)
-        self.assertTrue(control.pushed)
-        self.assertEqual([window], raise_parent.raised)
-
-        right_click = GuiEvent(kind=EventType.MOUSE_BUTTON_DOWN, type=1, pos=(10, 10), button=3)
-        self.assertTrue(control.handle_event(right_click, app))
-        self.assertFalse(control.pushed)
         self.assertEqual([("logs", False, True)], presentation.visible_calls)
+        self.assertEqual([], presentation.show_calls)
+        self.assertFalse(control.pushed)
 
     def test_window_toggle_button_uses_explicit_show_callback_when_app_has_no_window_presentation(self):
         raised = []

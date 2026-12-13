@@ -31,6 +31,31 @@ class WindowToggleButtonControl(ToggleControl):
         self.window_id = window_id
         self.on_show = on_show
 
+    @staticmethod
+    def _find_window(app, window_id: str):
+        """Fallback lookup: the real window node for ``window_id``.
+
+        Task buttons register a short id ("mandel") while the node is named
+        "mandelbrot_window", so an exact/``<id>_`` match is not enough: a unique
+        prefix match is the last resort.
+        """
+        scene = getattr(app, "scene", None)
+        nodes: list = []
+        stack = list(getattr(scene, "nodes", ()) or ())
+        while stack:
+            node = stack.pop()
+            nodes.append(node)
+            stack.extend(getattr(node, "children", ()) or ())
+
+        target = str(window_id)
+        window_nodes = [n for n in nodes if getattr(n, "is_window", lambda: False)()]
+        for node in window_nodes:
+            control_id = str(getattr(node, "control_id", ""))
+            if control_id == target or control_id.startswith(f"{target}_"):
+                return node
+        prefixed = [n for n in window_nodes if str(getattr(n, "control_id", "")).startswith(target)]
+        return prefixed[0] if len(prefixed) == 1 else None
+
     def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
@@ -44,6 +69,9 @@ class WindowToggleButtonControl(ToggleControl):
         window_presentation = getattr(app, "window_presentation", None)
         get_window = getattr(window_presentation, "get_window", None)
         window = get_window(self.window_id) if callable(get_window) else None
+        if window is None:
+            # Presentations may not expose every window; fall back to the node.
+            window = self._find_window(app, self.window_id)
         is_visible = bool(getattr(window, "visible", False))
         is_open = bool(is_visible or self.pushed)
         # Raise path should be keyed to actual visibility. The pushed flag can
@@ -62,6 +90,21 @@ class WindowToggleButtonControl(ToggleControl):
                 self.on_toggle(bool(pushed))
 
         if event.is_mouse_down(1) and inside:
+            # Left click toggles: an open (visible) window hides, a hidden one shows.
+            # The former right-click hide has been removed.
+            if is_visible:
+                self.pushed = False
+                set_visible = getattr(window_presentation, "set_visible", None)
+                if callable(set_visible):
+                    set_visible(self.window_id, False, from_toggle=True)
+                elif window is not None:
+                    # No presentation for this window: hide the node itself.
+                    window.visible = False
+                    tile_windows = getattr(app, "tile_windows", None)
+                    if callable(tile_windows):
+                        tile_windows(as_visibility_event=True, force=True)
+                _notify_toggle(False)
+                return True
             if should_raise_visible:
                 self.pushed = True
                 show_window = getattr(window_presentation, "show", None)
@@ -74,14 +117,6 @@ class WindowToggleButtonControl(ToggleControl):
                 if window_presentation is not None:
                     window_presentation.set_visible(self.window_id, True, from_toggle=True)
                 _notify_toggle(True)
-            return True
-
-        if event.is_mouse_down(3) and inside:
-            if is_open:
-                self.pushed = False
-                if window_presentation is not None:
-                    window_presentation.set_visible(self.window_id, False, from_toggle=True)
-                _notify_toggle(False)
             return True
 
         if event.is_key_down():
