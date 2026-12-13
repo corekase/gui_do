@@ -1101,10 +1101,14 @@ class WindowLayoutHandler:
         # The dragged window keeps its live rect: it is where the user dropped
         # it and is not driven by a tiling target.
         other_windows = [w for w in windows if w is not window]
-        layout_rects = {
-            w: (self._full_window_rect(w) if w is window else self._layout_reference_rect(w))
-            for w in windows
-        }
+        _clean_targets = getattr(self, "_drag_clean_targets", None) or {}
+        layout_rects = {}
+        for w in windows:
+            if w is window:
+                layout_rects[w] = self._full_window_rect(w)
+            else:
+                _t = _clean_targets.get(w)
+                layout_rects[w] = _t if isinstance(_t, Rect) else self._layout_reference_rect(w)
 
         # Resolve the drop slot from a point inside the padded work area
         # (handles border padding and off-screen pointers).
@@ -1172,9 +1176,15 @@ class WindowLayoutHandler:
         edge_zone = 20
         drop_y_eff = effective_drop[1]
         alt_layout_rects = {}
+        _clean_targets = getattr(self, "_drag_clean_targets", None)
         for w in windows:
-            _stable = getattr(w, "_window_tiling_target_rect", None)
-            alt_layout_rects[w] = _stable if isinstance(_stable, Rect) else self._layout_reference_rect(w)
+            _t = _clean_targets.get(w) if _clean_targets else None
+            alt_layout_rects[w] = _t if isinstance(_t, Rect) else (
+                getattr(w, "_window_tiling_target_rect", None)
+                if isinstance(getattr(w, "_window_tiling_target_rect", None), Rect)
+                else self._layout_reference_rect(w)
+            )
+        self._drag_clean_targets = None
         # NOTE: the clean re-tile keeps the dragged window integrated (not alone)
         # via the dragged-at-every-position orders below; the drop side is
         # handled by preferring a clean re-tile that keeps it joined (the packer
@@ -1217,6 +1227,34 @@ class WindowLayoutHandler:
                 and len(_apages) <= len(page_layers)
             )
 
+        def _small_alone_cross(_pages, _rects):
+            _alone = {id(pg[0]) for pg in _pages if len(pg) == 1}
+            _wa = work.width * work.height
+            for _i in range(len(_pages)):
+                for _j in range(_i + 1, len(_pages)):
+                    for _a in _pages[_i]:
+                        for _b in _pages[_j]:
+                            if not _rects[_a].colliderect(_rects[_b]):
+                                continue
+                            _aa = id(_a) in _alone
+                            _bb = id(_b) in _alone
+                            if _aa and not _bb and not (
+                                _rects[_a].width * _rects[_a].height > 0.5 * _wa
+                            ):
+                                return True
+                            if _bb and not _aa and not (
+                                _rects[_b].width * _rects[_b].height > 0.5 * _wa
+                            ):
+                                return True
+            return False
+
+        def _layout_clean(_pages, _rects):
+            return (
+                not self._window_is_alone_on_its_page(window, _pages)
+                and not _co_page_overlap(_pages, _rects)
+                and not _small_alone_cross(_pages, _rects)
+            )
+
         alt_targets, _alt_fallback, alt_pages, alt_rects = _solve_order(list(windows))
         # If the natural order strands the dragged window on its own page (the
         # huge systems window forcing a page break), try orders that GROUP the
@@ -1244,13 +1282,10 @@ class WindowLayoutHandler:
             _extra_orders.append(_rest + [_huge])         # systems last, grouped
         for _order in _extra_orders:
             _at, _af, _apages, _arects = _solve_order(_order)
-            if _clean_integrates(_apages, _arects):
+            if _layout_clean(_apages, _arects):
                 alt_targets, _alt_fallback, alt_pages, alt_rects = _at, _af, _apages, _arects
                 break
-        clean_ok = (
-            not self._window_is_alone_on_its_page(window, alt_pages)
-            and not _co_page_overlap(alt_pages, alt_rects)
-        )
+        clean_ok = _layout_clean(alt_pages, alt_rects)
         # Re-tile to the clean integrated alt (dragged joined into a row, no
         # overlap) when the forced plan strands/isolates the dragged window or
         # overlaps, AND the drop is at a screen edge (top/bottom -- where the
@@ -1316,7 +1351,45 @@ class WindowLayoutHandler:
         if re_tile:
             targets, fallback, page_layers = alt_targets, _alt_fallback, alt_pages
 
+        # Safety net: if the chosen layout still strands the dragged window or
+        # leaves a moderate overlap but a clean integrated alt exists, use it.
+        _chosen_rects = {
+            w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
+            for w, tx, ty in targets
+        }
+        if clean_ok and not _layout_clean(page_layers, _chosen_rects):
+            targets, fallback, page_layers = alt_targets, _alt_fallback, alt_pages
+
+        # Restore clean tiling targets to the committed layout *before* applying
+        # the targets so an animated drop (`immediate=False`) tweens the visible
+        # windows to the clean committed rects instead of the preview's tainted
+        # positions (the clean alt/forced above already used pre-drag targets).
+        for _w, _tx, _ty in targets:
+            _w._window_tiling_target_rect = Rect(
+                int(_tx), int(_ty),
+                self._full_window_rect(_w).width, self._full_window_rect(_w).height,
+            )
+
         self._apply_layer_z_order(page_layers, demote=demoted_set, promote=promoted_set)
+        _tweens = getattr(self.app, "tweens", None)
+        if _tweens is not None and hasattr(_tweens, "cancel_all"):
+            _tweens.cancel_all()
+        if __import__("os").environ.get("_DBG_COMMIT"):
+            print(
+                f"[COMMIT] clean_ok={clean_ok} alt_order={[getattr(w,'control_id',None) for w,_,_ in alt_targets]} "
+                f"alt_clean_ok={_layout_clean(alt_pages, alt_rects)} "
+                f"FINAL_order={[getattr(w,'control_id',None) for w,_,_ in targets]} "
+                f"FINAL_clean={_layout_clean(page_layers, _chosen_rects)} IS_ALT={targets is alt_targets} "
+                f"alt_layout_rects_clean={_layout_clean({tuple(): []}, {})}" if False else "",
+                file=__import__("sys").stderr,
+            )
+            print(
+                f"[DBG] alt_layout_rects clean?="
+                f"{_layout_clean(alt_pages, alt_rects) if alt_pages else None} "
+                f"n_pages_forced={len(page_layers)} "
+                f"rects={ {getattr(w,'control_id',None): (int(r.x),int(r.y)) for w,r in _chosen_rects.items()} }",
+                file=__import__("sys").stderr,
+            )
         self._apply_targets(targets, scene_snapshot, immediate=bool(immediate))
 
     def _window_is_alone_on_its_page(self, window: object, page_layers: list[list[object]]) -> bool:
@@ -1377,6 +1450,15 @@ class WindowLayoutHandler:
             return
         if len(windows) == 1:
             return
+        # Capture clean tiling targets at drag start, BEFORE the live preview
+        # taints them with overlapping preview positions. The commit's clean
+        # re-tile alt uses these (not the tainted tiling targets) so it can
+        # always produce a genuinely overlap-free layout.
+        if getattr(self, "_drag_clean_targets", None) is None:
+            self._drag_clean_targets = {
+                w: (w._window_tiling_target_rect if isinstance(getattr(w, "_window_tiling_target_rect", None), Rect) else self._layout_reference_rect(w))
+                for w in windows
+            }
 
         window_rects = {w: self._full_window_rect(w) for w in windows}
         other_windows = [w for w in windows if w is not window]
