@@ -31,8 +31,9 @@ level-oriented shelf packing**, and animates the windows to those positions.
 
 - Windows keep their own size. They are packed left-to-right into shelves; a shelf that would exceed
   the work width wraps to a new shelf; a page whose height would be exceeded opens a new **page**.
-  Pages share the same centered work-area region and are stacked in z-order (later pages draw in
-  front), which is how overflow is presented ("layers on top of each other").
+  Pages share the same centered work-area region, which is how overflow is presented ("layers on
+  top of each other"). The page grouping is a *packing* artifact: it does not override the scene's
+  existing stacking (see §9).
 - Each shelf is centered horizontally; each page is centered vertically.
 - The same solver drives three interactions: **plain re-tiling**, **drag-preview reflow** (peers
   move out of the way while a window is dragged), and **drop commit** (the dragged window is
@@ -562,18 +563,32 @@ pre-drag rects. Called on drag start and drag end.
 
 ## 9. Z-order layering (S-50)
 
-`_apply_layer_z_order(pages, demote, promote)`:
+The **scene-graph order is the source of truth for stacking.** A relayout moves windows
+geometrically and may change their page grouping, but it must not restack them: the page grouping is
+a packing artifact, and both the drop-insertion order and the row-preserving order are derived from
+positions, not from the user's visual stacking.
 
-1. `desired = flatten(pages)` — page 0 first (back-most).
-2. If `demote`: move the demoted members to the **front** of `desired` (drawn first ⇒ behind).
-3. If `promote`: move the promoted members to the **end** of `desired` (drawn last ⇒ in front).
-   (Applied after demote, so a window in both ends up promoted.)
-4. Set `_last_solve_layers = [list(page) for page in pages]` (before any reordering — the layers
-   describe the solve, not the final z-order).
-5. For each distinct container touched (a window's `parent.children` when that list actually
-   contains the window, else `scene.nodes`): rewrite **only the slots currently occupied by windows
-   in `desired`**, filling them with the desired windows that belong to that container, in desired
-   order. All other nodes keep their slots.
+`_apply_layer_z_order(page_layers, demote, promote)`:
+
+1. Set `_last_solve_layers = [list(page) for page in page_layers]` — the layers describe the solve,
+   not the final z-order.
+2. If neither `demote` nor `promote` is given, stop: the existing scene order is preserved verbatim.
+3. Otherwise, for each distinct container touched (a window's `parent.children` when that list
+   actually contains the window, else `scene.nodes`), take the container's **current** order of the
+   layout's member windows and apply the explicit intent:
+   - demoted members move to the front of that order (drawn first ⇒ behind);
+   - promoted members move to the end (drawn last ⇒ in front);
+   - applied demote-then-promote, so a window in both ends up promoted.
+4. Rewrite **only the slots currently occupied by those member windows**, filling them with the
+   reordered members. All other nodes keep their slots.
+
+Consequences, both contractual:
+
+- A drop (or any plain/row-preserving relayout) never changes the relative stacking of windows the
+  caller did not raise or lower. Dragging a front window a few pixels cannot bring windows that
+  were covered by a raised window back in front of it.
+- For a fresh scene, registration order equals the packing order, so the initial stacking still
+  matches the page grouping (later pages draw in front) without any page-driven rewrite.
 
 Layering never changes geometry (S-51): raising/lowering a window re-orders the scene graph only.
 
@@ -623,6 +638,7 @@ Module constant: `WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5`.
 | I-25 | Reference rect prefers the stable target while mid-animation. | `test_layout_reference_rect_prefers_stable_target` |
 | I-26 | Spatial rows group by top alignment within tolerance. | `test_spatial_rows_group_by_top_alignment` |
 | I-27 | The visible windows snapshot keeps registration order. | `test_visible_windows_snapshot_keeps_registration_order` |
+| I-28 | A relayout preserves the scene's existing stacking; only explicit raise/lower (and newly-visible promotion) changes it, so a drop cannot bring covered windows in front of the window covering them. | `test_window_layout_z_order_stability` (3 tests) |
 
 ## 12. Edge cases and failure modes
 

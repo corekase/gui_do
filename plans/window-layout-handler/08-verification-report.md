@@ -126,3 +126,36 @@ git show <pre-refactor-commit>:gui_do/layout/window_layout_handler.py \
 # then restore plans/window-layout-handler/legacy/harness.py from git history
 /usr/bin/python3 plans/window-layout-handler/legacy/harness.py 600 424242
 ```
+
+## 8. Post-close fix — z-order stability across relayouts
+
+**Reported:** with a huge systems window raised above the windows it covers and a small window in
+front of it, dragging that small window a few pixels and releasing brought the covered windows back
+in front of the systems window.
+
+**Cause:** `_apply_layer_z_order` rebuilt the scene order from the solve's page grouping
+(`desired = flatten(pages)`) and then applied promote/demote. Page grouping follows the *packing
+order*, and a drop splices the dragged window into a reading-order (position-derived) packing order;
+flattening that reordered every peer. The systems window ended up in page 0 (back) and the covered
+windows on a later page (front), so they were drawn over it. The same flaw existed in the legacy
+module — this is a pre-existing defect the refactor surfaced, not a regression from it.
+
+**Fix:** scene-graph order is now the source of truth for stacking (`01-specification.md` §9, S-50):
+`_apply_layer_z_order` records `_last_solve_layers`, then — only when `demote`/`promote` are given —
+reorders the *current* member order of each container (demote to back, promote to front). A plain,
+row-preserving, preview-driven or drop-driven relayout leaves the stacking of untouched windows
+alone. For a fresh scene registration order already equals packing order, so the initial layering is
+unchanged.
+
+**Regression proof:** `tests/test_window_layout_z_order_stability.py` (3 tests, real
+`WindowControl` objects and the real drop commit path):
+
+- `test_dragging_front_window_keeps_systems_over_covered_windows` — reproduces the report; **failed
+  before the fix** (`AssertionError: 1 not less than 0 : covered window moved in front of the
+  systems window`), passes after.
+- `test_plain_relayout_keeps_systems_above_covered_windows`.
+- `test_explicitly_raised_systems_window_stays_in_front` (explicit stacking survives later
+  relayouts).
+
+**Gates after the fix:** full suite 4,798 tests OK; contract subset OK; `ruff` clean on the touched
+files; intent audit clean.

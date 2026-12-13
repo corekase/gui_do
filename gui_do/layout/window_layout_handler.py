@@ -441,27 +441,38 @@ class WindowLayoutHandler:
         demote: set[object] | None = None,
         promote: set[object] | None = None,
     ) -> None:
-        """Rewrite scene-graph slots so pages stack back-to-front.
+        """Record the solved page grouping and apply explicit z-order intent.
 
-        Page 0 is the back-most layer; later pages draw in front. Demoted
-        windows go to the very back, promoted windows to the very front.
-        Geometry is never touched here.
+        The scene-graph order is the source of truth for stacking. It is only
+        changed for windows the caller explicitly raises or lowers (and for
+        windows that just became visible, which the caller passes as promoted).
+        Deriving z-order from the page grouping would reshuffle a user's own
+        stacking on every relayout: the pages are a packing artifact, and a drop
+        or a row-preserving relayout re-derives the packing order, which is not
+        the visual stacking order.
         """
-        demote = demote or set()
-        promote = promote or set()
-
-        desired: list[object] = [window for page in page_layers for window in page]
-        if demote:
-            desired = [w for w in desired if w in demote] + [w for w in desired if w not in demote]
-        if promote:
-            desired = [w for w in desired if w not in promote] + [w for w in desired if w in promote]
-
         self._last_solve_layers = [list(page) for page in page_layers]
 
-        # Group desired windows by their container and reorder each once.
+        demote = demote or set()
+        promote = promote or set()
+        if not demote and not promote:
+            return
+
+        members = {window for page in page_layers for window in page}
+        for container in self._layout_containers(members):
+            current = [node for node in container if node in members]
+            desired = current
+            if demote:
+                desired = [w for w in desired if w in demote] + [w for w in desired if w not in demote]
+            if promote:
+                desired = [w for w in desired if w not in promote] + [w for w in desired if w in promote]
+            self._reorder_container(container, desired)
+
+    def _layout_containers(self, members: set[object]) -> list[list]:
+        """Distinct scene-graph lists that hold at least one layout member."""
         containers: list[list] = []
         seen_ids: set[int] = set()
-        for window in desired:
+        for window in members:
             parent = getattr(window, "parent", None)
             container = getattr(parent, "children", None)
             if not isinstance(container, list) or window not in container:
@@ -469,9 +480,7 @@ class WindowLayoutHandler:
             if isinstance(container, list) and id(container) not in seen_ids:
                 containers.append(container)
                 seen_ids.add(id(container))
-
-        for container in containers:
-            self._reorder_container(container, desired)
+        return containers
 
     # ------------------------------------------------------------------
     # Applying placements
