@@ -1118,9 +1118,9 @@ class WindowLayoutHandler:
         )
         # A window freed from preservation stays free until a full (non
         # visibility) layout or until it is hidden. Clearing after one solve
-        # loses this for sequences where another window is shown in between
-        # (mandelbrot, life, systems, systems): showing systems would overwrite
-        # life's transient state and pin it again on the next hide.
+        # loses this whenever another window is shown in between: that show
+        # would overwrite the transient state and the earlier window would be
+        # pinned again on the next hide.
         if preserve_existing_rows and had_visible_before:
             visible_set = set(windows)
             self._recently_shown = {
