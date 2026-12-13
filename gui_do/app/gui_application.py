@@ -134,242 +134,13 @@ class GuiApplication:
         self.configure_first_frame_profiling(enabled=os.getenv("GUI_DO_PROFILE_FIRST_OPEN", "").strip().lower() in {"1", "true", "yes", "on"})
         self._sync_scene_scheduler_activity(self._active_scene_name)
         self._dialogs: DialogManager | None = None
-        self._startup_scene_prewarm_jobs: deque[tuple[str, bool]] = deque()
-        self._startup_scene_prewarm_job_keys: set[str] = set()
-        self._scene_deferred_prewarm_jobs: dict[str, deque[tuple[str, Callable[[pygame.Surface, ColorTheme], None]]]] = {}
-        self._scene_deferred_prewarm_job_keys: dict[str, set[str]] = {}
-        self._deferred_prewarm_surface: pygame.Surface | None = None
-        self._deferred_prewarm_surface_size: tuple[int, int] = (0, 0)
-        self._startup_prewarm_overlay_armed = True
-        self._startup_prewarm_overlay_started = False
-        self._startup_prewarm_overlay_visible = False
-        self._startup_prewarm_completed_startup_steps = 0
-        self._startup_prewarm_completed_deferred_steps = 0
-        self._startup_prewarm_total_steps = 0
         self._scheduler_backlog_ema: float = 0.0
         # Wire the invalidation tracker into the initial active scene so that
         # per-control invalidate() calls register dirty rects immediately.
         self.invalidation.set_screen_size(self.surface.get_size())
         self.scene.set_invalidation_tracker(self.invalidation)
 
-    def _ensure_startup_prewarm_state(self) -> None:
-        if not hasattr(self, "_startup_scene_prewarm_jobs"):
-            self._startup_scene_prewarm_jobs = deque()
-        if not hasattr(self, "_startup_scene_prewarm_job_keys"):
-            self._startup_scene_prewarm_job_keys = set()
-
-    def _ensure_startup_prewarm_overlay_state(self) -> None:
-        if not hasattr(self, "_startup_prewarm_overlay_armed"):
-            self._startup_prewarm_overlay_armed = True
-        if not hasattr(self, "_startup_prewarm_overlay_started"):
-            self._startup_prewarm_overlay_started = False
-        if not hasattr(self, "_startup_prewarm_overlay_visible"):
-            self._startup_prewarm_overlay_visible = False
-        if not hasattr(self, "_startup_prewarm_completed_startup_steps"):
-            self._startup_prewarm_completed_startup_steps = 0
-        if not hasattr(self, "_startup_prewarm_completed_deferred_steps"):
-            self._startup_prewarm_completed_deferred_steps = 0
-        if not hasattr(self, "_startup_prewarm_total_steps"):
-            self._startup_prewarm_total_steps = 0
-
-    def _startup_prewarm_overlay_pending(self) -> bool:
-        self._ensure_startup_prewarm_state()
-        self._ensure_deferred_prewarm_state()
-        startup_pending = bool(self._startup_scene_prewarm_jobs)
-        active_deferred_pending = bool(self._scene_deferred_prewarm_jobs.get(self._active_scene_name))
-        return startup_pending or active_deferred_pending
-
-    def _update_startup_prewarm_overlay_state(self, dt_seconds: float) -> None:
-        self._ensure_startup_prewarm_overlay_state()
-        if not self._startup_prewarm_overlay_armed:
-            self._startup_prewarm_overlay_visible = False
-            return
-
-        pending = self._startup_prewarm_overlay_pending()
-        if pending:
-            self._startup_prewarm_overlay_started = True
-            self._startup_prewarm_overlay_visible = True
-            _ = dt_seconds
-            return
-
-        self._startup_prewarm_overlay_visible = False
-        if self._startup_prewarm_overlay_started:
-            self._startup_prewarm_overlay_armed = False
-
-    def _draw_startup_prewarm_overlay(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
-        self._ensure_startup_prewarm_overlay_state()
-        if not self._startup_prewarm_overlay_visible:
-            return
-
-        width, height = surface.get_size()
-        dim = pygame.Surface((width, height), pygame.SRCALPHA)
-        dim.fill((0, 0, 0, 88))
-        surface.blit(dim, (0, 0))
-
-        frame_width = max(260, min(460, width - 48))
-        frame_height = 126
-        frame_rect = Rect(
-            (width - frame_width) // 2,
-            (height - frame_height) // 2,
-            frame_width,
-            frame_height,
-        )
-        pygame.draw.rect(surface, theme.dark, frame_rect, border_radius=10)
-        pygame.draw.rect(surface, theme.light, frame_rect, width=2, border_radius=10)
-
-        title_surface = None
-        try:
-            title_surface = theme.render_text("Prewarming", role="heading", size=22)
-        except Exception:
-            title_surface = None
-        if title_surface is None:
-            fallback_font = pygame.font.Font(None, 28)
-            fallback_text = fallback_font.render("Prewarming", True, theme.text)
-            fallback_shadow = fallback_font.render("Prewarming", True, theme.dark)
-            title_surface = pygame.Surface(
-                (
-                    fallback_text.get_width() + 1,
-                    fallback_text.get_height() + 1,
-                ),
-                pygame.SRCALPHA,
-            )
-            title_surface.blit(fallback_shadow, (1, 1))
-            title_surface.blit(fallback_text, (0, 0))
-
-        title_rect = title_surface.get_rect(midtop=(frame_rect.centerx, frame_rect.top + 14))
-        surface.blit(title_surface, title_rect)
-
-        track_rect = Rect(frame_rect.left + 22, frame_rect.top + 68, frame_rect.width - 44, 28)
-        pygame.draw.rect(surface, theme.background, track_rect, border_radius=7)
-        pygame.draw.rect(surface, theme.light, track_rect, width=1, border_radius=7)
-
-        known_total = max(1, int(self._startup_prewarm_total_steps))
-        completed = self._startup_prewarm_completed_startup_steps + self._startup_prewarm_completed_deferred_steps
-        progress_ratio = max(0.0, min(1.0, float(completed) / float(known_total)))
-        inner = track_rect.inflate(-6, -6)
-        fill_width = int(round(inner.width * progress_ratio))
-        if fill_width > 0:
-            fill_rect = Rect(inner.left, inner.top, fill_width, inner.height)
-            pygame.draw.rect(surface, theme.highlight, fill_rect, border_radius=5)
-
     @property
-    def prewarm_enabled(self) -> bool:
-        """Whether startup/prewarm rasterisation runs (off by default).
-
-        Prewarm builds visuals at the natural size; with render zoom the layout
-        immediately re-fits and rebuilds them, so the work is discarded. Set
-        ``GUI_DO_PREWARM=1`` to restore the old behaviour while the machinery is
-        being removed (plans/window-layout-handler/15-subplan-remove-prewarm.md).
-        """
-        return os.getenv("GUI_DO_PREWARM", "").strip().lower() in {"1", "true", "yes", "on"}
-
-    def queue_scene_prewarm(self, scene_name: str | None = None, *, force: bool = False) -> bool:
-        if not self.prewarm_enabled:
-            return False
-        target_scene = self._active_scene_name if scene_name is None else str(scene_name)
-        self._ensure_startup_prewarm_state()
-        self._ensure_startup_prewarm_overlay_state()
-        if target_scene in self._startup_scene_prewarm_job_keys:
-            return False
-        self._startup_scene_prewarm_jobs.append((target_scene, bool(force)))
-        self._startup_scene_prewarm_job_keys.add(target_scene)
-        self._startup_prewarm_total_steps += 1
-        return True
-
-    def _run_startup_scene_prewarm_jobs(self, *, max_steps: int | None = None) -> int:
-        self._ensure_startup_prewarm_state()
-        self._ensure_startup_prewarm_overlay_state()
-        if not self._startup_scene_prewarm_jobs:
-            return 0
-
-        steps = 0
-        while self._startup_scene_prewarm_jobs:
-            if max_steps is not None and steps >= int(max_steps):
-                break
-            scene_name, force = self._startup_scene_prewarm_jobs.popleft()
-            try:
-                self.prewarm_scene(scene_name, force=force)
-            finally:
-                self._startup_scene_prewarm_job_keys.discard(scene_name)
-            steps += 1
-            self._startup_prewarm_completed_startup_steps += 1
-
-        return steps
-
-    def _ensure_deferred_prewarm_state(self) -> None:
-        if not hasattr(self, "_scene_deferred_prewarm_jobs"):
-            self._scene_deferred_prewarm_jobs = {}
-        if not hasattr(self, "_scene_deferred_prewarm_job_keys"):
-            self._scene_deferred_prewarm_job_keys = {}
-
-    def _enqueue_scene_deferred_prewarm_job(
-        self,
-        scene_name: str,
-        key: str,
-        job: Callable[[pygame.Surface, "ColorTheme"], None],
-    ) -> bool:
-        self._ensure_deferred_prewarm_state()
-        self._ensure_startup_prewarm_overlay_state()
-        scene_key = str(scene_name)
-        keys = self._scene_deferred_prewarm_job_keys.setdefault(scene_key, set())
-        if key in keys:
-            return False
-        queue = self._scene_deferred_prewarm_jobs.setdefault(scene_key, deque())
-        queue.append((str(key), job))
-        keys.add(str(key))
-        self._startup_prewarm_total_steps += 1
-        return True
-
-    def _run_deferred_scene_prewarm_jobs(
-        self,
-        scene_name: str,
-        surface: pygame.Surface,
-        theme: "ColorTheme",
-        *,
-        budget_ms: float | None = None,
-        max_steps: int | None = None,
-    ) -> int:
-        self._ensure_deferred_prewarm_state()
-        self._ensure_startup_prewarm_overlay_state()
-        scene_key = str(scene_name)
-        queue = self._scene_deferred_prewarm_jobs.get(scene_key)
-        if not queue:
-            return 0
-
-        steps = 0
-        start = perf_counter()
-        while queue:
-            if max_steps is not None and steps >= int(max_steps):
-                break
-            if budget_ms is not None and steps > 0:
-                elapsed_ms = (perf_counter() - start) * 1000.0
-                if elapsed_ms >= float(budget_ms):
-                    break
-            key, job = queue.popleft()
-            try:
-                job(surface, theme)
-            except Exception as exc:
-                report_nonfatal_error(
-                    "deferred scene prewarm job failed",
-                    kind="logical",
-                    subsystem="gui.application",
-                    operation="GuiApplication._run_deferred_scene_prewarm_jobs",
-                    cause=exc,
-                    details={"scene_name": scene_key, "job_key": key},
-                    source_skip_frames=1,
-                )
-            finally:
-                keys = self._scene_deferred_prewarm_job_keys.get(scene_key)
-                if keys is not None:
-                    keys.discard(key)
-            steps += 1
-            self._startup_prewarm_completed_deferred_steps += 1
-
-        if not queue:
-            self._scene_deferred_prewarm_jobs.pop(scene_key, None)
-            self._scene_deferred_prewarm_job_keys.pop(scene_key, None)
-        return steps
-
     def _draw_window_content_only(self, window, surface: pygame.Surface, theme: "ColorTheme") -> None:
         children = list(getattr(window, "children", ()) or ())
         if not children:
@@ -843,19 +614,6 @@ class GuiApplication:
                 self._screen_postamble()
             self.features.update_features()
             runtime = self._scenes[self._active_scene_name]
-            self._update_startup_prewarm_overlay_state(dt_seconds)
-            if self._startup_scene_prewarm_jobs:
-                self._run_startup_scene_prewarm_jobs(max_steps=1)
-            if self._scene_deferred_prewarm_jobs.get(self._active_scene_name):
-                warm_surface = self._get_deferred_prewarm_surface()
-                self._run_deferred_scene_prewarm_jobs(
-                    self._active_scene_name,
-                    warm_surface,
-                    runtime.theme,
-                    budget_ms=self._compute_deferred_prewarm_budget_ms(dt_seconds),
-                    max_steps=self._DEFERRED_PREWARM_MAX_STEPS_PER_FRAME,
-                )
-            self._update_startup_prewarm_overlay_state(dt_seconds)
 
     def _compute_scheduler_dispatch_budget_ms(self, dt_seconds: float) -> float:
         dt_ms = (max(0.0, dt_seconds)) * 1000.0
@@ -878,24 +636,6 @@ class GuiApplication:
         if target_ms > max_ms:
             return max_ms
         return target_ms
-
-    def _compute_deferred_prewarm_budget_ms(self, dt_seconds: float) -> float:
-        dt_ms = (max(0.0, dt_seconds)) * 1000.0
-        target_ms = dt_ms * self._DEFERRED_PREWARM_BUDGET_FRACTION
-        min_ms = self._DEFERRED_PREWARM_BUDGET_MIN_MS
-        max_ms = self._DEFERRED_PREWARM_BUDGET_MAX_MS
-        if target_ms < min_ms:
-            return min_ms
-        if target_ms > max_ms:
-            return max_ms
-        return target_ms
-
-    def _get_deferred_prewarm_surface(self) -> pygame.Surface:
-        target_size = self.surface.get_size()
-        if self._deferred_prewarm_surface is None or self._deferred_prewarm_surface_size != target_size:
-            self._deferred_prewarm_surface = pygame.Surface(target_size, pygame.SRCALPHA)
-            self._deferred_prewarm_surface_size = target_size
-        return self._deferred_prewarm_surface
 
     def shutdown(self) -> None:
         """Release runtime services."""
@@ -1554,33 +1294,7 @@ class GuiApplication:
             transition_mgr = getattr(self, "_scene_transition_manager", None)
             if transition_mgr is not None:
                 transition_mgr.draw(self.surface)
-            self._draw_startup_prewarm_overlay(self.surface, runtime.theme)
             return dirty
-
-    def prewarm_scene(self, scene_name: str | None = None, *, force: bool = False, host=None) -> int:
-        """Run one-time feature prewarm hooks for a scene using an offscreen surface.
-
-        When ``host`` is omitted, each feature's registered host context is used.
-        """
-        target_scene = self._active_scene_name if scene_name is None else str(scene_name)
-        runtime = self._scene_runtime(target_scene)
-        warm_surface = pygame.Surface(self.surface.get_size(), pygame.SRCALPHA)
-        # Prime per-scene pristine scaling cache so first visible draw of a
-        # non-initial scene does not pay smoothscale cost during transition.
-        self.restore_pristine(scene_name=target_scene, surface=warm_surface)
-        warmed = self.features.prewarm_features(
-            host,
-            warm_surface,
-            runtime.theme,
-            scene_name=target_scene,
-            force=force,
-        )
-
-        # Run one synthetic scene frame to warm lazy control internals that are
-        # initialized in update()/draw() rather than feature prewarm hooks.
-        runtime.scene.update(0.0)
-        runtime.scene.draw(warm_surface, runtime.theme)
-        return warmed
 
     def draw_screen_features(self, surface, theme) -> None:
         """Render dedicated screen features behind scene controls each frame."""

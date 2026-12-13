@@ -13,7 +13,6 @@ from gui_do.features.runtime_helpers import (
     register_descriptors,
     apply_runtime_scene_pristine_assets,
     bind_runtime_scene_exit_keys,
-    prewarm_runtime_scenes,
 )
 from gui_do.features.runtime_window_toggle_helpers import (
     collect_window_toggle_controls,
@@ -1044,18 +1043,6 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
         bind_runtime_scene_exit_keys(actions, specs, key=27, action_name="exit")
 
         self.assertEqual([(27, "exit", "main"), (27, "exit", "overlay")], actions.calls)
-
-    def test_prewarm_runtime_scenes_prewarms_only_opted_in_specs(self):
-        app = _StubPrewarmApp()
-        specs = [
-            _StubRuntimeSceneSpec(scene_name="main", prewarm=False),
-            _StubRuntimeSceneSpec(scene_name="control_showcase", prewarm=True),
-            _StubRuntimeSceneSpec(scene_name="systems", prewarm=True),
-        ]
-
-        prewarm_runtime_scenes(app, specs)
-
-        self.assertEqual(["control_showcase", "systems"], app.calls)
 
     def test_add_task_panel_button_adds_button_via_layout_slot(self):
         task_panel = _StubTaskPanel()

@@ -55,10 +55,6 @@ def _make_placement_spec(name: str = "test", *, focusable: bool = True, labeled:
 
 class TestControlRegistry(unittest.TestCase):
 
-    def test_exported_from_gui_do(self):
-        import gui_do
-        self.assertTrue(hasattr(gui_do, "ControlRegistry"))
-
     def test_initial_lists_empty(self):
         from gui_do import ControlRegistry
         container = _make_container()
@@ -156,10 +152,6 @@ class TestControlRegistry(unittest.TestCase):
 
 class TestMakeLabeledSlotHeightFn(unittest.TestCase):
 
-    def test_exported_from_gui_do(self):
-        import gui_do
-        self.assertTrue(hasattr(gui_do, "make_labeled_slot_height_fn"))
-
     def test_returns_callable(self):
         from gui_do import make_labeled_slot_height_fn
         fn = make_labeled_slot_height_fn(18, 4)
@@ -250,10 +242,6 @@ class TestColumnFlowAnchorsFor(unittest.TestCase):
 # ===========================================================================
 
 class TestBindTaskPanelFocusToggle(unittest.TestCase):
-
-    def test_exported_from_gui_do(self):
-        import gui_do
-        self.assertTrue(hasattr(gui_do, "bind_task_panel_focus_toggle"))
 
     def test_registers_action_and_binds_key(self):
         from gui_do import bind_task_panel_focus_toggle
@@ -420,34 +408,8 @@ class TestRegisterActionHotkeys(unittest.TestCase):
 
 
 # ===========================================================================
-# draw_controls_prewarm
+# _legacy_prewarm_helper
 # ===========================================================================
-
-class TestDrawControlsPrewarm(unittest.TestCase):
-
-    def test_exported_from_gui_do(self):
-        import gui_do
-        self.assertTrue(hasattr(gui_do, "draw_controls_prewarm"))
-
-    def test_draws_all_non_none_controls(self):
-        from gui_do import draw_controls_prewarm
-        surface = MagicMock()
-        theme = MagicMock()
-        c1 = MagicMock()
-        c2 = MagicMock()
-        draw_controls_prewarm(surface, theme, (c1, None, c2))
-        c1.draw.assert_called_once_with(surface, theme)
-        c2.draw.assert_called_once_with(surface, theme)
-
-    def test_skips_objects_without_draw_method(self):
-        from gui_do import draw_controls_prewarm
-        surface = MagicMock()
-        theme = MagicMock()
-        nodraw = object()
-        c1 = MagicMock()
-        draw_controls_prewarm(surface, theme, (nodraw, c1))
-        c1.draw.assert_called_once_with(surface, theme)
-
 
 # ===========================================================================
 # SceneTaskPanelSpec + task-panel scene-nav button helpers

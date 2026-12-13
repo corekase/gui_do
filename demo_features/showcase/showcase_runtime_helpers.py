@@ -8,7 +8,6 @@ from pygame import Rect
 
 from gui_do import (
     apply_category_visibility,
-    draw_controls_prewarm,
 )
 from gui_do.features.scene_task_panel_builder import (
     SceneNavTaskButtonSpec,
@@ -151,7 +150,6 @@ def prewarm(feature: ShowcaseFeature, host, surface, theme) -> None:
     menu_strip = getattr(host, "control_showcase_menu_bar", None)
     reg = feature._registry
     tracked = [*reg.control_labels, *reg.controls] if reg is not None else []
-    draw_controls_prewarm(surface, theme, [menu_strip, *tracked, feature.task_panel, feature.showcase_return_button])
 
 
 __all__ = [

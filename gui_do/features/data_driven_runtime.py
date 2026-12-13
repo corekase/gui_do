@@ -32,7 +32,6 @@ from .runtime_helpers import (
     resolve_canvas_local_point as _resolve_canvas_local_point,
     apply_runtime_scene_pristine_assets as _apply_runtime_scene_pristine_assets,
     bind_runtime_scene_exit_keys as _bind_runtime_scene_exit_keys,
-    prewarm_runtime_scenes as _prewarm_runtime_scenes,
 )
 from .runtime_models import (
     ActiveTabUpdateRouter,
@@ -1057,7 +1056,6 @@ def bootstrap_host_application(host, config: HostApplicationConfig) -> None:
         action_name="exit",
     )
     host.app.bind_features_runtime(host)
-    _prewarm_runtime_scenes(host.app, config.runtime_scene_specs)
 
     # 14 – Accessibility metadata
     window_toggle_controls = _collect_window_toggle_controls(host, host.window_presentation)
@@ -1572,16 +1570,6 @@ def register_control_key_bindings(feature, app_actions, specs) -> None:
             app_actions.bind_key(int(spec.key), action_name)
         else:
             app_actions.bind_key(int(spec.key), action_name, scene=str(spec.scene_name))
-
-
-def draw_controls_prewarm(surface, theme, controls: Iterable[object]) -> None:
-    """Draw a sequence of controls for prewarm, skipping ``None`` entries safely."""
-    for control in controls:
-        if control is None:
-            continue
-        draw = getattr(control, "draw", None)
-        if callable(draw):
-            draw(surface, theme)
 
 
 def create_auto_sized_styled_label(host, spec: AutoSizedStyledLabelSpec, *, scene_name: str | None = None) -> LabelControl:

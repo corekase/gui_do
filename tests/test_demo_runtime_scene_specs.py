@@ -2,7 +2,7 @@
 
 import pygame
 
-from gui_do import apply_runtime_scene_pristine_assets, bind_runtime_scene_exit_keys, prewarm_runtime_scenes
+from gui_do import apply_runtime_scene_pristine_assets, bind_runtime_scene_exit_keys
 from demo_features.demo_config import RUNTIME_SCENE_SPECS
 
 
@@ -48,13 +48,3 @@ class TestDemoRuntimeSceneSpecs(unittest.TestCase):
 
         self.assertEqual([], app.actions.bound_keys)
 
-    def test_runtime_scene_specs_prewarm_targets(self):
-        app = _StubApp()
-
-        prewarm_runtime_scenes(app, RUNTIME_SCENE_SPECS)
-
-        self.assertEqual(["main", "control_showcase"], app.prewarm_calls)
-
-
-if __name__ == "__main__":
-    unittest.main()
