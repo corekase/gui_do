@@ -76,7 +76,9 @@ class TestFocusedWindowLayout(unittest.TestCase):
             self.assertAlmostEqual(window.zoom, tiling.last_zoom, places=6)
 
         for window in windows.values():
-            self.assertTrue(work.contains(_display(window)), f"{window.control_id} left the work area")
+            self.assertTrue(
+                work.contains(_display(window)), f"{window.control_id} left the work area"
+            )
         _assert_no_overlaps(self, windows.values())
 
     def test_raising_a_peer_focuses_it_at_full_size(self):
@@ -89,7 +91,9 @@ class TestFocusedWindowLayout(unittest.TestCase):
         app.tweens.update(1.0)
 
         self.assertIs(tiling.focused_window, windows["life"])
-        self.assertEqual(tuple(windows["life"].rect.size), natural, "focusing must not resize the box")
+        self.assertEqual(
+            tuple(windows["life"].rect.size), natural, "focusing must not resize the box"
+        )
         self.assertEqual(windows["life"].zoom, 1.0)
         for control_id, window in windows.items():
             if window is windows["life"]:
@@ -115,6 +119,66 @@ class TestFocusedWindowLayout(unittest.TestCase):
             first,
             "a plain re-tile must reproduce the focused layout",
         )
+
+    def test_wide_focused_window_keeps_full_width_with_peers_in_a_column(self):
+        app, windows = _build("systems", "life", "mandel", "nonmenu")
+        systems = windows["systems"]
+        app.raise_window(systems)
+        app.tweens.update(1.0)
+
+        tiling = app.window_tiling
+        self.assertIs(tiling.focused_window, systems)
+        self.assertLess(tiling.last_zoom, 1.0)
+        # The main window is untouched: full natural size, no shrink.
+        self.assertEqual(systems.zoom, 1.0)
+        self.assertEqual(tuple(systems.display_rect.size), tuple(systems.rect.size))
+
+        peers = [window for window in windows.values() if window is not systems]
+        main_right = systems.display_rect.right
+        for peer in peers:
+            self.assertGreaterEqual(
+                peer.display_rect.left,
+                main_right,
+                f"{peer.control_id} should sit beside the main window, not below it",
+            )
+        tops = sorted(peer.display_rect.top for peer in peers)
+        self.assertEqual(len(set(tops)), len(peers), "peers must stack vertically")
+        for window in windows.values():
+            self.assertTrue(_work(app).contains(_display(window)))
+        _assert_no_overlaps(self, windows.values())
+
+    def test_column_layout_does_not_restack_the_scene(self):
+        app, windows = _build("systems", "life", "mandel", "nonmenu")
+        tiling = app.window_tiling
+        before = [id(window) for window in tiling._scene_snapshot().windows]
+
+        # Focus a window without raising it: the column arrangement must not
+        # rewrite the z-order (only explicit raises may restack).
+        tiling.arrange_windows(focused_window=windows["systems"], force=True, immediate=True)
+        app.tweens.update(1.0)
+
+        self.assertIs(tiling.focused_window, windows["systems"])
+        self.assertEqual([id(window) for window in tiling._scene_snapshot().windows], before)
+
+    def test_visibility_relayout_keeps_the_focused_column_intact(self):
+        app, windows = _build("systems", "life", "mandel", "nonmenu")
+        systems = windows["systems"]
+        app.raise_window(systems)
+        app.tweens.update(1.0)
+
+        windows["life"].visible = False
+        app.tile_windows(as_visibility_event=True, force=True, immediate=True)
+        app.tweens.update(1.0)
+
+        tiling = app.window_tiling
+        self.assertIs(tiling.focused_window, systems)
+        self.assertEqual(systems.zoom, 1.0)
+        for control_id in ("mandel", "nonmenu"):
+            peer = windows[control_id]
+            self.assertLess(peer.zoom, 1.0, control_id)
+            self.assertGreaterEqual(
+                peer.display_rect.left, systems.display_rect.right, control_id
+            )
 
     def test_a_set_that_fits_needs_no_shrinking(self):
         app = GuiApplication(pygame.Surface((1920, 1080)))

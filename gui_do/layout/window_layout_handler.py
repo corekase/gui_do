@@ -8,10 +8,11 @@ Layout model
   does not.
 * **Focus zoom.** The currently focused window is the *main* window: it keeps
   its natural (100%) size. Every other window is packed at a smaller scale --
-  the largest scale that still lets the whole grid fit the work area. When the
-  set already fits at natural sizes nothing shrinks. If peers would have to
-  drop below ``min_zoom`` the solver falls back to the uniform fit / workspace
-  model below.
+  the largest scale that still fits, comparing a row packing with a
+  main-window-plus-stacked-column packing and taking whichever leaves the peers
+  bigger (ties keep the row layout). When the set already fits at natural sizes
+  nothing shrinks. If peers would have to drop below ``min_zoom`` the solver
+  falls back to the uniform fit / workspace model below.
 * **Zoom to fit (fallback).** When a focused solution cannot fit, windows keep
   their *natural* sizes for packing and the whole grid is uniformly scaled by
   one factor (``last_zoom``). The scale is applied through the graphics
@@ -964,7 +965,9 @@ class WindowLayoutHandler:
             order, forced = self._row_preserving_plan(windows, newly_shown)
             preferred = self._solve(order, rects, work, forced)
             clean = self._solve(windows, rects, work)
-            layout = self._prefer_clean(preferred, clean, work)
+            layout = self._prefer_clean(
+                preferred, clean, work, focused_window=self.focused_window
+            )
         else:
             # Registration order with no forced rows *is* the clean layout, so
             # there is nothing to compare against: one solve.
@@ -1078,11 +1081,19 @@ class WindowLayoutHandler:
             layout.page_layers, rects, work, huge_window_allowance=False
         )
 
-    def _prefer_clean(self, preferred: Layout, clean: Layout, work: Rect) -> Layout:
+    def _prefer_clean(
+        self,
+        preferred: Layout,
+        clean: Layout,
+        work: Rect,
+        focused_window: object | None = None,
+    ) -> Layout:
         """Prefer the canonical re-tile only when the preferred layout is worse.
 
         The clean layout wins only when it is overlap-free and needs no more
-        pages while the preferred layout overlaps.
+        pages while the preferred layout overlaps. Under focus zoom both layouts
+        may be valid arrangements of the same set (row-preserving shelves vs a
+        main-plus-column packing); the one that leaves the peers larger wins.
         """
         if len(clean.pages) > len(preferred.pages):
             return preferred
@@ -1090,7 +1101,22 @@ class WindowLayoutHandler:
             return preferred
         if self._layout_has_illegal_overlap(preferred, work):
             return clean
+        if focused_window is not None and self._is_focus_layout(
+            preferred, focused_window
+        ) and self._is_focus_layout(clean, focused_window):
+            if float(clean.zoom) > float(preferred.zoom) + 1e-9:
+                return clean
         return preferred
+
+    @staticmethod
+    def _is_focus_layout(layout: Layout, focused_window: object) -> bool:
+        """True when the layout keeps ``focused_window`` whole and scales peers."""
+        zooms = layout.zooms
+        if not zooms or focused_window not in zooms:
+            return False
+        if float(zooms[focused_window]) < 1.0 - 1e-9:
+            return False
+        return any(float(zoom) < 1.0 - 1e-9 for zoom in zooms.values())
 
     @staticmethod
     def _select(candidates: Iterable[object] | None, windows: list[object]) -> list[object]:

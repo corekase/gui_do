@@ -118,9 +118,14 @@ class TestNudgeIsNoOp(unittest.TestCase):
             for w in windows.values()
             if w.visible and tiling.workspace_of(w) == tiling.workspace_of(life)
         ]
-        first_row = [w for w in visible if w.rect.top == min(v.rect.top for v in visible)]
-        self.assertIn(life, first_row, "drop resolved into the first row")
-        self.assertLessEqual(life.rect.left, min(w.rect.left for w in first_row), "leftmost in its row")
+        # The dropped window becomes the focused main window: it takes the
+        # primary (left) slot while the other windows stack beside it.
+        self.assertIs(tiling.focused_window, life)
+        self.assertEqual(
+            life.rect.left,
+            min(w.rect.left for w in visible),
+            "the dropped window is the leftmost main window",
+        )
 
 
 class TestDropIdempotence(unittest.TestCase):

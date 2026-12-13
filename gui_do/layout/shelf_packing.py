@@ -409,38 +409,56 @@ def solve(
     )
 
 
-def solve_focus(
+def _focus_layout_result(
+    work: Rect,
+    focused_window: object,
+    placements: dict[object, tuple[int, int]],
+    sizes: dict[object, tuple[int, int]],
+    scale: float,
+    rows: list[Shelf],
+    too_wide: set[object],
+    page_order: list[object] | None = None,
+) -> Layout:
+    """Assemble a focused solve's result from a concrete arrangement.
+
+    ``page_order`` is the layer order used for z-order bookkeeping; arrangements
+    that are not read in packing order (the column) pass the incoming scene order
+    so the solve never restacks windows the user did not raise.
+    """
+    if page_order is not None:
+        layer = list(page_order)
+    else:
+        layer = [window for row in rows for window in row]
+    zooms = {window: (1.0 if window is focused_window else float(scale)) for window in placements}
+    right = max(placements[window][0] + sizes[window][0] for window in placements)
+    bottom = max(placements[window][1] + sizes[window][1] for window in placements)
+    overflow = max(0, bottom - int(work.bottom), right - int(work.right))
+    return Layout(
+        pages=[rows],
+        page_layers=[layer],
+        placements=placements,
+        too_wide=too_wide,
+        overflow=overflow,
+        zoom=float(scale),
+        sizes=sizes,
+        zooms=zooms,
+        workspaces=[rows],
+        workspace_index=0,
+        workspace_of={window: 0 for window in placements},
+    )
+
+
+def _solve_focus_shelves(
     order: list[object],
-    rects: dict[object, Rect],
+    natural: dict[object, tuple[int, int]],
     work: Rect,
     gap: int,
     focused_window: object,
-    force_row_before: set[object] | None = None,
-    *,
-    min_zoom: float = 0.5,
-    scale_iterations: int = 16,
+    force_row_before: set[object] | None,
+    min_zoom: float,
+    scale_iterations: int,
 ) -> Layout | None:
-    """Pack with the focused window at 100% and its peers scaled just enough to fit.
-
-    The focused window consumes its natural size; every other window is packed
-    at ``natural * scale``. ``scale`` is the largest value in ``[min_zoom, 1]``
-    for which the packed grid fits the work area, found by bisection on the
-    packing itself (scaling peers changes where rows wrap, so the fit is not a
-    closed-form ratio).
-
-    Returns ``None`` when no affordable scale fits -- the caller then falls back
-    to the uniform zoom / workspace solve. That happens when the focused window
-    alone is too large, or the peers would have to shrink below ``min_zoom``
-    (where pagination is the better answer).
-    """
-    members = set(order)
-    if focused_window not in members or len(order) < 2:
-        return None
-
-    natural: dict[object, tuple[int, int]] = {
-        window: (max(1, int(rects[window].width)), max(1, int(rects[window].height)))
-        for window in order
-    }
+    """Focused candidate A: peers packed in shelves (rows) around the main window."""
 
     def scaled_rects(scale: float) -> dict[object, Rect]:
         result: dict[object, Rect] = {}
@@ -486,30 +504,154 @@ def solve_focus(
         scale = low
 
     sized, rows, too_wide = pack(scale)
-    placements, layer = position_rows(rows, sized, work, gap)
-    sizes = {window: (int(sized[window].width), int(sized[window].height)) for window in placements}
-    zooms = {
-        window: (1.0 if window is focused_window else float(scale)) for window in placements
-    }
+    placements, _layer = position_rows(rows, sized, work, gap)
     if not placements:
         return None
+    sizes = {window: (int(sized[window].width), int(sized[window].height)) for window in placements}
+    return _focus_layout_result(work, focused_window, placements, sizes, scale, rows, too_wide)
 
-    right = max(placements[window][0] + sizes[window][0] for window in placements)
-    bottom = max(placements[window][1] + sizes[window][1] for window in placements)
-    overflow = max(0, bottom - int(work.bottom), right - int(work.right))
-    return Layout(
-        pages=[rows],
-        page_layers=[layer],
-        placements=placements,
-        too_wide=too_wide,
-        overflow=overflow,
-        zoom=float(scale),
-        sizes=sizes,
-        zooms=zooms,
-        workspaces=[rows],
-        workspace_index=0,
-        workspace_of={window: 0 for window in placements},
+
+def _solve_focus_column(
+    order: list[object],
+    natural: dict[object, tuple[int, int]],
+    work: Rect,
+    gap: int,
+    focused_window: object,
+    min_zoom: float,
+) -> Layout | None:
+    """Focused candidate B: main window beside a vertically stacked peer column.
+
+    Rows alone are width-hungry: a wide main window plus any peer forces a second
+    row, and the extra height then forces the whole tab down. A column uses the
+    free height instead, so a large window keeps its full width and peers stack
+    beside it at whatever scale fits.
+    """
+    main_w, main_h = natural[focused_window]
+    if main_w > int(work.width) or main_h > int(work.height):
+        return None
+
+    peers = [window for window in order if window is not focused_window]
+    if not peers:
+        return None
+    column_w = int(work.width) - main_w - int(gap)
+    if column_w <= 0:
+        return None
+
+    widest = max(natural[window][0] for window in peers)
+    total_peer_height = sum(natural[window][1] for window in peers)
+    total_gap = int(gap) * (len(peers) - 1)
+    if widest <= 0 or total_peer_height <= 0:
+        return None
+
+    scale = min(
+        1.0,
+        (column_w - 0.5) / float(widest),
+        (int(work.height) - total_gap) / float(total_peer_height),
     )
+    if scale <= 0.0:
+        return None
+
+    # Compensate rounding so the stacked column never spills by a pixel.
+    for _ in range(6):
+        peer_sizes = {
+            window: (
+                max(1, round(natural[window][0] * scale)),
+                max(1, round(natural[window][1] * scale)),
+            )
+            for window in peers
+        }
+        stacked = sum(size[1] for size in peer_sizes.values()) + total_gap
+        widest_px = max(size[0] for size in peer_sizes.values())
+        if stacked <= int(work.height) and widest_px <= column_w:
+            break
+        if stacked > int(work.height) and stacked > 0:
+            scale *= (int(work.height) - total_gap) / float(stacked)
+        if widest_px > column_w and widest_px > 0:
+            scale *= column_w / float(widest_px)
+        if scale <= 0.0:
+            return None
+    else:
+        return None
+
+    if scale + 1e-9 < float(min_zoom):
+        return None
+
+    placements: dict[object, tuple[int, int]] = {}
+    sizes: dict[object, tuple[int, int]] = {}
+    placements[focused_window] = (
+        int(work.x),
+        int(work.y) + max(0, (int(work.height) - main_h) // 2),
+    )
+    sizes[focused_window] = (main_w, main_h)
+
+    column_left = int(work.x) + main_w + int(gap)
+    column_height = sum(size[1] for size in peer_sizes.values()) + total_gap
+    y = int(work.y) + max(0, (int(work.height) - column_height) // 2)
+    rows: list[Shelf] = [[focused_window]]
+    for window in peers:
+        width, height = peer_sizes[window]
+        placements[window] = (column_left + max(0, (column_w - width) // 2), y)
+        sizes[window] = (width, height)
+        rows.append([window])
+        y += height + int(gap)
+
+    return _focus_layout_result(
+        work, focused_window, placements, sizes, scale, rows, set(), page_order=order
+    )
+
+
+def solve_focus(
+    order: list[object],
+    rects: dict[object, Rect],
+    work: Rect,
+    gap: int,
+    focused_window: object,
+    force_row_before: set[object] | None = None,
+    *,
+    min_zoom: float = 0.5,
+    scale_iterations: int = 16,
+) -> Layout | None:
+    """Pack with the focused window at 100% and its peers scaled to fit.
+
+    Two arrangements are solved and the one that lets the peers stay largest
+    wins (ties prefer the shelf layout, so a set that already fits is unchanged):
+
+    * **shelves** -- the existing row packing, with only the peers scaled
+      (bisection, because scaling changes where rows wrap);
+    * **column** -- the main window beside a vertically stacked peer column,
+      which keeps a wide main window at its full width instead of forcing a
+      second, height-hungry row.
+
+    Returns ``None`` when neither arrangement can keep the focused window whole
+    with peers at or above ``min_zoom``; the caller then falls back to the
+    uniform zoom / workspace solve.
+    """
+    members = set(order)
+    if focused_window not in members or len(order) < 2:
+        return None
+
+    natural: dict[object, tuple[int, int]] = {
+        window: (max(1, int(rects[window].width)), max(1, int(rects[window].height)))
+        for window in order
+    }
+
+    candidates: list[Layout] = []
+    shelves = _solve_focus_shelves(
+        order, natural, work, gap, focused_window, force_row_before, min_zoom, scale_iterations
+    )
+    if shelves is not None:
+        candidates.append(shelves)
+    column = _solve_focus_column(order, natural, work, gap, focused_window, min_zoom)
+    if column is not None:
+        candidates.append(column)
+
+    if not candidates:
+        return None
+    best = candidates[0]
+    for candidate in candidates[1:]:
+        if float(candidate.zoom) > float(best.zoom) + 1e-9:
+            best = candidate
+    return best
 
 
 
