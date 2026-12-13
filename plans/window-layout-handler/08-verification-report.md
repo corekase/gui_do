@@ -219,6 +219,34 @@ Tests updated to the corrected contract: raise/lower now call `arrange_windows` 
 z-intent (no drop relayout), and the lower regression asserts geometry is untouched while z-order is
 demoted.
 
+### Follow-up 4: spatial drop ordering (root cause)
+
+**Symptom:** every drop side produced the same layout; a top/left drop could not be placed
+spatially and the committed order persisted until a window was closed/reopened.
+
+**Diagnosis (instrumented):** the insertion plan *was* correct and differed per side
+(`[opt_out, systems, life, mandel]` for a left drop vs `[opt_out, systems, mandel, life]` for a
+right drop), and the drag-session rects were correct too. The plan was then **rejected** by the drop
+acceptance check's cross-page rule: a page-filling backdrop (`systems`, 1536×864) necessarily overlaps
+the row page in front of it, and because `systems` shared its page with the tiny non-menu window it
+was not "alone + huge", so the overlap counted as illegal. The commit then fell back to the generic
+clean candidates (area-sorted order), which are identical for every drop side — hence "position has
+no effect" and the persisted order.
+
+**Fix:** cross-page overlap is the *layer model itself*, not a defect. `_is_acceptable` now rejects
+only (a) same-page collisions and (b) stranding a window that was grouped before the drop. With that,
+the plan's order is committed, so:
+
+```
+LEFT-mid      -> [opt_out, systems, life, mandel]      life at the left of its row
+RIGHT-mid     -> [opt_out, systems, mandel, life]      life at the right of its row
+LEFT-top      -> [life, opt_out, systems, mandel]      life first (top slot)
+RIGHT-bottom  -> [opt_out, systems, mandel, life]      life last (bottom slot)
+```
+
+Each page/row keeps its window order, and a later re-tile reproduces the committed order (no
+misplacement, no drift). Full suite 4,801 tests OK; ruff clean on the handler.
+
 ### Follow-up 3: lowering joins the last row; edge drops keep their slot
 
 - **Lower** moves the window to the end of the packing order and re-tiles *without* a forced page

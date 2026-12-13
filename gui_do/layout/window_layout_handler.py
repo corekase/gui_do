@@ -1004,18 +1004,13 @@ class WindowLayoutHandler:
         the window already owned its page before the drop: a window that floats
         alone over a backdrop is not "stranded" by staying that way.
         """
-        if not keep_isolation and dragged in isolated_windows(layout.page_layers):
-            return False
         rects = self._solved_rects(layout)
         if has_same_page_overlap(layout.page_layers, rects):
             return False
-        if keep_isolation and dragged in isolated_windows(layout.page_layers):
-            # A window that floats alone on its page overlaps the pages below it
-            # by design; only same-page collisions are a defect there.
-            return True
-        return not has_illegal_cross_page_overlap(
-            layout.page_layers, rects, work, huge_window_allowance=True
-        )
+        # Cross-page overlap is the layer model itself (a page-filling backdrop
+        # necessarily overlaps the pages in front of it), so it is not a defect;
+        # only collisions inside one page are.
+        return keep_isolation or dragged not in isolated_windows(layout.page_layers)
 
     def _was_isolated_on_its_page(self, window: object) -> bool:
         """True when ``window`` owned its page in the last committed layout."""
