@@ -133,6 +133,40 @@ class TestBufferedZoomDraw(unittest.TestCase):
         self.assertFalse(window._should_use_buffered_zoom())
 
 
+class TestVisibilityHandoffZoomState(unittest.TestCase):
+    def test_show_handoff_settles_zoom_and_clears_tween_state(self):
+        app = _themed_app((900, 700))
+        window = WindowControl("probe", (360, 240), "Probe")
+        window.rect.topleft = (100, 110)
+        setattr(
+            window,
+            "_window_tiling_target_rect",
+            Rect(120, 130, window.rect.width, window.rect.height),
+        )
+        window.zoom = 0.7
+        setattr(window, "_window_tiling_animating", True)
+        setattr(window, "_window_zoom_animating", True)
+        setattr(window, "_window_zoom_animation_reference", 0.7)
+        setattr(window, "_window_zoom_animation_target", 0.5)
+        setattr(window, "_window_zoom_warm_at", 0.8)
+        setattr(window, "_window_tiling_animation_deadline", 123.0)
+        controller = window.ensure_visibility_transition_controller()
+        controller._target_progress = 1.0
+        controller._frozen_tiling_target_center = None
+        controller._post_transition_tile_app = None
+
+        controller._finalize_show_handoff_position()
+
+        self.assertEqual(window.zoom, 0.5, "the in-flight size tween must settle on target")
+        self.assertFalse(getattr(window, "_window_tiling_animating"))
+        self.assertFalse(getattr(window, "_window_zoom_animating"))
+        self.assertIsNone(getattr(window, "_window_zoom_animation_reference"))
+        self.assertIsNone(getattr(window, "_window_zoom_animation_target"))
+        self.assertIsNone(getattr(window, "_window_zoom_warm_at"))
+        self.assertIsNone(getattr(window, "_window_tiling_animation_deadline"))
+        self.assertEqual(window.rect.topleft, (120, 130))
+
+
 def _build_surface():
     app = _themed_app((900, 700))
     window = WindowControl("probe", (360, 240), "Probe")

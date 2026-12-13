@@ -279,7 +279,12 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
         self.assertTrue(window.is_visibility_transition_renderable())
         self.assertFalse(toggle.pushed)
         self.assertEqual(1, len(app.tile_windows_calls))
-        self.assertEqual((44.0, 31.0), controller._target_center)
+        # Tiled layouts fade in place; the task bar anchor is only used when the
+        # tiler is off (see the anchor test below).
+        self.assertEqual(
+            (float(window.rect.centerx), float(window.rect.centery)),
+            controller._target_center,
+        )
 
         half = controller.base_duration_seconds / 2.0
         window.update(half)
@@ -318,7 +323,7 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
             )
         ):
             with self.subTest(case=index, button_rect=tuple(button_rect)):
-                app = _StubApp()
+                app = _StubApp(tiling_enabled=False)
                 button_id = f"show_demo_{index}"
                 app._nodes[button_id] = _StubNode(button_rect)
                 binding = _StubBinding(button_id)
@@ -367,7 +372,63 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
                     show_controller._start_center,
                 )
 
-    def test_show_transition_freezes_solved_tile_target_during_animation(self):
+    def test_tiled_show_fades_in_place_instead_of_sweeping_from_anchor(self):
+        app = _StubApp()
+        app._nodes["show_demo"] = _StubNode(Rect(20, 20, 48, 22))
+        binding = _StubBinding("show_demo")
+        window = _ShowTileStubWindow()
+        window.visible = False
+        window.rect.topleft = (300, 220)
+
+        def _tile_windows(*args, **kwargs):
+            window._window_tiling_target_rect = Rect(
+                120, 140, window.rect.width, window.rect.height
+            )
+
+        set_window_visible_state(
+            window,
+            True,
+            tile_windows=_tile_windows,
+            app=app,
+            binding=binding,
+        )
+        controller = window.visibility_transition_controller
+        self.assertIsNotNone(controller)
+        # Tiled windows grow inside their solved slot; they must not sweep from
+        # the task bar button across already-settled peers.
+        self.assertEqual(controller._start_center, controller._target_center)
+
+    def test_transition_center_accounts_for_render_zoom(self):
+        app = _StubApp()
+        binding = _StubBinding("show_demo")
+        window = _ShowTileStubWindow()
+        window.visible = False
+        window.rect.topleft = (0, 0)
+        window.zoom = 0.5
+
+        def _tile_windows(*args, **kwargs):
+            window._window_tiling_target_rect = Rect(
+                120, 140, window.rect.width, window.rect.height
+            )
+
+        set_window_visible_state(
+            window,
+            True,
+            tile_windows=_tile_windows,
+            app=app,
+            binding=binding,
+        )
+        controller = window.visibility_transition_controller
+        self.assertIsNotNone(controller)
+        # The slot is drawn at 50%, so its visible center is rect + half the
+        # scaled size, not the natural rect center.
+        expected = (
+            120.0 + window.rect.width * 0.5 / 2.0,
+            140.0 + window.rect.height * 0.5 / 2.0,
+        )
+        self.assertEqual(expected, controller._resolved_window_tiling_target_center())
+
+    def test_show_transition_follows_retargeted_solved_tile_while_animating(self):
         app = _StubApp()
         app._nodes["show_demo"] = _StubNode(Rect(20, 20, 48, 22))
         binding = _StubBinding("show_demo")
@@ -395,10 +456,17 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
         window.update(controller.base_duration_seconds / 2.0)
         mid_center_before = controller._current_center()
 
-        window._window_tiling_target_rect = Rect(200, 260, window.rect.width, window.rect.height)
+        # A relayout while the show fade is in flight must move the fade with
+        # the new slot; keeping the stale center painted the window over peers.
+        retargeted = Rect(200, 260, window.rect.width, window.rect.height)
+        window._window_tiling_target_rect = retargeted
         mid_center_after = controller._current_center()
 
-        self.assertEqual(mid_center_before, mid_center_after)
+        self.assertNotEqual(mid_center_before, mid_center_after)
+        self.assertEqual(
+            (float(retargeted.centerx), float(retargeted.centery)),
+            controller._resolved_target_center(),
+        )
 
     def test_show_transition_completion_prefers_live_target_when_external_retile_changes_target(self):
         app = _StubApp()

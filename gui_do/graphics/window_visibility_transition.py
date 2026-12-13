@@ -110,18 +110,56 @@ class WindowVisibilityTransitionController:
             self._start_center[1] + ((target_center[1] - self._start_center[1]) * blend),
         )
 
+    def _window_display_center(self) -> tuple[float, float]:
+        """Center of the window as actually drawn (render zoom applied)."""
+        rect = pygame.Rect(self.window.rect)
+        zoom = float(getattr(self.window, "zoom", 1.0) or 1.0)
+        return (
+            float(rect.x) + (rect.width * zoom) / 2.0,
+            float(rect.y) + (rect.height * zoom) / 2.0,
+        )
+
+    def _target_render_zoom(self) -> float:
+        target = getattr(self.window, "_window_zoom_animation_target", None)
+        if isinstance(target, (int, float)) and float(target) > 0.0:
+            return float(target)
+        return float(getattr(self.window, "zoom", 1.0) or 1.0)
+
     def _resolved_window_tiling_target_center(self) -> tuple[float, float] | None:
         rect = getattr(self.window, "_window_tiling_target_rect", None)
         if isinstance(rect, pygame.Rect):
-            return (float(rect.centerx), float(rect.centery))
+            zoom = self._target_render_zoom()
+            return (
+                float(rect.x) + (rect.width * zoom) / 2.0,
+                float(rect.y) + (rect.height * zoom) / 2.0,
+            )
         return None
 
     def _resolved_target_center(self) -> tuple[float, float]:
         if self._track_window_tiling_target:
-            target = self._frozen_tiling_target_center
-            if target is not None:
-                return target
-            return tuple(map(float, pygame.Rect(self.window.rect).center))
+            # A relayout may move the window while its show fade is still
+            # running; follow the live tiling target instead of the center
+            # frozen at fade start, or the fading window paints at its old slot
+            # and overlaps the new layout.
+            live_target = self._resolved_window_tiling_target_center()
+            frozen = self._frozen_tiling_target_center
+            if live_target is not None:
+                if (
+                    frozen is None
+                    or abs(live_target[0] - frozen[0]) > 1
+                    or abs(live_target[1] - frozen[1]) > 1
+                ):
+                    self._frozen_tiling_target_center = live_target
+                    # Jump the fade to the new slot instead of sweeping its
+                    # center across peers; the window is still fading/growing
+                    # there, so the retarget does not read as a flicker the way
+                    # a full-opacity window sliding over another would.
+                    self._start_center = live_target
+                    return live_target
+                return frozen
+            if frozen is not None:
+                return frozen
+            return self._window_display_center()
         return self._target_center
 
     @staticmethod
@@ -140,34 +178,69 @@ class WindowVisibilityTransitionController:
             return None
         return pygame.Rect(rect)
 
-    def begin_transition(self, visible: bool, *, app=None, binding=None, mode: str = "hide_show") -> None:
+    @staticmethod
+    def _window_layout_active(app) -> bool:
+        """True when windows are positioned by the tiling layout."""
+        for name in ("is_window_layout_enabled", "is_window_tiling_enabled"):
+            checker = getattr(app, name, None)
+            if callable(checker):
+                try:
+                    return bool(checker())
+                except Exception:  # noqa: BLE001 - a probe must not break a transition
+                    return False
+        return False
+
+    def begin_transition(
+        self, visible: bool, *, app=None, binding=None, mode: str = "hide_show"
+    ) -> None:
         target_progress = 1.0 if bool(visible) else 0.0
         transition_mode = str(mode).strip().lower()
         if transition_mode not in {"hide_show", "grow_shrink"}:
             transition_mode = "hide_show"
         self._transition_mode = transition_mode
         current_progress = self.progress()
-        current_center = self._current_center() if self._active else tuple(map(float, pygame.Rect(self.window.rect).center))
+        current_center = (
+            self._current_center() if self._active else self._window_display_center()
+        )
         current_rect = pygame.Rect(self.window.rect)
-        target_center = tuple(map(float, current_rect.center))
+        target_center = current_center
         if transition_mode == "grow_shrink":
             start_center = current_center
             self._track_window_tiling_target = False
             self._frozen_tiling_target_center = None
         else:
-            target_center_rect = self._resolve_anchor_rect(app, binding)
+            # In a tiled desktop the window must grow/fade *inside its solved
+            # slot*. Animating from the task bar button sweeps the window across
+            # its peers and reads as a layout overlap while other windows are
+            # already settled. The anchor motion is kept for un-tiled layouts.
+            tiled = self._window_layout_active(app)
+            target_center_rect = None if tiled else self._resolve_anchor_rect(app, binding)
             if bool(visible):
-                target_center = self._resolved_window_tiling_target_center() or tuple(map(float, current_rect.center))
-                start_center = tuple(map(float, target_center_rect.center)) if target_center_rect is not None else target_center
+                target_center = self._resolved_window_tiling_target_center() or tuple(
+                    map(float, current_rect.center)
+                )
+                if tiled:
+                    start_center = target_center
+                else:
+                    start_center = (
+                        tuple(map(float, target_center_rect.center))
+                        if target_center_rect is not None
+                        else target_center
+                    )
                 if self._active:
                     start_center = current_center
                 self._track_window_tiling_target = True
-                self._frozen_tiling_target_center = (float(target_center[0]), float(target_center[1]))
+                self._frozen_tiling_target_center = (
+                    float(target_center[0]),
+                    float(target_center[1]),
+                )
             else:
                 start_center = current_center
                 self._track_window_tiling_target = False
                 self._frozen_tiling_target_center = None
-                if target_center_rect is not None:
+                if tiled:
+                    target_center = current_center
+                elif target_center_rect is not None:
                     target_center = (
                         float(target_center_rect.centerx),
                         float(target_center_rect.centery),
@@ -218,30 +291,15 @@ class WindowVisibilityTransitionController:
         frozen_target = self._frozen_tiling_target_center
         if not isinstance(target_rect, pygame.Rect) and frozen_target is None:
             return
-
         current = pygame.Rect(getattr(self.window, "rect", pygame.Rect(0, 0, 0, 0)))
-        if frozen_target is not None:
-            frozen_center = (int(round(frozen_target[0])), int(round(frozen_target[1])))
-            live_target = target_rect if isinstance(target_rect, pygame.Rect) else None
-            if isinstance(live_target, pygame.Rect):
-                live_center = (int(live_target.centerx), int(live_target.centery))
-                # If another relayout updated this window's target while the
-                # show transition was running, prefer that live target to
-                # avoid snapping back to stale pre-relayout geometry.
-                if abs(live_center[0] - frozen_center[0]) > 1 or abs(live_center[1] - frozen_center[1]) > 1:
-                    target_rect = pygame.Rect(live_target)
-                else:
-                    width = int(live_target.width)
-                    height = int(live_target.height)
-                    resolved = pygame.Rect(0, 0, max(1, width), max(1, height))
-                    resolved.center = frozen_center
-                    target_rect = resolved
-            else:
-                width = int(current.width)
-                height = int(current.height)
-                resolved = pygame.Rect(0, 0, max(1, width), max(1, height))
-                resolved.center = frozen_center
-                target_rect = resolved
+        if isinstance(target_rect, pygame.Rect):
+            # Always trust the latest solved target; a relayout during the show
+            # fade has already moved the visual center with it.
+            target_rect = pygame.Rect(target_rect)
+        elif frozen_target is not None:
+            # No tiled target to hand off to: keep the live position (the fade
+            # was centered there).
+            target_rect = pygame.Rect(current)
 
         move_by = getattr(self.window, "move_by", None)
         if callable(move_by):
@@ -252,7 +310,23 @@ class WindowVisibilityTransitionController:
 
         self.window._window_tiling_target_rect = pygame.Rect(target_rect)
 
+        # The show transition owns the window's scale while it plays. If a size
+        # tween was in flight, settle it on the committed target zoom before the
+        # tween tag is cancelled; otherwise the window would freeze at an
+        # intermediate scale (its painted box then no longer matches the slot).
+        target_zoom = getattr(self.window, "_window_zoom_animation_target", None)
+        if isinstance(target_zoom, (int, float)):
+            self.window.zoom = float(target_zoom)
+            invalidate = getattr(self.window, "invalidate", None)
+            if callable(invalidate):
+                invalidate()
+
         self.window._window_tiling_animating = False
+        setattr(self.window, "_window_zoom_animating", False)
+        setattr(self.window, "_window_zoom_animation_reference", None)
+        setattr(self.window, "_window_zoom_animation_target", None)
+        setattr(self.window, "_window_zoom_warm_at", None)
+        setattr(self.window, "_window_tiling_animation_deadline", None)
 
         app = self._post_transition_tile_app
         tweens = getattr(app, "tweens", None) if app is not None else None
@@ -328,8 +402,14 @@ class WindowVisibilityTransitionController:
         self._draw_window_local_buffer(theme, draw_window_standard)
         assert self.buffer is not None
 
-        scaled_w = max(1, int(round(render_w * progress)))
-        scaled_h = max(1, int(round(render_h * progress)))
+        # The local buffer is laid out at the window's natural rect size. The
+        # render zoom is a separate per-window scale, so compose it with the
+        # visibility progress; otherwise a fading peer paints at natural size
+        # and overlaps the focused window during a quick relayout.
+        render_zoom = float(getattr(self.window, "zoom", 1.0) or 1.0)
+        effective_scale = max(1e-3, float(progress) * render_zoom)
+        scaled_w = max(1, int(round(render_w * effective_scale)))
+        scaled_h = max(1, int(round(render_h * effective_scale)))
         self._ensure_scaled_capacity((scaled_w, scaled_h))
         assert self.scaled_buffer is not None
 

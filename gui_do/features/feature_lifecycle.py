@@ -724,6 +724,13 @@ def set_window_visible_state(
         if window is None:
             return
         window._window_tiling_animating = False
+        # Clear any size-tween state along with the cancelled tag so a later
+        # solve does not believe a zoom animation is still running.
+        setattr(window, "_window_zoom_animating", False)
+        setattr(window, "_window_zoom_animation_reference", None)
+        setattr(window, "_window_zoom_animation_target", None)
+        setattr(window, "_window_zoom_warm_at", None)
+        setattr(window, "_window_tiling_animation_deadline", None)
         if app is None:
             return
         tweens = getattr(app, "tweens", None)
