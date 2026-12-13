@@ -26,6 +26,9 @@ class PanelControl(UiNode):
         self._drag_window = None
         self._drag_last_pos = None
         self._drag_offset = None
+        # Button of a navigation press that was consumed with its window, so the
+        # matching release is swallowed too (no orphan up reaches a control).
+        self._swallowed_click_button: int | None = None
         self._active_window: UiNode | None = None
         self._pending_capture_release_owner_id = None
         self._visual_size = None
@@ -339,6 +342,86 @@ class PanelControl(UiNode):
         """On-screen rect: render-zoomed windows are hit-tested where they draw."""
         display = getattr(node, "display_rect", None)
         return display if isinstance(display, Rect) else node.rect
+
+    @staticmethod
+    def _window_zoom(window) -> float:
+        return float(getattr(window, "zoom", 1.0) or 1.0)
+
+    @classmethod
+    def _is_window_full_scale(cls, window) -> bool:
+        """True when the window is drawn at 100% (the focused/main window)."""
+        return cls._window_zoom(window) >= 1.0 - 1e-3
+
+    @staticmethod
+    def _window_layout_enabled(app: "GuiApplication") -> bool:
+        checker = getattr(app, "is_window_layout_enabled", None)
+        if callable(checker):
+            try:
+                return bool(checker())
+            except Exception:  # noqa: BLE001 - a probe must not break input
+                return False
+        tiling = getattr(app, "window_tiling", None)
+        return bool(getattr(tiling, "enabled", False))
+
+    def _clear_hover_states(self, window: object) -> None:
+        """Drop stale hover highlights on a window and everything inside it.
+
+        The click that focuses a shrunken window never reaches its controls, so
+        no motion event follows to reconcile the hover: a button that was under
+        the pointer would stay highlighted while the window grows and moves.
+        """
+        stack = [window]
+        seen: set[int] = set()
+        while stack:
+            node = stack.pop()
+            marker = id(node)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            reconcile = getattr(node, "reconcile_hover", None)
+            if callable(reconcile):
+                try:
+                    reconcile(False)
+                except Exception:  # noqa: BLE001 - clearing hover must not fail input
+                    pass
+            # A few controls track hover in plain attributes without overriding
+            # reconcile_hover; clear those too so no highlight survives.
+            changed = False
+            for attribute in ("hovered", "_hovered"):
+                if bool(getattr(node, attribute, False)):
+                    try:
+                        setattr(node, attribute, False)
+                        changed = True
+                    except Exception:  # noqa: BLE001 - read-only attribute: leave it
+                        pass
+            if changed:
+                invalidate = getattr(node, "invalidate", None)
+                if callable(invalidate):
+                    try:
+                        invalidate()
+                    except Exception:  # noqa: BLE001 - repaint is best-effort
+                        pass
+            clear_titlebar = getattr(node, "clear_titlebar_control_hover", None)
+            if callable(clear_titlebar):
+                try:
+                    clear_titlebar()
+                except Exception:  # noqa: BLE001 - clearing hover must not fail input
+                    pass
+            stack.extend(getattr(node, "children", ()) or ())
+
+    def _consume_click_as_focus(self, window: UiNode, app: "GuiApplication") -> None:
+        """Focus a shrunken window and re-tile, swallowing the press.
+
+        Shrunken windows are navigation targets: a press selects them instead of
+        landing on whatever small control happens to be under the pointer.
+        """
+        self._clear_hover_states(window)
+        self._set_active_window(window)
+        raise_window = getattr(app, "raise_window", None)
+        if callable(raise_window):
+            raise_window(window)
+        else:
+            self._raise_window(window)
 
     def _is_window_click_target(self, child, pos) -> bool:
         return bool(self._is_window_like(child) and self._window_hit_rect(child).collidepoint(pos))
@@ -667,6 +750,17 @@ class PanelControl(UiNode):
                 self._drag_last_pos = None
                 self._drag_offset = None
 
+        if (
+            self._swallowed_click_button is not None
+            and event.is_mouse_up(self._swallowed_click_button)
+        ):
+            # Consume the release of a navigation press: the press never reached
+            # the window, so its controls must not see an orphan release either.
+            self._swallowed_click_button = None
+            event.prevent_default()
+            event.stop_propagation()
+            return True
+
         raw = event.pos
 
         drag_pointer_event = bool(
@@ -675,6 +769,37 @@ class PanelControl(UiNode):
         )
         if not drag_pointer_event and self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
+
+        # A fresh left press starts a new gesture: drop any stale release latch
+        # from a press whose release never arrived.
+        if event.is_mouse_down(1):
+            self._swallowed_click_button = None
+
+        # A press on a shrunken window is a navigation press: selecting it
+        # re-tiles the scene, and the press itself must not reach the window
+        # (small controls under a scaled-down layout are easy to hit by mistake).
+        # A press on the focused 100% window behaves normally below.
+        if (
+            self._drag_window is None
+            and event.is_mouse_down(1)
+            and isinstance(raw, tuple)
+            and len(raw) == 2
+            and self._window_layout_enabled(app)
+        ):
+            clicked_window = self._top_window_at(raw)
+            if (
+                clicked_window is not None
+                and not self._is_window_full_scale(clicked_window)
+                # An already-focused window keeps normal input even when a
+                # uniform fallback could not give it 100% (otherwise the user
+                # could never interact with the focused window at all).
+                and not bool(getattr(clicked_window, "active", False))
+            ):
+                self._swallowed_click_button = 1
+                self._consume_click_as_focus(clicked_window, app)
+                event.prevent_default()
+                event.stop_propagation()
+                return True
 
         if self._drag_window is None and (event.is_mouse_motion() or event.is_mouse_down(1) or event.is_mouse_up(1)):
             pressed_window = None
@@ -816,7 +941,6 @@ class PanelControl(UiNode):
                 if not self._is_window_like(window) or not window.visible or not window.enabled:
                     continue
                 if self._window_hit_rect(window).collidepoint(raw):
-                    was_active = bool(getattr(window, "active", False))
                     self._set_active_window(window)
                     # Titlebar drag detection (assume y < titlebar_height is titlebar, or use a method if available)
                     titlebar_height = getattr(window, "titlebar_height", 32)
@@ -825,8 +949,6 @@ class PanelControl(UiNode):
                         in_titlebar = window.is_in_titlebar(raw)
                     else:
                         in_titlebar = (raw[1] - window.rect.top) < titlebar_height
-                    window_tiling = getattr(app, "window_tiling", None)
-                    is_top_z = getattr(window_tiling, "is_top_z_order_for_group", None)
                     if in_titlebar:
                         # Raise window on drag start WITHOUT layout solve
                         raise_window = getattr(app, "raise_window", None)
@@ -855,21 +977,16 @@ class PanelControl(UiNode):
                         event.stop_propagation()
                         return True
                     else:
-                        # Not a drag. Clicking a peer focuses it: under focused
-                        # tiling every window passes the "top of its group" test
-                        # (the layout never overlaps), so an already-active window
-                        # is the only case that needs no re-solve.
-                        if callable(is_top_z) and is_top_z(window) and was_active:
-                            self._set_active_window(window)
-                            return self._dispatch_children(event, app, reverse=False, theme=theme)
+                        # Full-scale (100%) windows keep their normal click
+                        # behaviour: the press is passed to the contents and no
+                        # re-tile happens. Shrunken windows were consumed as
+                        # navigation presses before this loop.
+                        raise_window = getattr(app, "raise_window", None)
+                        if callable(raise_window):
+                            raise_window(window, relayout=False)
                         else:
-                            raise_window = getattr(app, "raise_window", None)
-                            if callable(raise_window):
-                                raise_window(window)
-                            else:
-                                self._raise_window(window)
-                            # Do not consume event, let it propagate
-                            return self._dispatch_children(event, app, reverse=False, theme=theme)
+                            self._raise_window(window)
+                        return self._dispatch_children(event, app, reverse=False, theme=theme)
                     break
 
         # --- End window chrome handling ---
