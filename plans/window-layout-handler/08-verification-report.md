@@ -219,6 +219,33 @@ Tests updated to the corrected contract: raise/lower now call `arrange_windows` 
 z-intent (no drop relayout), and the lower regression asserts geometry is untouched while z-order is
 demoted.
 
+### Follow-up 6: the lower widget removes the window from the front tiling
+
+**Reported:** with systems + life + mandelbrot open, lowering mandelbrot left life unmoved, and
+lowering life left mandelbrot uncentred; the z-order also looked suspect.
+
+**Cause:** `move_window_to_back` moved the window to the end of the packing order but let the packer
+decide freely, so the lowered window still shared the row with its peer (the row still had room), and
+when the window was already last in the order the solve was identical — nothing moved. A lowered
+window therefore kept a front-row slot instead of leaving the front tiling.
+
+**Fix:** the lowered window now starts its own page (forced break at itself) and is demoted in
+z-order, so the windows it shared with re-tile and re-centre and the lowered window sits behind them
+on the trailing page.
+
+**Verified on the reported scene** (`systems`, `life`, `mandelbrot`; work centre x=960):
+
+```
+baseline              pages [opt_out+systems] [life, mandel]
+lower mandelbrot      pages [opt_out+systems] [life] [mandelbrot]   life moves, cx=960; mandel cx=960
+lower life            pages [opt_out+systems] [mandel] [life]       mandel moves, cx=960; life cx=960
+```
+
+Trade-off (declared): a lowered window no longer joins the last row even when it would fit; it always
+gets its own trailing page so the peers re-centre. Regression tests:
+`test_lowering_a_row_window_reflows_its_peers`,
+`test_lowering_the_last_row_window_moves_its_peer`. Full suite 4,802 tests OK; ruff clean.
+
 ### Follow-up 5: opening a window retargets the whole set
 
 **Reported:** opening a window via the task bar starts its animation to its slot; if another window

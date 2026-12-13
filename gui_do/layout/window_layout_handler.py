@@ -670,9 +670,10 @@ class WindowLayoutHandler:
         order = [item for item in windows if item is not window]
         if window in windows:
             order.append(window)
-        # Join the last row when the window fits it; only a window that cannot
-        # share the last page gets its own (the packer decides naturally).
-        layout = self._solve(order, rects, work)
+        # The lowered window leaves the front tiling: it starts its own page, so
+        # the windows it was sharing with re-tile and re-centre, and it sits
+        # behind them at the end of the stack.
+        layout = self._solve(order, rects, work, {window})
         self._apply_layer_z_order(layout.page_layers, demote={window})
         self._packing_order = self._merge_packing_order(self._layout_order(layout))
         self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
