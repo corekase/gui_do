@@ -1447,6 +1447,7 @@ class GuiApplication:
             immediate_windows=immediate_windows,
             force=bool(force),
             preserve_existing_rows=bool(as_visibility_event),
+            as_visibility_event=bool(as_visibility_event),
         )
 
     def register_font_role(

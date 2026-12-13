@@ -22,6 +22,7 @@ with the same order, sizes and work area reproduces the same layout.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 
 from pygame import Rect
@@ -211,12 +212,21 @@ def group_rows_by_membership(
     into a fresh workspace until it fits, so membership only changes when a
     workspace genuinely overflows.
     """
+    # If the whole set fits one workspace at a usable zoom, it IS one workspace:
+    # persisted per-window membership must not keep a phantom second page alive
+    # (windows then sat in two grids and overlapped on screen).
+    total_height = grid_height(rows, rects, gap)
+    if total_height > 0 and min(1.0, int(work.height) / total_height) >= min_zoom:
+        return [list(rows)]
+
     membership = membership or {}
     groups: dict[int, list[Shelf]] = {}
     for row in rows:
-        workspace = next(
-            (int(membership[window]) for window in row if window in membership), int(active)
-        )
+        # A row joins the workspace most of its windows already belong to: taking
+        # the first member's workspace let a single moved window drag the row (and
+        # its workspace index) away from its peers.
+        votes = Counter(int(membership[w]) for w in row if w in membership)
+        workspace = votes.most_common(1)[0][0] if votes else int(active)
         groups.setdefault(workspace, []).append(row)
 
     while True:
@@ -236,7 +246,7 @@ def group_rows_by_membership(
         carried = groups[overflowed].pop()
         target = max(groups) + 1
         groups.setdefault(target, []).insert(0, carried)
-    return [groups[key] for key in sorted(groups)]
+    return [groups[key] for key in sorted(groups) if groups[key]]
 
 
 def position_pages(

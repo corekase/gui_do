@@ -929,6 +929,11 @@ class WindowControl(UiNode):
             )
 
     def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+        # Workspace suppression: a window outside the current workspace must not be
+        # drawn by ANY path (visibility transitions and prewarm bypass the scene's
+        # own filtering and painted it at its stale, overlapping position).
+        if bool(getattr(self, "_workspace_hidden", False)):
+            return
         zoom = float(getattr(self, "zoom", 1.0) or 1.0)
         if abs(zoom - 1.0) < 1e-6:
             self._draw_at_native(surface, theme)

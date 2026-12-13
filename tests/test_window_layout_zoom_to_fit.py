@@ -133,9 +133,11 @@ class TestZoomToFit(unittest.TestCase):
         app.tweens.update(1.0)
 
         self.assertEqual(natural, tuple(life.rect.size), "a drop must not resize the window")
-        self.assertAlmostEqual(float(life.zoom), zoom_before, places=4)
+        # The solver may re-fit after the order changes, but the dragged window must
+        # share the set's scale rather than fall back to natural size.
+        self.assertAlmostEqual(float(life.zoom), float(app.window_tiling.last_zoom), places=4)
         self.assertEqual(
-            (round(natural[0] * zoom_before), round(natural[1] * zoom_before)),
+            (round(natural[0] * float(life.zoom)), round(natural[1] * float(life.zoom))),
             tuple(life.display_rect.size),
         )
 

@@ -78,11 +78,19 @@ class PanelControl(UiNode):
             return None
 
         allowed_rect = Rect(bounded_area_rect())
+        # A render-zoomed window occupies its DISPLAY rect on screen; clamping by
+        # the natural rect stopped it halfway down the work area.
+        display = getattr(window, "display_rect", None)
+        if display is not None:
+            width, height = int(display.width), int(display.height)
+        else:
+            width, height = int(window.rect.width), int(window.rect.height)
+
         min_left = int(allowed_rect.left)
-        max_left = int(allowed_rect.right - window.rect.width)
+        max_left = int(allowed_rect.right - width)
 
         top_limit = int(allowed_rect.top)
-        max_top = int(allowed_rect.bottom - window.rect.height)
+        max_top = int(allowed_rect.bottom - height)
         return (min_left, max_left, top_limit, max_top)
 
     def _clamp_window_drag_target(self, window: UiNode, target_x: int, target_y: int, app: "GuiApplication") -> tuple[int, int]:

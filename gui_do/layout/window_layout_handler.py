@@ -20,6 +20,9 @@ from .shelf_packing import (
 )
 
 WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
+# Opening/closing re-solves the whole grid: a short tween keeps the overlap
+# between a snapped new window and its gliding peers to a couple of frames.
+WINDOW_TILING_VISIBILITY_ANIMATION_DURATION_SECONDS = 0.18
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,9 @@ class WindowLayoutHandler:
         # zoom lands (plans/window-layout-handler/12-subplan-render-zoom.md);
         # overflow is handled by workspaces instead.
         self.zoom_to_fit: bool = True
+        # Below this scale the set paginates into workspaces instead of shrinking
+        # further (legibility floor).
+        self.min_zoom: float = 0.35
         # Workspaces: fitted row groups when one grid would zoom too small.
         self.current_workspace: int = 0
         self.last_workspace_count: int = 1
@@ -514,7 +520,7 @@ class WindowLayoutHandler:
             int(self.gap),
             force_row_before,
             workspace_index=int(self.current_workspace),
-            min_zoom=0.5 if self.zoom_to_fit else 1.0,
+            min_zoom=self.min_zoom if self.zoom_to_fit else 1.0,
             membership=self._workspace_membership(order),
         )
 
@@ -594,6 +600,7 @@ class WindowLayoutHandler:
         skip_windows: set[object] | None = None,
         clamp: bool = False,
         zoom: float | None = None,
+        duration: float | None = None,
     ) -> None:
         """Commit and move every window to its solved target.
 
@@ -602,7 +609,10 @@ class WindowLayoutHandler:
         row would push it on top of the rows above. Only drag-end positions are
         clamped (`_clamp_window_drag_target` on the parent).
         """
-        duration = 0.0 if immediate else WINDOW_TILING_ANIMATION_DURATION_SECONDS
+        if immediate:
+            duration = 0.0
+        elif duration is None:
+            duration = WINDOW_TILING_ANIMATION_DURATION_SECONDS
         immediate_set = set(immediate_windows or ())
         skip = skip_windows or set()
         for window, (target_x, target_y) in placements.items():
@@ -656,6 +666,7 @@ class WindowLayoutHandler:
         immediate_windows: Iterable[object] | None = None,
         force: bool = False,
         preserve_existing_rows: bool = False,
+        as_visibility_event: bool = False,
     ) -> None:
         """Tile the scene's (visible) windows into a centered, non-overlapping packing."""
         snapshot = self._scene_snapshot()
@@ -689,6 +700,16 @@ class WindowLayoutHandler:
         # (its visibility transition is unaffected -- only the tile tween
         # restarts from the current position).
         skipped: set[object] = set()
+
+        # A window that becomes visible joins the workspace the user is looking at.
+        # Following the window's old workspace instead switched away from every
+        # other window and suppressed them all.
+        explicit_shown = list(newly_visible or ())
+        for newly in (explicit_shown or list(newly_shown)):
+            try:
+                newly._window_workspace = int(self.current_workspace)
+            except Exception:
+                pass
 
         rects = self._placement_rects(windows, skipped)
 
@@ -724,6 +745,11 @@ class WindowLayoutHandler:
             immediate_windows=immediate_windows,
             skip_windows=skipped,
             zoom=layout.zoom if self.zoom_to_fit else None,
+            duration=(
+                WINDOW_TILING_VISIBILITY_ANIMATION_DURATION_SECONDS
+                if as_visibility_event
+                else None
+            ),
         )
 
     def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
