@@ -609,16 +609,13 @@ class WindowLayoutHandler:
             newly_shown |= visible_now - self._last_visible_windows
         self._last_visible_windows = visible_now
 
-        # Windows that are mid open/close animation keep their committed target
-        # and are not re-targeted by this pass; the opening window tiles around
-        # their stable positions (see _placement_rects).
+        # Every relayout targets the whole set, including windows that are still
+        # animating open. Keeping a stale mid-open target makes the final layout
+        # inconsistent when a second window opens before the first settles; the
+        # in-flight window is redirected to its slot in the new solution instead
+        # (its visibility transition is unaffected -- only the tile tween
+        # restarts from the current position).
         skipped: set[object] = set()
-        if preserve_existing_rows:
-            skipped = {
-                window
-                for window in windows
-                if window not in newly_shown and self._is_mid_animation(window)
-            }
 
         rects = self._placement_rects(windows, skipped)
 

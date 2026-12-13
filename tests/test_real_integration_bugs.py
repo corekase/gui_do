@@ -98,13 +98,14 @@ class TestRealIntegration(unittest.TestCase):
         h.arrange_windows(newly_visible=None, preserve_existing_rows=True, force=True)
         app.tweens.update(1.0)
 
-        # A (pre-existing mid-transition) must not be cancelled or re-targeted.
-        self.assertNotIn(f"window_tiling:{id(a)}", app.cancelled_tags, "A's tween cancelled (jump)")
-        # B (newly opening, forced path) must be included and placed.
+        # A is re-targeted into the joint solution rather than left on its stale
+        # mid-open slot; both windows end up placed without overlap.
         all_pages = [w for page in (h._last_solve_layers or []) for w in page]
+        self.assertIn(a, all_pages, "A missing from the solve")
         self.assertIn(b, all_pages, "B not included in the solve at all")
         self.assertEqual(tuple(b.rect.topleft), tuple(b._window_tiling_target_rect.topleft),
                          f"B not placed: rect={b.rect} target={b._window_tiling_target_rect}")
+        self.assertFalse(a.rect.colliderect(b.rect), "settled windows must not overlap")
 
     def test_bug1_drag_real_window_to_menu_bar(self):
         a, b, c = make_windows()

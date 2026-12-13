@@ -94,18 +94,22 @@ class TestForcedOpenPlacesNewWindow(unittest.TestCase):
         h.arrange_windows(newly_visible=None, preserve_existing_rows=True, force=True)
         app.tweens.advance()
 
-        # A (pre-existing mid-animation) must NOT be cancelled or re-targeted.
-        self.assertNotIn(id(a), app.tweens.cancelled, "A's tween cancelled (jump)")
-        self.assertEqual(tuple(a._window_tiling_target_rect.topleft), (60, 100),
-                         f"A re-targeted mid-open to {a._window_tiling_target_rect.topleft} (jump)")
+        # A is re-targeted into the joint solution (a stale in-flight slot would
+        # leave the layout inconsistent once both animations finish).
+        self.assertNotEqual(
+            tuple(a._window_tiling_target_rect.topleft),
+            (60, 100),
+            "A's stale mid-open target must be replaced by the joint solution",
+        )
 
         # B (newly opening, forced path) must be included and PLACED.
         all_pages = [w for page in (h._last_solve_layers or []) for w in page]
+        self.assertIn(a, all_pages, "A missing from the solve")
         self.assertIn(b, all_pages, "B not included in the solve at all")
         self.assertEqual(tuple(b.rect.topleft), tuple(b._window_tiling_target_rect.topleft),
                          "B was skipped (not placed) -- its rect != its target after anim")
         self.assertFalse(b.rect.colliderect(a._window_tiling_target_rect),
-                         "B overlaps A's stable position")
+                         "B overlaps A's solved position")
 
 
 if __name__ == "__main__":

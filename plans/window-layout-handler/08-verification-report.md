@@ -219,6 +219,31 @@ Tests updated to the corrected contract: raise/lower now call `arrange_windows` 
 z-intent (no drop relayout), and the lower regression asserts geometry is untouched while z-order is
 demoted.
 
+### Follow-up 5: opening a window retargets the whole set
+
+**Reported:** opening a window via the task bar starts its animation to its slot; if another window
+is opened before the first settles, the final layout is incorrect.
+
+**Cause:** the visibility relayout skipped every window that was mid open-animation and kept its
+*stable* target from the previous solve. That target was computed without the newly opened window, so
+the final layout could strand or misplace the in-flight window while the peer packed around a slot
+that no longer exists.
+
+**Fix:** a visibility relayout now targets the **whole set**, including in-flight windows: the stale
+target is replaced by the slot in the joint solution and the tile tween restarts from the live
+position (the visibility transition itself is untouched — only the tile tween restarts). Settled
+layouts are therefore always consistent, even for back-to-back opens.
+
+**Verified:** opening `life` then `mandelbrot` back-to-back settles to one row
+`[opt_out, life, mandel]` with no overlaps and every window exactly at its target; opening `systems`
+then `life` settles to `[opt_out+systems] [life]` with all three at target (life's own page is
+inevitable there — the backdrop page is full).
+
+Tests updated to the new contract: `test_concurrent_open_jump`
+(`test_second_open_retargets_the_in_flight_window`), `test_forced_open_places_new_window`, and
+`test_real_integration_bugs::test_bug2` now assert the joint solution instead of a preserved stale
+target. Full suite 4,801 tests OK.
+
 ### Follow-up 4: spatial drop ordering (root cause)
 
 **Symptom:** every drop side produced the same layout; a top/left drop could not be placed

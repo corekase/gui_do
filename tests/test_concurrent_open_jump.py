@@ -52,8 +52,8 @@ class _App:
         s.bounded_area_rect = lambda: Rect(0, 0, 1920, 1080)
 
 
-class TestConcurrentOpenJump(unittest.TestCase):
-    def test_second_open_does_not_interrupt_or_jump_mid_animating_window(self):
+class TestConcurrentOpenRetarget(unittest.TestCase):
+    def test_second_open_retargets_the_in_flight_window(self):
         a = _W(0, 100, 400, 300)
         b = _W(500, 100, 400, 300)
         c = _W(0, 700, 400, 300)
@@ -68,35 +68,26 @@ class TestConcurrentOpenJump(unittest.TestCase):
         a._window_tiling_target_rect = Rect(60, 100, 400, 300)
         a.rect = Rect(200, 300, 400, 300)  # live mid-open position
         a._window_tiling_animating = True
-        # An active tween for `a` toward its target (simulating the animation).
         app.tweens.tween_fn(0.5, lambda p: None, tag="window_tiling:%d" % id(a))
 
         # Window `b` is initiated to open -> visibility-triggered relayout.
         app.tweens.scheduled.clear(); app.tweens.cancelled.clear()
         h.arrange_windows(newly_visible=(b,), preserve_existing_rows=True, immediate=False)
 
-        # The relayout must not cancel/restart `a`'s animation or snap it.
-        # A jump = `a`'s animation was cancelled/restarted, OR `a` was snapped
-        # (immediate) to a new position, OR the relayout repositioned `a` to a
-        # different target mid-flight causing a visible jump.
-        a_cancelled = any(f"window_tiling:{id(a)}" == t for t in app.tweens.cancelled)
-        # After the relayout, `a` should still be animating toward the SAME
-        # stable target (not re-targeted to a new spot mid-flight = jump).
-        a_target = a._window_tiling_target_rect
-        # If a was re-targeted to a new position (different from its stable
-        # target) while animating, that's a jump/reposition.
-        self.assertFalse(
-            a_cancelled,
-            "relayout cancelled the mid-animating window's animation (jump)",
+        # The relayout re-solves the whole set: `a` is re-targeted to its slot in
+        # the joint solution (its tile tween restarts from the live position), so
+        # the final layout is consistent instead of leaving `a` on a stale slot.
+        self.assertNotEqual(
+            tuple(a._window_tiling_target_rect.topleft),
+            (60, 100),
+            "a stale mid-open target must be replaced by the new solution",
         )
-        # The stable target should not have been changed to an abrupt new spot
-        # while `a` was animating open (that would reposition/jump it).
-        # The stable target is where `a` belongs; a re-target here would be a jump.
-        self.assertEqual(
-            tuple(a_target.topleft), (60, 100),
-            f"window a was re-targeted mid-open-animation to {a_target.topleft} "
-            f"(jump); its stable target should be preserved",
-        )
+        pages = [w for page in (h._last_solve_layers or []) for w in page]
+        self.assertIn(a, pages)
+        self.assertIn(b, pages)
+        app.tweens.scheduled and [tween.finish() for _tag, tween in list(app.tweens.scheduled)]
+        self.assertFalse(a.rect.colliderect(b.rect), "settled windows must not overlap")
+        self.assertEqual(tuple(a.rect.topleft), tuple(a._window_tiling_target_rect.topleft))
 
 
 if __name__ == "__main__":
