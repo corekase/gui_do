@@ -1162,39 +1162,158 @@ class WindowLayoutHandler:
             return False
 
         # clean stable re-tile (what a re-layout/click produces): each window at
-        # its stable tiling target, natural order, no forced rows. Not the live/
-        # drop rect (the dragged window's live rect sits at the drop edge, e.g.
-        # y=0 in the menu bar, and makes the packer overlap it with neighbours).
+        # its stable tiling target, no forced rows. Not the live/drop rect (the
+        # dragged window's live rect sits at the drop edge, e.g. y=0 in the menu
+        # bar, and makes the packer overlap it with neighbours). Try a few orders
+        # and keep a clean re-tile that INTEGRATES the dragged window (not alone
+        # on its own page) with no more pages than the forced layout -- the
+        # natural order can strand the dragged window on its own page when the
+        # huge systems window forces a page break, so we re-order to fit it.
+        edge_zone = 20
+        drop_y_eff = effective_drop[1]
         alt_layout_rects = {}
         for w in windows:
             _stable = getattr(w, "_window_tiling_target_rect", None)
             alt_layout_rects[w] = _stable if isinstance(_stable, Rect) else self._layout_reference_rect(w)
-        alt_targets, _alt_fallback, alt_pages = self._solve_layout(list(windows), alt_layout_rects, work, set())
-        alt_rects = {
-            w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
-            for w, tx, ty in alt_targets
-        }
+        # NOTE: the clean re-tile keeps the dragged window integrated (not alone)
+        # via the dragged-at-every-position orders below; the drop side is
+        # handled by preferring a clean re-tile that keeps it joined (the packer
+        # may place it on either row, but never alone on its own page).
+
+        def _solve_order(_order):
+            _at, _af, _apages = self._solve_layout(_order, alt_layout_rects, work, set())
+            _arects = {
+                w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
+                for w, tx, ty in _at
+            }
+            return _at, _af, _apages, _arects
+
+        def _clean_integrates(_apages, _arects):
+            # Reject small windows alone on a page that overlap another window
+            # on a different page -- that is not the acceptable huge-systems-
+            # alone overlap; only a huge window alone overlapping the row is
+            # allowed. Ensures the chosen alt is truly overlap-free for moderates.
+            _alone = {id(pg[0]) for pg in _apages if len(pg) == 1}
+            _wa = work.width * work.height
+            for _i in range(len(_apages)):
+                for _j in range(_i + 1, len(_apages)):
+                    for _a in _apages[_i]:
+                        for _b in _apages[_j]:
+                            if not _arects[_a].colliderect(_arects[_b]):
+                                continue
+                            _a_alone = id(_a) in _alone
+                            _b_alone = id(_b) in _alone
+                            if _a_alone and not _b_alone and not (
+                                _arects[_a].width * _arects[_a].height > 0.5 * _wa
+                            ):
+                                return False
+                            if _b_alone and not _a_alone and not (
+                                _arects[_b].width * _arects[_b].height > 0.5 * _wa
+                            ):
+                                return False
+            return (
+                not self._window_is_alone_on_its_page(window, _apages)
+                and not _co_page_overlap(_apages, _arects)
+                and len(_apages) <= len(page_layers)
+            )
+
+        alt_targets, _alt_fallback, alt_pages, alt_rects = _solve_order(list(windows))
+        # If the natural order strands the dragged window on its own page (the
+        # huge systems window forcing a page break), try orders that GROUP the
+        # dragged window with the others (dragged-last, systems-first, ...) and
+        # keep a clean re-tile that integrates it (not alone) with no more pages
+        # than forced.
+        _others = [w for w in windows if w is not window]
+        # Try the dragged window at every position in the order -- when a huge
+        # window forces a page break, only some placements group it with the
+        # row (dragged-last alone is not enough); keep the first clean re-tile
+        # that integrates it (not alone) with no same-page overlap. (Move the
+        # dragged window to each slot -- never duplicate it.)
+        _extra_orders = [
+            _others[:pos] + [window] + _others[pos:]
+            for pos in range(len(_others) + 1)
+        ]
+        # Also try orders that put the huge window alone (first) with the
+        # dragged grouped among the moderates -- when the huge window is last
+        # (or the natural order strands the dragged), that placement integrates
+        # it where the ordered/dragged-at-every-position attempts may not.
+        _huge = next((w for w in windows if getattr(w, "control_id", None) == "systems"), None)
+        if _huge is not None:
+            _rest = [w for w in windows if w is not _huge]
+            _extra_orders.append([_huge] + _rest)        # systems first, grouped
+            _extra_orders.append(_rest + [_huge])         # systems last, grouped
+        for _order in _extra_orders:
+            _at, _af, _apages, _arects = _solve_order(_order)
+            if _clean_integrates(_apages, _arects):
+                alt_targets, _alt_fallback, alt_pages, alt_rects = _at, _af, _apages, _arects
+                break
         clean_ok = (
             not self._window_is_alone_on_its_page(window, alt_pages)
             and not _co_page_overlap(alt_pages, alt_rects)
         )
-        forced_bad = (
-            len(page_layers) > 1
-            and (
-                self._window_is_alone_on_its_page(window, page_layers)
-                or _co_page_overlap(page_layers, forced_rects)
-                # The dragged window's live rect at the drop overlapping a
-                # neighbour (the preview left it there / it was dropped on top)
-                # is also a defect: re-tile it into the clean group instead of
-                # leaving it centred/overlapped at the drop edge.
-                # The dragged window's live rect at the drop overlapping a
-                # neighbour (the preview left it there / it was dropped on top)
-                # is also a defect: re-tile into the clean group instead of
-                # leaving it centred/overlapped at the drop edge.
-                or any(window.rect.colliderect(w.rect) for w in windows if w is not window)
-            )
+        # Re-tile to the clean integrated alt (dragged joined into a row, no
+        # overlap) when the forced plan strands/isolates the dragged window or
+        # overlaps, AND the drop is at a screen edge (top/bottom -- where the
+        # window should join the neighbouring row, not overflow) or there is a
+        # huge window alone on its page (the large systems window forcing a
+        # page break that strands it) or a genuine overlap. A genuine gap drop
+        # in the open work area (dropping between/beyond rows, which correctly
+        # forms its own row) is kept isolated even when the alt could join it.
+        forced_dirty = (
+            self._window_is_alone_on_its_page(window, page_layers)
+            or _co_page_overlap(page_layers, forced_rects)
         )
-        if clean_ok and (forced_bad or len(alt_pages) < len(page_layers)):
+        work_area = work.width * work.height
+        huge_alone = any(
+            self._window_is_alone_on_its_page(w, page_layers)
+            and (w.rect.width * w.rect.height) > 0.5 * work_area
+            for w in windows
+        )
+        forced_overlap = _co_page_overlap(page_layers, forced_rects)
+        # A small window alone on its page that geometrically overlaps another
+        # window on a different page is NOT the acceptable huge-systems-alone
+        # overlap -- re-tile to integrate it. (The huge window alone overlapping
+        # the row is the pre-existing accepted case and stays.)
+        work_area2 = work.width * work.height
+        _alone_ids = {id(pg[0]) for pg in page_layers if len(pg) == 1}
+        small_alone_overlap = False
+        for _i in range(len(page_layers)):
+            for _j in range(_i + 1, len(page_layers)):
+                for _a in page_layers[_i]:
+                    for _b in page_layers[_j]:
+                        if not forced_rects[_a].colliderect(forced_rects[_b]):
+                            continue
+                        _a_alone = id(_a) in _alone_ids
+                        _b_alone = id(_b) in _alone_ids
+                        if _a_alone and not _b_alone and not (
+                            forced_rects[_a].width * forced_rects[_a].height > 0.5 * work_area2
+                        ):
+                            small_alone_overlap = True
+                        if _b_alone and not _a_alone and not (
+                            forced_rects[_b].width * forced_rects[_b].height > 0.5 * work_area2
+                        ):
+                            small_alone_overlap = True
+        edge_zone = 20
+        # Snapped drop point (task-bar/padding chrome clamps to the work edge)
+        drop_y_eff = effective_drop[1]
+        # A drop whose ORIGINAL pointer sits below work.bottom is task-bar
+        # chrome; it re-tiles now that the alt anchors the dragged at the
+        # bottom edge (so it lands in the bottom slot, not its stable top).
+        drop_x_eff = effective_drop[0]
+        drop_at_edge = (
+            drop_y_eff <= work.top + edge_zone
+            or drop_y_eff >= work.bottom - edge_zone
+            or drop_x_eff <= work.left + edge_zone
+            or drop_x_eff >= work.right - edge_zone
+        )
+        # Re-tile to the clean integrated alt when the forced plan strands the
+        # dragged window (alone on its page) or overlaps, on any screen edge
+        # (top/bottom/left/right): an edge drop should join the row, not isolate
+        # the dragged window onto its own page.
+        re_tile = clean_ok and (forced_dirty or small_alone_overlap) and (
+            huge_alone or forced_overlap or drop_at_edge or small_alone_overlap
+        )
+        if re_tile:
             targets, fallback, page_layers = alt_targets, _alt_fallback, alt_pages
 
         self._apply_layer_z_order(page_layers, demote=demoted_set, promote=promoted_set)
