@@ -235,7 +235,6 @@ class TestDragLifeToTopWithSystems(unittest.TestCase):
                          f"expected 2 pages (systems alone + group), got {len(h._last_solve_layers or [])}")
         self.assertEqual(_co_page_overlaps(h, wins), [],
                          f"drag life->top introduced same-page overlaps: {_co_page_overlaps(h, wins)}")
-        # life must NOT be alone on its page (it should be in the row with others)
         p = {}
         for pi, page in enumerate(h._last_solve_layers or []):
             for w in page:

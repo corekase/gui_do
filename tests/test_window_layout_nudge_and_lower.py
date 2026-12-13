@@ -95,7 +95,7 @@ class TestNudgeIsNoOp(unittest.TestCase):
 
 
 class TestLowerControlMovesToBack(unittest.TestCase):
-    def test_lowering_a_row_window_reflows_the_peers(self):
+    def test_lowering_a_row_window_moves_it_to_the_end(self):
         app, windows = _build("systems", "life", "mandel")
         life = windows["life"]
         mandel = windows["mandel"]
@@ -106,12 +106,10 @@ class TestLowerControlMovesToBack(unittest.TestCase):
         self.assertTrue(app.lower_window(life))
         app.tweens.update(1.0)
 
-        # The lowered window moves to the back of the tiling order; the peer
-        # that remains on the page re-centres.
-        self.assertEqual(_pages(app), [["systems"], ["mandel"], ["life"]])
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
-        self.assertEqual(mandel.rect.centerx, work.centerx, "peer must re-centre")
-        self.assertEqual(life.rect.centerx, work.centerx, "lowered window keeps its own centred page")
+        # Lowering moves the window to the end of the tiling order: it joins the
+        # last row at its right edge (when it fits) and leads no longer.
+        self.assertEqual(_pages(app), [["systems"], ["mandel", "life"]])
+        self.assertGreater(life.rect.x, mandel.rect.x)
         self.assertIs(app.scene.nodes[0], life, "lower must demote z-order")
 
 

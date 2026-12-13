@@ -660,7 +660,9 @@ class WindowLayoutHandler:
         order = [item for item in windows if item is not window]
         if window in windows:
             order.append(window)
-        layout = self._solve(order, rects, work, {window})
+        # Join the last row when the window fits it; only a window that cannot
+        # share the last page gets its own (the packer decides naturally).
+        layout = self._solve(order, rects, work)
         self._apply_layer_z_order(layout.page_layers, demote={window})
         self._packing_order = self._layout_order(layout)
         self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
@@ -930,7 +932,9 @@ class WindowLayoutHandler:
         # A window that already floats alone on its page stays floating: prefer a
         # layout that leaves it on its own page (its centred slot) instead of
         # merging it into a peer row. An explicit "lower" instead lands in its
-        # own back slot, so isolation is acceptable there too.
+        # own back slot, so isolation is acceptable there too. A drop that
+        # deliberately starts a new row at the work-area edge keeps that slot
+        # even when the window ends up alone.
         was_isolated = self._was_isolated_on_its_page(window)
         keep_isolation = was_isolated or window in demoted
         if was_isolated and window not in isolated_windows(layout.page_layers):
@@ -938,11 +942,26 @@ class WindowLayoutHandler:
             if isolating is not None:
                 layout = isolating
         if not self._is_acceptable(layout, window, work, keep_isolation=keep_isolation):
-            clean = self._first_acceptable_clean(
-                windows, window, rects, work, keep_isolation=keep_isolation
-            )
-            if clean is not None:
-                layout = clean
+            # A top/left (or bottom/right) edge drop that starts a new row can
+            # be forced onto its own page by a page break, which the acceptance
+            # rule rejects as "stranded". First try the same slot order without
+            # the forced break: the window then joins the edge row at the
+            # requested position (leftmost/rightmost) when it fits. If it
+            # provably cannot share that row's page, keep its own row/page at
+            # the edge -- a deliberate edge drop preserves its location.
+            joined = None
+            if window in forced:
+                candidate = self._solve(order, rects, work)
+                if self._is_acceptable(candidate, window, work, keep_isolation=keep_isolation):
+                    joined = candidate
+            if joined is not None:
+                layout = joined
+            else:
+                clean = self._first_acceptable_clean(
+                    windows, window, rects, work, keep_isolation=keep_isolation
+                )
+                if clean is not None:
+                    layout = clean
 
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted)
         self._packing_order = self._layout_order(layout)

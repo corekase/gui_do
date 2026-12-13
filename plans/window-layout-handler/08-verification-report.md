@@ -218,3 +218,16 @@ synthetic drop.
 Tests updated to the corrected contract: raise/lower now call `arrange_windows` with explicit
 z-intent (no drop relayout), and the lower regression asserts geometry is untouched while z-order is
 demoted.
+
+### Follow-up 3: lowering joins the last row; edge drops keep their slot
+
+- **Lower** moves the window to the end of the packing order and re-tiles *without* a forced page
+  break: it joins the last row when it fits (`[opt_out, mandel, life]` on one page for the reported
+  3-window case) and only gets its own page when it cannot share it.
+- **Top/left edge drops**: a forced edge/gap plan rejected as "stranded" first retries the same slot
+  order without the forced break (the window joins the edge row at the requested end when it fits).
+  If it provably cannot share that row's page, the forced edge slot is kept — a deliberate edge drop
+  preserves its location. A page-filling backdrop therefore leaves a top-dropped window on its own
+  top page (the previously pinned "must join the row" expectation for that backdrop case was updated
+  to this approved contract), while a drop next to a row that can host it still joins the row.
+
