@@ -208,32 +208,16 @@ class TestWindowLowerControlUsesImageButtonBehavior(unittest.TestCase):
         self.assertTrue(bool(app.tile_calls[-1]["as_visibility_event"]))
         self.assertTrue(bool(app.tile_calls[-1]["force"]))
 
-    def test_lower_control_release_prefers_drop_relayout_when_available(self):
+    def test_lower_control_release_rearranges_with_demote_when_available(self):
         class _StubWindowTiling:
             def __init__(self):
                 self.gap = 16
                 self.calls = []
 
-            def arrange_windows_for_drop(
-                self,
-                window,
-                drop_point,
-                *,
-                include_hidden=False,
-                immediate=False,
-                force=False,
-                demoted_windows=None,
+            def arrange_windows(
+                self, *args, **kwargs
             ):
-                self.calls.append(
-                    {
-                        "window": window,
-                        "drop_point": drop_point,
-                        "include_hidden": bool(include_hidden),
-                        "immediate": bool(immediate),
-                        "force": bool(force),
-                        "demoted_windows": tuple(demoted_windows or ()),
-                    }
-                )
+                self.calls.append({"args": args, "kwargs": dict(kwargs)})
 
         class _StubAppWithDropRelayout(_StubApp):
             def __init__(self):
@@ -268,9 +252,8 @@ class TestWindowLowerControlUsesImageButtonBehavior(unittest.TestCase):
         self.assertTrue(panel.on_event_capture(up, app))
 
         self.assertEqual(1, len(app.window_tiling.calls))
-        self.assertIs(app.window_tiling.calls[0]["window"], window_b)
-        self.assertTrue(bool(app.window_tiling.calls[0]["force"]))
-        self.assertEqual((window_b,), app.window_tiling.calls[0]["demoted_windows"])
+        self.assertEqual((window_b,), tuple(app.window_tiling.calls[0]["kwargs"]["demoted_windows"]))
+        self.assertTrue(bool(app.window_tiling.calls[0]["kwargs"]["force"]))
         self.assertEqual(0, len(app.tile_calls))
 
     def test_hide_control_hides_window_on_release(self):

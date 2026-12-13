@@ -1641,24 +1641,11 @@ class GuiApplication:
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
         parent, reordered = self._mutate_window_z_order(window, to_front=False, scene_name=scene_name)
         if bool(relayout) and self.is_window_layout_enabled(scene_name=scene_name):
-            arrange_drop = getattr(tiling, "arrange_windows_for_drop", None)
-            if callable(arrange_drop):
-                bounded_area_rect = getattr(self, "bounded_area_rect", None)
-                if callable(bounded_area_rect):
-                    bounds = Rect(bounded_area_rect(scene_name=scene_name))
-                else:
-                    runtime = self._scenes[self._active_scene_name] if scene_name is None else self._scene_runtime(scene_name)
-                    surface = getattr(runtime, "surface", None)
-                    bounds = Rect(surface.get_rect()) if surface is not None else Rect(0, 0, 0, 0)
-                gap = int(getattr(tiling, "gap", 16))
-                drop_point = (int(window.rect.centerx), int(bounds.bottom + max(4, gap * 2)))
-                try:
-                    arrange_drop(window, drop_point, force=True, demoted_windows=(window,))
-                except TypeError:
-                    try:
-                        arrange_drop(window, drop_point, force=True)
-                    except TypeError:
-                        arrange_drop(window, drop_point, demoted_windows=(window,))
+            # Lowering puts the window last in the tiling order and demotes its
+            # z-order; peers reflow in front of it.
+            move_to_back = getattr(tiling, "move_window_to_back", None)
+            if callable(move_to_back):
+                move_to_back(window)
                 top_visible = getattr(parent, "_top_visible_window", None)
                 set_active = getattr(parent, "_set_active_window", None)
                 clear_active = getattr(parent, "_clear_active_windows", None)

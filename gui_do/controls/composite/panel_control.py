@@ -339,9 +339,10 @@ class PanelControl(UiNode):
                 self._set_active_window(new_top)
 
             # Legacy fallback for callers that do not yet expose the app-level
-            # lower_window helper. The new app API handles the enabled path.
+            # lower_window helper. Lowering is a stacking action: re-tile in the
+            # stable geometry order (no synthetic drop) and demote z-order only.
             window_tiling = getattr(app, "window_tiling", None) if app is not None else None
-            arrange_drop = getattr(window_tiling, "arrange_windows_for_drop", None) if window_tiling is not None else None
+            arrange_windows = getattr(window_tiling, "arrange_windows", None) if window_tiling is not None else None
             tile_windows = getattr(app, "tile_windows", None) if app is not None else None
             is_window_layout_enabled = getattr(app, "is_window_layout_enabled", None) if app is not None else None
             if not callable(is_window_layout_enabled):
@@ -350,39 +351,21 @@ class PanelControl(UiNode):
             if callable(is_window_layout_enabled):
                 auto_layout_enabled = bool(is_window_layout_enabled())
             if auto_layout_enabled:
-                used_drop_relayout = False
-                if callable(arrange_drop):
-                    bounded_area_rect = getattr(app, "bounded_area_rect", None) if app is not None else None
-                    if callable(bounded_area_rect):
-                        bounds = Rect(bounded_area_rect())
-                    else:
-                        surface = getattr(app, "surface", None) if app is not None else None
-                        bounds = Rect(surface.get_rect()) if surface is not None else Rect(0, 0, 0, 0)
-                    gap = int(getattr(window_tiling, "gap", 16)) if window_tiling is not None else 16
-                    drop_point = (int(window.rect.centerx), int(bounds.bottom + max(4, gap * 2)))
+                used_relayout = False
+                move_to_back = getattr(window_tiling, "move_window_to_back", None) if window_tiling is not None else None
+                if callable(move_to_back):
                     try:
-                        arrange_drop(window, drop_point, force=True, demoted_windows=(window,))
-                        used_drop_relayout = True
+                        move_to_back(window)
+                        used_relayout = True
                     except TypeError:
-                        try:
-                            arrange_drop(window, drop_point, force=True)
-                            used_drop_relayout = True
-                        except TypeError:
-                            try:
-                                arrange_drop(window, drop_point, demoted_windows=(window,))
-                                used_drop_relayout = True
-                            except Exception:
-                                used_drop_relayout = False
-                        except Exception:
-                            used_drop_relayout = False
-                    except Exception:
-                        try:
-                            arrange_drop(window, drop_point)
-                            used_drop_relayout = True
-                        except Exception:
-                            used_drop_relayout = False
-
-                if not used_drop_relayout and callable(tile_windows):
+                        used_relayout = False
+                if not used_relayout and callable(arrange_windows):
+                    try:
+                        arrange_windows(demoted_windows=(window,), force=True)
+                        used_relayout = True
+                    except TypeError:
+                        used_relayout = False
+                if not used_relayout and callable(tile_windows):
                     try:
                         tile_windows(as_visibility_event=True, force=True)
                     except TypeError:

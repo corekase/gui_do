@@ -71,8 +71,14 @@ class WindowLayoutHandler:
         # commit resolves its slot against these, so preview positions cannot
         # move the resolved slot.
         self._drag_session_rects: dict[object, Rect] | None = None
+        # The committed page layering at drag start, restored by a drop that
+        # lands on the dragged window's own slot.
+        self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
+        # Geometry order, kept independent of scene (z) order so raising or
+        # lowering a window never re-tiles it or its peers.
+        self._packing_order: list[object] = []
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -134,13 +140,24 @@ class WindowLayoutHandler:
     def _ordered_windows(
         self, include_hidden: bool, snapshot: _SceneSnapshot | None = None
     ) -> list[object]:
-        windows = self._scene_snapshot().windows if snapshot is None else snapshot.windows
+        """Layout members in the stable *geometry* order (not scene z-order)."""
+        windows = list(snapshot.windows) if snapshot is not None else self._scene_snapshot().windows
+        known = set(windows)
+        order = [window for window in self._packing_order if window in known]
+        seen = set(order)
+        order.extend(window for window in windows if window not in seen)
+        self._packing_order = order
         if include_hidden:
-            return list(windows)
-        return [window for window in windows if getattr(window, "visible", False)]
+            return list(order)
+        return [window for window in order if getattr(window, "visible", False)]
 
     def _visible_windows(self) -> list[object]:
-        return self._ordered_windows(include_hidden=False)
+        """Visible windows in scene (z) order — the stacking order."""
+        return [
+            window
+            for window in self._scene_snapshot().windows
+            if getattr(window, "visible", False)
+        ]
 
     def visible_windows_snapshot(self) -> tuple[object, ...]:
         """Return visible windows in scene-graph order."""
@@ -252,7 +269,7 @@ class WindowLayoutHandler:
 
         tweens = getattr(self.app, "tweens", None)
         if duration <= 0.0 or tweens is None or not hasattr(tweens, "tween_fn"):
-            self._snap_window(window, end_x, end_y)
+            self._apply_placement_now(window, end_x, end_y)
             return
 
         tag = f"window_tiling:{id(window)}"
@@ -290,17 +307,28 @@ class WindowLayoutHandler:
                 queued = True
         if not queued:
             # The scheduler did not queue the motion: land on the target now.
-            self._snap_window(window, end_x, end_y)
+            self._apply_placement_now(window, end_x, end_y)
 
-    @staticmethod
-    def _snap_window(window: object, target_x: int, target_y: int) -> None:
-        """Move a window onto ``(target_x, target_y)`` without animating."""
+    def _apply_placement_now(self, window: object, target_x: int, target_y: int) -> None:
+        """Move a window onto ``(target_x, target_y)`` without animating.
+
+        Any in-flight tiling tween for the window is cancelled first: a pending
+        tween would otherwise keep driving the window along its old path after
+        the snap (e.g. an immediate re-tile during an animation).
+        """
+        self._cancel_window_motion(window)
         current = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         window._window_tiling_animating = False
         dx = int(target_x) - int(current.x)
         dy = int(target_y) - int(current.y)
         if dx != 0 or dy != 0:
             window.move_by(dx, dy)
+
+    def _cancel_window_motion(self, window: object) -> None:
+        tweens = getattr(self.app, "tweens", None)
+        cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
+        if callable(cancel_for_tag):
+            cancel_for_tag(f"window_tiling:{id(window)}")
 
     @staticmethod
     def _set_window_tiling_target(window: object, target_x: int, target_y: int) -> None:
@@ -505,7 +533,7 @@ class WindowLayoutHandler:
             self._set_window_tiling_target(window, clamped_x, clamped_y)
             current = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             if duration <= 0.0 or window in immediate_set:
-                self._snap_window(window, clamped_x, clamped_y)
+                self._apply_placement_now(window, clamped_x, clamped_y)
             elif (clamped_x, clamped_y) != (int(current.x), int(current.y)):
                 self._animate_window_to(window, clamped_x, clamped_y, duration=duration)
 
@@ -596,6 +624,7 @@ class WindowLayoutHandler:
             layout = self._solve(windows, rects, work)
 
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted | newly_shown)
+        self._packing_order = self._layout_order(layout)
         self._apply_placements(
             layout.placements,
             snapshot,
@@ -603,6 +632,43 @@ class WindowLayoutHandler:
             immediate_windows=immediate_windows,
             skip_windows=skipped,
         )
+
+    def move_window_to_back(self, window: object, *, immediate: bool = False) -> None:
+        """Send a window to the back of the tiling order and re-tile.
+
+        Lowering is "put this window behind the others": it moves to the last
+        packing slot **and starts its own shelf/page**, so the peers reflow in
+        front of it (centred when they alone remain on their page) while the
+        lowered window no longer shares their row. It is also demoted in
+        z-order. No synthetic drop point is involved, so the packing rules stay
+        the same as a normal re-tile.
+        """
+        if window is None:
+            return
+        self._packing_order = [item for item in self._packing_order if item is not window]
+        self._packing_order.append(window)
+
+        snapshot = self._scene_snapshot()
+        windows = self._ordered_windows(False, snapshot)
+        if not self.enabled or not windows:
+            return
+        work = self._work_area_rect(snapshot)
+        if work.width <= 0 or work.height <= 0:
+            return
+
+        rects = self._placement_rects(windows, set())
+        order = [item for item in windows if item is not window]
+        if window in windows:
+            order.append(window)
+        layout = self._solve(order, rects, work, {window})
+        self._apply_layer_z_order(layout.page_layers, demote={window})
+        self._packing_order = self._layout_order(layout)
+        self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
+        self.reset_drag_preview()
+
+    def _layout_order(self, layout: Layout) -> list[object]:
+        """Geometry order of a committed layout (pages flattened row-major)."""
+        return [window for page in layout.page_layers for window in page]
 
     def _placement_rects(
         self, windows: list[object], skipped: set[object]
@@ -847,17 +913,39 @@ class WindowLayoutHandler:
         rects = self._drop_rects(windows, window)
         others = [other for other in windows if other is not window]
         point = self._resolve_drop_point(window, drop_point, work)
-        order, forced = self._insertion_plan_for_drop(window, point, others, rects, snapshot.z_rank)
-
-        layout = self._solve(order, rects, work, forced)
-        if not self._is_acceptable(layout, window, work):
-            clean = self._first_acceptable_clean(windows, window, rects, work)
-            if clean is not None:
-                layout = clean
 
         demoted = set(self._select(demoted_windows, windows))
         promoted = set(self._select(promoted_windows, windows))
+
+        # A drop on the window's own slot is a no-op: restore the committed
+        # layout captured at drag start instead of re-inserting the window into
+        # a peer row (a tiny drag must not re-tile the scene).
+        if self._drag_session_rects is not None and self._drop_on_own_slot(window, point):
+            self._restore_drag_session(window, snapshot, immediate, demote=demoted, promote=promoted)
+            return
+
+        order, forced = self._insertion_plan_for_drop(window, point, others, rects, snapshot.z_rank)
+
+        layout = self._solve(order, rects, work, forced)
+        # A window that already floats alone on its page stays floating: prefer a
+        # layout that leaves it on its own page (its centred slot) instead of
+        # merging it into a peer row. An explicit "lower" instead lands in its
+        # own back slot, so isolation is acceptable there too.
+        was_isolated = self._was_isolated_on_its_page(window)
+        keep_isolation = was_isolated or window in demoted
+        if was_isolated and window not in isolated_windows(layout.page_layers):
+            isolating = self._first_isolating_clean(windows, window, rects, work)
+            if isolating is not None:
+                layout = isolating
+        if not self._is_acceptable(layout, window, work, keep_isolation=keep_isolation):
+            clean = self._first_acceptable_clean(
+                windows, window, rects, work, keep_isolation=keep_isolation
+            )
+            if clean is not None:
+                layout = clean
+
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted)
+        self._packing_order = self._layout_order(layout)
         self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
         self.reset_drag_preview()
 
@@ -882,35 +970,43 @@ class WindowLayoutHandler:
                 rects[window] = self._layout_reference_rect(window)
         return rects
 
-    def _is_acceptable(self, layout: Layout, dragged: object, work: Rect) -> bool:
+    def _is_acceptable(
+        self,
+        layout: Layout,
+        dragged: object,
+        work: Rect,
+        *,
+        keep_isolation: bool = False,
+    ) -> bool:
         """True when a layout may be committed after a drop.
 
-        The dragged window must be grouped (never stranded alone on its page)
-        and no illegal overlap may exist (S-22).
+        The dragged window must be grouped (never *stranded* alone on its page)
+        and no illegal overlap may exist (S-22). ``keep_isolation`` is set when
+        the window already owned its page before the drop: a window that floats
+        alone over a backdrop is not "stranded" by staying that way.
         """
-        if dragged in isolated_windows(layout.page_layers):
+        if not keep_isolation and dragged in isolated_windows(layout.page_layers):
             return False
         rects = self._solved_rects(layout)
         if has_same_page_overlap(layout.page_layers, rects):
             return False
+        if keep_isolation and dragged in isolated_windows(layout.page_layers):
+            # A window that floats alone on its page overlaps the pages below it
+            # by design; only same-page collisions are a defect there.
+            return True
         return not has_illegal_cross_page_overlap(
             layout.page_layers, rects, work, huge_window_allowance=True
         )
 
-    def _first_acceptable_clean(
-        self,
-        windows: list[object],
-        dragged: object,
-        rects: dict[object, Rect],
-        work: Rect,
-    ) -> Layout | None:
-        """First canonical packing that accepts the dragged window, if any.
+    def _was_isolated_on_its_page(self, window: object) -> bool:
+        """True when ``window`` owned its page in the last committed layout."""
+        layers = self._last_solve_layers or []
+        return bool(layers) and window in isolated_windows(layers)
 
-        Candidate orders are deterministic: registration order, the dragged
-        window spliced in at every position of the others (removed first, never
-        duplicated), and area-sorted orders, which put a huge window first or
-        last so the rest can share a page.
-        """
+    def _clean_candidate_orders(
+        self, windows: list[object], dragged: object
+    ) -> list[list[object]]:
+        """Distinct deterministic packing orders to try as clean layouts."""
         others = [window for window in windows if window is not dragged]
         orders: list[list[object]] = [list(windows)]
         orders.extend(
@@ -926,14 +1022,45 @@ class WindowLayoutHandler:
         orders.append(by_area)
         orders.append(list(reversed(by_area)))
 
+        unique: list[list[object]] = []
         seen: set[tuple[int, ...]] = set()
         for order in orders:
             key = tuple(id(window) for window in order)
             if key in seen:
                 continue
             seen.add(key)
+            unique.append(order)
+        return unique
+
+    def _first_acceptable_clean(
+        self,
+        windows: list[object],
+        dragged: object,
+        rects: dict[object, Rect],
+        work: Rect,
+        *,
+        keep_isolation: bool = False,
+    ) -> Layout | None:
+        """First canonical packing that accepts the dragged window, if any."""
+        for order in self._clean_candidate_orders(windows, dragged):
             layout = self._solve(order, rects, work)
-            if self._is_acceptable(layout, dragged, work):
+            if self._is_acceptable(layout, dragged, work, keep_isolation=keep_isolation):
+                return layout
+        return None
+
+    def _first_isolating_clean(
+        self,
+        windows: list[object],
+        dragged: object,
+        rects: dict[object, Rect],
+        work: Rect,
+    ) -> Layout | None:
+        """First canonical packing that keeps ``dragged`` alone on its page."""
+        for order in self._clean_candidate_orders(windows, dragged):
+            layout = self._solve(order, rects, work)
+            if dragged not in isolated_windows(layout.page_layers):
+                continue
+            if self._is_acceptable(layout, dragged, work, keep_isolation=True):
                 return layout
         return None
 
@@ -966,6 +1093,18 @@ class WindowLayoutHandler:
             return
 
         self._ensure_drag_session(windows)
+        if self._drop_on_own_slot(window, pointer_point):
+            # Still inside the window's own committed slot: nothing to reveal.
+            # If a slot was latched earlier, undo the preview so the scene
+            # returns to its committed layout.
+            if self._drag_preview_plan is not None:
+                self._clear_drag_preview(window, snapshot)
+            return
+
+        if self._was_isolated_on_its_page(window):
+            # A floating window keeps its own page; there is no slot to reveal.
+            return
+
         others = [other for other in windows if other is not window]
         latched = (
             self._drag_preview_window is window
@@ -1002,6 +1141,55 @@ class WindowLayoutHandler:
                 Rect(target) if isinstance(target, Rect) else self._layout_reference_rect(window)
             )
         self._drag_session_rects = rects
+        self._drag_session_layers = [list(page) for page in (self._last_solve_layers or [])]
+
+    @staticmethod
+    def _drop_on_own_slot(window: object, point: tuple[int, int]) -> bool:
+        """True when a drop point falls on the window's own committed slot."""
+        target = getattr(window, "_window_tiling_target_rect", None)
+        if not isinstance(target, Rect):
+            return False
+        return bool(target.collidepoint(int(point[0]), int(point[1])))
+
+    def _clear_drag_preview(self, dragged: object, snapshot: _SceneSnapshot | None) -> None:
+        """Return peers to their committed positions and drop the latched slot."""
+        rects = self._drag_session_rects or {}
+        placements = {
+            window: (int(rect.x), int(rect.y))
+            for window, rect in rects.items()
+            if window is not dragged
+        }
+        if placements:
+            self._apply_placements(
+                placements, snapshot, immediate=False, skip_windows={dragged}
+            )
+        self._drag_preview_window = None
+        self._drag_preview_plan = None
+        self._drag_preview_rects = None
+
+    def _restore_drag_session(
+        self,
+        dragged: object,
+        snapshot: _SceneSnapshot | None,
+        immediate: bool,
+        *,
+        demote: set[object],
+        promote: set[object],
+    ) -> None:
+        """Undo a drop that landed on the dragged window's own slot.
+
+        The committed layout captured at drag start is re-applied verbatim, so a
+        drag that starts and ends on the same slot (a nudge) cannot re-tile the
+        scene or pull a floating window into a peer row.
+        """
+        rects = self._drag_session_rects or {}
+        placements = {window: (int(rect.x), int(rect.y)) for window, rect in rects.items()}
+        layers = [list(page) for page in (self._drag_session_layers or [])]
+        if layers:
+            self._apply_layer_z_order(layers, demote=demote, promote=promote | {dragged})
+        if placements:
+            self._apply_placements(placements, snapshot, immediate=bool(immediate))
+        self.reset_drag_preview()
 
     def _session_rects(self, windows: list[object], dragged: object) -> dict[object, Rect]:
         """Seed rects for the first slot resolution of a drag session."""
@@ -1024,6 +1212,7 @@ class WindowLayoutHandler:
         self._drag_preview_plan = None
         self._drag_preview_rects = None
         self._drag_session_rects = None
+        self._drag_session_layers = None
 
     # ------------------------------------------------------------------
     # Public: misc

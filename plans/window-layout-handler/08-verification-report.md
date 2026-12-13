@@ -157,5 +157,64 @@ unchanged.
 - `test_explicitly_raised_systems_window_stays_in_front` (explicit stacking survives later
   relayouts).
 
-**Gates after the fix:** full suite 4,798 tests OK; contract subset OK; `ruff` clean on the touched
-files; intent audit clean.
+**Gates after the fix:** full suite 4,801 tests OK; `ruff` clean on the touched files; intent audit
+clean.
+
+### Follow-up (same session): nudge, drag of a floating window, and the lower widget
+
+Three related behaviours were corrected after the first report:
+
+1. **Nudge = no-op.** A drop that lands on the dragged window's own committed slot restores the
+   layout captured at drag start (`_drag_session_rects` + `_drag_session_layers`) instead of
+   re-inserting the window into a peer row. The drag preview also does nothing while the pointer is
+   inside that slot, so a nudge cannot flicker the scene.
+2. **A floating window stays floating.** When the dragged window was alone on its page before the
+   drop (a window raised above the huge backdrop), the commit prefers a layout that keeps it alone
+   (centred) — `_first_isolating_clean` — and tolerates the cross-page overlap it already had. Drag
+   distance no longer pulls it back into the row; `_is_acceptable` still rejects *same-page*
+   collisions.
+3. **The lower widget re-tiles.** `GuiApplication.lower_window` (and the `panel_control` fallback)
+   clamped their synthetic "below everything" drop point on screen — an off-screen point resolved
+   from the window's own position and made "lower" a no-op. Isolation is also acceptable when the
+   caller explicitly demotes the window, so it lands in its own back slot and peers re-tile.
+
+Additional hardening: `_apply_placement_now` cancels the window's in-flight tiling tween before a
+snap, so an immediate re-tile during an animation is no longer overridden by the stale tween.
+
+Regression tests: `tests/test_window_layout_nudge_and_lower.py`
+(`test_nudging_a_floating_window_keeps_it_centred`,
+`test_dragging_a_floating_window_far_keeps_it_centred`,
+`test_lowering_a_row_window_keeps_the_layout_and_demotes_z`).
+
+### Follow-up 2: z-order fully decoupled from geometry
+
+The remaining lower-widget problem was structural: **geometry order was derived from scene
+(z) order**, so lowering a window reshuffled the packing — the app implemented "send to back" as a
+synthetic "drop below everything", which re-tiled every peer (the "off centre" layout), and a later
+relayout re-packed in the new z-order (the window falling back into the "left justified" row).
+
+Fix: the handler now keeps a **stable packing order** (`_packing_order`) that is independent of the
+scene's stacking order:
+
+- `_ordered_windows` retains the existing packing order, drops windows that left the scene and
+  appends new ones; it no longer reads the scene (z) order.
+- Every committed solve (`arrange_windows`, `arrange_windows_for_drop`) writes the committed
+  geometry order back (`_layout_order`), so repeated relayouts are idempotent and reproduce the
+  committed layout.
+- `visible_windows_snapshot()` still reports **scene** order (the stacking order), which is what the
+  app uses to pick the top window.
+- `GuiApplication.lower_window` (and the `panel_control` fallback) call
+  `WindowLayoutHandler.move_window_to_back(window)`: the window moves to the **last packing slot and
+  starts its own shelf/page**, so the peers reflow in front of it (and re-centre when only they
+  remain on their page), while the lowered window no longer shares their row. No synthetic drop
+  point is involved, so the packing rules stay identical to a normal re-tile.
+
+Demo check (systems, life, mandel open; life lowered): pages become
+`[opt_out+systems] [mandel] [life]` with mandel centred at the work-area centre and life centred on
+its own page; lowering mandel then leaves both alone on their centred pages. Previously mandel stayed
+at x=940 in the row (not centred) or, in the earlier iteration, every peer was shoved around by the
+synthetic drop.
+
+Tests updated to the corrected contract: raise/lower now call `arrange_windows` with explicit
+z-intent (no drop relayout), and the lower regression asserts geometry is untouched while z-order is
+demoted.
