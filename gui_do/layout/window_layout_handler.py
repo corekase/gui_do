@@ -450,9 +450,12 @@ class WindowLayoutHandler:
         rects: dict[object, Rect],
         work: Rect,
         force_row_before: set[object] | None = None,
+        force_page_before: set[object] | None = None,
     ) -> tuple[list[Page], set[object]]:
         """Pack into pages of shelves; returns the pages and the too-wide set."""
-        return pack_pages(order, rects, work, int(self.gap), force_row_before)
+        return pack_pages(
+            order, rects, work, int(self.gap), force_row_before, force_page_before
+        )
 
     def _solve(
         self,
@@ -460,9 +463,12 @@ class WindowLayoutHandler:
         rects: dict[object, Rect],
         work: Rect,
         force_row_before: set[object] | None = None,
+        force_page_before: set[object] | None = None,
     ) -> Layout:
         """Pack and position ``order``; the only entry point to the solver."""
-        return solve(order, rects, work, int(self.gap), force_row_before)
+        return solve(
+            order, rects, work, int(self.gap), force_row_before, force_page_before
+        )
 
     # ------------------------------------------------------------------
     # Z-order normalization (deeper pages render behind nearer pages)
@@ -663,6 +669,13 @@ class WindowLayoutHandler:
             return
         self._pinned_back.add(window)
         self.arrange_windows(force=True, demoted_windows=(window,), immediate=immediate)
+
+    def _starts_a_page(self, window: object) -> bool:
+        """True when ``window`` is the first member of a non-zero page."""
+        for index, page in enumerate(self._last_solve_layers or []):
+            if page and page[0] is window:
+                return index > 0
+        return False
 
     def _pin_first(self, order: list[object]) -> list[object]:
         """Keep windows sent to the back at the front of the packing order."""
@@ -936,8 +949,18 @@ class WindowLayoutHandler:
 
         order, forced = self._insertion_plan_for_drop(window, point, others, rects, snapshot.z_rank)
         order = self._pin_first(order)
+        # A pinned (lowered) window owns page 0. A drop that starts a new row
+        # after it must start a new page, or it would land on a lower shelf of
+        # the pinned page and cover a peer.
+        page_break: set[object] = set()
+        index_of_drop = order.index(window)
+        if index_of_drop + 1 < len(order) and self._starts_a_page(order[index_of_drop + 1]):
+            # The window it was spliced in front of begins a new page, so the
+            # dropped window must begin that page too instead of filling the
+            # previous page's shelf.
+            page_break = {window}
 
-        layout = self._solve(order, rects, work, forced)
+        layout = self._solve(order, rects, work, forced, page_break)
         # A window that already floats alone on its page stays floating: prefer a
         # layout that leaves it on its own page (its centred slot) instead of
         # merging it into a peer row. An explicit "lower" instead lands in its
@@ -1015,6 +1038,21 @@ class WindowLayoutHandler:
         rects = self._solved_rects(layout)
         if has_same_page_overlap(layout.page_layers, rects):
             return False
+        # A dropped window that shares a page with peers must also not cover an
+        # ordinary window on another page; a window floating alone on its page
+        # legitimately layers over the pages below it.
+        dragged_rect = rects.get(dragged)
+        if dragged_rect is not None and dragged not in isolated_windows(layout.page_layers):
+            area_limit = 0.5 * int(work.width) * int(work.height)
+            if dragged_rect.width * dragged_rect.height <= area_limit:
+                isolated = isolated_windows(layout.page_layers)
+                for window, rect in rects.items():
+                    if window is dragged or rect.width * rect.height > area_limit:
+                        continue
+                    if window in isolated:
+                        continue  # a window alone on its page layers by design
+                    if dragged_rect.colliderect(rect):
+                        return False
         # Cross-page overlap is the layer model itself (a page-filling backdrop
         # necessarily overlaps the pages in front of it), so it is not a defect;
         # only collisions inside one page are.

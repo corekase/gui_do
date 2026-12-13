@@ -371,5 +371,54 @@ raise mandelbrot    z [systems, life, mandel]          pages [systems] [life, ma
 
 Full suite 4,802 tests OK; ruff clean.
 
+### Follow-up 10: a dropped window may not cover an ordinary peer across layers
+
+**Reported:** open systems, life, mandelbrot → lower mandelbrot → drag life to top → drag the non-menu
+window to top → the non-menu window overlapped life.
+
+**Cause:** the drop acceptance had been relaxed to "same-page collisions only", so a window that
+shared a page with peers could be placed on a shelf at the bottom of that page and end up geometrically
+covering a peer on another page (the non-menu window landed at the bottom of the pinned page and
+overlapped `life`). The layout was accepted and committed.
+
+**Fix:** a dropped window that shares its page with peers is rejected when it covers another ordinary
+window on a different page (a window *floating alone* on its page legitimately layers over the pages
+below it, and covering a page-filling backdrop is always expected). The fallback then places the
+dropped window without the overlap.
+
+**Verified on the reported sequence:** after lowering `mandelbrot`, dragging `life` to the top, then the
+non-menu window to the top, the non-menu window joins the backdrop row at x=1655 and no longer overlaps
+`life`; the only remaining cross-page overlaps are the page-filling `systems` backdrop (by design).
+
+### Follow-up 11: spatial drops while a window is pinned at the back
+
+**Reported:** after lowering mandelbrot and dragging life to the top, the non-menu window could not be
+dropped at the top/left/bottom — it stayed where it was; raising mandelbrot fixed it.
+
+**Cause (three parts):**
+1. the drop's forced break only opened a new *shelf*; when the row being joined begins a new page,
+   the dropped window filled the *previous* page's shelf instead — it "never moved";
+2. the cross-page overlap guard added in follow-up 10 then rejected the only layout that did move it,
+   because the pinned window (alone on its page) overlapped it;
+3. with a pin occupying page 0, a drop needed an explicit page break to land in front of it.
+
+**Fix:** the solver supports `force_page_before` (a window that must begin a new page). A drop adds a
+page break for the dragged window when the window it is spliced in front of begins a page in the
+previous layout, and the cross-page guard now exempts windows that are alone on their page (the pinned
+back layer, and any floating window).
+
+**Verified** (lower mandelbrot + life→top, then drop the non-menu window):
+
+```
+TOP     -> (879, 69)   top of the page in front of the pin
+LEFT    -> (561, 210)  left of life's row
+BOTTOM  -> (879, 870)  bottom slot of life's page
+```
+
+All three now move, and the only overlaps left are with the pinned window alone on its page (the back
+layer). Full suite 4,802 tests OK; ruff clean.
+
+
+
 
 
