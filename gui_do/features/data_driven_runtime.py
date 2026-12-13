@@ -743,7 +743,6 @@ class SceneSetupBindingSpec:
     tiling_gap: int | None = 16
     tiling_padding: int | None = 16
     tiling_avoid_task_panel: bool | None = True
-    tiling_center_on_failure: bool | None = True
     tiling_relayout: bool = False
     make_initial: bool = False
 
@@ -816,7 +815,6 @@ class SceneBundleBindingSpec:
     tiling_gap: int | None = 16
     tiling_padding: int | None = 16
     tiling_avoid_task_panel: bool | None = True
-    tiling_center_on_failure: bool | None = True
     tiling_relayout: bool = False
     emit_scene_setup_spec: bool = True
 

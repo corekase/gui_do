@@ -1,0 +1,128 @@
+# Verification report — window layout handler refactor
+
+Final state of the reimplementation, with the evidence collected in stage 5.
+
+---
+
+## 1. Gates
+
+| Gate | Command | Result |
+|---|---|---|
+| Full suite | `/usr/bin/python3 -m unittest discover -s tests` | **4795 tests, OK** |
+| Contract subset | the 11 modules from `Makefile` `CONTRACT_TESTS` | **23 tests, OK** |
+| Lint (touched file) | `ruff check gui_do/layout/window_layout_handler.py` | **All checks passed** (was 16 findings) |
+| Intent audit | `/usr/bin/python3 docs/intent/audit.py` | **ALL CHECKS PASSED** |
+| Layout behavior subset | 11 test modules (82 tests) | **OK** |
+| Call-site subset | app/panel/feature-layer tests | **OK** (inside the full suite) |
+
+Repo-wide `ruff check .` still reports pre-existing findings in other modules (982 at the start of
+the work); this refactor holds the touched file at zero.
+
+## 2. Differential proof (frozen legacy vs reimplementation)
+
+A seeded harness drove both implementations through identical stub scenes:
+
+- environment variants: full-screen bounded area, and a 28 px menu bar + 40 px task bar;
+- 1–7 windows per scenario, sizes from a demo pool (including 1536×864, 1400×900, 1900×200,
+  too-tall and too-wide) plus random sizes;
+- six scripts: plain tile (twice), hide + visibility relayout, show + relayout, edge/centre drop,
+  drag preview (two slot crossings) + commit with tweens advanced, z-order raise/lower;
+- comparison of page count, page assignment, live rects and committed target rects;
+- invariant fuzz on the new implementation (no same-page overlap, multi-window pages fit the work
+  height, no animating flag left set) plus a regression check against the same invariants on the
+  legacy result.
+
+**Result:** 1,710 generated scenarios, **0 unexpected diffs, 0 invariant regressions**. The canonical
+600-scenario run:
+
+```
+scenarios=600  exact=580  expected_diff=20  unexpected=0
+diff kinds: {'page_count': 9, 'assignment': 11, 'rects': 20, 'targets': 20}
+expected diffs by script: {'drop': 13, 'preview_commit': 7}
+```
+
+Every diff is in the drop/preview commit path and is the declared **BC-3** candidate choice: the
+legacy code kept the *first clean alternate order* (effectively the dragged window at slot 0), the
+reimplementation prefers the *natural re-tile* (what a click would produce). Both layouts satisfy the
+spec invariants (no overlap, pages fit); in several cases the natural order needs fewer pages than
+the legacy alternate. Tile / hide / show / z-order scripts matched **exactly** in every scenario.
+
+The smoke comparison (six hand-written scenarios, including a huge backdrop) matched exactly on page
+assignment, live rects and committed targets.
+
+## 3. Before / after
+
+| Metric | Before | After |
+|---|---|---|
+| Lines in `window_layout_handler.py` | 1,596 | **1,285** |
+| Methods (`def`, class level) | 71 | **59** |
+| Scene traversals per solve | 1–4 | **1** (`_scene_snapshot`) |
+| Overlap predicates | 5 implementations (`_co_page_overlap` ×2, `_pages_have_no_overlaps`, `_clean_integrates`, `_small_alone_cross`) | **1 helper + 1 policy** (`_has_same_page_overlap`, `_has_illegal_cross_page_overlap`, `_prefer_clean` / `_is_acceptable`) |
+| Public methods with no effect | 5 (`prime/promote/demote/remove_window_registration`, `is_top_level_window`) | **0** |
+| Dead config knobs | 1 (`center_on_failure`, plumbed through 5 files) | **0** |
+| Debug-print blocks | 1 (`_DBG_COMMIT`, `__import__` calls) | **0** |
+| Hardcoded demo ids | 1 (`control_id == "systems"`) | **0** |
+| `dict[str, object]` row records | 2 | **0** (`_Row`, `_RowBand`) |
+| Ruff findings in this file | 16 | **0** |
+
+Behaviour that was preserved deliberately: public signatures, `_window_tiling_target_rect` /
+`_window_tiling_animating`, `WINDOW_TILING_ANIMATION_DURATION_SECONDS`, the test-visible private seam
+(`_pack_pages`, `_spatial_rows`, `_insertion_plan_for_drop`, `_work_area_rect`,
+`_scene_layout_snapshot`, `_layout_reference_rect`, `_full_window_rect`, `_last_solve_layers`,
+`_drag_preview_*`, `_bound_scene`, `_drop_z_rank`), integer-floor centering, the 50 % "huge window"
+threshold and the row-grouping tolerance formula.
+
+## 4. Declared behaviour changes (all approved)
+
+| Id | Change | Evidence |
+|---|---|---|
+| BC-1 | reference rect: mid-animation → committed target, else live (4 px tolerance dropped) | suite + harness exact matches |
+| BC-2 | visibility delta always folded into `newly_shown` during visibility relayouts | concurrent-open tests + harness show/hide scripts |
+| BC-3 | drop commit prefers the natural re-tile over the legacy "first clean alternate" | 20/600 expected diffs, all in drop/preview, all invariant-valid |
+| BC-4 | drop commit no longer calls `tweens.cancel_all()` | unrelated animations survive; layout tweens tag-cancelled |
+| BC-5 | drag session rects cleared by `reset_drag_preview` | cancelled drags no longer leak into the next drop |
+| BC-6 | dead API removed (`center_on_failure`, `read_settings`, four registration no-ops, `is_top_level_window`) | no callers; 5 call sites + 3 test files updated |
+| BC-7 | scheduler fallback lands exactly on target (no double move with immediate-apply schedulers) | harness advances real-style tweens; suite green |
+
+## 5. Remaining work / follow-ups
+
+- ~~Optional: extract the pure solver …~~ **Done in stage 6** — see `08-verification-report.md` §6.
+- `docs/intent/layout.md` LAY-012/LAY-030 remain accurate; no doc change required.
+- `README`/`TUTORIAL`/`MANUAL` are generator-owned and were not touched.
+
+## 6. Stage 6 — pure solver extraction (D-1 follow-up)
+
+The handler finished above the 800-line trigger in D-1, so the pure solver was extracted:
+
+| Module | Contents | Lines |
+|---|---|---|
+| `gui_do/layout/shelf_packing.py` | `Layout`/`Row`/`RowBand`, `fit/shelf/page_height`, `pack_pages`, `position_pages`, `solve`, `spatial_rows`, the two overlap predicates, `isolated_windows` | **295** |
+| `gui_do/layout/window_layout_handler.py` | scene snapshot, work area, clamping, motion/animation, z-order, three operations, drag session; delegates `_pack_pages` / `_spatial_rows` / `_solve` for the test seam | **1,058** |
+
+The extraction is a mechanical move: identical algorithms, no logic edits, and the handler keeps the
+three delegate methods whose names/arities the tests call. Public API, window attribute contract and
+module constant are unchanged.
+
+Verification after the extraction:
+
+```
+full suite        4795 tests, OK
+contract subset   23 tests, OK
+ruff both files   All checks passed
+intent audit      ALL CHECKS PASSED
+```
+
+The handler is still above the original 750-line target; that target is now best read as a
+code-volume target for the framework glue, which is dominated by the public surface (three
+operations, drag session, z-order, scene/work-area derivation) rather than by any single algorithm.
+
+## 7. Reproducing the differential run
+
+The frozen oracle and harness were removed at close-out (they are not shipped). To reproduce:
+
+```bash
+git show <pre-refactor-commit>:gui_do/layout/window_layout_handler.py \
+  > plans/window-layout-handler/legacy/legacy_window_layout_handler.py
+# then restore plans/window-layout-handler/legacy/harness.py from git history
+/usr/bin/python3 plans/window-layout-handler/legacy/harness.py 600 424242
+```

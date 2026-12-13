@@ -128,7 +128,6 @@ class TestGuiApplicationWheelPointerSync(unittest.TestCase):
         second = WindowControl("second", (100, 80), "Second")
         app.scene.add(first)
         app.scene.add(second)
-        app.window_tiling.prime_registration()
 
         self.assertEqual((first, second), app.window_tiling.visible_windows_snapshot())
 
@@ -142,7 +141,6 @@ class TestGuiApplicationWheelPointerSync(unittest.TestCase):
         second = WindowControl("second", (100, 80), "Second")
         app.scene.add(first)
         app.scene.add(second)
-        app.window_tiling.prime_registration()
 
         self.assertEqual((first, second), app.window_tiling.visible_windows_snapshot())
 

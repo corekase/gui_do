@@ -455,7 +455,6 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         first_row_top = sorted(rows)[0]
         hidden = rows[first_row_top][0]
         hidden.visible = False
-        handler.remove_window_registration(hidden)
         survivors = [w for w in (a, b, c, d) if w is not hidden]
         # A clean pack of the survivors would fit one row; preservation must not.
         handler.arrange_windows(force=True, immediate=True, preserve_existing_rows=True)
@@ -510,7 +509,6 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         handler.arrange_windows(immediate=True, preserve_existing_rows=True)
         self.assertEqual(len(self._row_tops([a, b, c])), 1)
         c.visible = False
-        handler.remove_window_registration(c)
         handler.arrange_windows(force=True, immediate=True, preserve_existing_rows=True)
         self.assertEqual(len(self._row_tops([a, b])), 1)
         self._assert_no_overlaps([a, b])

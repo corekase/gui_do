@@ -805,9 +805,6 @@ def set_window_visible_state(
         else:
             if window is not None:
                 window.visible = False
-                remove_registration = getattr(getattr(app, "window_tiling", None), "remove_window_registration", None)
-                if callable(remove_registration):
-                    remove_registration(window)
             try:
                 tile_windows(as_visibility_event=True, force=True)
             except TypeError:
@@ -1296,7 +1293,6 @@ class SceneSetupSpec:
     tiling_gap: int | None = 16
     tiling_padding: int | None = 16
     tiling_avoid_task_panel: bool | None = True
-    tiling_center_on_failure: bool | None = True
     tiling_relayout: bool = False
     make_initial: bool = False
 
@@ -1313,7 +1309,6 @@ def apply_scene_setup_specs(app, scene_specs, *, scene_transitions=None):
             gap=spec.tiling_gap,
             padding=spec.tiling_padding,
             avoid_task_panel=spec.tiling_avoid_task_panel,
-            center_on_failure=spec.tiling_center_on_failure,
             relayout=bool(spec.tiling_relayout),
             scene_name=str(spec.name),
         )

@@ -24,7 +24,6 @@ def build_scene_setup_specs(
                     tiling_gap=entry.tiling_gap,
                     tiling_padding=entry.tiling_padding,
                     tiling_avoid_task_panel=entry.tiling_avoid_task_panel,
-                    tiling_center_on_failure=entry.tiling_center_on_failure,
                     tiling_relayout=bool(entry.tiling_relayout),
                     make_initial=make_initial,
                 )
@@ -45,7 +44,6 @@ def build_scene_setup_specs(
                     tiling_gap=entry.tiling_gap,
                     tiling_padding=entry.tiling_padding,
                     tiling_avoid_task_panel=entry.tiling_avoid_task_panel,
-                    tiling_center_on_failure=entry.tiling_center_on_failure,
                     tiling_relayout=bool(entry.tiling_relayout),
                     make_initial=make_initial,
                 )
@@ -280,7 +278,6 @@ def build_scene_bundle_specs(
                     tiling_gap=entry.tiling_gap,
                     tiling_padding=entry.tiling_padding,
                     tiling_avoid_task_panel=entry.tiling_avoid_task_panel,
-                    tiling_center_on_failure=entry.tiling_center_on_failure,
                     tiling_relayout=bool(entry.tiling_relayout),
                     make_initial=bool(entry.make_initial or (initial_scene_name is not None and scene_name == str(initial_scene_name))),
                 )

@@ -76,7 +76,6 @@ class _StubWindowTiling:
     def __init__(self, surface: _StubSurface):
         self._surface = surface
         self.center_windows_calls = []
-        self.removed_registration = []
 
     def center_windows(self, windows):
         items = tuple(windows)
@@ -93,9 +92,6 @@ class _StubWindowTiling:
             dy = int(target_y - int(rect.y))
             if dx != 0 or dy != 0:
                 move_by(dx, dy)
-
-    def remove_window_registration(self, window):
-        self.removed_registration.append(window)
 
 
 class _StubBinding:
@@ -648,7 +644,7 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
         self.assertEqual((12, 18), window.rect.topleft)
         self.assertEqual(other_start.topleft, other.rect.topleft)
 
-    def test_hide_removes_window_from_layout_registration_metadata(self):
+    def test_hide_marks_window_hidden_and_relayouts(self):
         app = _StubApp()
         window = _ShowTileStubWindow()
         window.visible = True
@@ -662,7 +658,7 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
         )
 
         self.assertFalse(window.visible)
-        self.assertEqual([window], app.window_tiling.removed_registration)
+        self.assertTrue(app.tile_windows_calls)
 
     def test_menu_bar_window_list_routes_through_window_presentation(self):
         presentation = _PresentationStub(return_value=True)

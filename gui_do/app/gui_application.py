@@ -1581,7 +1581,6 @@ class GuiApplication:
         gap=None,
         padding=None,
         avoid_task_panel=None,
-        center_on_failure=None,
         relayout: bool = True,
         scene_name: str | None = None,
     ) -> None:
@@ -1590,7 +1589,6 @@ class GuiApplication:
             gap=gap,
             padding=padding,
             avoid_task_panel=avoid_task_panel,
-            center_on_failure=center_on_failure,
             relayout=relayout,
         )
 
@@ -1625,9 +1623,6 @@ class GuiApplication:
             return False
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
         parent, reordered = self._mutate_window_z_order(window, to_front=True, scene_name=scene_name)
-        promote_registration = getattr(tiling, "promote_window_registration", None)
-        if callable(promote_registration):
-            promote_registration(window)
 
         is_layout_enabled = bool(relayout) and self.is_window_layout_enabled(scene_name=scene_name)
         if is_layout_enabled:
@@ -1645,9 +1640,6 @@ class GuiApplication:
             return False
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
         parent, reordered = self._mutate_window_z_order(window, to_front=False, scene_name=scene_name)
-        demote_registration = getattr(tiling, "demote_window_registration", None)
-        if callable(demote_registration):
-            demote_registration(window)
         if bool(relayout) and self.is_window_layout_enabled(scene_name=scene_name):
             arrange_drop = getattr(tiling, "arrange_windows_for_drop", None)
             if callable(arrange_drop):
@@ -1899,13 +1891,7 @@ class GuiApplication:
         collector = telemetry_collector()
         with collector.span("gui_application", "build_features"):
             self.features.build_features(host)
-            self._prime_scene_window_tiling_registrations()
             self._initialize_scene_window_positions()
-
-    def _prime_scene_window_tiling_registrations(self) -> None:
-        """Prime per-scene window registration order without forcing relayout."""
-        for runtime in self._scenes.values():
-            runtime.window_tiling.prime_registration()
 
     def _initialize_scene_window_positions(self) -> None:
         """Seed per-scene window internal positions from immediate tiling targets."""

@@ -19,7 +19,6 @@ class _StubApp:
         gap=None,
         padding=None,
         avoid_task_panel=None,
-        center_on_failure=None,
         relayout=True,
         scene_name=None,
     ):
@@ -29,7 +28,6 @@ class _StubApp:
                 "gap": gap,
                 "padding": padding,
                 "avoid_task_panel": avoid_task_panel,
-                "center_on_failure": center_on_failure,
                 "relayout": relayout,
             }
         )
@@ -77,7 +75,6 @@ class TestSceneSetupSpecs(unittest.TestCase):
                 tiling_gap=8,
                 tiling_padding=10,
                 tiling_avoid_task_panel=False,
-                tiling_center_on_failure=False,
             ),
         )
 
