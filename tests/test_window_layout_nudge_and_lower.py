@@ -106,11 +106,12 @@ class TestLowerControlMovesToBack(unittest.TestCase):
         self.assertTrue(app.lower_window(life))
         app.tweens.update(1.0)
 
-        # The lowered window leaves the front row: it gets its own page behind
-        # the rest, and the peer that was sharing its row re-centres.
-        self.assertEqual(_pages(app), [["systems"], ["mandel"], ["life"]])
+        # The lowered window owns the back page (page 0); the peers re-tile in
+        # front of it, so page order and z-order stay consistent.
+        self.assertEqual(_pages(app), [["life"], ["systems"], ["mandel"]])
         work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
         self.assertEqual(mandel.rect.centerx, work.centerx, "peer must re-centre")
+        self.assertEqual(life.rect.centerx, work.centerx, "lowered window centres on its own page")
         self.assertIs(app.scene.nodes[0], life, "lower must demote z-order")
 
     def test_lowering_the_last_row_window_moves_its_peer(self):
@@ -122,8 +123,8 @@ class TestLowerControlMovesToBack(unittest.TestCase):
         self.assertTrue(app.lower_window(mandel))
         app.tweens.update(1.0)
 
-        # mandelbrot leaves the row and life re-solves (it moves and centres).
-        self.assertEqual(_pages(app), [["systems"], ["life"], ["mandel"]])
+        # mandelbrot owns the back page and life re-solves (it moves and centres).
+        self.assertEqual(_pages(app), [["mandel"], ["systems"], ["life"]])
         work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
         self.assertNotEqual(life.rect, before, "the peer must move")
         self.assertEqual(life.rect.centerx, work.centerx, "peer must re-centre")

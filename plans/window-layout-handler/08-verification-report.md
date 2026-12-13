@@ -311,3 +311,65 @@ misplacement, no drift). Full suite 4,801 tests OK; ruff clean on the handler.
   top page (the previously pinned "must join the row" expectation for that backdrop case was updated
   to this approved contract), while a drop next to a row that can host it still joins the row.
 
+### Follow-up 7: pages are z-layers (geometry order == z-order)
+
+**Reported:** the solver mixed windows onto one page that were at different z-orders, and a front
+window's slot was computed as if a behind window were in front of it.
+
+**Cause:** a separate "packing order" (`_packing_order`) was kept independent of the scene z-order, so
+a page could hold non-contiguous z positions and slot positions were derived from an order that did
+not match the stack.
+
+**Fix:** the packing order **is** the z-order (scene order) — pages are contiguous z-bands and later
+pages draw in front. Every commit re-flattens the scene to the page order, and `lower` puts the window
+on **page 0 (the back page)**, centred alone, with its z demoted, so page index and draw order always
+agree. The separate packing-order machinery was deleted.
+
+### Follow-up 8: a drag no longer re-layers the lowered window
+
+**Reported:** after lowering a window it stayed behind, but dragging a higher window brought the
+lowered window back to a higher z-order.
+
+**Cause:** the drop insertion plan returned the **spatial reading order** (rows top-to-bottom,
+left-to-right) as the packing order, and the committed pages flatten into the scene order — so every
+drag re-derived the whole z-order from geometry. A lowered window whose reading-order slot was not
+first came back in front.
+
+**Fix:** the spatial rows now only decide the **anchor** slot; the returned order is the *existing*
+z-order of the other windows with the dragged window spliced in at that anchor. Peers keep their
+relative z, so a lowered window stays behind across drags, and the committed page order still equals
+the spliced z-order (pages remain contiguous z-bands).
+
+**Verified:** lower `life`, then drag `mandelbrot`:
+
+```
+after lowering    z [life, opt_out, systems, mandel]   pages [life] [opt_out+systems] [mandel]
+after dragging    z [life, opt_out, systems, mandel]   pages [life, opt_out] [systems] [mandel]
+```
+
+`life` stays first in z and on the back page; only the dragged window and its neighbours re-pack.
+
+### Follow-up 9: raising a lowered window restores the layout
+
+**Reported:** open systems, life, mandelbrot → lower mandelbrot → raise mandelbrot → layout error.
+
+**Cause:** the "sent to the back" pin was released **after** the packing order had already been
+derived. `arrange_windows` built the window list (pinned window first), then removed the pin from the
+raised window — so the raised window was still packed at the front of the order (page 0, the back
+page) even though it had just been brought to the front. Z-order said "front", geometry said "back".
+
+**Fix:** raised windows are removed from the pin **before** the packing order is derived, so a raise
+takes effect in the same relayout.
+
+**Verified** (systems, life, mandelbrot):
+
+```
+opened              z [systems, life, mandel]          pages [systems] [life, mandel]
+lower mandelbrot    z [mandel, systems, life]          pages [mandel, opt_out] [systems] [life]
+raise mandelbrot    z [systems, life, mandel]          pages [systems] [life, mandel]   <- restored
+```
+
+Full suite 4,802 tests OK; ruff clean.
+
+
+

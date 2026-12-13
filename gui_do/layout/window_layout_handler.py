@@ -76,9 +76,9 @@ class WindowLayoutHandler:
         self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
-        # Geometry order, kept independent of scene (z) order so raising or
-        # lowering a window never re-tiles it or its peers.
-        self._packing_order: list[object] = []
+        # Windows sent to the back: pinned first in the packing order so a
+        # later drag of another window cannot pull them forward again.
+        self._pinned_back: set[object] = set()
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -140,16 +140,20 @@ class WindowLayoutHandler:
     def _ordered_windows(
         self, include_hidden: bool, snapshot: _SceneSnapshot | None = None
     ) -> list[object]:
-        """Layout members in the stable *geometry* order (not scene z-order)."""
-        windows = list(snapshot.windows) if snapshot is not None else self._scene_snapshot().windows
-        known = set(windows)
-        order = [window for window in self._packing_order if window in known]
-        seen = set(order)
-        order.extend(window for window in windows if window not in seen)
-        self._packing_order = order
-        if include_hidden:
-            return list(order)
-        return [window for window in order if getattr(window, "visible", False)]
+        """Layout members in scene (z) order, with lowered windows pinned first.
+
+        Pages are z-layers, so the packing order *is* the z-order: a page holds a
+        contiguous band of the stack and later pages draw in front. Windows that
+        were sent to the back stay pinned at the front of the order (page 0, the
+        back page) until they are raised or dropped somewhere, so a later drag
+        cannot pull them forward again.
+        """
+        windows = list(snapshot.windows) if snapshot is not None else list(self._scene_snapshot().windows)
+        if not include_hidden:
+            windows = [window for window in windows if getattr(window, "visible", False)]
+        pinned = [window for window in windows if window in self._pinned_back]
+        rest = [window for window in windows if window not in self._pinned_back]
+        return pinned + rest
 
     def _visible_windows(self) -> list[object]:
         """Visible windows in scene (z) order — the stacking order."""
@@ -496,17 +500,17 @@ class WindowLayoutHandler:
 
         demote = demote or set()
         promote = promote or set()
-        if not demote and not promote:
-            return
 
-        members = {window for page in page_layers for window in page}
+        desired: list[object] = [window for page in page_layers for window in page]
+        if demote:
+            desired = [w for w in desired if w in demote] + [w for w in desired if w not in demote]
+        if promote:
+            desired = [w for w in desired if w not in promote] + [w for w in desired if w in promote]
+
+        self._last_solve_layers = [list(page) for page in page_layers]
+
+        members = set(desired)
         for container in self._layout_containers(members):
-            current = [node for node in container if node in members]
-            desired = current
-            if demote:
-                desired = [w for w in desired if w in demote] + [w for w in desired if w not in demote]
-            if promote:
-                desired = [w for w in desired if w not in promote] + [w for w in desired if w in promote]
             self._reorder_container(container, desired)
 
     def _layout_containers(self, members: set[object]) -> list[list]:
@@ -586,6 +590,10 @@ class WindowLayoutHandler:
     ) -> None:
         """Tile the scene's (visible) windows into a centered, non-overlapping packing."""
         snapshot = self._scene_snapshot()
+        # A window named as raised is being pulled to the front, so it must lose
+        # its "sent to the back" pin *before* the packing order is derived.
+        raised = list(raised_windows or ())
+        self._pinned_back.difference_update(raised)
         windows = self._ordered_windows(bool(include_hidden), snapshot)
         if (not self.enabled and not force) or not windows:
             return
@@ -596,7 +604,7 @@ class WindowLayoutHandler:
             self._place_single_window(windows[0], work, snapshot, immediate, immediate_windows)
             return
 
-        promoted = set(self._select(raised_windows, windows))
+        promoted = set(self._select(raised, windows))
         demoted = set(self._select(demoted_windows, windows))
         newly_shown = set(self._select(newly_visible, windows))
 
@@ -625,6 +633,7 @@ class WindowLayoutHandler:
         # windows keep their current row as a peer appears or disappears.
         if preserve_existing_rows:
             order, forced = self._row_preserving_plan(windows, newly_shown)
+            order = self._pin_first(order)
             preferred = self._solve(order, rects, work, forced)
             clean = self._solve(windows, rects, work)
             layout = self._prefer_clean(preferred, clean, work)
@@ -634,7 +643,6 @@ class WindowLayoutHandler:
             layout = self._solve(windows, rects, work)
 
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted | newly_shown)
-        self._packing_order = self._merge_packing_order(self._layout_order(layout))
         self._apply_placements(
             layout.placements,
             snapshot,
@@ -644,63 +652,23 @@ class WindowLayoutHandler:
         )
 
     def move_window_to_back(self, window: object, *, immediate: bool = False) -> None:
-        """Send a window to the back of the tiling order and re-tile.
+        """Send a window to the back of the layout: pinned to page 0.
 
-        Lowering is "put this window behind the others": it moves to the last
-        packing slot **and starts its own shelf/page**, so the peers reflow in
-        front of it (centred when they alone remain on their page) while the
-        lowered window no longer shares their row. It is also demoted in
-        z-order. No synthetic drop point is involved, so the packing rules stay
-        the same as a normal re-tile.
+        The window is pinned at the front of the packing order (the back-most
+        page), where it is centred alone; the other windows re-tile on the pages
+        in front of it. The pin survives later relayouts and drags of other
+        windows until the window is raised or dropped somewhere new.
         """
         if window is None:
             return
-        self._packing_order = [item for item in self._packing_order if item is not window]
-        self._packing_order.append(window)
+        self._pinned_back.add(window)
+        self.arrange_windows(force=True, demoted_windows=(window,), immediate=immediate)
 
-        snapshot = self._scene_snapshot()
-        windows = self._ordered_windows(False, snapshot)
-        if not self.enabled or not windows:
-            return
-        work = self._work_area_rect(snapshot)
-        if work.width <= 0 or work.height <= 0:
-            return
-
-        rects = self._placement_rects(windows, set())
-        order = [item for item in windows if item is not window]
-        if window in windows:
-            order.append(window)
-        # The lowered window leaves the front tiling: it starts its own page, so
-        # the windows it was sharing with re-tile and re-centre, and it sits
-        # behind them at the end of the stack.
-        layout = self._solve(order, rects, work, {window})
-        self._apply_layer_z_order(layout.page_layers, demote={window})
-        self._packing_order = self._merge_packing_order(self._layout_order(layout))
-        self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
-        self.reset_drag_preview()
-
-    def _layout_order(self, layout: Layout) -> list[object]:
-        """Geometry order of a committed layout (pages flattened row-major)."""
-        return [window for page in layout.page_layers for window in page]
-
-    def _merge_packing_order(self, committed: list[object]) -> list[object]:
-        """Fold a committed (visible) order into the stable packing order.
-
-        Hidden windows keep their slots so a window that is hidden and shown
-        again returns to its place instead of being appended at the end (which
-        would give it its own page).
-        """
-        visible = set(committed)
-        merged: list[object] = []
-        remaining = iter(committed)
-        for window in self._packing_order:
-            if window in visible:
-                merged.append(next(remaining, window))
-            else:
-                merged.append(window)
-        seen = set(merged)
-        merged.extend(window for window in committed if window not in seen)
-        return merged
+    def _pin_first(self, order: list[object]) -> list[object]:
+        """Keep windows sent to the back at the front of the packing order."""
+        pinned = [window for window in order if window in self._pinned_back]
+        rest = [window for window in order if window not in self._pinned_back]
+        return pinned + rest
 
     def _placement_rects(
         self, windows: list[object], skipped: set[object]
@@ -938,6 +906,7 @@ class WindowLayoutHandler:
         promoted_windows: Iterable[object] | None = None,
     ) -> None:
         snapshot = self._scene_snapshot()
+        self._pinned_back.discard(window)
         windows = self._ordered_windows(bool(include_hidden), snapshot)
         if (not self.enabled and not force) or not windows:
             return
@@ -966,6 +935,7 @@ class WindowLayoutHandler:
             return
 
         order, forced = self._insertion_plan_for_drop(window, point, others, rects, snapshot.z_rank)
+        order = self._pin_first(order)
 
         layout = self._solve(order, rects, work, forced)
         # A window that already floats alone on its page stays floating: prefer a
@@ -1003,7 +973,6 @@ class WindowLayoutHandler:
                     layout = clean
 
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted)
-        self._packing_order = self._merge_packing_order(self._layout_order(layout))
         self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
         self.reset_drag_preview()
 
