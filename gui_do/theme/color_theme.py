@@ -5,6 +5,46 @@ from ..graphics.built_in_definitions import BUILT_IN_COLOURS
 from .font_manager import FontManager
 
 
+class _ScaledFonts:
+    """Font facade that resolves roles at this view's render ratio.
+
+    Controls obtain fonts either through ``theme.render_text`` or directly via
+    ``theme.fonts`` (``get_font`` / ``font_instance``). Scaling the facade makes
+    both paths scale-aware, and ``line_height``/``point_size`` stay consistent
+    for layout maths.
+    """
+
+    def __init__(self, fonts: FontManager, zoom: float) -> None:
+        object.__setattr__(self, "_fonts", fonts)
+        object.__setattr__(self, "_zoom", float(zoom))
+
+    def __getattr__(self, name: str):
+        return getattr(self._fonts, name)
+
+    def _scaled_size(self, role_name: str, size: int | None) -> int:
+        base = self._fonts.font_instance(role_name, size=size).point_size
+        return max(1, round(base * self._zoom))
+
+    def font_instance(self, role_name: str, *, size: int | None = None):
+        return self._fonts.font_instance(role_name, size=self._scaled_size(role_name, size))
+
+    def get_font(self, role_name: str, *, size: int | None = None):
+        return self._fonts.get_font(role_name, size=self._scaled_size(role_name, size))
+
+    def render_text(self, text, color, *, role_name: str, size: int | None = None):
+        return self._fonts.render_text(
+            text, color, role_name=role_name, size=self._scaled_size(role_name, size)
+        )
+
+    def render_text_with_shadow(self, text, color, shadow_color, *, role_name: str, size: int | None = None):
+        return self._fonts.render_text_with_shadow(
+            text, color, shadow_color, role_name=role_name, size=self._scaled_size(role_name, size)
+        )
+
+    def scaled_size(self, ratio: float) -> int:
+        return max(8, round(self._fonts.default_size * float(ratio) * self._zoom))
+
+
 class ScaledThemeView:
     """Theme proxy that hands a scaled graphics factory to delegated controls.
 
@@ -20,6 +60,25 @@ class ScaledThemeView:
     @property
     def graphics_factory(self):
         return self._theme.factory_for(self._scale)
+
+    @property
+    def text_scale(self) -> float:
+        """Render ratio applied to text drawn through this view."""
+        return float(self._scale)
+
+    @property
+    def fonts(self):
+        return self._theme.fonts_for(self._scale)
+
+    def render_text(self, text, *, role: str = "body", size=None, color=None, shadow: bool = True):
+        """Font-rendered text, scaled to this view's ratio.
+
+        Controls call ``theme.render_text`` directly rather than the factory, so
+        this is the single place that makes *their* text scale-aware too.
+        """
+        # Render natively at the scaled point size so glyphs stay crisp.
+        scaled_size = self.fonts.font_instance(role, size=size).point_size
+        return self._theme.render_text(text, role=role, size=scaled_size, color=color, shadow=shadow)
 
     def __getattr__(self, name: str):
         return getattr(self._theme, name)
@@ -40,6 +99,16 @@ class ColorTheme:
         self._background_bitmap = None
         self._scaled_factories: dict[float, object] = {}
         self._scaled_views: dict[float, object] = {}
+        self._scaled_fonts: dict[float, object] = {}
+
+    def fonts_for(self, scale: float = 1.0):
+        """Font facade for a render ratio (cached per ratio)."""
+        key = round(max(0.05, float(scale)), 4)
+        fonts = self._scaled_fonts.get(key)
+        if fonts is None:
+            fonts = _ScaledFonts(self.fonts, key)
+            self._scaled_fonts[key] = fonts
+        return fonts
 
     def scaled(self, scale: float = 1.0) -> ScaledThemeView:
         """A view of this theme whose graphics factory is scaled."""

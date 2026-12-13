@@ -134,4 +134,14 @@ class ImageButtonControl(_HoverPressControlBase):
             armed=self.pressed and self.hovered,
             hovered=self.hovered,
         )
+        target = (max(1, int(self.rect.width)), max(1, int(self.rect.height)))
+        if selected.get_size() != target:
+            # Render zoom shrinks the rect but not the supplied asset: present the
+            # bitmap at the drawn size instead of clipping it.
+            if getattr(self, "_scaled_bitmap_key", None) != (id(selected), target):
+                from pygame.transform import smoothscale
+
+                self._scaled_bitmap = smoothscale(selected, target)
+                self._scaled_bitmap_key = (id(selected), target)
+            selected = self._scaled_bitmap
         surface.blit(selected, self.rect)

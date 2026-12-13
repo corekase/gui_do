@@ -103,6 +103,11 @@ class WindowControl(UiNode):
 
     presenter: object | None = None
     _TITLEBAR_MIN_HEIGHT = 14
+
+    def _scaled_titlebar_min_height(self) -> int:
+        """Design minimum titlebar height at the window's current render zoom."""
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        return max(1, round(self._TITLEBAR_MIN_HEIGHT * zoom))
     _TITLEBAR_VERTICAL_PADDING = 8
 
     def set_presenter(self, presenter) -> None:
@@ -386,11 +391,15 @@ class WindowControl(UiNode):
 
     def title_bar_rect(self) -> Rect:
         # Reserve trailing titlebar controls so drag starts only in free title area.
-        control_size = max(12, self.titlebar_height)
+        # Build at >= 8 px: smaller boxes rasterise to black. The button presents
+        # the bitmap scaled to its slot, so the slot stays exactly bar-height.
+        control_size = max(8, int(self.titlebar_height))
         reserved_width = 0
         if self._include_window_hide_image_button():
-            hide_width = max(1, int(self._hide_control_button.rect.width))
-            reserved_width += hide_width if hide_width > 1 else control_size
+            # Reserve the slot (a square of the bar height), never the icon bitmap:
+            # the bitmap is built at design size and scaled on blit.
+            slot = max(1, int(self.titlebar_height))
+            reserved_width += min(slot, max(1, int(self.rect.width)))
         width = max(0, self.rect.width - reserved_width)
         return Rect(self.rect.left, self.rect.top, width, self.titlebar_height)
 
@@ -425,9 +434,11 @@ class WindowControl(UiNode):
         except Exception:
             return
 
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        padding = max(1, round(self._TITLEBAR_VERTICAL_PADDING * zoom))
         fitted_height = max(
-            self._TITLEBAR_MIN_HEIGHT,
-            line_height + self._TITLEBAR_VERTICAL_PADDING,
+            self._scaled_titlebar_min_height(),
+            line_height + padding,
         )
         if fitted_height == self.titlebar_height:
             return
@@ -448,14 +459,10 @@ class WindowControl(UiNode):
         )
 
     def hide_control_rect(self) -> Rect:
+        """Square slot for the hide widget: side = titlebar height."""
         if not self._include_window_hide_image_button():
             return Rect(self.rect.right, self.rect.top, 0, 0)
-        if self._hide_control_button is not None:
-            width = max(1, int(self._hide_control_button.rect.width))
-            height = max(1, int(self._hide_control_button.rect.height))
-            if width > 1 and height > 1:
-                return Rect(self.rect.right - width, self.rect.top, width, height)
-        size = max(12, self.titlebar_height)
+        size = max(1, min(int(self.titlebar_height), max(1, int(self.rect.width))))
         return Rect(self.rect.right - size, self.rect.top, size, size)
 
     def _on_hide_control_click(self) -> None:
@@ -498,14 +505,23 @@ class WindowControl(UiNode):
             self._hide_control_button.set_rect(target)
 
     def _ensure_hide_control_button_visuals(self, theme: "ColorTheme") -> None:
+        """Build the hide icon once, at design size, from the unscaled factory.
+
+        Rasterising window chrome at postage-stamp sizes produces half-height,
+        black artwork (the icon's bands truncate to 1-2 px). The bitmap is built
+        at the design size instead and ``ImageButtonControl.draw`` scales it into
+        the slot, which is the titlebar height.
+        """
         if not self._include_window_hide_image_button():
             return
-        factory = theme.graphics_factory
-        control_size = max(12, self.titlebar_height)
-        visual_key = (control_size, round(float(getattr(factory, "scale", 1.0)), 4))
+        factory_for = getattr(theme, "factory_for", None)
+        factory = factory_for(1.0) if callable(factory_for) else theme.graphics_factory
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        design_size = max(12, int(round(int(self.titlebar_height) / zoom)))
+        visual_key = (design_size, "design")
         if self._hide_control_visual_size == visual_key:
             return
-        visuals = factory.build_window_hide_control_visuals(control_size)
+        visuals = factory.build_window_hide_control_visuals(design_size)
         self._hide_control_button.set_bitmaps(visuals.idle, visuals.hover, visuals.armed, factory=factory)
         self._hide_control_visual_size = visual_key
 
@@ -811,9 +827,20 @@ class WindowControl(UiNode):
             )
         self.ensure_chrome_layout(theme, record_profile=True)
         title_bitmap = self._chrome.title_bar_active if self.active else self._chrome.title_bar_inactive
-        title_rect = self.title_bar_rect()
-        source_rect = Rect(0, 0, title_rect.width, title_rect.height)
-        surface.blit(title_bitmap, title_rect.topleft, source_rect)
+        # Blit the bar at the bitmap's own size: the bitmap centres the title for
+        # *its* height, so using a different rect height pushed the text down.
+        bar_rect = self.title_bar_rect()
+        target = (max(1, int(bar_rect.width)), max(1, int(bar_rect.height)))
+        if title_bitmap.get_size() != target:
+            key = (id(title_bitmap), target)
+            if getattr(self, "_bar_scaled_key", None) != key:
+                from pygame.transform import smoothscale
+
+                self._bar_scaled = smoothscale(title_bitmap, target)
+                self._bar_scaled_key = key
+            surface.blit(self._bar_scaled, bar_rect.topleft)
+        else:
+            surface.blit(title_bitmap, bar_rect.topleft)
         draw_rect(surface, theme.dark, self.rect, 2)
         include_hide = self._include_window_hide_image_button()
         if include_hide:
@@ -846,32 +873,35 @@ class WindowControl(UiNode):
             surface.set_clip(previous_clip)
 
     def ensure_chrome_layout(self, theme: "ColorTheme", *, record_profile: bool = False) -> None:
-        factory = theme.graphics_factory
+        """Build the title bar at design size and let the blit scale it.
+
+        Chrome rasterised at postage-stamp sizes loses its bands and colours; the
+        bitmap is therefore always generated at natural size from the unscaled
+        factory and scaled into the drawn bar with ``smoothscale``.
+        """
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        factory_for = getattr(theme, "factory_for", None)
+        factory = factory_for(1.0) if callable(factory_for) else theme.graphics_factory
         font_revision = factory.font_revision()
-        # Keyed on stable inputs only: the build re-fits ``titlebar_height`` from
-        # the resulting bitmap, so including the derived height would make every
-        # frame a cache miss and rebuild the chrome forever.
-        chrome_key = (
-            self.rect.width,
-            self.title,
-            self.title_font_role,
-            font_revision,
-            round(float(getattr(factory, "scale", 1.0)), 4),
-        )
+        design_width = max(1, int(round(int(self.rect.width) / zoom)))
+        design_bar = max(1, int(round(int(self.titlebar_height) / zoom)))
+        chrome_key = (design_width, design_bar, self.title, self.title_font_role, font_revision)
         if self._chrome is not None and self._chrome_size == chrome_key:
             return
 
         start = perf_counter()
         self._chrome = factory.build_window_chrome_visuals(
-            self.rect.width,
-            self.titlebar_height,
+            design_width,
+            design_bar,
             self.title,
             title_font_role=self.title_font_role,
         )
         old_titlebar_height = self.titlebar_height
         old_total_height = int(self.rect.height)
         chrome_height = self._chrome.title_bar_active.get_height()
-        self.titlebar_height = max(self._TITLEBAR_MIN_HEIGHT, chrome_height)
+        self.titlebar_height = max(
+            self._scaled_titlebar_min_height(), max(1, int(round(chrome_height * zoom)))
+        )
         self.rect.height = int(self._content_size[1] + self.titlebar_height)
         if self.titlebar_height != old_titlebar_height:
             self._mark_content_host_rect_dirty()
@@ -912,13 +942,18 @@ class WindowControl(UiNode):
         canvas.fill((0, 0, 0, 0))
         origin_x, origin_y = int(self.rect.x), int(self.rect.y)
         entries = self._subtree_rects()
+        old_titlebar_height = int(self.titlebar_height)
         self._render_zoom_active = True
         try:
             self._scale_rects(entries, zoom, origin_x, origin_y)
+            # The titlebar is chrome measured in design pixels: scale it with the
+            # subtree or the title text and hide widget keep their full-size bar.
+            self.titlebar_height = max(1, int(round(self._scaled_titlebar_min_height())))
             scaled_theme = theme.scaled(zoom) if hasattr(theme, "scaled") else theme
             self._draw_at_native(canvas, scaled_theme)
         finally:
             self._restore_rects(entries)
+            self.titlebar_height = old_titlebar_height
             self._render_zoom_active = False
         surface.blit(canvas, display.topleft)
         # Keep the window dirty while zoomed. Child invalidate() calls can early-out on

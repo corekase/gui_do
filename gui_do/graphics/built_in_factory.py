@@ -16,6 +16,10 @@ from ..app.first_frame_profiler import first_frame_profiler
 from .built_in_definitions import BUILT_IN_COLOURS, draw_box_bitmap, draw_frame_bitmap
 
 
+HIDE_ICON_FILL = (255, 255, 255)
+HIDE_ICON_BORDER = (0, 0, 0)
+
+
 @dataclass
 class InteractiveVisuals:
     idle: Surface
@@ -53,11 +57,13 @@ class BuiltInGraphicsFactory:
 
     def __init__(self, theme, scale: float = 1.0) -> None:
         self.theme = theme
-        self.fonts = theme.fonts
         # Zoom factor for the whole graphics pipeline: window definitions declare
-        # design sizes, and every derived pixel size (fonts, chrome, bitmaps)
-        # goes through ``resolve_size`` so a scaled window is scaled end to end.
+        # design sizes and every derived pixel size resolves through it.
         self.scale = max(0.05, float(scale))
+        # Fonts resolve at this ratio too, so chrome metrics and glyph runs scale
+        # together (the facade is cached per ratio by the theme).
+        fonts_for = getattr(theme, "fonts_for", None)
+        self.fonts = fonts_for(self.scale) if callable(fonts_for) else theme.fonts
 
     def resolve_size(self, pixels: int) -> int:
         """Scale a design-pixel size by this factory's zoom factor."""
@@ -74,7 +80,7 @@ class BuiltInGraphicsFactory:
             surface = self.fonts.render_text_with_shadow(
                 text, text_colour, self.theme.shadow, role_name=role_name
             )
-        return self._scale_surface(surface)
+        return surface
 
     def _scale_surface(self, surface: Surface) -> Surface:
         """Apply the factory's zoom to a finished bitmap (text, glyph runs)."""
@@ -343,7 +349,11 @@ class BuiltInGraphicsFactory:
     def build_window_chrome_visuals(self, width: int, titlebar_height: int, title: str, *, title_font_role: str = "title") -> WindowChromeVisuals:
         start = perf_counter()
         title_font = self.fonts.get_font(title_font_role)
-        font_based_height = max(14, title_font.get_linesize() + 8)
+        # Design floors resolve through this factory's ratio, or the chrome keeps
+        # full-size metrics inside a scaled window.
+        font_based_height = max(
+            self.resolve_size(14), title_font.get_linesize() + self.resolve_size(8)
+        )
         requested_height = max(2, self.resolve_size(titlebar_height))
         # Respect caller-provided titlebar height so text centering aligns with
         # the actual bar size, while still preventing glyph clipping.
@@ -390,25 +400,32 @@ class BuiltInGraphicsFactory:
 
 
     def draw_window_hide_control_bitmap(self, size: int, col1, col2, *, box_state: str = "idle") -> Surface:
-        surface = Surface((size, size), pygame.SRCALPHA).convert_alpha()
+        # Opaque base: a transparent icon let the title bar (or a gap) show through
+        # as black panels where the icon's own face should be.
+        surface = Surface((size, size)).convert()
+        surface.fill(BUILT_IN_COLOURS["light"])
         draw_box_bitmap(surface, box_state, Rect(0, 0, size, size), BUILT_IN_COLOURS)
-        pad_x = max(1, int(size * 0.2))
-        bar_h = max(1, int(size * 0.25))
-        bar_y = int(size * 0.8) - (bar_h - max(1, int(size * 0.1))) - 1
+        # Thick white bar with a thin dark outline: the bar must dominate so that
+        # downscaling still reads white, while the outline gives it definition.
+        pad_x = max(1, int(round(size * 0.14)))
+        bar_h = max(3, int(round(size * 0.38)))
+        # Lift the bar a few pixels off the bottom edge for visual balance.
+        bottom_margin = max(2, int(round(size * 0.12)))
+        bar_y = max(0, size - bar_h - bottom_margin)
         bar_w = max(1, size - (2 * pad_x))
-        if bar_y + bar_h > size:
-            bar_y = max(0, size - bar_h)
         bar_rect = Rect(pad_x, bar_y, bar_w, bar_h)
         draw_rect(surface, col1, bar_rect)
-        draw_rect(surface, col2, bar_rect, 1)
+        # Border width scales with the icon so it survives downscaling (a 1 px
+        # design outline vanishes when the bitmap is shrunk).
+        draw_rect(surface, col2, bar_rect, max(1, int(size // 12)))
         return surface
 
 
     def build_window_hide_control_visuals(self, size: int) -> InteractiveVisuals:
         control_size = max(2, int(size))
-        idle = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="idle")
-        hover = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="hover")
-        armed = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="armed")
+        idle = self.draw_window_hide_control_bitmap(control_size, HIDE_ICON_FILL, HIDE_ICON_BORDER, box_state="idle")
+        hover = self.draw_window_hide_control_bitmap(control_size, HIDE_ICON_FILL, HIDE_ICON_BORDER, box_state="hover")
+        armed = self.draw_window_hide_control_bitmap(control_size, HIDE_ICON_FILL, HIDE_ICON_BORDER, box_state="armed")
         disabled = self.build_disabled_bitmap(idle)
         disabled_armed = self.build_disabled_bitmap(armed)
         hidden = self.build_hidden_bitmap((control_size, control_size))
