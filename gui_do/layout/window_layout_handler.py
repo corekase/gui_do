@@ -58,6 +58,11 @@ class WindowLayoutHandler:
         self._drag_preview_window: object | None = None
         self._drag_preview_plan: tuple | None = None
         self._drag_preview_rects: dict[object, Rect] | None = None
+        # Windows that were visible at the last layout, used to derive the
+        # newly-visible set on forced visibility relayouts that do not pass
+        # ``newly_visible`` explicitly (otherwise a window opening mid-animation
+        # would be skipped and never placed).
+        self._last_visible_windows: set[object] = set()
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -735,6 +740,45 @@ class WindowLayoutHandler:
         demoted_lowered = set(self._filter_visible(demoted_windows, window_set))
         newly_shown = set(self._filter_visible(newly_visible, window_set))
 
+        # Forced visibility relayouts (tile_windows(as_visibility_event=True,
+        # force=True)) may not pass ``newly_visible``. Derive the newly-visible
+        # set from the visibility delta so a window that just opened is always
+        # included in the solve -- otherwise it would be mistaken for a
+        # mid-animation window and skipped, never placed.
+        if preserve_existing_rows and not newly_shown and not promoted_raised:
+            currently_visible = {w for w in windows if bool(getattr(w, "visible", False))}
+            newly_shown = currently_visible - self._last_visible_windows
+        # Track the visible set for the next delta computation.
+        self._last_visible_windows = {w for w in windows if bool(getattr(w, "visible", False))}
+
+        # During a visibility-triggered relayout (a window opening/hiding),
+        # windows that are mid open-animation must not be cancelled or
+        # re-targeted to a fresh spot -- that interrupts the open animation
+        # and visibly jumps. They keep their stable tiling target and finish
+        # their animation; the newly shown window tiles around them. Only the
+        # newly visible window is allowed to be re-positioned by this pass.
+        skip_windows: set[object] = set()
+        if preserve_existing_rows:
+            skip_windows = {
+                w
+                for w in windows
+                if w not in newly_shown
+                and self._is_mid_open_animation(w)
+            }
+
+        window_rects: dict[object, Rect] = {}
+        for w in windows:
+            if w in skip_windows:
+                # Place the peer around this window's stable tiling target so
+                # the layout never overlaps it while its open animation runs.
+                ref = getattr(w, "_window_tiling_target_rect", None)
+                if isinstance(ref, Rect):
+                    window_rects[w] = Rect(ref)
+                else:
+                    window_rects[w] = self._full_window_rect(w)
+            else:
+                window_rects[w] = self._full_window_rect(w)
+
         # Pure order-based shelf packing forms the baseline: windows pack
         # left-to-right in registration order, wrapping to a new row by width
         # and to a new z-stacked page by height. This is *position independent*
@@ -765,7 +809,21 @@ class WindowLayoutHandler:
             scene_snapshot,
             immediate=bool(immediate),
             immediate_windows=immediate_windows,
+            skip_windows=skip_windows,
         )
+
+    def _is_mid_open_animation(self, window: object) -> bool:
+        """True while a window is mid open/close animation or tile tween.
+
+        Such windows must not be cancelled or re-targeted by a relayout --
+        doing so interrupts the animation and visibly jumps the window.
+        """
+        if bool(getattr(window, "_window_tiling_animating", False)):
+            return True
+        checker = getattr(window, "is_visibility_transition_active", None)
+        if callable(checker):
+            return bool(checker())
+        return False
 
     def _arrange_single_window(
         self,
@@ -913,6 +971,47 @@ class WindowLayoutHandler:
         return {window: index for index, window in enumerate(self._scene_windows(scene_snapshot))}
 
 
+    def _resolve_drop_point(
+        self,
+        window: object,
+        drop_point: tuple[int, int],
+        work: Rect,
+    ) -> tuple[int, int]:
+        """Map a drop point to a reference inside the padded work area.
+
+        The pointer can be: inside the work area; in the screen border padding
+        or over menu/task-bar chrome (on screen but outside the work area); or
+        genuinely off the screen. Everything on screen resolves by snapping to
+        the nearest work-area edge (so an edge drop -- top/bottom menu/task bar
+        or side padding -- lands on that edge slot). Only a pointer genuinely
+        off the screen falls back to the window's own position clamped into the
+        work area. Returns a point guaranteed to lie within ``work``.
+        """
+        # The draggable area (bounded_area_rect) excludes menu/task-bar chrome,
+        # but the pointer can still be over that chrome -- it is on screen. Use
+        # the full screen as the "on screen" boundary so menu/task-bar regions
+        # are clamped to the work edge (like side padding) instead of being
+        # misclassified as off-screen and resolved from the window center.
+        outer = Rect(self.app.surface.get_rect())
+        drop_x, drop_y = int(drop_point[0]), int(drop_point[1])
+        if work.left <= drop_x <= work.right and work.top <= drop_y <= work.bottom:
+            return drop_point
+        if outer.left <= drop_x <= outer.right and outer.top <= drop_y <= outer.bottom:
+            # On screen but outside the padded work area: side 16px padding and
+            # the menu bar (top) / task bar (bottom) chrome. Snap to the work
+            # edge so an edge drop resolves to that edge slot.
+            return (
+                min(max(drop_x, work.left), work.right),
+                min(max(drop_y, work.top), work.bottom),
+            )
+        # Genuinely off-screen: the window was dragged to the screen edge, so
+        # resolve from its actual position clamped into the work area.
+        win_rect = self._full_window_rect(window)
+        return (
+            min(max(int(win_rect.centerx), work.left), work.right),
+            min(max(int(win_rect.centery), work.top), work.bottom),
+        )
+
     def arrange_windows_for_drop(
         self,
         window: object,
@@ -939,13 +1038,23 @@ class WindowLayoutHandler:
             self._arrange_single_window(windows[0], work, scene_snapshot, immediate, None)
             return
 
-        window_rects = {w: self._full_window_rect(w) for w in windows}
+        # Use each window's committed tiling target as the stable reference so
+        # mid-animation (in-flight) rects cannot shift the resolved drop slot.
+        # The dragged window keeps its live rect: it is where the user dropped
+        # it and is not driven by a tiling target.
         other_windows = [w for w in windows if w is not window]
-        layout_rects = {w: self._full_window_rect(w) for w in windows}
+        layout_rects = {
+            w: (self._full_window_rect(w) if w is window else self._layout_reference_rect(w))
+            for w in windows
+        }
+
+        # Resolve the drop slot from a point inside the padded work area
+        # (handles border padding and off-screen pointers).
+        effective_drop = self._resolve_drop_point(window, drop_point, work)
 
         z_rank = self._drop_z_rank(scene_snapshot)
         order, force_rows = self._insertion_plan_for_drop(
-            window, drop_point, other_windows, layout_rects, z_rank
+            window, effective_drop, other_windows, layout_rects, z_rank
         )
 
         demoted_set = set(self._filter_visible(demoted_windows, set(windows)))
@@ -953,10 +1062,58 @@ class WindowLayoutHandler:
 
         # The drop slot already determines the dropped window's packing position;
         # caller-supplied promote/demote only adjusts its z-layer.
-        targets, fallback, page_layers = self._solve_layout(order, window_rects, work, force_rows)
+        targets, fallback, page_layers = self._solve_layout(order, layout_rects, work, force_rows)
+
+        # Edge drops force the dragged window onto a new shelf. For a tall
+        # window that isolates it onto a new page (overflow) even when every
+        # window fits on a single page -- the dragged window then floats centered
+        # on its own page above the rest. If the forced plan isolates the
+        # dragged window on its own page while others occupy other pages, prefer
+        # a single-page layout (re-solve without the isolating new-row force)
+        # when one fits without overlaps, so the windows fit together.
+        if len(page_layers) > 1 and self._window_is_alone_on_its_page(window, page_layers):
+            alt_targets, _alt_fallback, alt_pages = self._solve_layout(order, layout_rects, work, set())
+            # Validate the alt against its own solved targets (not the input
+            # layout_rects, which include the dragged window's live rect at the
+            # drop point and can falsely overlap its neighbors), so a valid
+            # single-page layout is accepted even though the dragged window's
+            # live rect sits somewhere else.
+            alt_rects = {
+                w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
+                for w, tx, ty in alt_targets
+            }
+            if (
+                len(alt_pages) == 1
+                and window in alt_pages[0]
+                and self._pages_have_no_overlaps(alt_pages, alt_rects)
+            ):
+                targets, fallback, page_layers = alt_targets, _alt_fallback, alt_pages
 
         self._apply_layer_z_order(page_layers, demote=demoted_set, promote=promoted_set)
         self._apply_targets(targets, scene_snapshot, immediate=bool(immediate))
+
+    def _window_is_alone_on_its_page(self, window: object, page_layers: list[list[object]]) -> bool:
+        """True if ``window`` is the only window on its page (isolated)."""
+        for page in page_layers:
+            if window in page:
+                return len(page) == 1
+        return False
+
+    @staticmethod
+    def _pages_have_no_overlaps(
+        pages: list[list[object]], rects: dict[object, Rect],
+    ) -> bool:
+        for i, page in enumerate(pages):
+            for j in range(i + 1, len(pages)):
+                for w in page:
+                    for other in pages[j]:
+                        if Rect(rects[w]).colliderect(Rect(rects[other])):
+                            return False
+            for a in range(len(page)):
+                for b in range(a + 1, len(page)):
+                    if Rect(rects[page[a]]).colliderect(Rect(rects[page[b]])):
+                        return False
+        return True
 
     def arrange_windows_during_drag(
         self,
@@ -1016,15 +1173,25 @@ class WindowLayoutHandler:
                 return
         else:
             # New drag session (or the window set changed): seed the slot from
-            # the windows' current resting geometry.
-            seed_rects = {w: self._full_window_rect(w) for w in other_windows}
+            # the windows' stable committed targets (not live, mid-animation
+            # rects) so the re-plan after a set change stays consistent.
+            seed_rects = {
+                w: (self._full_window_rect(w) if w is window else self._layout_reference_rect(w))
+                for w in windows
+            }
             cand_order, cand_force = self._insertion_plan_for_drop(
                 window, pointer_point, other_windows, seed_rects, z_rank
             )
             cand_key = (tuple(cand_order), frozenset(cand_force))
 
+        # Solve from stable rects for the non-dragged windows; the dragged
+        # window is skipped on apply, so its live rect only sizes its shelf.
+        preview_rects = {
+            w: (self._full_window_rect(w) if w is window else self._layout_reference_rect(w))
+            for w in windows
+        }
         targets, _fallback, _page_layers = self._solve_layout(
-            cand_order, window_rects, work, cand_force
+            cand_order, preview_rects, work, cand_force
         )
         self._apply_targets(targets, scene_snapshot, immediate=False, skip_windows={window})
 

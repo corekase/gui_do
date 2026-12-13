@@ -857,12 +857,15 @@ class PanelControl(UiNode):
         if event.is_mouse_up(1) and self._drag_window is not None:
             pointer_capture_owned = app.pointer_capture.is_owned_by(self._drag_window.control_id)
             was_relative_capture = bool(pointer_capture_owned and app.pointer_capture.use_relative_motion)
+            # Capture the pending-sync flag BEFORE end_window_drag clears it,
+            # otherwise the sync decision below can never observe it.
+            pending_pointer_sync = self._drag_pointer_sync_pending
             self.end_window_drag(app, release_pos=raw)
             if was_relative_capture:
                 logical_pointer = getattr(app, "logical_pointer_pos", None)
                 raw_pointer = event.raw_pos if isinstance(event.raw_pos, tuple) and len(event.raw_pos) == 2 else raw
                 if (
-                    self._drag_pointer_sync_pending
+                    pending_pointer_sync
                     or not (isinstance(logical_pointer, tuple) and len(logical_pointer) == 2)
                     or not (isinstance(raw_pointer, tuple) and len(raw_pointer) == 2)
                     or (int(logical_pointer[0]), int(logical_pointer[1])) != (int(raw_pointer[0]), int(raw_pointer[1]))
