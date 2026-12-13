@@ -97,3 +97,29 @@ One rule: **exactly one boundary maps coordinates.** Events are mapped by
 
 Closed root causes: double zoom on lock-point deltas; warp-after-recenter injecting motion
 (recenter now off by default); capture lock rects authored in control space.
+
+## Ledger additions
+
+- **Focus hints must be transformed.** `focus/focus_visualizer.py` draws dashed hints at a
+  node's `rect`; under render zoom that is window space and the hint lands away from its target.
+  Fixed by mapping through `ViewTransform` (`transform_for(node)`), with windows themselves using
+  `display_rect`. Any future overlay that outlines a node (drag outlines, accessibility rings,
+  tooltips anchored to a rect) needs the same treatment — the rule is: *outline the drawn rect,
+  never the model rect*.
+- ~~Stale `_dirty` early-out in `UiNode.invalidate()`~~ — **fixed.** `invalidate()` no longer
+  returns before walking up, so a child's invalidation always reaches its window, which maps it to
+  the screen-space display rect. Verified: `slider.invalidate()` marks the zoomed window dirty. The
+  per-frame blanket repaint in `_draw_zoomed` was removed as a result; zoomed windows are
+  incrementally repainted again.
+
+## Cache-key sweep (result)
+
+Every control visual cache is keyed by the pixel size it was built for
+(`_visual_size`, `_track_visuals_size`, `_handle_visuals_size`, `_chrome_size`,
+`_frame_visual_size`). Under render zoom the drawn size changes with the scale, so the size key
+already discriminates scales — two windows at different zooms never share a bitmap, and a bitmap
+built for a pixel size is valid at that size regardless of which factory scale produced it.
+
+The only place the scale must be part of the key explicitly is where the *factory* is cached rather
+than the result — that already exists as `ColorTheme.factory_for(scale)`. No control needed its key
+extended; the earlier concern was discharged by inspection rather than by churn.

@@ -90,6 +90,17 @@ class FocusVisualizer:
         rect = self._resolve_focus_rect(node)
         if rect is None:
             return
+        # Render zoom: a hint must be drawn where the node is actually drawn, not at
+        # its natural (window-space) rect. Windows themselves use their display rect.
+        from ..app.view_transform import transform_for
+
+        transform = transform_for(node)
+        if not transform.is_identity:
+            rect = transform.window_to_screen_rect(rect)
+        elif getattr(node, "is_window", None) and callable(node.is_window) and node.is_window():
+            display = getattr(node, "display_rect", None)
+            if display is not None:
+                rect = display
 
         controller = getattr(window_node, "shear_controller", None)
         window_rect = getattr(window_node, "rect", None)
@@ -183,6 +194,17 @@ class FocusVisualizer:
         rect = self._resolve_focus_rect(node)
         if rect is None:
             return
+        # Render zoom: a hint must be drawn where the node is actually drawn, not at
+        # its natural (window-space) rect. Windows themselves use their display rect.
+        from ..app.view_transform import transform_for
+
+        transform = transform_for(node)
+        if not transform.is_identity:
+            rect = transform.window_to_screen_rect(rect)
+        elif getattr(node, "is_window", None) and callable(node.is_window) and node.is_window():
+            display = getattr(node, "display_rect", None)
+            if display is not None:
+                rect = display
         self._draw_dashed_rectangle(surface, rect, theme.highlight)
 
     def _resolve_focus_rect(self, node):

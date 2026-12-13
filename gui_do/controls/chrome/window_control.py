@@ -155,6 +155,8 @@ class WindowControl(UiNode):
         # Reused offscreen canvas for the zoomed draw (avoid a per-frame surface).
         self._zoom_canvas: pygame.Surface | None = None
         self._zoom_canvas_size: tuple[int, int] = (0, 0)
+        # Set when the subtree needs a repaint; cleared by the zoomed draw.
+        self._zoom_needs_repaint = True
         self._disabled_overlay = None
         self._disabled_overlay_size = (0, 0)
         # No surface is allocated here: a zoomed window is re-fitted constantly,
@@ -654,6 +656,26 @@ class WindowControl(UiNode):
         raw = event.pos
         return isinstance(raw, tuple) and len(raw) == 2 and self.rect.collidepoint(raw)
 
+    def invalidate(self) -> None:
+        """Zoomed windows are drawn from a canvas at their display rect.
+
+        Children invalidate with window-space rects, which never match the screen,
+        so dirty-region rendering would repaint the wrong area (a moving child was
+        not redrawn). Register the screen-space display rect instead.
+        """
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        if abs(zoom - 1.0) < 1e-6:
+            super().invalidate()
+            return
+        if self._dirty:
+            return
+        self._dirty = True
+        self._zoom_needs_repaint = True
+        if self._invalidation_tracker is not None:
+            self._invalidation_tracker.invalidate_rect(self.display_rect)
+        if self.parent is not None:
+            self.parent.invalidate()
+
     def _stamp_view_transform(self, event: GuiEvent) -> None:
         """Record this window's render transform on the event for its controls."""
         zoom = float(getattr(self, "zoom", 1.0) or 1.0)
@@ -899,10 +921,13 @@ class WindowControl(UiNode):
             self._restore_rects(entries)
             self._render_zoom_active = False
         surface.blit(canvas, display.topleft)
-        # A zoomed window is drawn from a canvas, so child dirty rects are in
-        # window space and never match the screen: keep the whole window dirty or
-        # a moving child (e.g. a slider thumb) is not repainted while dragging.
+        # Keep the window dirty while zoomed. Child invalidate() calls can early-out on
+        # a stale ``_dirty`` flag (verified: the window stayed clean when a slider
+        # invalidated), so relying on the subtree to mark the window leaves moving
+        # children unrepainted. The ``invalidate`` override maps this to the display
+        # rect, so the cost is this window only.
         self.invalidate()
+        self._zoom_needs_repaint = False
 
     def _subtree_rects(self) -> list[tuple[object, Rect]]:
         """Snapshot every rect in this window's subtree (for scaling/restore)."""

@@ -379,9 +379,12 @@ class UiNode:
         return self._disposed
 
     def invalidate(self) -> None:
-        if self._dirty:
-            return  # already dirty; parent chain was already walked
-        self._dirty = True
+        # NOTE: no early return before walking up. ``_dirty`` is only cleared for
+        # nodes the renderer actually drew, so an already-dirty node could swallow
+        # its ancestors' invalidation (a zoomed window never learned that a child
+        # changed). Recursion is bounded by the parent chain.
+        if not self._dirty:
+            self._dirty = True
         # Notify the per-frame invalidation tracker with this node's rect so
         # that the renderer can skip unaffected regions (dirty-region rendering).
         if self._invalidation_tracker is not None:

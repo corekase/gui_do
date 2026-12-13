@@ -393,61 +393,6 @@ class GuiApplication:
         finally:
             surface.set_clip(previous_clip)
 
-    def _schedule_hidden_window_child_prewarm(self, scene_name: str, window) -> int:
-        find_descendants_of_type = getattr(window, "find_descendants_of_type", None)
-        if not callable(find_descendants_of_type):
-            return 0
-
-        try:
-            from ..controls.data.tab_control import TabControl
-        except Exception:
-            return 0
-
-        tab_controls = list(find_descendants_of_type(TabControl))
-        if not tab_controls:
-            return 0
-
-        scheduled = 0
-        for tab_control in tab_controls:
-            items_fn = getattr(tab_control, "items", None)
-            select_fn = getattr(tab_control, "select", None)
-            if not callable(items_fn) or not callable(select_fn):
-                continue
-
-            original_key = getattr(tab_control, "selected_key", None)
-            enabled_keys = [
-                str(item.key)
-                for item in items_fn()
-                if bool(getattr(item, "enabled", False))
-            ]
-            warm_keys = [key for key in enabled_keys if key != original_key]
-            if not warm_keys:
-                continue
-
-            window_id = id(window)
-            tab_id = id(tab_control)
-            for key in warm_keys:
-                job_key = f"window:{window_id}:tab:{tab_id}:select:{key}"
-
-                def _warm_tab(surface, theme, tab=tab_control, target_key=key, host_window=window):
-                    tab.select(target_key)
-                    self._draw_window_content_only(host_window, surface, theme)
-
-                if self._enqueue_scene_deferred_prewarm_job(scene_name, job_key, _warm_tab):
-                    scheduled += 1
-
-            if original_key is not None:
-                restore_key = str(original_key)
-                restore_job_key = f"window:{window_id}:tab:{tab_id}:restore:{restore_key}"
-
-                def _restore_tab(_surface, _theme, tab=tab_control, key=restore_key):
-                    tab.select(key)
-
-                if self._enqueue_scene_deferred_prewarm_job(scene_name, restore_job_key, _restore_tab):
-                    scheduled += 1
-
-        return scheduled
-
     def _on_focus_changed(self, _previous, current) -> None:
         focused_id = current.control_id if current is not None else None
         dismissed = self.overlay.dismiss_for_focus(focused_id)
