@@ -123,8 +123,9 @@ class WindowLayoutHandler:
         self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
-        # Windows whose row was established by their most recent show; these
-        # stay free for one following visibility reflow (rapid task bar presses).
+        # Windows whose row was established by a show and that have not been
+        # hidden since. They stay free from row preservation across visibility
+        # reflows and drag/drop solves, so a later set change re-tiles them.
         self._recently_shown: set[object] = set()
         # Pixels by which the single row grid exceeds the work area (0 when it
         # fits). The layout never overlaps rows; the app can scroll/zoom the
@@ -1032,6 +1033,7 @@ class WindowLayoutHandler:
         # since the previous solve must take part, or it would be mistaken for a
         # pre-existing mid-animation window and never placed.
         visible_now = {window for window in windows if bool(getattr(window, "visible", False))}
+        previous_visible = set(self._last_visible_windows)
         had_visible_before = bool(self._last_visible_windows)
         if preserve_existing_rows:
             newly_shown |= visible_now - self._last_visible_windows
@@ -1116,20 +1118,22 @@ class WindowLayoutHandler:
                 else None
             ),
         )
-        # A window freed from preservation stays free until a full (non
-        # visibility) layout or until it is hidden. Clearing after one solve
-        # loses this whenever another window is shown in between: that show
-        # would overwrite the transient state and the earlier window would be
-        # pinned again on the next hide.
+        # A shown window's row stays transient until that window is hidden.
+        # Visibility solves accumulate it and canonical solves (tile/drop) must
+        # not settle it, or a later set change can pin it to a stale slot.
+        visible_set = set(windows)
         if preserve_existing_rows and had_visible_before:
-            visible_set = set(windows)
             self._recently_shown = {
                 window
                 for window in (set(newly_shown) | self._recently_shown)
                 if window in visible_set
             }
         else:
-            self._recently_shown = set()
+            # A canonical solve does not settle a row that was established by a
+            # recent show; only hidden windows leave the transient set.
+            self._recently_shown = {
+                window for window in self._recently_shown if window in visible_set
+            }
 
     def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
         """Persisted workspace of each window (missing = never assigned)."""
@@ -1518,7 +1522,10 @@ class WindowLayoutHandler:
                 zooms=layout.zooms if self.zoom_to_fit else None,
             )
         self.reset_drag_preview()
-        self._recently_shown = set()
+        # A drop solves the moved window canonically, but other windows' rows may
+        # still be transient from a recent show; keep those tracked so a later
+        # visibility change does not pin them.
+        self._recently_shown &= set(windows)
 
     def _drop_rects(self, windows: list[object], dragged: object) -> dict[object, Rect]:
         """Reference rects for drop resolution.

@@ -289,6 +289,64 @@ class TestFocusedWindowLayout(unittest.TestCase):
             self.fail("life window has no tiling target")
         self.assertEqual(tuple(life.rect.topleft), tuple(target.topleft))
 
+    def test_recently_shown_window_survives_a_drag_before_the_hide(self):
+        app = GuiApplication(pygame.Surface((1920, 1080)))
+        windows: dict[str, WindowControl] = {}
+        for control_id, size in {
+            "systems": (1536, 864),
+            "life": (620, 656),
+            "mandel": (676, 644),
+            "other": (162, 59),
+        }.items():
+            window = WindowControl(control_id, size, control_id)
+            window.visible = False
+            app.scene.add(window)
+            windows[control_id] = window
+        app.set_window_layout_enabled(True)
+        other = windows["other"]
+        other.visible = True
+        app.tile_windows(force=True, immediate=True)
+        app.tweens.update(1.0)
+
+        def show(window: WindowControl) -> None:
+            window.visible = True
+            app.tile_windows(
+                newly_visible=(window,),
+                raised_windows=(window,),
+                as_visibility_event=True,
+                force=True,
+                immediate=True,
+            )
+            app.tweens.update(1.0)
+
+        show(windows["mandel"])
+        show(windows["life"])
+
+        tiling = app.window_tiling
+        work = tiling._work_area_rect(tiling._scene_snapshot())
+        point = (int(work.centerx), int(work.top) + 8)
+        grab = (other.rect.width // 2, 10)
+        other.rect.topleft = (point[0] - grab[0], point[1] - grab[1])
+        tiling.arrange_windows_during_drag(other, point)
+        app.tweens.update(1.0)
+        tiling.arrange_windows_for_drop(
+            other, point, immediate=True, promoted_windows=(other,)
+        )
+        app.tweens.update(1.0)
+
+        show(windows["systems"])
+        life = windows["life"]
+        before = tuple(life.rect.topleft)
+        windows["systems"].visible = False
+        app.tile_windows(as_visibility_event=True, force=True, immediate=True)
+        app.tweens.update(1.0)
+
+        self.assertNotEqual(tuple(life.rect.topleft), before)
+        target = getattr(life, "_window_tiling_target_rect", None)
+        if not isinstance(target, pygame.Rect):
+            self.fail("life window has no tiling target")
+        self.assertEqual(tuple(life.rect.topleft), tuple(target.topleft))
+
     def test_a_set_that_fits_needs_no_shrinking(self):
         app = GuiApplication(pygame.Surface((1920, 1080)))
         windows = [
