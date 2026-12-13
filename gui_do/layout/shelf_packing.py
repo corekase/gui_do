@@ -41,7 +41,7 @@ class Layout:
     placements: dict[object, tuple[int, int]]
     too_wide: set[object]
     overflow: int = 0
-    scale: float = 1.0
+    zoom: float = 1.0
     sizes: dict[object, tuple[int, int]] = field(default_factory=dict)
     workspaces: list[list[Shelf]] = field(default_factory=list)
     workspace_index: int = 0
@@ -202,12 +202,12 @@ def group_rows_by_membership(
     rects: dict[object, Rect],
     work: Rect,
     gap: int,
-    min_scale: float,
+    min_zoom: float,
 ) -> list[list[Shelf]]:
     """Assign rows to workspaces, keeping each window's existing membership.
 
     New rows (no member with a workspace) join the active workspace. A workspace
-    whose natural height would need a zoom below ``min_scale`` sheds its last row
+    whose natural height would need a zoom below ``min_zoom`` sheds its last row
     into a fresh workspace until it fits, so membership only changes when a
     workspace genuinely overflows.
     """
@@ -228,7 +228,7 @@ def group_rows_by_membership(
             total = grid_height(group, rects, gap)
             if total <= 0:
                 continue
-            if min(1.0, int(work.height) / total) < min_scale:
+            if min(1.0, int(work.height) / total) < min_zoom:
                 overflowed = workspace
                 break
         if overflowed is None:
@@ -274,7 +274,7 @@ def fit_group(
     work: Rect,
     gap: int,
 ) -> tuple[dict[object, tuple[int, int]], dict[object, tuple[int, int]], float]:
-    """Position one workspace's rows and uniformly scale it down to fit."""
+    """Position one workspace's rows and uniformly zoom it down to fit."""
     placements, _layer = position_rows(rows, rects, work, gap)
     sizes = {
         window: (max(1, int(rects[window].width)), max(1, int(rects[window].height)))
@@ -290,24 +290,24 @@ def fit_group(
     grid_width = max(1, grid_right - left)
     grid_height_value = max(1, grid_bottom - top)
 
-    scale = min(1.0, int(work.width) / grid_width, int(work.height) / grid_height_value)
-    if scale < 1.0:
-        scaled_width = max(1, round(grid_width * scale))
-        scaled_height = max(1, round(grid_height_value * scale))
+    zoom = min(1.0, int(work.width) / grid_width, int(work.height) / grid_height_value)
+    if zoom < 1.0:
+        scaled_width = max(1, round(grid_width * zoom))
+        scaled_height = max(1, round(grid_height_value * zoom))
         origin_x = int(work.x) + (int(work.width) - scaled_width) // 2
         origin_y = int(work.y) + (int(work.height) - scaled_height) // 2
         placements = {
             window: (
-                origin_x + round((x - left) * scale),
-                origin_y + round((y - top) * scale),
+                origin_x + round((x - left) * zoom),
+                origin_y + round((y - top) * zoom),
             )
             for window, (x, y) in placements.items()
         }
         sizes = {
-            window: (max(1, round(w * scale)), max(1, round(h * scale)))
+            window: (max(1, round(w * zoom)), max(1, round(h * zoom)))
             for window, (w, h) in sizes.items()
         }
-    return placements, sizes, scale
+    return placements, sizes, zoom
 
 
 def solve(
@@ -318,19 +318,19 @@ def solve(
     force_row_before: set[object] | None = None,
     *,
     workspace_index: int = 0,
-    min_scale: float = 0.5,
+    min_zoom: float = 0.5,
     membership: dict[object, int] | None = None,
 ) -> Layout:
     """Pack and position ``order`` -- the only entry point to the solver.
 
     Rows are laid out at natural sizes and split into fitted workspaces when a
-    single grid would have to zoom below ``min_scale``; the selected workspace is
+    single grid would have to zoom below ``min_zoom``; the selected workspace is
     then placed and, if it still does not fit, uniformly scaled (never up).
     """
     pages, too_wide = pack_pages(order, rects, work, gap, force_row_before)
     rows = pages[0] if pages else []
     workspaces = group_rows_by_membership(
-        rows, membership, workspace_index, rects, work, gap, min_scale
+        rows, membership, workspace_index, rects, work, gap, min_zoom
     )
     index = 0 if not workspaces else max(0, min(int(workspace_index), len(workspaces) - 1))
     current = workspaces[index] if workspaces else []
@@ -385,7 +385,7 @@ def solve(
         placements=placements,
         too_wide=too_wide,
         overflow=overflow,
-        scale=current_scale,
+        zoom=current_scale,
         sizes=sizes,
         workspaces=workspaces,
         workspace_index=index,

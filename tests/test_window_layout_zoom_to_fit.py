@@ -52,7 +52,7 @@ class TestZoomToFit(unittest.TestCase):
         app, windows = _build("systems", "life", "mandel", "nonmenu")
         work = _work(app)
 
-        self.assertLess(app.window_tiling.last_scale, 1.0, "the set must be zoomed to fit")
+        self.assertLess(app.window_tiling.last_zoom, 1.0, "the set must be zoomed to fit")
         for window in windows.values():
             self.assertTrue(work.contains(_display(window)), f"{window.control_id} is not fully on screen")
         _assert_no_overlaps(self, windows.values())
@@ -60,7 +60,7 @@ class TestZoomToFit(unittest.TestCase):
 
     def test_relative_sizes_are_preserved(self):
         app, windows = _build("systems", "life", "mandel", "nonmenu")
-        scale = app.window_tiling.last_scale
+        scale = app.window_tiling.last_zoom
         for control_id, (natural_w, _natural_h) in SIZES.items():
             window = windows[control_id]
             expected_w = round(natural_w * scale)
@@ -70,26 +70,26 @@ class TestZoomToFit(unittest.TestCase):
 
     def test_hiding_windows_restores_natural_sizes(self):
         app, windows = _build("systems", "life", "mandel", "nonmenu")
-        self.assertLess(app.window_tiling.last_scale, 1.0)
+        self.assertLess(app.window_tiling.last_zoom, 1.0)
 
         windows["life"].visible = False
         windows["mandel"].visible = False
         app.tile_windows(force=True, immediate=True)
         app.tweens.update(1.0)
 
-        self.assertEqual(app.window_tiling.last_scale, 1.0, "a fitting set is not zoomed")
+        self.assertEqual(app.window_tiling.last_zoom, 1.0, "a fitting set is not zoomed")
         self.assertEqual(int(windows["systems"].rect.width), SIZES["systems"][0])
         self.assertEqual(int(windows["nonmenu"].rect.width), SIZES["nonmenu"][0])
 
     def test_repeated_tiling_does_not_compound_the_shrink(self):
         app, windows = _build("systems", "life", "mandel", "nonmenu")
         first = {cid: tuple(w.rect) for cid, w in windows.items()}
-        scale_first = app.window_tiling.last_scale
+        scale_first = app.window_tiling.last_zoom
 
         app.tile_windows(force=True, immediate=True)
         app.tweens.update(1.0)
 
-        self.assertAlmostEqual(app.window_tiling.last_scale, scale_first, places=6)
+        self.assertAlmostEqual(app.window_tiling.last_zoom, scale_first, places=6)
         self.assertEqual({cid: tuple(w.rect) for cid, w in windows.items()}, first)
 
     def test_drop_after_scaling_keeps_everything_on_screen(self):

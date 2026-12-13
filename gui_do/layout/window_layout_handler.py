@@ -81,7 +81,7 @@ class WindowLayoutHandler:
         # overflow instead.
         self.last_overflow: int = 0
         # Uniform zoom factor applied to the whole visible set (1.0 = natural).
-        self.last_scale: float = 1.0
+        self.last_zoom: float = 1.0
         # Zoom-to-fit shrinks the whole grid; it scales window *boxes* only, so
         # contents keep their pixel metrics. Off by default until render-space
         # zoom lands (plans/window-layout-handler/12-subplan-render-zoom.md);
@@ -514,7 +514,7 @@ class WindowLayoutHandler:
             int(self.gap),
             force_row_before,
             workspace_index=int(self.current_workspace),
-            min_scale=0.5 if self.zoom_to_fit else 1.0,
+            min_zoom=0.5 if self.zoom_to_fit else 1.0,
             membership=self._workspace_membership(order),
         )
 
@@ -707,7 +707,7 @@ class WindowLayoutHandler:
             layout = self._solve(windows, rects, work)
 
         self.last_overflow = int(layout.overflow)
-        self.last_scale = float(layout.scale)
+        self.last_zoom = float(layout.zoom)
         self.last_workspace_count = int(layout.workspace_count)
         self._workspace_of = dict(layout.workspace_of)
         for placed, workspace in layout.workspace_of.items():
@@ -723,7 +723,7 @@ class WindowLayoutHandler:
             immediate=bool(immediate),
             immediate_windows=immediate_windows,
             skip_windows=skipped,
-            zoom=layout.scale if self.zoom_to_fit else None,
+            zoom=layout.zoom if self.zoom_to_fit else None,
         )
 
     def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
@@ -1059,7 +1059,7 @@ class WindowLayoutHandler:
                 layout = clean
 
         self.last_overflow = int(layout.overflow)
-        self.last_scale = float(layout.scale)
+        self.last_zoom = float(layout.zoom)
         self.last_workspace_count = int(layout.workspace_count)
         self._workspace_of = dict(layout.workspace_of)
         for placed, workspace in layout.workspace_of.items():
@@ -1081,7 +1081,7 @@ class WindowLayoutHandler:
                 layout.placements,
                 snapshot,
                 immediate=bool(immediate),
-                zoom=layout.scale if self.zoom_to_fit else None,
+                zoom=layout.zoom if self.zoom_to_fit else None,
             )
         self.reset_drag_preview()
 
@@ -1214,7 +1214,7 @@ class WindowLayoutHandler:
             snapshot,
             immediate=False,
             skip_windows={window},
-            zoom=layout.scale if self.zoom_to_fit else None,
+            zoom=layout.zoom if self.zoom_to_fit else None,
         )
         self._drag_preview_window = window
         self._drag_preview_plan = plan

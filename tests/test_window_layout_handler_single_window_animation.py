@@ -345,7 +345,7 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         self.assertEqual(len(handler._last_solve_layers), 1, "single grid, no pages")
         self._assert_no_overlaps(windows)
         # The grid is zoomed to fit instead of overflowing.
-        self.assertLess(handler.last_scale, 1.0)
+        self.assertLess(handler.last_zoom, 1.0)
         self.assertEqual(handler.last_overflow, 0)
 
     def test_tall_window_overflow_is_reported_and_rows_do_not_overlap(self):
@@ -359,7 +359,7 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         work = handler._work_area_rect(handler._scene_layout_snapshot())
         handler.arrange_windows(force=True, immediate=True)
         self._assert_no_overlaps((backdrop, short, tall))
-        self.assertLess(handler.last_scale, 1.0)
+        self.assertLess(handler.last_zoom, 1.0)
         self.assertEqual(handler.last_overflow, 0)
         for window in (backdrop, short, tall):
             self.assertTrue(work.contains(_on_screen(window)), "every window must stay on screen")

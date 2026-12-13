@@ -1,4 +1,4 @@
-"""Workspaces: fitted row groups once one grid would zoom below min_scale."""
+"""Workspaces: fitted row groups once one grid would zoom below min_zoom."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ class TestWorkspaces(unittest.TestCase):
         tiling = app.window_tiling
 
         self.assertEqual(tiling.last_workspace_count, 1, "zoom-to-fit keeps one workspace")
-        self.assertLess(tiling.last_scale, 1.0)
+        self.assertLess(tiling.last_zoom, 1.0)
         work = _work(app)
         for window in windows.values():
             self.assertTrue(work.contains(_display(window)))
