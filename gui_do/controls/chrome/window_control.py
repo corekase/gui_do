@@ -526,6 +526,17 @@ class WindowControl(UiNode):
         self._hide_control_visual_size = visual_key
 
     def handle_titlebar_control_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+        # The panel dispatches titlebar-control events directly (bypassing
+        # ``handle_event``), so the positions arrive in SCREEN space: map them into
+        # window space here or a scaled window's button hit-test always misses.
+        self._stamp_view_transform(event)
+        saved = self._map_event_to_natural(event)
+        try:
+            return self._handle_titlebar_control_event_native(event, app, theme)
+        finally:
+            self._restore_event(event, saved)
+
+    def _handle_titlebar_control_event_native(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         if not (self.visible and self.enabled):
             self._hide_control_button.hovered = False
             self._hide_control_button.pressed = False
@@ -955,6 +966,10 @@ class WindowControl(UiNode):
             self._restore_rects(entries)
             self.titlebar_height = old_titlebar_height
             self._render_zoom_active = False
+            # The titlebar buttons are positioned by ``hide_control_rect`` in WINDOW
+            # space; the scaled pass leaves them in canvas coordinates, so a click
+            # in window space never hit them (hide worked only unscaled).
+            self._sync_hide_control_button_rect()
         surface.blit(canvas, display.topleft)
         # Keep the window dirty while zoomed. Child invalidate() calls can early-out on
         # a stale ``_dirty`` flag (verified: the window stayed clean when a slider

@@ -311,7 +311,11 @@ class PanelControl(UiNode):
 
     def _dispatch_window_titlebar_control_action(self, window: UiNode, request: str, app: "GuiApplication") -> bool:
         if request == "hide":
-            if not self._set_window_visible_state(window, False, app):
+            # A presentation may claim the toggle without actually hiding the
+            # window (feature hosts are per-feature, so with several windows open the
+            # wrong one can accept it). Trust the outcome, not the claim.
+            self._set_window_visible_state(window, False, app)
+            if bool(getattr(window, "visible", False)):
                 window.visible = False
                 tile_windows = getattr(app, "tile_windows", None) if app is not None else None
                 if callable(tile_windows):
