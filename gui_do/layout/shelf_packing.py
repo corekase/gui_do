@@ -44,6 +44,10 @@ class Layout:
     overflow: int = 0
     zoom: float = 1.0
     sizes: dict[object, tuple[int, int]] = field(default_factory=dict)
+    # Per-window render zoom (``1.0`` = natural). Empty means "use ``zoom`` for
+    # every window" -- the uniform fit model. The focused solve fills this so
+    # the focused window stays at 100% while its peers shrink to fit.
+    zooms: dict[object, float] = field(default_factory=dict)
     workspaces: list[list[Shelf]] = field(default_factory=list)
     workspace_index: int = 0
     workspace_of: dict[object, int] = field(default_factory=dict)
@@ -375,6 +379,7 @@ def solve(
             placements,
             too_wide,
             sizes=sizes,
+            zooms={},
             workspaces=workspaces,
             workspace_index=index,
             workspace_of=workspace_of,
@@ -397,9 +402,113 @@ def solve(
         overflow=overflow,
         zoom=current_scale,
         sizes=sizes,
+        zooms={window: float(current_scale) for window in placements},
         workspaces=workspaces,
         workspace_index=index,
         workspace_of=workspace_of,
+    )
+
+
+def solve_focus(
+    order: list[object],
+    rects: dict[object, Rect],
+    work: Rect,
+    gap: int,
+    focused_window: object,
+    force_row_before: set[object] | None = None,
+    *,
+    min_zoom: float = 0.5,
+    scale_iterations: int = 16,
+) -> Layout | None:
+    """Pack with the focused window at 100% and its peers scaled just enough to fit.
+
+    The focused window consumes its natural size; every other window is packed
+    at ``natural * scale``. ``scale`` is the largest value in ``[min_zoom, 1]``
+    for which the packed grid fits the work area, found by bisection on the
+    packing itself (scaling peers changes where rows wrap, so the fit is not a
+    closed-form ratio).
+
+    Returns ``None`` when no affordable scale fits -- the caller then falls back
+    to the uniform zoom / workspace solve. That happens when the focused window
+    alone is too large, or the peers would have to shrink below ``min_zoom``
+    (where pagination is the better answer).
+    """
+    members = set(order)
+    if focused_window not in members or len(order) < 2:
+        return None
+
+    natural: dict[object, tuple[int, int]] = {
+        window: (max(1, int(rects[window].width)), max(1, int(rects[window].height)))
+        for window in order
+    }
+
+    def scaled_rects(scale: float) -> dict[object, Rect]:
+        result: dict[object, Rect] = {}
+        for window in order:
+            width, height = natural[window]
+            if window is focused_window:
+                result[window] = Rect(0, 0, width, height)
+            else:
+                result[window] = Rect(
+                    0,
+                    0,
+                    max(1, round(width * scale)),
+                    max(1, round(height * scale)),
+                )
+        return result
+
+    def pack(scale: float) -> tuple[dict[object, Rect], list[Shelf], set[object]]:
+        sized = scaled_rects(scale)
+        pages, too_wide = pack_pages(order, sized, work, gap, force_row_before)
+        return sized, (pages[0] if pages else []), too_wide
+
+    def fits(scale: float) -> bool:
+        sized, rows, too_wide = pack(scale)
+        if too_wide or not rows:
+            return False
+        if any(row_width(row, sized, gap) > int(work.width) for row in rows):
+            return False
+        return grid_height(rows, sized, gap) <= int(work.height)
+
+    scale = 1.0
+    if not fits(scale):
+        low = float(max(0.0, min(1.0, float(min_zoom))))
+        if not fits(low):
+            return None
+        high = 1.0
+        steps = max(1, int(scale_iterations))
+        for _ in range(steps):
+            mid = (low + high) / 2.0
+            if fits(mid):
+                low = mid
+            else:
+                high = mid
+        scale = low
+
+    sized, rows, too_wide = pack(scale)
+    placements, layer = position_rows(rows, sized, work, gap)
+    sizes = {window: (int(sized[window].width), int(sized[window].height)) for window in placements}
+    zooms = {
+        window: (1.0 if window is focused_window else float(scale)) for window in placements
+    }
+    if not placements:
+        return None
+
+    right = max(placements[window][0] + sizes[window][0] for window in placements)
+    bottom = max(placements[window][1] + sizes[window][1] for window in placements)
+    overflow = max(0, bottom - int(work.bottom), right - int(work.right))
+    return Layout(
+        pages=[rows],
+        page_layers=[layer],
+        placements=placements,
+        too_wide=too_wide,
+        overflow=overflow,
+        zoom=float(scale),
+        sizes=sizes,
+        zooms=zooms,
+        workspaces=[rows],
+        workspace_index=0,
+        workspace_of={window: 0 for window in placements},
     )
 
 

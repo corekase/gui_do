@@ -816,6 +816,7 @@ class PanelControl(UiNode):
                 if not self._is_window_like(window) or not window.visible or not window.enabled:
                     continue
                 if self._window_hit_rect(window).collidepoint(raw):
+                    was_active = bool(getattr(window, "active", False))
                     self._set_active_window(window)
                     # Titlebar drag detection (assume y < titlebar_height is titlebar, or use a method if available)
                     titlebar_height = getattr(window, "titlebar_height", 32)
@@ -854,11 +855,12 @@ class PanelControl(UiNode):
                         event.stop_propagation()
                         return True
                     else:
-                        # Not a drag: only raise if not already top z-order for group
-                        if callable(is_top_z) and is_top_z(window):
-                            # Already top, just set active, do NOT consume event
+                        # Not a drag. Clicking a peer focuses it: under focused
+                        # tiling every window passes the "top of its group" test
+                        # (the layout never overlaps), so an already-active window
+                        # is the only case that needs no re-solve.
+                        if callable(is_top_z) and is_top_z(window) and was_active:
                             self._set_active_window(window)
-                            # Let event propagate to children (controls)
                             return self._dispatch_children(event, app, reverse=False, theme=theme)
                         else:
                             raise_window = getattr(app, "raise_window", None)

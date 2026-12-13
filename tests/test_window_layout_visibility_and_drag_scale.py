@@ -135,22 +135,25 @@ class TestDragPreservesRenderZoom(unittest.TestCase):
         )
         app.tweens.update(1.0)
 
-        # The solver may legitimately re-fit when the order changes, but every
-        # window must share ONE scale: a single window falling back to natural size
-        # while the rest are scaled is the reported defect.
+        # The dragged window becomes the focused (100%) main window; every other
+        # window shares the solved peer scale. A single peer falling back to
+        # natural size while the rest are scaled is the reported defect.
+        focus = app.window_tiling.focused_window
+        self.assertIs(focus, dragged)
         scale = float(app.window_tiling.last_zoom)
         self.assertLess(scale, 1.0, "the set must stay fitted")
         for window in _visible(app, windows):
+            expected = 1.0 if window is focus else scale
             self.assertAlmostEqual(
                 float(window.zoom),
-                scale,
+                expected,
                 places=4,
-                msg=f"{window.control_id} has its own scale (zoom drift)",
+                msg=f"{window.control_id} has the wrong scale",
             )
             self.assertEqual(
-                (round(window.rect.width * scale), round(window.rect.height * scale)),
+                (round(window.rect.width * window.zoom), round(window.rect.height * window.zoom)),
                 (window.display_rect.width, window.display_rect.height),
-                f"{window.control_id} display rect disagrees with the shared zoom",
+                f"{window.control_id} display rect disagrees with its zoom",
             )
         self.assertNotEqual(round(float(windows["mandelbrot"].zoom), 2), 1.0)
         self.assertEqual([], _overlaps(app, _visible(app, windows)), "the drop overlapped windows")

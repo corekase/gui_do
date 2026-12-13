@@ -58,12 +58,15 @@ class TestZoomToFit(unittest.TestCase):
         _assert_no_overlaps(self, windows.values())
         self.assertEqual(len(app.window_tiling._last_solve_layers or []), 1)
 
-    def test_relative_sizes_are_preserved(self):
+    def test_focus_keeps_natural_size_and_peers_scale(self):
         app, windows = _build("systems", "life", "mandel", "nonmenu")
         scale = app.window_tiling.last_zoom
+        focus = app.window_tiling.focused_window
+        self.assertIsNotNone(focus)
+        self.assertEqual(focus, windows["nonmenu"])
         for control_id, (natural_w, _natural_h) in SIZES.items():
             window = windows[control_id]
-            expected_w = round(natural_w * scale)
+            expected_w = natural_w if window is focus else round(natural_w * scale)
             self.assertLessEqual(abs(int(_display(window).width) - expected_w), 1, control_id)
             # Height is the box height: natural content + chrome, scaled.
             self.assertGreater(int(window.rect.height), 0)
@@ -112,16 +115,18 @@ class TestZoomToFit(unittest.TestCase):
                 self.assertTrue(work.contains(_display(window)), f"{window.control_id} left the screen")
         _assert_no_overlaps(self, windows.values())
 
-    def test_drop_keeps_the_natural_rect_and_the_zoom(self):
+    def test_drop_focuses_the_dragged_window_at_natural_size(self):
         # The drop commit used to resize the window box instead of setting the
         # zoom, leaving a shrunk rect behind a stale zoom: display geometry then
-        # disagreed with hit-testing. A drop must only move the window.
+        # disagreed with hit-testing. A drop must only move the window -- and the
+        # dropped window becomes the focused (full-size) one while peers keep the
+        # solved peer scale.
         app, windows = _build("systems", "life", "mandel", "nonmenu")
         work = _work(app)
         life = windows["life"]
         natural = tuple(life.rect.size)
         zoom_before = float(life.zoom)
-        self.assertLess(zoom_before, 1.0)
+        self.assertLess(zoom_before, 1.0, "life starts as a scaled peer")
 
         point = (int(work.left) + 40, int(work.top) + 200)
         life.rect.topleft = (point[0] - 40, point[1] - 10)
@@ -133,12 +138,16 @@ class TestZoomToFit(unittest.TestCase):
         app.tweens.update(1.0)
 
         self.assertEqual(natural, tuple(life.rect.size), "a drop must not resize the window")
-        # The solver may re-fit after the order changes, but the dragged window must
-        # share the set's scale rather than fall back to natural size.
-        self.assertAlmostEqual(float(life.zoom), float(app.window_tiling.last_zoom), places=4)
+        self.assertIs(app.window_tiling.focused_window, life)
+        self.assertEqual(life.zoom, 1.0, "the focused window is shown at 100%")
+        scale = app.window_tiling.last_zoom
+        for window in app.window_tiling.visible_windows_snapshot():
+            if window is life:
+                continue
+            self.assertAlmostEqual(window.zoom, scale, places=6)
         self.assertEqual(
-            (round(natural[0] * float(life.zoom)), round(natural[1] * float(life.zoom))),
-            tuple(life.display_rect.size),
+            (int(life.rect.width), int(life.rect.height)),
+            (life.display_rect.width, life.display_rect.height),
         )
 
 

@@ -1,0 +1,190 @@
+"""Focused (main) window tiling: 100% focused box, peers solved to fit.
+
+The focused window keeps its natural size; every other window is packed at the
+largest scale that still fits the work area, and the size change animates with a
+parallel position tween when the layout is not immediate.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+import pygame
+
+from gui_do import GuiApplication
+from gui_do.controls.chrome.window_control import WindowControl
+
+from tests.test_window_layout_handler_single_window_animation import (
+    _RecordingTweens,
+    _WindowNode,
+    _make_handler,
+)
+
+SIZES = {
+    "systems": (1536, 864),
+    "life": (620, 656),
+    "mandel": (676, 644),
+    "nonmenu": (162, 59),
+}
+
+
+def _build(*ids: str) -> tuple[GuiApplication, dict[str, WindowControl]]:
+    app = GuiApplication(pygame.Surface((1920, 1080)))
+    windows: dict[str, WindowControl] = {}
+    for control_id in ids:
+        window = WindowControl(control_id, SIZES[control_id], control_id)
+        app.scene.add(window)
+        windows[control_id] = window
+    app.set_window_layout_enabled(True)
+    app.tile_windows(force=True, immediate=True)
+    app.tweens.update(1.0)
+    return app, windows
+
+
+def _display(window):
+    return getattr(window, "display_rect", window.rect)
+
+
+def _work(app: GuiApplication):
+    tiling = app.window_tiling
+    return tiling._work_area_rect(tiling._scene_layout_snapshot())
+
+
+def _assert_no_overlaps(test: unittest.TestCase, windows) -> None:
+    visible = [window for window in windows if window.visible]
+    for index, first in enumerate(visible):
+        for second in visible[index + 1:]:
+            test.assertFalse(
+                _display(first).colliderect(_display(second)),
+                f"{first.control_id} overlaps {second.control_id}",
+            )
+
+
+class TestFocusedWindowLayout(unittest.TestCase):
+    def test_focused_window_is_full_size_and_peers_scale_to_fit(self):
+        app, windows = _build("systems", "life", "mandel", "nonmenu")
+        tiling = app.window_tiling
+        work = _work(app)
+
+        focus = tiling.focused_window
+        self.assertIsNotNone(focus)
+        self.assertIs(focus, windows["nonmenu"], "the topmost window starts focused")
+        self.assertLess(tiling.last_zoom, 1.0, "the peer set must shrink to fit")
+        self.assertEqual(focus.zoom, 1.0, "the focused window is shown at 100%")
+        peers = [window for window in windows.values() if window is not focus]
+        for window in peers:
+            self.assertAlmostEqual(window.zoom, tiling.last_zoom, places=6)
+
+        for window in windows.values():
+            self.assertTrue(work.contains(_display(window)), f"{window.control_id} left the work area")
+        _assert_no_overlaps(self, windows.values())
+
+    def test_raising_a_peer_focuses_it_at_full_size(self):
+        app, windows = _build("systems", "life", "mandel", "nonmenu")
+        tiling = app.window_tiling
+        natural = tuple(windows["life"].rect.size)
+        self.assertNotEqual(tiling.focused_window, windows["life"])
+
+        self.assertTrue(app.raise_window(windows["life"]))
+        app.tweens.update(1.0)
+
+        self.assertIs(tiling.focused_window, windows["life"])
+        self.assertEqual(tuple(windows["life"].rect.size), natural, "focusing must not resize the box")
+        self.assertEqual(windows["life"].zoom, 1.0)
+        for control_id, window in windows.items():
+            if window is windows["life"]:
+                continue
+            self.assertAlmostEqual(window.zoom, tiling.last_zoom, places=6, msg=control_id)
+        _assert_no_overlaps(self, windows.values())
+
+    def test_repeated_tiling_keeps_the_focus_and_scale(self):
+        app, windows = _build("systems", "life", "mandel", "nonmenu")
+        app.raise_window(windows["life"])
+        app.tweens.update(1.0)
+        first = {cid: (tuple(window.rect), float(window.zoom)) for cid, window in windows.items()}
+        focus = app.window_tiling.focused_window
+        scale = app.window_tiling.last_zoom
+
+        app.tile_windows(force=True, immediate=True)
+        app.tweens.update(1.0)
+
+        self.assertIs(app.window_tiling.focused_window, focus)
+        self.assertAlmostEqual(app.window_tiling.last_zoom, scale, places=6)
+        self.assertEqual(
+            {cid: (tuple(window.rect), float(window.zoom)) for cid, window in windows.items()},
+            first,
+            "a plain re-tile must reproduce the focused layout",
+        )
+
+    def test_a_set_that_fits_needs_no_shrinking(self):
+        app = GuiApplication(pygame.Surface((1920, 1080)))
+        windows = [
+            WindowControl(f"w{index}", (300, 200), f"w{index}") for index in range(2)
+        ]
+        for window in windows:
+            app.scene.add(window)
+        app.set_window_layout_enabled(True)
+        app.tile_windows(force=True, immediate=True)
+        app.tweens.update(1.0)
+
+        self.assertEqual(app.window_tiling.last_zoom, 1.0)
+        for window in windows:
+            self.assertEqual(window.zoom, 1.0)
+
+
+class TestFocusScaleAnimation(unittest.TestCase):
+    def test_focus_switch_animates_size_and_position_in_parallel(self):
+        a = _WindowNode(0, 0, 900, 900)
+        b = _WindowNode(0, 0, 900, 900)
+        c = _WindowNode(0, 0, 300, 200)
+        tweens = _RecordingTweens()
+        handler, _app, _scene = _make_handler([a, b, c], tweens=tweens)
+
+        # Settle with c focused (topmost): a and b are the scaled peers.
+        handler.arrange_windows(immediate=True)
+        self.assertIs(handler.focused_window, c)
+        peer_scale = handler.last_zoom
+        self.assertLess(peer_scale, 1.0)
+        tweens.scheduled.clear()
+        tweens.cancelled.clear()
+
+        # Focus a: it grows to 100% while the peers shrink to the new fit.
+        handler.arrange_windows(raised_windows=(a,))
+        self.assertIs(handler.focused_window, a)
+        self.assertTrue(getattr(a, "_window_tiling_animating", False))
+
+        counts: dict[int, int] = {}
+        for tag, _tween in tweens.scheduled:
+            for window in (a, b, c):
+                if tag == f"window_tiling:{id(window)}":
+                    counts[id(window)] = counts.get(id(window), 0) + 1
+        for window in (a, b, c):
+            self.assertGreaterEqual(
+                counts.get(id(window), 0),
+                2,
+                "each affected window runs a size tween and a position tween",
+            )
+
+        tweens.finish_all()
+
+        self.assertEqual(a.zoom, 1.0, "the focused window lands at 100%")
+        self.assertLess(handler.last_zoom, 1.0)
+        for window in (b, c):
+            self.assertAlmostEqual(window.zoom, handler.last_zoom, places=6)
+        self.assertFalse(getattr(a, "_window_tiling_animating", True))
+
+        def _shown(window):
+            rect = pygame.Rect(window.rect)
+            zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+            return pygame.Rect(
+                rect.x, rect.y, max(1, round(rect.width * zoom)), max(1, round(rect.height * zoom))
+            )
+
+        shown = [_shown(window) for window in (a, b, c)]
+        for index, first in enumerate(shown):
+            for second in shown[index + 1:]:
+                self.assertFalse(first.colliderect(second), "animated slots must not overlap")
+
+
+if __name__ == "__main__":
+    unittest.main()

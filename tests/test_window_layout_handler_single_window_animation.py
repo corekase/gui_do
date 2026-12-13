@@ -591,6 +591,9 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         right = _WindowNode(0, 0, 676, 644)
         moving = _WindowNode(0, 0, 300, 200)
         handler, _app, _scene = _make_handler([backdrop, left, right, moving])
+        # This test exercises drop-slot z-resolution, not focus scaling: pin the
+        # uniform grid so the foreground pair keeps its placement.
+        handler.focus_zoom_enabled = False
         handler.arrange_windows(demoted_windows=(backdrop,), immediate=True)
         others = [backdrop, left, right]
         snap = handler._scene_layout_snapshot()
@@ -598,8 +601,11 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         # Backdrop is behind (lower z) than the foreground pair.
         self.assertLess(z_rank[backdrop], z_rank[left])
         self.assertLess(z_rank[backdrop], z_rank[right])
-        drop_x = (left.rect.right + right.rect.left) // 2
-        drop_y = (left.rect.top + left.rect.bottom) // 2
+        # Drop point derived from on-screen (display) rects: with different
+        # render scales the natural rect widths no longer describe the gap.
+        layout_rects = {w: handler._full_window_rect(w) for w in (backdrop, left, right, moving)}
+        drop_x = (layout_rects[left].right + layout_rects[right].left) // 2
+        drop_y = (layout_rects[left].top + layout_rects[left].bottom) // 2
         order, _force = self._drop_plan(handler, moving, others, (drop_x, drop_y), z_rank)
         # moving lands directly between the foreground pair, not by the backdrop.
         self.assertEqual(order.index(moving), order.index(left) + 1)

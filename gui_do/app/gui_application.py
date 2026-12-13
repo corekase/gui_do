@@ -1376,7 +1376,7 @@ class GuiApplication:
         if is_layout_enabled:
             arrange_windows = getattr(tiling, "arrange_windows", None)
             if callable(arrange_windows):
-                arrange_windows(raised_windows=(window,), force=True)
+                arrange_windows(raised_windows=(window,), focused_window=window, force=True)
                 set_active = getattr(parent, "_set_active_window", None)
                 if callable(set_active):
                     set_active(window)

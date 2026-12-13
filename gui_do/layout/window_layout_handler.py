@@ -6,10 +6,16 @@ Layout model
   window does not fit the work area width); rows stack with ``gap`` and never
   overlap. The grid is centred vertically when it fits and top-aligned when it
   does not.
-* **Zoom to fit.** Windows keep their *natural* (design) sizes for packing; the
-  whole grid is then uniformly scaled by one factor so it fits the work area
-  (``last_zoom``). The scale is applied through the graphics pipeline, so window
-  contents and chrome scale with the boxes.
+* **Focus zoom.** The currently focused window is the *main* window: it keeps
+  its natural (100%) size. Every other window is packed at a smaller scale --
+  the largest scale that still lets the whole grid fit the work area. When the
+  set already fits at natural sizes nothing shrinks. If peers would have to
+  drop below ``min_zoom`` the solver falls back to the uniform fit / workspace
+  model below.
+* **Zoom to fit (fallback).** When a focused solution cannot fit, windows keep
+  their *natural* sizes for packing and the whole grid is uniformly scaled by
+  one factor (``last_zoom``). The scale is applied through the graphics
+  pipeline, so window contents and chrome scale with the boxes.
 * **Overflow.** A grid taller than the work area top-aligns and extends below it;
   ``last_overflow`` reports the excess so the application can scroll or zoom
   instead of the layout silently overlapping rows.
@@ -48,6 +54,7 @@ from .shelf_packing import (
     isolated_windows,
     pack_pages,
     solve,
+    solve_focus,
     spatial_rows,
 )
 
@@ -106,7 +113,9 @@ class WindowLayoutHandler:
         # commit resolves its slot against these, so preview positions cannot
         # move the resolved slot.
         self._drag_session_rects: dict[object, Rect] | None = None
-        # The committed page layering at drag start, restored by a drop that
+        # Render zoom captured at drag start, restored by an undone preview.
+        self._drag_session_zooms: dict[object, float] | None = None
+        # The committed layer layout at drag start, restored by a drop that
         # lands on the dragged window's own slot.
         self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
@@ -115,15 +124,21 @@ class WindowLayoutHandler:
         # fits). The layout never overlaps rows; the app can scroll/zoom the
         # overflow instead.
         self.last_overflow: int = 0
-        # Uniform zoom factor applied to the whole visible set (1.0 = natural).
+        # Scale applied to the non-focused windows in a focused solve, or the
+        # uniform factor in the fallback solve (1.0 = natural). The focused
+        # window itself is always 1.0.
         self.last_zoom: float = 1.0
-        # Zoom-to-fit shrinks the whole grid; it scales window *boxes* only, so
-        # contents keep their pixel metrics. Off by default until render-space
-        # zoom lands. Overflow is handled by workspaces instead.
-        # overflow is handled by workspaces instead.
+        # The main (focused) window: 100% size, peers shrink around it. Resolved
+        # from explicit raise/visibility intent, then the scene's active window.
+        self.focused_window: object | None = None
+        # Focus zoom is the default layout model; disable to restore uniform
+        # zoom-to-fit for every window.
+        self.focus_zoom_enabled: bool = True
+        # Master switch for fitting: when off, windows keep natural sizes and
+        # overflow instead of shrinking. Focus zoom also requires it.
         self.zoom_to_fit: bool = True
-        # Below this scale the set paginates into workspaces instead of shrinking
-        # further (legibility floor).
+        # Lowest scale a non-focused window may be shrunk to (focused tiling).
+        # Below this the layout falls back to workspace pagination.
         self.min_zoom: float = 0.35
         # Workspaces: fitted row groups when one grid would zoom too small.
         self.current_workspace: int = 0
@@ -211,6 +226,56 @@ class WindowLayoutHandler:
     def visible_windows_snapshot(self) -> tuple[object, ...]:
         """Return visible windows in scene-graph order."""
         return tuple(self._visible_windows())
+
+    # ------------------------------------------------------------------
+    # Focused (main) window resolution
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _last_in_order(candidates, windows: list[object]) -> object | None:
+        """Last candidate in layout (z) order, for deterministic set picks."""
+        pool = set(candidates)
+        hit = None
+        for window in windows:
+            if window in pool:
+                hit = window
+        return hit
+
+    def _resolve_focus_window(
+        self,
+        windows: list[object],
+        *,
+        explicit: object | None = None,
+        newly_shown: Iterable[object] | None = None,
+        promoted: Iterable[object] | None = None,
+    ) -> object | None:
+        """Pick the main (100%-size) window for this solve.
+
+        Precedence: an explicit request (a raise/drop names its window), then a
+        window that just became visible, then a promoted (raised) window, then
+        the previously focused window if it is still on screen, then the
+        scene's active window, then the topmost window.
+        """
+        visible = [window for window in windows if getattr(window, "visible", False)]
+        if not visible:
+            return None
+        pool = set(visible)
+        if explicit is not None and explicit in pool:
+            return explicit
+        for collection in (newly_shown, promoted):
+            if collection is None:
+                continue
+            picked = self._last_in_order(collection, visible)
+            if picked is not None:
+                return picked
+        if self.focused_window in pool:
+            return self.focused_window
+        active_window = getattr(self._bound_scene(), "active_window", None)
+        if callable(active_window):
+            with contextlib.suppress(Exception):
+                active = active_window()
+                if active in pool:
+                    return active
+        return visible[-1]
 
     # ------------------------------------------------------------------
     # Work area
@@ -358,6 +423,96 @@ class WindowLayoutHandler:
             # The scheduler did not queue the motion: land on the target now.
             self._apply_placement_now(window, end_x, end_y)
 
+    def _animate_window_scale_and_move(
+        self,
+        window: object,
+        target_x: int,
+        target_y: int,
+        target_zoom: float,
+        *,
+        duration: float,
+    ) -> None:
+        """Grow/shrink to *target_zoom* while gliding to the target position.
+
+        Two tweens run in parallel with the same easing and duration: one for
+        the render zoom, one for the rect position. Because both interpolate on
+        the same curve, the window's *displayed* center moves linearly from its
+        start center to the target center while its box scales -- the grow/
+        shrink-from-center feel, with the position math left to the mover.
+
+        Both tweens share the tiling tag, so cancelling layout motion (a drag
+        grabbing the window) stops the size animation with it.
+        """
+        tweens = getattr(self.app, "tweens", None)
+        tag = f"window_tiling:{id(window)}"
+        if duration <= 0.0 or tweens is None or not hasattr(tweens, "tween_fn"):
+            self._set_window_zoom(window, float(target_zoom))
+            self._apply_placement_now(window, target_x, target_y)
+            return
+
+        cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
+        if callable(cancel_for_tag):
+            cancel_for_tag(tag)
+
+        start_rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
+        start_zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+        move_by = getattr(window, "move_by", None)
+        last = [int(start_rect.x), int(start_rect.y)]
+        last_zoom = [start_zoom]
+        finished = [False]
+        setattr(window, "_window_tiling_animating", True)
+
+        def _shift(dx: int, dy: int) -> None:
+            if (dx != 0 or dy != 0) and callable(move_by):
+                move_by(dx, dy)
+
+        def _apply_position(t: float) -> None:
+            next_x = round(start_rect.x + ((int(target_x) - start_rect.x) * float(t)))
+            next_y = round(start_rect.y + ((int(target_y) - start_rect.y) * float(t)))
+            dx = int(next_x - last[0])
+            dy = int(next_y - last[1])
+            if dx != 0 or dy != 0:
+                _shift(dx, dy)
+                last[0], last[1] = next_x, next_y
+
+        def _apply_zoom(t: float) -> None:
+            zoom = start_zoom + ((float(target_zoom) - start_zoom) * float(t))
+            if abs(zoom - last_zoom[0]) > 1e-6:
+                self._set_window_zoom(window, zoom)
+                last_zoom[0] = zoom
+
+        def _finish() -> None:
+            if finished[0]:
+                return
+            finished[0] = True
+            self._set_window_zoom(window, float(target_zoom))
+            rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
+            _shift(int(target_x) - int(rect.x), int(target_y) - int(rect.y))
+            setattr(window, "_window_tiling_animating", False)
+
+        queued_any = False
+        for apply_fn in (_apply_position, _apply_zoom):
+            try:
+                handle = tweens.tween_fn(
+                    float(duration),
+                    apply_fn,
+                    easing="ease_in_out",
+                    on_complete=_finish,
+                    tag=tag,
+                )
+            except Exception:  # noqa: BLE001 - a failing scheduler must not break layout
+                handle = None
+            queued = handle is not None
+            if queued and hasattr(handle, "is_complete"):
+                try:
+                    queued = not bool(handle.is_complete)
+                except Exception:  # noqa: BLE001 - an unreadable handle counts as queued
+                    queued = True
+            queued_any = queued_any or queued
+        if not queued_any:
+            self._set_window_zoom(window, float(target_zoom))
+            self._apply_placement_now(window, target_x, target_y)
+
     def _apply_placement_now(self, window: object, target_x: int, target_y: int) -> None:
         """Move a window onto ``(target_x, target_y)`` without animating.
 
@@ -402,10 +557,15 @@ class WindowLayoutHandler:
         return Rect(rect.x, rect.y, rect.width, rect.height)
 
     def _natural_size(self, window: object) -> tuple[int, int]:
-        """The window's unscaled size: packing never sees the zoomed rect."""
+        """The window's unscaled size: packing never sees the zoomed rect.
+
+        Windows keep their natural rect and carry the scale in ``zoom``, so the
+        rect (not ``display_rect``) is the natural size. Cache it on the window
+        so a solve never re-measures the subtree.
+        """
         natural = getattr(window, "_window_layout_natural_size", None)
         if natural is None:
-            rect = self._full_window_rect(window)
+            rect = Rect(getattr(window, "rect", Rect(0, 0, 1, 1)))
             natural = (max(1, int(rect.width)), max(1, int(rect.height)))
             window._window_layout_natural_size = natural
         return int(natural[0]), int(natural[1])
@@ -543,8 +703,28 @@ class WindowLayoutHandler:
         rects: dict[object, Rect],
         work: Rect,
         force_row_before: set[object] | None = None,
+        *,
+        focused_window: object | None = None,
     ) -> Layout:
-        """Pack and position ``order``; the only entry point to the solver."""
+        """Pack and position ``order``; the only entry point to the solver.
+
+        When focus zoom is enabled and a main window is available, the solver
+        keeps it at 100% and shrinks its peers just enough to fit; a peer set
+        that cannot fit above ``min_zoom`` falls back to the uniform solve.
+        """
+        focus = self.focused_window if focused_window is None else focused_window
+        if self.focus_zoom_enabled and self.zoom_to_fit and focus is not None:
+            focused_layout = solve_focus(
+                order,
+                rects,
+                work,
+                int(self.gap),
+                focus,
+                force_row_before,
+                min_zoom=self.min_zoom,
+            )
+            if focused_layout is not None:
+                return focused_layout
         return solve(
             order,
             rects,
@@ -632,14 +812,20 @@ class WindowLayoutHandler:
         skip_windows: set[object] | None = None,
         clamp: bool = False,
         zoom: float | None = None,
+        zooms: dict[object, float] | None = None,
         duration: float | None = None,
     ) -> None:
-        """Commit and move every window to its solved target.
+        """Commit and move every window to its solved target, animating scale.
 
         Layout targets are applied verbatim (``clamp=False``): a single row grid
         may legitimately extend beyond the work area, and clamping an overflowing
         row would push it on top of the rows above. Only drag-end positions are
         clamped (`_clamp_window_drag_target` on the parent).
+
+        ``zooms`` carries a per-window render scale (the focused solve); it takes
+        precedence over the uniform ``zoom``. The size tween runs in parallel
+        with the position tween so a window grows/shrinks about its moving
+        center instead of resizing after it lands.
         """
         if immediate:
             duration = 0.0
@@ -656,12 +842,25 @@ class WindowLayoutHandler:
                 )
             else:
                 clamped_x, clamped_y = (int(target_x), int(target_y))
-            if zoom is not None:
-                self._set_window_zoom(window, float(zoom))
+            target_zoom: float | None = None
+            if zooms is not None:
+                target_zoom = zooms.get(window)
+            elif zoom is not None:
+                target_zoom = float(zoom)
             self._set_window_tiling_target(window, clamped_x, clamped_y)
             current = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             if duration <= 0.0 or window in immediate_set:
+                if target_zoom is not None:
+                    self._set_window_zoom(window, float(target_zoom))
                 self._apply_placement_now(window, clamped_x, clamped_y)
+                continue
+            zoom_changes = target_zoom is not None and abs(
+                float(getattr(window, "zoom", 1.0) or 1.0) - float(target_zoom)
+            ) > 1e-6
+            if zoom_changes:
+                self._animate_window_scale_and_move(
+                    window, clamped_x, clamped_y, float(target_zoom), duration=duration
+                )
             elif (clamped_x, clamped_y) != (int(current.x), int(current.y)):
                 self._animate_window_to(window, clamped_x, clamped_y, duration=duration)
 
@@ -673,15 +872,17 @@ class WindowLayoutHandler:
         immediate: bool,
         immediate_windows: Iterable[object] | None = None,
     ) -> None:
-        """Center a lone window in the work area (clamped)."""
-        rect = self._full_window_rect(window)
-        target = Rect(0, 0, int(rect.width), int(rect.height))
+        """Center the lone window at 100% (it is by definition the focused one)."""
+        self.focused_window = window
+        width, height = self._natural_size(window)
+        target = Rect(0, 0, int(width), int(height))
         target.center = work.center
         self._apply_placements(
             {window: (int(target.x), int(target.y))},
             snapshot,
             immediate=immediate,
             immediate_windows=immediate_windows,
+            zoom=1.0 if self.zoom_to_fit else None,
         )
 
     # ------------------------------------------------------------------
@@ -699,6 +900,7 @@ class WindowLayoutHandler:
         force: bool = False,
         preserve_existing_rows: bool = False,
         as_visibility_event: bool = False,
+        focused_window: object | None = None,
     ) -> None:
         """Tile the scene's (visible) windows into a centered, non-overlapping packing."""
         snapshot = self._scene_snapshot()
@@ -743,6 +945,15 @@ class WindowLayoutHandler:
             except Exception:
                 pass
 
+        # The main window: an explicit raise/drop names it, a window that just
+        # opened takes focus, otherwise the current focus persists.
+        self.focused_window = self._resolve_focus_window(
+            windows,
+            explicit=focused_window,
+            newly_shown=explicit_shown or newly_shown,
+            promoted=promoted,
+        )
+
         rects = self._placement_rects(windows, skipped)
 
         # The canonical packing is registration order with no forced rows: it
@@ -776,7 +987,7 @@ class WindowLayoutHandler:
             immediate=bool(immediate),
             immediate_windows=immediate_windows,
             skip_windows=skipped,
-            zoom=layout.zoom if self.zoom_to_fit else None,
+            zooms=layout.zooms if self.zoom_to_fit else None,
             duration=(
                 WINDOW_TILING_VISIBILITY_ANIMATION_DURATION_SECONDS
                 if as_visibility_event
@@ -1089,8 +1300,12 @@ class WindowLayoutHandler:
         if work.width <= 0 or work.height <= 0:
             return
         if len(windows) == 1:
-            self._place_single_window(windows[0], work, snapshot, immediate, None)
+            self._place_single_window(windows[0], work, snapshot, immediate)
             return
+
+        # The dragged window is the one the user is working with: it becomes
+        # the focused (full size) window for this solve.
+        self.focused_window = window
 
         rects = self._drop_rects(windows, window)
         others = [other for other in windows if other is not window]
@@ -1127,7 +1342,9 @@ class WindowLayoutHandler:
         )
         self._sync_workspace_hidden()
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted)
-        if self._placements_are_current(layout.placements):
+        if self._placements_are_current(
+            layout.placements, layout.zooms if self.zoom_to_fit else None
+        ):
             # Dropping a window where it already is changes nothing: refresh the
             # committed targets but do not restart tweens (idempotence).
             for placed in layout.placements:
@@ -1139,7 +1356,7 @@ class WindowLayoutHandler:
                 layout.placements,
                 snapshot,
                 immediate=bool(immediate),
-                zoom=layout.zoom if self.zoom_to_fit else None,
+                zooms=layout.zooms if self.zoom_to_fit else None,
             )
         self.reset_drag_preview()
 
@@ -1272,7 +1489,7 @@ class WindowLayoutHandler:
             snapshot,
             immediate=False,
             skip_windows={window},
-            zoom=layout.zoom if self.zoom_to_fit else None,
+            zooms=layout.zooms if self.zoom_to_fit else None,
         )
         self._drag_preview_window = window
         self._drag_preview_plan = plan
@@ -1294,11 +1511,16 @@ class WindowLayoutHandler:
                 else self._natural_rect(window)
             )
         self._drag_session_rects = rects
+        self._drag_session_zooms = {
+            window: float(getattr(window, "zoom", 1.0) or 1.0) for window in windows
+        }
         self._drag_session_layers = [list(page) for page in (self._last_solve_layers or [])]
 
     @staticmethod
-    def _placements_are_current(placements: dict) -> bool:
-        """True when every solved placement already matches the live position.
+    def _placements_are_current(
+        placements: dict, zooms: dict[object, float] | None = None
+    ) -> bool:
+        """True when every solved placement (and scale) already matches the live state.
 
         A one-pixel tolerance absorbs rounding jitter from zoom scaling, so a
         repeated drop cannot nudge the layout by a pixel.
@@ -1309,6 +1531,10 @@ class WindowLayoutHandler:
                 return False
             if abs(int(rect.x) - int(x)) > 1 or abs(int(rect.y) - int(y)) > 1:
                 return False
+            if zooms is not None and window in zooms:
+                live_zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+                if abs(live_zoom - float(zooms[window])) > 1e-3:
+                    return False
         return True
 
     @staticmethod
@@ -1329,7 +1555,11 @@ class WindowLayoutHandler:
         }
         if placements:
             self._apply_placements(
-                placements, snapshot, immediate=False, skip_windows={dragged}
+                placements,
+                snapshot,
+                immediate=False,
+                skip_windows={dragged},
+                zooms=self._drag_session_zooms,
             )
         self._drag_preview_window = None
         self._drag_preview_plan = None
@@ -1356,7 +1586,12 @@ class WindowLayoutHandler:
         if layers:
             self._apply_layer_z_order(layers, demote=demote, promote=promote | {dragged})
         if placements:
-            self._apply_placements(placements, snapshot, immediate=bool(immediate))
+            self._apply_placements(
+                placements,
+                snapshot,
+                immediate=bool(immediate),
+                zooms=self._drag_session_zooms,
+            )
         self.reset_drag_preview()
 
     def _session_rects(self, windows: list[object], dragged: object) -> dict[object, Rect]:
@@ -1380,6 +1615,7 @@ class WindowLayoutHandler:
         self._drag_preview_plan = None
         self._drag_preview_rects = None
         self._drag_session_rects = None
+        self._drag_session_zooms = None
         self._drag_session_layers = None
 
     # ------------------------------------------------------------------
@@ -1412,6 +1648,7 @@ class WindowLayoutHandler:
         gap: int | None = None,
         padding: int | None = None,
         avoid_task_panel: bool | None = None,
+        focus_zoom_enabled: bool | None = None,
         relayout: bool = True,
     ) -> None:
         if gap is not None:
@@ -1420,5 +1657,7 @@ class WindowLayoutHandler:
             self.padding = max(0, int(padding))
         if avoid_task_panel is not None:
             self.avoid_task_panel = bool(avoid_task_panel)
+        if focus_zoom_enabled is not None:
+            self.focus_zoom_enabled = bool(focus_zoom_enabled)
         if relayout and self.enabled:
             self.arrange_windows()
