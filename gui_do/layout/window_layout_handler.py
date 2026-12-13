@@ -1,3 +1,35 @@
+"""Window tiling for the ui framework.
+
+Layout model
+------------
+* **One grid, no overlap.** Windows are packed into rows (new row when the next
+  window does not fit the work area width); rows stack with ``gap`` and never
+  overlap. The grid is centred vertically when it fits and top-aligned when it
+  does not.
+* **Zoom to fit.** Windows keep their *natural* (design) sizes for packing; the
+  whole grid is then uniformly scaled by one factor so it fits the work area
+  (``last_zoom``). The scale is applied through the graphics pipeline, so window
+  contents and chrome scale with the boxes.
+* **Overflow.** A grid taller than the work area top-aligns and extends below it;
+  ``last_overflow`` reports the excess so the application can scroll or zoom
+  instead of the layout silently overlapping rows.
+* **Workspaces.** Only when a fitted collection would zoom below ``min_zoom``
+  (0.35) are rows split into workspaces. Each workspace is an independent grid;
+  one is current, and windows outside it are marked ``_workspace_hidden`` so the
+  scene neither draws nor hit-tests them. A window that becomes visible joins the
+  *current* workspace.
+* **Ordering.** The packing order is the scene order. Lowering a window moves it
+  to the front of that order; dropping resolves an insertion anchor and splices
+  the dragged window into the existing order, so peers keep their relative order.
+* **Spaces.** Screen space is what the OS, pointer capture and cursor use; window
+  space is the natural coordinates a window lays out in. Every conversion goes
+  through ``app/view_transform.py`` (``ViewTransform``); nothing else may apply a
+  zoom by hand.
+
+Animation: drags/drops use ``WINDOW_TILING_ANIMATION_DURATION_SECONDS``; open and
+close re-solves use the shorter visibility duration.
+"""
+
 from __future__ import annotations
 
 import contextlib
@@ -87,7 +119,7 @@ class WindowLayoutHandler:
         self.last_zoom: float = 1.0
         # Zoom-to-fit shrinks the whole grid; it scales window *boxes* only, so
         # contents keep their pixel metrics. Off by default until render-space
-        # zoom lands (plans/window-layout-handler/12-subplan-render-zoom.md);
+        # zoom lands. Overflow is handled by workspaces instead.
         # overflow is handled by workspaces instead.
         self.zoom_to_fit: bool = True
         # Below this scale the set paginates into workspaces instead of shrinking
