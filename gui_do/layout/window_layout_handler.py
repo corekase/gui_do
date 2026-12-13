@@ -76,6 +76,21 @@ class WindowLayoutHandler:
         self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
+        # Pixels by which the single row grid exceeds the work area (0 when it
+        # fits). The layout never overlaps rows; the app can scroll/zoom the
+        # overflow instead.
+        self.last_overflow: int = 0
+        # Uniform zoom factor applied to the whole visible set (1.0 = natural).
+        self.last_scale: float = 1.0
+        # Zoom-to-fit shrinks the whole grid; it scales window *boxes* only, so
+        # contents keep their pixel metrics. Off by default until render-space
+        # zoom lands (plans/window-layout-handler/12-subplan-render-zoom.md);
+        # overflow is handled by workspaces instead.
+        self.zoom_to_fit: bool = True
+        # Workspaces: fitted row groups when one grid would zoom too small.
+        self.current_workspace: int = 0
+        self.last_workspace_count: int = 1
+        self._workspace_of: dict[object, int] = {}
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -333,8 +348,46 @@ class WindowLayoutHandler:
 
     @staticmethod
     def _full_window_rect(window: object) -> Rect:
+        """On-screen geometry: render zoom applied, natural rect untouched."""
+        display = getattr(window, "display_rect", None)
+        if isinstance(display, Rect):
+            return Rect(display)
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
+        zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+        if abs(zoom - 1.0) > 1e-6:
+            return Rect(
+                int(rect.x),
+                int(rect.y),
+                max(1, round(int(rect.width) * zoom)),
+                max(1, round(int(rect.height) * zoom)),
+            )
         return Rect(rect.x, rect.y, rect.width, rect.height)
+
+    def _natural_size(self, window: object) -> tuple[int, int]:
+        """The window's unscaled size: packing never sees the zoomed rect."""
+        natural = getattr(window, "_window_layout_natural_size", None)
+        if natural is None:
+            rect = self._full_window_rect(window)
+            natural = (max(1, int(rect.width)), max(1, int(rect.height)))
+            window._window_layout_natural_size = natural
+        return int(natural[0]), int(natural[1])
+
+    def _natural_rect(self, window: object) -> Rect:
+        """Live position with the window's natural (unzoomed) size."""
+        rect = self._full_window_rect(window)
+        width, height = self._natural_size(window)
+        return Rect(int(rect.x), int(rect.y), width, height)
+
+    @staticmethod
+    def _set_window_zoom(window: object, zoom: float) -> None:
+        """Set the render zoom; the window keeps its natural size and contents."""
+        current = float(getattr(window, "zoom", 1.0) or 1.0)
+        if abs(current - float(zoom)) < 1e-6:
+            return
+        window.zoom = float(zoom)
+        invalidate = getattr(window, "invalidate", None)
+        if callable(invalidate):
+            invalidate()
 
     @staticmethod
     def _layout_reference_rect(window: object) -> Rect:
@@ -454,7 +507,16 @@ class WindowLayoutHandler:
         force_row_before: set[object] | None = None,
     ) -> Layout:
         """Pack and position ``order``; the only entry point to the solver."""
-        return solve(order, rects, work, int(self.gap), force_row_before)
+        return solve(
+            order,
+            rects,
+            work,
+            int(self.gap),
+            force_row_before,
+            workspace_index=int(self.current_workspace),
+            min_scale=0.5 if self.zoom_to_fit else 1.0,
+            membership=self._workspace_membership(order),
+        )
 
     # ------------------------------------------------------------------
     # Z-order normalization (deeper pages render behind nearer pages)
@@ -530,15 +592,30 @@ class WindowLayoutHandler:
         immediate: bool,
         immediate_windows: Iterable[object] | None = None,
         skip_windows: set[object] | None = None,
+        clamp: bool = False,
+        zoom: float | None = None,
     ) -> None:
-        """Clamp, commit and move every window to its solved target."""
+        """Commit and move every window to its solved target.
+
+        Layout targets are applied verbatim (``clamp=False``): a single row grid
+        may legitimately extend beyond the work area, and clamping an overflowing
+        row would push it on top of the rows above. Only drag-end positions are
+        clamped (`_clamp_window_drag_target` on the parent).
+        """
         duration = 0.0 if immediate else WINDOW_TILING_ANIMATION_DURATION_SECONDS
         immediate_set = set(immediate_windows or ())
         skip = skip_windows or set()
         for window, (target_x, target_y) in placements.items():
             if window in skip:
                 continue
-            clamped_x, clamped_y = self._clamp_target(window, int(target_x), int(target_y), snapshot)
+            if clamp:
+                clamped_x, clamped_y = self._clamp_target(
+                    window, int(target_x), int(target_y), snapshot
+                )
+            else:
+                clamped_x, clamped_y = (int(target_x), int(target_y))
+            if zoom is not None:
+                self._set_window_zoom(window, float(zoom))
             self._set_window_tiling_target(window, clamped_x, clamped_y)
             current = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             if duration <= 0.0 or window in immediate_set:
@@ -629,6 +706,16 @@ class WindowLayoutHandler:
             # there is nothing to compare against: one solve.
             layout = self._solve(windows, rects, work)
 
+        self.last_overflow = int(layout.overflow)
+        self.last_scale = float(layout.scale)
+        self.last_workspace_count = int(layout.workspace_count)
+        self._workspace_of = dict(layout.workspace_of)
+        for placed, workspace in layout.workspace_of.items():
+            placed._window_workspace = int(workspace)
+        self.current_workspace = min(
+            int(self.current_workspace), max(0, int(self.last_workspace_count) - 1)
+        )
+        self._sync_workspace_hidden()
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted | newly_shown)
         self._apply_placements(
             layout.placements,
@@ -636,18 +723,54 @@ class WindowLayoutHandler:
             immediate=bool(immediate),
             immediate_windows=immediate_windows,
             skip_windows=skipped,
+            zoom=layout.scale if self.zoom_to_fit else None,
         )
 
-    def move_window_to_back(self, window: object, *, immediate: bool = False) -> None:
-        """Send a window to the back: first in the layout order (page 0).
+    def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
+        """Persisted workspace of each window (missing = never assigned)."""
+        membership: dict[object, int] = {}
+        for window in windows:
+            workspace = getattr(window, "_window_workspace", None)
+            if workspace is not None:
+                membership[window] = int(workspace)
+        return membership
 
-        "Lowered" is a position in the single order, not separate state: the
-        window goes to the front of the scene order, which is the packing order,
-        so it lands on the back page and stays there until it is raised.
+    def _sync_workspace_hidden(self) -> None:
+        """Suppress rendering of windows outside the current workspace.
+
+        ``window.visible`` stays user intent; the tiler marks non-current
+        workspaces with ``_workspace_hidden`` so the scene neither draws nor
+        hit-tests them.
         """
-        if window is None:
-            return
-        self.arrange_windows(force=True, demoted_windows=(window,), immediate=immediate)
+        multi = int(self.last_workspace_count) > 1
+        current = int(self.current_workspace)
+        for window in self._scene_snapshot().windows:
+            hidden = multi and self.workspace_of(window) != current
+            if bool(getattr(window, "_workspace_hidden", False)) == hidden:
+                continue
+            window._workspace_hidden = hidden
+            invalidate = getattr(window, "invalidate", None)
+            if callable(invalidate):
+                invalidate()
+
+    def workspace_of(self, window: object) -> int:
+        """Index of the window's workspace (persisted across solves)."""
+        workspace = self._workspace_of.get(window)
+        if workspace is None:
+            workspace = getattr(window, "_window_workspace", 0)
+        return int(workspace or 0)
+
+    def set_workspace(self, index: int, *, immediate: bool = False) -> None:
+        """Select the workspace to lay out (clamped to the available ones)."""
+        self.current_workspace = max(0, min(int(index), max(0, self.last_workspace_count - 1)))
+        if self.enabled:
+            self.arrange_windows(force=True, immediate=immediate)
+        else:
+            self._sync_workspace_hidden()
+
+    def reset_workspace(self) -> None:
+        """Return to the first workspace (used when the window set changes)."""
+        self.current_workspace = 0
 
     def _placement_rects(
         self, windows: list[object], skipped: set[object]
@@ -660,11 +783,11 @@ class WindowLayoutHandler:
         """
         rects: dict[object, Rect] = {}
         for window in windows:
-            rect = self._full_window_rect(window)
+            rect = self._natural_rect(window)
             if window in skipped:
                 stable = getattr(window, "_window_tiling_target_rect", None)
                 if isinstance(stable, Rect):
-                    rect = Rect(stable)
+                    rect = Rect(stable.x, stable.y, rect.width, rect.height)
             rects[window] = rect
         return rects
 
@@ -672,8 +795,10 @@ class WindowLayoutHandler:
         """Absolute rect of every placement, sized from the window itself."""
         rects: dict[object, Rect] = {}
         for window, (x, y) in layout.placements.items():
-            size = self._full_window_rect(window)
-            rects[window] = Rect(int(x), int(y), int(size.width), int(size.height))
+            size = layout.sizes.get(window)
+            if size is None:
+                size = self._natural_size(window)
+            rects[window] = Rect(int(x), int(y), int(size[0]), int(size[1]))
         return rects
 
     def _layout_has_illegal_overlap(self, layout: Layout, work: Rect) -> bool:
@@ -774,43 +899,68 @@ class WindowLayoutHandler:
         # Rows whose vertical band contains the drop point.
         containing = [band for band in bands if band.top <= drop_y <= band.bottom]
         if containing:
-            # Prefer the frontmost row (what the user sees on top), so a large
-            # backdrop window behind a foreground row never steals the drop.
-            target = max(containing, key=lambda band: band.z_rank)
+            # Prefer a row whose horizontal span actually covers the drop point
+            # (dropping left of a centred row lands on the window behind it, not
+            # inside the row), then the frontmost of those rows.
+            spanning = [
+                band
+                for band in containing
+                if min(int(layout_rects[w].left) for w in band.row)
+                <= drop_x
+                <= max(int(layout_rects[w].right) for w in band.row)
+            ]
+            target = max(spanning or containing, key=lambda band: band.z_rank)
             index = target.start_index
             for window in target.row:
                 if drop_x <= int(layout_rects[window].centerx):
                     break
                 index += 1
-            order = reading_order[:index] + [moving_window] + reading_order[index:]
-            # Joining an existing row: no forced break.
-            return order, set()
-
-        # The drop is in empty vertical space -> create a NEW row above, below,
-        # or between existing rows. Find the row position by comparing the drop
-        # against each row's vertical center line.
-        insert_row_pos = 0
-        for band in bands:
-            center = (band.top + band.bottom) / 2.0
-            if drop_y > center:
-                insert_row_pos += 1
-            else:
-                break
-
-        if insert_row_pos <= 0:
-            index = 0
-        elif insert_row_pos >= len(bands):
-            index = len(reading_order)
+            # Inserting at the row's left edge means "left of this row": the
+            # dragged window starts the row and the row's windows follow it in
+            # the same shelf. Landing inside the row just joins it.
+            force: set[object] = set()
+            if index == target.start_index:
+                force.add(moving_window)
         else:
-            index = bands[insert_row_pos].start_index
+            # The drop is in empty vertical space -> create a NEW row above,
+            # below, or between existing rows. Find the row position by
+            # comparing the drop against each row's vertical center line.
+            insert_row_pos = 0
+            for band in bands:
+                center = (band.top + band.bottom) / 2.0
+                if drop_y > center:
+                    insert_row_pos += 1
+                else:
+                    break
 
-        order = reading_order[:index] + [moving_window] + reading_order[index:]
-        force: set[object] = {moving_window}
-        # Force the following window (head of the next row) to break too, so the
-        # new row stays isolated instead of absorbing the moving window.
-        if index < len(reading_order):
-            force.add(reading_order[index])
-        return order, force
+            if insert_row_pos <= 0:
+                index = 0
+            elif insert_row_pos >= len(bands):
+                index = len(reading_order)
+            else:
+                index = bands[insert_row_pos].start_index
+
+            force = {moving_window}
+            # Force the following window (head of the next row) to break too, so
+            # the new row stays isolated instead of absorbing the moving window.
+            if index < len(reading_order):
+                force.add(reading_order[index])
+
+        # Splice the moving window into the *existing* order of the other
+        # windows, immediately before the anchor slot. The others keep their
+        # relative order, so a drop never re-layers windows it did not touch
+        # (a lowered window stays behind), while the moving window still lands
+        # in the row/slot the drop resolved to (row members are contiguous in
+        # the order, because the order is the flattened row layout).
+        anchor = reading_order[index] if index < len(reading_order) else None
+        z_order: list[object] = []
+        for window in other_windows:
+            if window is anchor:
+                z_order.append(moving_window)
+            z_order.append(window)
+        if moving_window not in z_order:
+            z_order.append(moving_window)
+        return z_order, force
 
     def _drop_z_rank(self, scene_snapshot: _SceneSnapshot | None) -> dict[object, int]:
         """Map each scene window to its z-order rank (higher = drawn in front)."""
@@ -894,7 +1044,7 @@ class WindowLayoutHandler:
         # A drop on the window's own slot is a no-op: restore the committed
         # layout captured at drag start instead of re-inserting the window into
         # a peer row (a tiny drag must not re-tile the scene).
-        if self._drag_session_rects is not None and self._drop_on_own_slot(window, point):
+        if self._drag_session_rects is not None and self._drop_on_own_slot(window, drop_point):
             self._restore_drag_session(window, snapshot, immediate, demote=demoted, promote=promoted)
             return
 
@@ -903,31 +1053,36 @@ class WindowLayoutHandler:
         # after it must start a new page, or it would land on a lower shelf of
         # the pinned page and cover a peer.
         layout = self._solve(order, rects, work, forced)
-        # A top/bottom edge drop that lands the window on its own page (a tall
-        # window cannot share the edge row) joins that row instead -- the same
-        # order without the forced break. A deliberate gap drop between rows
-        # keeps its own row (not an edge point).
-        edge_isolated = (
-            window in forced
-            and self._is_edge_drop(point, work)
-            and window in isolated_windows(layout.page_layers)
-        )
-        if edge_isolated:
-            joined = self._solve(order, rects, work)
-            if self._is_acceptable(joined, window, work):
-                layout = joined
-            if window in isolated_windows(layout.page_layers):
-                # Still alone? prefer a canonical order that groups it.
-                clean = self._first_acceptable_clean(windows, window, rects, work)
-                if clean is not None and window not in isolated_windows(clean.page_layers):
-                    layout = clean
         if not self._is_acceptable(layout, window, work):
             clean = self._first_acceptable_clean(windows, window, rects, work)
             if clean is not None:
                 layout = clean
 
+        self.last_overflow = int(layout.overflow)
+        self.last_scale = float(layout.scale)
+        self.last_workspace_count = int(layout.workspace_count)
+        self._workspace_of = dict(layout.workspace_of)
+        for placed, workspace in layout.workspace_of.items():
+            placed._window_workspace = int(workspace)
+        self.current_workspace = min(
+            int(self.current_workspace), max(0, int(self.last_workspace_count) - 1)
+        )
+        self._sync_workspace_hidden()
         self._apply_layer_z_order(layout.page_layers, demote=demoted, promote=promoted)
-        self._apply_placements(layout.placements, snapshot, immediate=bool(immediate))
+        if self._placements_are_current(layout.placements):
+            # Dropping a window where it already is changes nothing: refresh the
+            # committed targets but do not restart tweens (idempotence).
+            for placed in layout.placements:
+                rect = getattr(placed, "rect", None)
+                if rect is not None:
+                    self._set_window_tiling_target(placed, int(rect.x), int(rect.y))
+        else:
+            self._apply_placements(
+                layout.placements,
+                snapshot,
+                immediate=bool(immediate),
+                zoom=layout.scale if self.zoom_to_fit else None,
+            )
         self.reset_drag_preview()
 
     def _drop_rects(self, windows: list[object], dragged: object) -> dict[object, Rect]:
@@ -940,7 +1095,7 @@ class WindowLayoutHandler:
         rects: dict[object, Rect] = {}
         for window in windows:
             if window is dragged:
-                rects[window] = self._full_window_rect(window)
+                rects[window] = self._natural_rect(window)
                 continue
             committed = None
             if self._drag_session_rects is not None:
@@ -963,21 +1118,17 @@ class WindowLayoutHandler:
     def _clean_candidate_orders(
         self, windows: list[object], dragged: object
     ) -> list[list[object]]:
-        """Distinct deterministic packing orders to try as clean layouts."""
+        """Distinct deterministic packing orders to try as clean layouts.
+
+        Every candidate keeps the *existing* relative order of the other windows
+        and only moves the dragged window to a different slot, so a clean
+        fallback can never re-layer a window the drop did not touch.
+        """
         others = [window for window in windows if window is not dragged]
         orders: list[list[object]] = [list(windows)]
         orders.extend(
             others[:index] + [dragged] + others[index:] for index in range(len(others) + 1)
         )
-        by_area = sorted(
-            windows,
-            key=lambda window: (
-                self._full_window_rect(window).width * self._full_window_rect(window).height
-            ),
-            reverse=True,
-        )
-        orders.append(by_area)
-        orders.append(list(reversed(by_area)))
 
         unique: list[list[object]] = []
         seen: set[tuple[int, ...]] = set()
@@ -1056,9 +1207,15 @@ class WindowLayoutHandler:
         if latched and plan == self._drag_preview_plan:
             return
 
-        rects = {item: self._full_window_rect(item) for item in windows}
+        rects = {item: self._natural_rect(item) for item in windows}
         layout = self._solve(order, rects, work, forced)
-        self._apply_placements(layout.placements, snapshot, immediate=False, skip_windows={window})
+        self._apply_placements(
+            layout.placements,
+            snapshot,
+            immediate=False,
+            skip_windows={window},
+            zoom=layout.scale if self.zoom_to_fit else None,
+        )
         self._drag_preview_window = window
         self._drag_preview_plan = plan
         self._drag_preview_rects = {
@@ -1072,22 +1229,29 @@ class WindowLayoutHandler:
         rects: dict[object, Rect] = {}
         for window in windows:
             target = getattr(window, "_window_tiling_target_rect", None)
+            width, height = self._natural_size(window)
             rects[window] = (
-                Rect(target) if isinstance(target, Rect) else self._layout_reference_rect(window)
+                Rect(int(target.x), int(target.y), width, height)
+                if isinstance(target, Rect)
+                else self._natural_rect(window)
             )
         self._drag_session_rects = rects
         self._drag_session_layers = [list(page) for page in (self._last_solve_layers or [])]
 
     @staticmethod
-    def _is_edge_drop(point: tuple[int, int], work: Rect, *, zone: int = 20) -> bool:
-        """True when a drop point sits on a work-area edge."""
-        x, y = int(point[0]), int(point[1])
-        return (
-            x <= int(work.left) + zone
-            or x >= int(work.right) - zone
-            or y <= int(work.top) + zone
-            or y >= int(work.bottom) - zone
-        )
+    def _placements_are_current(placements: dict) -> bool:
+        """True when every solved placement already matches the live position.
+
+        A one-pixel tolerance absorbs rounding jitter from zoom scaling, so a
+        repeated drop cannot nudge the layout by a pixel.
+        """
+        for window, (x, y) in placements.items():
+            rect = getattr(window, "rect", None)
+            if rect is None:
+                return False
+            if abs(int(rect.x) - int(x)) > 1 or abs(int(rect.y) - int(y)) > 1:
+                return False
+        return True
 
     @staticmethod
     def _drop_on_own_slot(window: object, point: tuple[int, int]) -> bool:
@@ -1142,7 +1306,7 @@ class WindowLayoutHandler:
         rects: dict[object, Rect] = {}
         for window in windows:
             if window is dragged:
-                rects[window] = self._full_window_rect(window)
+                rects[window] = self._natural_rect(window)
                 continue
             committed = self._drag_session_rects.get(window) if self._drag_session_rects else None
             rects[window] = (

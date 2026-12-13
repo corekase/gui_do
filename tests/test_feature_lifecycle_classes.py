@@ -679,28 +679,6 @@ class TestFeatureWindowPresentationModelRaise(unittest.TestCase):
         self.assertEqual(1, len(app.calls))
         self.assertEqual((raised_window,), app.calls[0]["raised_windows"])
 
-    def test_set_visible_hidden_window_lowers_before_hide_relayout(self):
-        app = _StubAppForRaiseRelayout()
-
-        hidden_window = _StubWindowNode("hidden_window", visible=True)
-        other_window = _StubWindowNode("other_window", visible=True)
-        parent = _StubRaiseParent([other_window, hidden_window])
-        hidden_window.parent = parent
-        other_window.parent = parent
-
-        host = _StubHostForPresentation(app, "life_feature", _StubWindowFeature(hidden_window))
-        model = FeatureWindowPresentationModel(host, tile_windows=app.tile_windows)
-        model.register_feature_window("life", feature_attribute_name="life_feature")
-
-        model.set_visible("life", False)
-
-        self.assertFalse(hidden_window.visible)
-        self.assertIs(parent.children[0], hidden_window)
-        self.assertEqual([{"window": hidden_window, "relayout": False}], app.lower_calls)
-        self.assertEqual(1, len(app.calls))
-        self.assertTrue(app.calls[0]["as_visibility_event"])
-        self.assertTrue(app.calls[0]["force"])
-
     def test_task_panel_toggle_open_does_not_relayout_when_tiling_disabled(self):
         app = _StubAppForToggleOpenWithTilingDisabled()
         window = _StubWindowNode("life_window", visible=False)

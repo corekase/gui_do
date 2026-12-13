@@ -119,12 +119,10 @@ class TestSceneRootSpec(unittest.TestCase):
 class TestWindowTitlebarControlsSpec(unittest.TestCase):
     def test_defaults_opt_in(self):
         spec = WindowTitlebarControlsSpec()
-        self.assertTrue(spec.include_window_lower_button)
         self.assertTrue(spec.include_window_hide_image_button)
 
     def test_partial_override_defaults_missing_values_to_true(self):
         spec = WindowTitlebarControlsSpec(include_window_hide_image_button=False)
-        self.assertTrue(spec.include_window_lower_button)
         self.assertFalse(spec.include_window_hide_image_button)
 
 

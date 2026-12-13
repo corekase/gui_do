@@ -83,25 +83,6 @@ class TestGuiApplicationWheelPointerSync(unittest.TestCase):
         self.assertEqual(1, len(observed_orders))
         self.assertIs(first, observed_orders[0][-1])
 
-    def test_lower_window_reorders_parent_before_relayout(self):
-        app = GuiApplication(pygame.Surface((320, 240)))
-        app.set_window_tiling_enabled(True, relayout=False)
-        first = WindowControl("first", (100, 80), "First")
-        second = WindowControl("second", (100, 80), "Second")
-        app.scene.add(first)
-        app.scene.add(second)
-
-        observed_orders = []
-
-        def _lower(*_args, **_kwargs):
-            observed_orders.append(list(app.scene.nodes))
-
-        with patch.object(app.window_tiling, "move_window_to_back", side_effect=_lower):
-            self.assertTrue(app.lower_window(second))
-
-        self.assertEqual(1, len(observed_orders))
-        self.assertIs(second, observed_orders[0][0])
-
     def test_raise_window_reorders_generic_parent_children_without_helper(self):
         app = GuiApplication(pygame.Surface((320, 240)))
 
@@ -134,40 +115,6 @@ class TestGuiApplicationWheelPointerSync(unittest.TestCase):
         self.assertTrue(app.raise_window(first, relayout=False))
 
         self.assertEqual((second, first), app.window_tiling.visible_windows_snapshot())
-
-    def test_lower_window_updates_layout_registration_order_immediately(self):
-        app = GuiApplication(pygame.Surface((320, 240)))
-        first = WindowControl("first", (100, 80), "First")
-        second = WindowControl("second", (100, 80), "Second")
-        app.scene.add(first)
-        app.scene.add(second)
-
-        self.assertEqual((first, second), app.window_tiling.visible_windows_snapshot())
-
-        self.assertTrue(app.lower_window(second, relayout=False))
-
-        self.assertEqual((second, first), app.window_tiling.visible_windows_snapshot())
-
-    def test_raise_and_lower_relayout_use_explicit_z_intent_hints(self):
-        app = GuiApplication(pygame.Surface((320, 240)))
-        app.set_window_tiling_enabled(True, relayout=False)
-        first = WindowControl("first", (100, 80), "First")
-        second = WindowControl("second", (100, 80), "Second")
-        app.scene.add(first)
-        app.scene.add(second)
-
-        with (
-            patch.object(app.window_tiling, "arrange_windows") as arrange_mock,
-            patch.object(app.window_tiling, "move_window_to_back") as lower_mock,
-        ):
-            self.assertTrue(app.raise_window(first))
-            self.assertTrue(app.lower_window(second))
-
-        self.assertEqual(1, arrange_mock.call_count)
-        self.assertEqual(1, lower_mock.call_count)
-        first_kwargs = arrange_mock.call_args_list[0].kwargs
-        self.assertEqual({"raised_windows": (first,), "force": True}, first_kwargs)
-        self.assertEqual(((second,), {}), lower_mock.call_args)
 
     def test_layout_registration_tracks_live_scene_graph_order(self):
         app = GuiApplication(pygame.Surface((320, 240)))

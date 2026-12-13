@@ -696,18 +696,3 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
         self.assertEqual([window], presentation.calls)
         self.assertFalse(window.visible)
 
-    def test_command_palette_builtin_window_toggle_demotes_before_hide_relayout(self):
-        app = _StubApp()
-        window = _StubWindow()
-        window.visible = True
-        manager = CommandPaletteManager(_OverlayStub())
-
-        manager._toggle_builtin_window(app, window)
-
-        self.assertFalse(window.visible)
-        self.assertEqual([{"window": window, "relayout": False}], app.lower_calls)
-        self.assertEqual(1, len(app.tile_windows_calls))
-
-
-if __name__ == "__main__":
-    unittest.main()

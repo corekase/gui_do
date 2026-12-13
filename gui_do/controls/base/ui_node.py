@@ -286,41 +286,88 @@ class UiNode:
     def _dispatch_child_event(child: "UiNode", event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         return bool(child.handle_routed_event(event, app, theme=theme))
 
-    def _dispatch_children(self, event: GuiEvent, app: "GuiApplication", *, reverse: bool, theme=None) -> bool:
+    def _dispatch_children(
+        self, event: GuiEvent, app: "GuiApplication", *, reverse: bool, theme=None
+    ) -> bool:
         children = self.children
+        has_point = isinstance(getattr(event, "pos", None), tuple) and len(event.pos) == 2
 
-        # Get the focused node to prioritize event handling for focused controls
-        # that may draw outside their rect. The focused control is handled first so
-        # it gets first chance at events in its overdrawn area.
+        # Keyboard/abstract events prioritise the focused child. Pointer events are
+        # routed by where they land: a focused control used to swallow every press
+        # in its container, which made overlaid scrollbars unreachable.
         focused_child = None
-        if hasattr(app, 'focus') and app.focus is not None:
+        if not has_point and hasattr(app, "focus") and app.focus is not None:
             focused_node = app.focus.focused_node
             if focused_node is not None and focused_node.parent is self:
                 focused_child = focused_node
 
-        # If there's a focused child, handle it first for event priority
         if focused_child is not None and focused_child.visible and focused_child.enabled:
             if self._dispatch_child_event(focused_child, event, app, theme=theme):
                 return True
             if event.propagation_stopped:
                 return True
 
-        # Then dispatch to remaining children in normal order
-        # Reverse dispatch iterates children in reverse without copying:
-        # reversed() on a list returns a list_reverseiterator with no allocation.
-        # Forward dispatch iterates the live list (capture-phase handlers rarely mutate children).
+        if has_point:
+            point = (int(event.pos[0]), int(event.pos[1]))
+            under_pointer = [
+                child
+                for child in children
+                if child is not focused_child
+                and child.visible
+                and child.enabled
+                and getattr(child, "rect", None) is not None
+                and child.rect.collidepoint(point)
+            ]
+            for child in reversed(under_pointer):
+                if self._dispatch_child_event(child, event, app, theme=theme):
+                    return self._log_consumed(child, event)
+                if event.propagation_stopped:
+                    return True
+            remaining = [
+                child
+                for child in children
+                if child is not focused_child and child not in under_pointer
+            ]
+            order = reversed(remaining) if reverse else remaining
+            for child in order:
+                if not (child.visible and child.enabled):
+                    continue
+                if self._dispatch_child_event(child, event, app, theme=theme):
+                    return self._log_consumed(child, event)
+                if event.propagation_stopped:
+                    return True
+            return False
+
         iterable = reversed(children) if reverse else children
         for child in iterable:
-            # Skip the focused child since we already handled it
             if child is focused_child:
                 continue
             if not (child.visible and child.enabled):
                 continue
             if self._dispatch_child_event(child, event, app, theme=theme):
-                return True
+                return self._log_consumed(child, event)
             if event.propagation_stopped:
                 return True
         return False
+
+    def _log_consumed(self, child: "UiNode", event: GuiEvent) -> bool:
+        try:
+            from ...app.pointer_trace import pexlog
+
+            if event.is_mouse_down(1):
+                pexlog(
+                    "child.consumed",
+                    getattr(self, "control_id", "?"),
+                    "by",
+                    getattr(child, "control_id", "?"),
+                    "pos",
+                    event.pos,
+                    "child_rect",
+                    tuple(getattr(child, "rect", None) or (0, 0, 0, 0)),
+                )
+        except Exception:
+            pass
+        return True
 
     def dispose(self) -> None:
         self._disposed = True

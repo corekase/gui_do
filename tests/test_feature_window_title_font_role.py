@@ -83,7 +83,6 @@ class TestFeatureWindowTitleFontRole(unittest.TestCase):
 
         self.assertEqual(
             {
-                "include_window_lower_button": True,
                 "include_window_hide_image_button": False,
                 "menus_enabled": True,
             },

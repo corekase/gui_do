@@ -113,7 +113,9 @@ class RangeSliderControl(_FocusActivatableControlBase):
             else:
                 self._dragging = 2
             self._drag_to(px)
-            app.pointer_capture.begin(self.control_id, self.rect)
+            screen_rect = getattr(app, "screen_rect_for_control", None)
+            lock_rect = screen_rect(self, tuple(self.rect)) if callable(screen_rect) else self.rect
+            app.pointer_capture.begin(self.control_id, pygame.Rect(lock_rect) if isinstance(lock_rect, tuple) else lock_rect)
             return True
 
         if event.kind == EventType.MOUSE_MOTION and self._dragging:

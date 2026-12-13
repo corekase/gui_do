@@ -102,3 +102,83 @@ This is a user-facing drop rule; it never touches ordering state.
   higher window (lowered window stays on the back page), repeated drop at the same point (idempotent),
   spatial drops left/right/top/bottom (order differs per side as expected), hide/show.
 
+## Follow-up: drop ordering root cause (fixed)
+
+`_insertion_plan_for_drop` had **two** return paths. The empty-space branch was spliced into the
+existing order, but the *containing-row* branch (dropping onto a row) still returned the spatial
+**reading order**, which re-sorted every peer. Dropping a window therefore re-layered a lowered window
+(mandelbrot) back to the front. Both branches now splice the dragged window into the *existing* order
+at the resolved anchor; peers keep their relative z. Verified: lower mandelbrot → drag the non-menu
+window again → `z [mandelbrot, systems, life, non_menu]` is unchanged (mandelbrot stays behind), and
+the clean-candidate list was reduced to orders that only move the dragged window (the area-sorted
+orders that could re-layer peers were removed).
+
+## Executed: option (a) — single non-overlapping row grid
+
+**Model:** one grid of rows per work area. Rows wrap by width and stack with `gap`; there are **no
+pages** and rows never overlap. When the grid is taller than the work area it is **top-aligned** and
+the overflow is reported (`WindowLayoutHandler.last_overflow`, pixels); the app can scroll or
+zoom-to-fit instead of the layout silently layering windows.
+
+**Changes:**
+- `pack_pages` no longer starts a page on height overflow (rows only); `position_pages` top-aligns an
+  overflowing grid. `Layout.overflow` and `handler.last_overflow` report the excess.
+- `_last_solve_layers` is one page (the grid) — page membership can no longer be non-contiguous in z.
+- `_apply_placements` applies solved targets verbatim (`clamp=False`); clamping an overflowing row
+  would push it on top of the rows above. Only the centred single-window fallback still clamps.
+- Drop hit-testing: a containing row must also contain the drop point **horizontally**; inserting at a
+  row's left edge starts that row (forced shelf break at the dragged window), so "drop left of systems"
+  lands immediately left of it. Both insertion-plan branches splice the dragged window into the
+  *existing* order at the anchor, so a drop never re-layers peers.
+- Removed: page breaks, edge-isolation/pin logic and their helpers.
+
+**Verified:** full suite **4,801 tests OK**; ruff clean.
+
+```
+open all four      one grid, top-aligned, life/mandel below the fold, overflow > 0, no overlaps
+lower mandelbrot   mandelbrot first in the grid and in z, no overlaps
+raise mandelbrot   original grid restored
+lower → drag peer  lowered window stays behind (z unchanged), no overlaps
+drop non-menu left of systems (mandel lowered)   non_menu x=103, y=729 — left of systems, no overlaps
+```
+
+**Idempotence (implemented):** a repeated identical drag is a no-op. Two guarantees, both pinned:
+`_drop_on_own_slot` (raw pointer inside the window's committed slot) restores the drag session
+without solving, and a drop whose solved placements already match the live positions refreshes
+`_window_tiling_target_rect` but applies no placement, so no tween is cancelled or restarted
+(`_placements_are_current`). Verified in the demo: two identical titlebar drags to the same screen
+point produce byte-identical pages/rects with nothing animating. Note that dropping at the same
+*absolute* point while the window sits elsewhere is a genuinely different gesture (e.g. a point above
+every row requests a new top row), so it legitimately produces a different — still non-overlapping —
+grid. Tests: `tests/test_window_layout_nudge_and_lower.py::TestDropIdempotence`.
+
+**Reported:** with mandelbrot lowered, the non-menu window could not be dropped to the left of the
+systems window.
+
+**Diagnosis (two parts):**
+1. *Independent bug (fixed):* the containing-row test used the vertical band only, then picked the
+   frontmost row. A point left of a centred foreground row (but inside the backdrop's span) resolved
+   into the foreground row and inserted there, so the window never landed left of `systems`. Rows must
+   also contain the drop point horizontally; among spanning rows the frontmost wins. Verified: with no
+   window lowered, dropping at the systems left edge now yields `non_menu x=103` immediately left of
+   `systems` (no overlap).
+2. *Model limit (the open design question):* with `mandelbrot` lowered, the lowered window owns the
+   back page and that page still has free height. The dropped window is spliced immediately before
+   `systems` in the order, so the packer fills the back page's free shelf instead of joining
+   `systems`' page — it cannot be both behind (order) and on `systems`' page (geometry). Forcing a page
+   break at the drop would restore "left of systems" but re-introduces the overlap / "doesn't move"
+   symptoms in other configurations. This is exactly the (a) single grid with off-screen overflow vs
+   (b) layered pages choice; it needs the answer before further rules are added.
+
+
+With content taller than the work area (889 + 16 + 681 > 1014), the model must choose between:
+(a) one page with rows overflowing off-screen (no overlap, some windows invisible), or
+(b) layered pages (all visible, pages overlap by design).
+
+Within (b), a drop onto the page behind a page-filling window can land on a lower shelf of that page
+and geometrically overlap a window on another page; forbidding it makes the drop fall back to another
+page (the window "doesn't go where dropped"). Both outcomes have been reported as errors at different
+times, so no page-break/pin rule can satisfy both. A true non-overlapping spatial grid requires (a) or
+window resizing, which the module contract forbids.
+
+

@@ -195,6 +195,15 @@ def _make_handler(nodes, *, tweens=None, surface=SCREEN_SIZE, enabled=True):
     return handler, app, scene
 
 
+def _on_screen(window) -> Rect:
+    """On-screen rect: fakes are zoomed from their natural rect."""
+    zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+    rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
+    if abs(zoom - 1.0) < 1e-6:
+        return rect
+    return Rect(rect.x, rect.y, max(1, round(rect.width * zoom)), max(1, round(rect.height * zoom)))
+
+
 class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
     # ------------------------------------------------------------------
     # Helpers
@@ -207,8 +216,8 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         for i in range(len(windows)):
             for j in range(i + 1, len(windows)):
                 self.assertFalse(
-                    self._rects_overlap(windows[i].rect, windows[j].rect),
-                    msg=f"windows {i} and {j} overlap: {windows[i].rect} {windows[j].rect}",
+                    self._rects_overlap(_on_screen(windows[i]), _on_screen(windows[j])),
+                    msg=f"windows {i} and {j} overlap: {_on_screen(windows[i])} {_on_screen(windows[j])}",
                 )
 
     # ------------------------------------------------------------------
@@ -326,51 +335,34 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
     # ------------------------------------------------------------------
     # Overflow -> stacked pages (layers)
     # ------------------------------------------------------------------
-    def test_height_overflow_creates_stacked_pages(self):
-        # Four 600x600 windows: a row of three fills the page width, the fourth
-        # plus the second row exceeds the work height -> a second stacked page.
+    def test_height_overflow_extends_the_grid_without_overlap(self):
+        # Four 600x600 windows: three fill the first row, the fourth starts a
+        # second row below. The grid is taller than the work area, so it is
+        # top-aligned and the overflow is reported -- rows never overlap.
         windows = [_WindowNode(0, 0, 600, 600) for _ in range(4)]
         handler, _app, _scene = _make_handler(list(windows))
         handler.arrange_windows(immediate=True)
-        self.assertIsNotNone(handler._last_solve_layers)
-        self.assertEqual(len(handler._last_solve_layers), 2, "overflow should stack two pages")
-        # Windows sharing a page must not overlap each other.
-        for page in handler._last_solve_layers:
-            self._assert_no_overlaps(page)
+        self.assertEqual(len(handler._last_solve_layers), 1, "single grid, no pages")
+        self._assert_no_overlaps(windows)
+        # The grid is zoomed to fit instead of overflowing.
+        self.assertLess(handler.last_scale, 1.0)
+        self.assertEqual(handler.last_overflow, 0)
 
-    def test_pages_are_centered_and_stacked_in_z_order(self):
-        windows = [_WindowNode(0, 0, 600, 600) for _ in range(4)]
-        handler, _app, scene = _make_handler(list(windows))
-        handler.arrange_windows(immediate=True)
-        layers = handler._last_solve_layers
-        # Back-to-front page flattening matches scene node z-order.
-        desired = [w for page in layers for w in page]
-        scene_windows = [n for n in scene.nodes if getattr(n, "is_window", lambda: False)()]
-        self.assertEqual(scene_windows, desired)
-
-    def test_tall_window_appended_to_short_shelf_stays_on_screen(self):
-        # A tall backdrop window followed by a short window then a tall window:
-        # the short one opens shelf 2 (fits the page by its small height), but
-        # appending the tall window would grow that shelf past the work height.
-        # The tall window must wrap to its own stacked page (centered), never be
-        # left overflowing off the bottom of the screen.
+    def test_tall_window_overflow_is_reported_and_rows_do_not_overlap(self):
+        # A tall backdrop followed by a short and a tall window: the grid needs
+        # more height than the work area, so it is top-aligned and the overflow
+        # is reported. Rows never overlap.
         backdrop = _WindowNode(0, 0, 1536, 864)
         short = _WindowNode(0, 0, 640, 96)
         tall = _WindowNode(0, 0, 676, 644)
         handler, _app, _scene = _make_handler([backdrop, short, tall])
         work = handler._work_area_rect(handler._scene_layout_snapshot())
         handler.arrange_windows(force=True, immediate=True)
-        # Every window stays fully within the work area.
+        self._assert_no_overlaps((backdrop, short, tall))
+        self.assertLess(handler.last_scale, 1.0)
+        self.assertEqual(handler.last_overflow, 0)
         for window in (backdrop, short, tall):
-            self.assertGreaterEqual(window.rect.top, work.top)
-            self.assertLessEqual(window.rect.bottom, work.bottom)
-        # The tall window centers vertically on its own page.
-        self.assertEqual(tall.rect.centery, work.centery)
-        # No shelf/page over-packs: each solved page fits the work height.
-        for page in handler._last_solve_layers:
-            page_top = min(w.rect.top for w in page)
-            page_bottom = max(w.rect.bottom for w in page)
-            self.assertLessEqual(page_bottom - page_top, work.height)
+            self.assertTrue(work.contains(_on_screen(window)), "every window must stay on screen")
 
     def test_too_wide_window_is_flagged_as_center_fallback(self):
         wide = _WindowNode(0, 0, 2400, 300)

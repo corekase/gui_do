@@ -41,6 +41,37 @@ def _build(*ids: str) -> tuple[GuiApplication, dict[str, WindowControl]]:
     return app, windows
 
 
+def _assert_workspaces_fitted(test, app, windows) -> None:
+    """Within a workspace rows never overlap; workspaces themselves may."""
+    tiling = app.window_tiling
+    for window in windows:
+        if window.visible:
+            test.assertTrue(
+                _work_area(app).contains(_display(window)),
+                f"{window.control_id} left the work area",
+            )
+    for first in windows:
+        for second in windows:
+            if first is second or not (first.visible and second.visible):
+                continue
+            if tiling.workspace_of(first) != tiling.workspace_of(second):
+                continue
+            test.assertFalse(
+                _display(first).colliderect(_display(second)),
+                f"{first.control_id} overlaps {second.control_id} in one workspace",
+            )
+
+
+def _work_area(app):
+    tiling = app.window_tiling
+    return tiling._work_area_rect(tiling._scene_layout_snapshot())
+
+
+def _display(window):
+    """On-screen geometry: windows keep a natural rect while zoomed."""
+    return getattr(window, "display_rect", window.rect)
+
+
 def _pages(app: GuiApplication) -> list[list[str]]:
     return [
         [str(window.control_id) for window in page]
@@ -49,17 +80,13 @@ def _pages(app: GuiApplication) -> list[list[str]]:
 
 
 class TestNudgeIsNoOp(unittest.TestCase):
-    def test_nudging_a_floating_window_keeps_it_centred(self):
+    def test_nudging_a_window_keeps_the_grid(self):
         app, windows = _build("nonmenu", "mandel", "systems", "life")
         life = windows["life"]
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
+        before = {cid: Rect(window.rect) for cid, window in windows.items()}
 
-        # Precondition: life floats alone on its page, centred over systems.
-        self.assertEqual(_pages(app), [["nonmenu", "mandel"], ["systems"], ["life"]])
-        before = Rect(life.rect)
-        self.assertEqual(life.rect.centerx, work.centerx)
-
-        # The user grabs the titlebar and moves it a little, then releases.
+        # Single row grid (one page), no overlaps.
+        self.assertEqual(len(_pages(app)), 1)
         point = (int(life.rect.centerx) + 16, int(life.rect.centery) + 8)
         app.window_tiling.arrange_windows_during_drag(life, point)
         app.tweens.update(1.0)
@@ -68,20 +95,14 @@ class TestNudgeIsNoOp(unittest.TestCase):
         )
         app.tweens.update(1.0)
 
-        self.assertEqual(life.rect, before, "a nudge must not move the floating window")
-        self.assertEqual(_pages(app), [["nonmenu", "mandel"], ["systems"], ["life"]])
+        for cid, window in windows.items():
+            self.assertEqual(window.rect, before[cid], "a nudge must not re-tile")
 
-    def test_dragging_a_floating_window_far_keeps_it_centred(self):
+    def test_dragging_a_window_far_places_it_without_overlap(self):
         app, windows = _build("nonmenu", "mandel", "systems", "life")
         life = windows["life"]
         work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
 
-        before = Rect(life.rect)
-        self.assertEqual(_pages(app), [["nonmenu", "mandel"], ["systems"], ["life"]])
-        self.assertEqual(life.rect.centerx, work.centerx)
-
-        # Drag it well outside its own slot and release: a floating window keeps
-        # its page (centred) instead of being merged into a peer row.
         point = (int(work.left) + 60, int(work.top) + 60)
         app.window_tiling.arrange_windows_during_drag(life, point)
         app.tweens.update(1.0)
@@ -90,45 +111,62 @@ class TestNudgeIsNoOp(unittest.TestCase):
         )
         app.tweens.update(1.0)
 
-        self.assertEqual(life.rect, before, "a floating window must stay centred")
-        self.assertIn(["life"], _pages(app), "a floating window must keep its own page")
+        _assert_workspaces_fitted(self, app, windows.values())
+        tiling = app.window_tiling
+        visible = [
+            w
+            for w in windows.values()
+            if w.visible and tiling.workspace_of(w) == tiling.workspace_of(life)
+        ]
+        first_row = [w for w in visible if w.rect.top == min(v.rect.top for v in visible)]
+        self.assertIn(life, first_row, "drop resolved into the first row")
+        self.assertLessEqual(life.rect.left, min(w.rect.left for w in first_row), "leftmost in its row")
 
 
-class TestLowerControlMovesToBack(unittest.TestCase):
-    def test_lowering_a_row_window_reflows_its_peers(self):
+class TestDropIdempotence(unittest.TestCase):
+    def test_repeating_the_same_drag_produces_the_same_layout(self):
         app, windows = _build("systems", "life", "mandel")
-        life = windows["life"]
         mandel = windows["mandel"]
+        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
+        point = (int(work.centerx), int(work.top) + 8)
 
-        # Precondition: life and mandel share the row in front of systems.
-        self.assertEqual(_pages(app), [["systems"], ["life", "mandel"]])
+        snapshots = []
+        for _ in range(2):
+            # The user grabs the titlebar centre of the current box and drags the
+            # window so the grabbed point sits at `point`, then releases.
+            grab = (mandel.rect.width // 2, 10)
+            mandel.rect.topleft = (point[0] - grab[0], point[1] - grab[1])
+            app.window_tiling.arrange_windows_during_drag(mandel, point)
+            app.tweens.update(1.0)
+            app.window_tiling.arrange_windows_for_drop(
+                mandel, point, immediate=True, promoted_windows=(mandel,)
+            )
+            app.tweens.update(1.0)
+            snapshots.append(
+                (_pages(app), {cid: tuple(window.rect) for cid, window in windows.items()})
+            )
 
-        self.assertTrue(app.lower_window(life))
+        self.assertEqual(snapshots[0], snapshots[1], "the second identical drop must not move anything")
+        self.assertFalse(getattr(mandel, "_window_tiling_animating", False))
+
+    def test_dropping_on_the_current_layout_does_not_restart_tweens(self):
+        app, windows = _build("systems", "life", "mandel")
+        mandel = windows["mandel"]
+        before = {cid: tuple(window.rect) for cid, window in windows.items()}
+
+        point = (int(mandel.rect.centerx), int(mandel.rect.top) + 10)
+        app.window_tiling.arrange_windows_during_drag(mandel, point)
+        app.window_tiling.arrange_windows_for_drop(
+            mandel, point, immediate=True, promoted_windows=(mandel,)
+        )
         app.tweens.update(1.0)
 
-        # The lowered window owns the back page (page 0); the peers re-tile in
-        # front of it, so page order and z-order stay consistent.
-        self.assertEqual(_pages(app), [["life"], ["systems"], ["mandel"]])
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
-        self.assertEqual(mandel.rect.centerx, work.centerx, "peer must re-centre")
-        self.assertEqual(life.rect.centerx, work.centerx, "lowered window centres on its own page")
-        self.assertIs(app.scene.nodes[0], life, "lower must demote z-order")
-
-    def test_lowering_the_last_row_window_moves_its_peer(self):
-        app, windows = _build("systems", "life", "mandel")
-        life = windows["life"]
-        mandel = windows["mandel"]
-
-        before = Rect(life.rect)
-        self.assertTrue(app.lower_window(mandel))
-        app.tweens.update(1.0)
-
-        # mandelbrot owns the back page and life re-solves (it moves and centres).
-        self.assertEqual(_pages(app), [["mandel"], ["systems"], ["life"]])
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
-        self.assertNotEqual(life.rect, before, "the peer must move")
-        self.assertEqual(life.rect.centerx, work.centerx, "peer must re-centre")
-        self.assertIs(app.scene.nodes[0], mandel, "lower must demote z-order")
+        self.assertEqual({cid: tuple(window.rect) for cid, window in windows.items()}, before)
+        for window in windows.values():
+            target = getattr(window, "_window_tiling_target_rect", None)
+            assert target is not None
+            self.assertEqual(window.rect.topleft, target.topleft)
+            self.assertFalse(getattr(window, "_window_tiling_animating", False))
 
 
 if __name__ == "__main__":

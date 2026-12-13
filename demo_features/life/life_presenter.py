@@ -202,6 +202,10 @@ class LifePresenter(WindowPresenter):
 		return False
 
 	def _preamble_impl(self):
+		# While the user drags the slider, leave the value alone: this sync rounds
+		# to integers, which would re-quantise (and appear to reset) the drag.
+		if getattr(self.zoom_slider, "dragging", False):
+			return
 		slider_value = max(0, min(11, int(round(self.zoom_slider.value))))
 		self.feature.sync_life_zoom_from_slider(slider_value)
 

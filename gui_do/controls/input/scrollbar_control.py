@@ -1,4 +1,6 @@
 import pygame
+
+from ...app.pointer_trace import pexlog
 from typing import Optional, TYPE_CHECKING
 
 from pygame import Rect
@@ -183,7 +185,7 @@ class ScrollbarControl(_AxisDragControlBase):
         max_pointer = max(max_pointer, min_pointer)
         return Rect(int(pointer_pos[0]), min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos, handle_len: int) -> None:
+    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos, handle_len: int, *, view_event=None) -> None:
         lock_rect = self._lock_rect(pointer_pos, handle_len)
         axis_lock = self._lock_area_axis_rect(app, pointer_pos, handle_len)
         if axis_lock is not None:
@@ -192,11 +194,16 @@ class ScrollbarControl(_AxisDragControlBase):
                 lock_rect = clipped
             else:
                 lock_rect = axis_lock
+        # Two consumers, two spaces: the control clamps its own (owner-space)
+        # rect, while the capture clamps the screen-space pointer it renders.
+        # Owner space for this control's maths, screen space for the capture:
+        # ``clamp`` compares against the screen pointer, so it must be screen.
+        self._drag_lock_rect = Rect(lock_rect)
         app.pointer_capture.lock_rect = Rect(lock_rect)
 
-    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos, handle_len: int):
-        self._refresh_drag_lock_rect(app, pointer_pos, handle_len)
-        lock = app.pointer_capture.lock_rect
+    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos, handle_len: int, *, view_event=None):
+        self._refresh_drag_lock_rect(app, pointer_pos, handle_len, view_event=view_event)
+        lock = getattr(self, "_drag_lock_rect", None) or app.pointer_capture.lock_rect
         if lock is None:
             pointer_axis = int(pointer_pos[0]) if self.axis == LayoutAxis.HORIZONTAL else int(pointer_pos[1])
             return pointer_pos, pointer_axis
@@ -206,7 +213,11 @@ class ScrollbarControl(_AxisDragControlBase):
         else:
             pointer_axis = min(max(int(pointer_pos[1]), lock.top), lock.bottom - 1)
             pointer_pos = (int(lock.left), int(pointer_axis))
-        app.set_logical_pointer_position(pointer_pos, apply_constraints=False)
+        publish = getattr(app, "set_pointer_from_control", None)
+        if callable(publish):
+            publish(self, pointer_pos)
+        else:
+            app.set_logical_pointer_position(pointer_pos, apply_constraints=False)
         return pointer_pos, pointer_axis
 
     def _update_drag_handle_pixel(self, pointer_axis: int, handle_len: int) -> int:
@@ -251,7 +262,22 @@ class ScrollbarControl(_AxisDragControlBase):
                 return self._set_offset(self.offset + self.step, reason=ValueChangeReason.KEYBOARD)
 
         event_pointer = event.pos if isinstance(event.pos, tuple) and len(event.pos) == 2 else None
-        pointer = app.logical_pointer_pos
+        # Prefer the event position: a render-zoomed window maps it into this
+        # control's logical space, while the app pointer is screen-space.
+        pointer = event_pointer if event_pointer is not None else app.pointer_position_for(self)
+        if event.is_mouse_down(1):
+            pexlog(
+                "scrollbar.down", self.control_id,
+                "kind", event.kind,
+                "event_pos", event_pointer,
+                "pointer", pointer,
+                "handle", tuple(self.handle_rect()),
+                "hit", bool(isinstance(pointer, tuple) and self.handle_rect().collidepoint(pointer)),
+                "zoom", getattr(getattr(self, "_debug_zoom_probe", None), "x", "n/a"),
+                "focus", getattr(self, "focused", None),
+            )
+        if isinstance(pointer, tuple) and len(pointer) == 2 and event.is_mouse_motion() and self.dragging:
+            pexlog("scrollbar.move", self.control_id, "pointer", pointer, "offset", self.offset)
         if event.is_mouse_down(1) and isinstance(pointer, tuple) and len(pointer) == 2:
             handle = self.handle_rect()
             if handle.collidepoint(pointer):
@@ -260,8 +286,29 @@ class ScrollbarControl(_AxisDragControlBase):
                 else:
                     self._drag_anchor_offset = pointer[1] - handle.y
                 handle_len = handle.width if self.axis == LayoutAxis.HORIZONTAL else handle.height
-                self._refresh_drag_lock_rect(app, pointer, handle_len)
-                app.pointer_capture.begin(self.control_id, app.pointer_capture.lock_rect, use_relative_motion=True)
+                self._refresh_drag_lock_rect(app, pointer, handle_len, view_event=event)
+                # Owner-space band + a mapper snapshot from the event's stamped
+                # transform: the capture converts once per clamp, so a band that
+                # changes during the drag cannot drift out of space.
+                from ...app.view_transform import ViewTransform
+
+                transform = ViewTransform(
+                    zoom=float(getattr(event, "view_zoom", 1.0) or 1.0),
+                    origin=tuple(getattr(event, "view_origin", (0, 0)) or (0, 0)),
+                )
+
+                self._drag_view_transform = transform
+
+                def _to_screen(rect, _t=transform):
+                    converted = _t.window_to_screen_rect(pygame.Rect(rect))
+                    return (converted.left, converted.top, converted.width, converted.height)
+
+                app.pointer_capture.begin(
+                    self.control_id,
+                    self._drag_lock_rect,
+                    use_relative_motion=True,
+                    screen_rect_for=_to_screen,
+                )
                 pointer_pos = pointer
                 self._drag_handle_axis_pixel = (
                     int(pointer_pos[0]) - self.rect.left - self._drag_anchor_offset
@@ -270,22 +317,29 @@ class ScrollbarControl(_AxisDragControlBase):
                 )
                 self._drag_start_programmatic_epoch = self._programmatic_change_epoch
                 self.dragging = True
+                pexlog("scrollbar.drag_start", self.control_id, "handle", tuple(handle), "at", pointer)
                 return True
 
         if event.is_mouse_motion() and self.dragging and app.pointer_capture.is_owned_by(self.control_id):
-            pointer_pos = app.logical_pointer_pos
+            # Screen pointer + the transform snapshotted at press.
+            transform = getattr(self, "_drag_view_transform", None)
+            if transform is None:
+                from ...app.view_transform import IDENTITY as _IDENTITY
+
+                transform = _IDENTITY
+            pointer_pos = transform.screen_to_window_point(app.logical_pointer_pos)
             if self._ancestor_window() is None and isinstance(pointer_pos, tuple) and len(pointer_pos) == 2 and app.scene._point_in_window(pointer_pos):
                 self._end_drag(app, sync_pointer=True, release_pos=pointer_pos)
                 return False
             handle_len = self._handle_length()
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             return self._set_offset(self._pixel_to_offset(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
 
         if event.is_mouse_up(1) and self.dragging:
-            pointer_pos = app.logical_pointer_pos
+            pointer_pos = event_pointer if event_pointer is not None else app.pointer_position_for(self)
             handle_len = self._handle_length()
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             self._set_offset(self._pixel_to_offset(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
             self._end_drag(app, sync_pointer=True)

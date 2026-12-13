@@ -65,6 +65,10 @@ class GuiEvent:
     error: str | None = None
     source_event: object | None = None
     phase: EventPhase = EventPhase.TARGET
+    # Render transform of the window that dispatched this event: controls inside a
+    # zoomed window use it instead of walking parents to find their window.
+    view_zoom: float = 1.0
+    view_origin: tuple[int, int] = (0, 0)
     propagation_stopped: bool = False
     default_prevented: bool = False
 

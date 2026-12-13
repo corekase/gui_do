@@ -31,7 +31,6 @@ class InteractiveVisuals:
 class WindowChromeVisuals:
     title_bar_inactive: Surface
     title_bar_active: Surface
-    lower_control: Surface
 
 
 # Normalized right-arrow polygon points derived from the original high-res shape
@@ -52,9 +51,17 @@ _ARROW_POLYGON_POINTS_NORMALIZED = (
 class BuiltInGraphicsFactory:
     """Built-in bitmap factory for the control API."""
 
-    def __init__(self, theme) -> None:
+    def __init__(self, theme, scale: float = 1.0) -> None:
         self.theme = theme
         self.fonts = theme.fonts
+        # Zoom factor for the whole graphics pipeline: window definitions declare
+        # design sizes, and every derived pixel size (fonts, chrome, bitmaps)
+        # goes through ``resolve_size`` so a scaled window is scaled end to end.
+        self.scale = max(0.05, float(scale))
+
+    def resolve_size(self, pixels: int) -> int:
+        """Scale a design-pixel size by this factory's zoom factor."""
+        return max(1, round(float(pixels) * self.scale))
 
     def font_revision(self) -> int:
         return self.fonts.revision
@@ -62,8 +69,20 @@ class BuiltInGraphicsFactory:
     def render_text(self, text: str, colour=None, shadow: bool = True, role_name: str = "body") -> Surface:
         text_colour = self.theme.text if colour is None else colour
         if not shadow:
-            return self.fonts.render_text(text, text_colour, role_name=role_name)
-        return self.fonts.render_text_with_shadow(text, text_colour, self.theme.shadow, role_name=role_name)
+            surface = self.fonts.render_text(text, text_colour, role_name=role_name)
+        else:
+            surface = self.fonts.render_text_with_shadow(
+                text, text_colour, self.theme.shadow, role_name=role_name
+            )
+        return self._scale_surface(surface)
+
+    def _scale_surface(self, surface: Surface) -> Surface:
+        """Apply the factory's zoom to a finished bitmap (text, glyph runs)."""
+        if abs(self.scale - 1.0) < 1e-6:
+            return surface
+        width = max(1, round(surface.get_width() * self.scale))
+        height = max(1, round(surface.get_height() * self.scale))
+        return smoothscale(surface, (width, height))
 
     @staticmethod
     def _center(bigger: int, smaller: int) -> int:
@@ -321,77 +340,11 @@ class BuiltInGraphicsFactory:
         circle(surface, col2, centre, outer_radius, ring_width)
         return surface
 
-    def draw_window_lower_control_bitmap(self, size: int, col1, col2, *, box_state: str = "idle") -> Surface:
-        surface = Surface((size, size), pygame.SRCALPHA).convert_alpha()
-        draw_box_bitmap(surface, box_state, Rect(0, 0, size, size), BUILT_IN_COLOURS)
-        gutter = max(1, int(size * 0.1) // 2)
-        panel_size = int(size * 0.45)
-        offset = int(size * 0.2)
-        offset_b = max(1, offset // 2)
-        base = self._center(size, panel_size + offset)
-        panel1 = Rect(base, base - gutter, panel_size + offset_b, panel_size + gutter + offset_b)
-        panel2 = Rect(base + offset, base + gutter + offset_b, panel_size + offset_b, panel_size + gutter + offset_b)
-        draw_rect(surface, col1, panel1)
-        draw_rect(surface, BUILT_IN_COLOURS["none"], panel1, 1)
-        draw_rect(surface, col2, panel2)
-        draw_rect(surface, BUILT_IN_COLOURS["none"], panel2, 1)
-        return surface
-
-    def build_window_lower_control_visuals(self, size: int) -> InteractiveVisuals:
-        control_size = max(2, int(size))
-        idle = self.draw_window_lower_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["medium"], box_state="idle")
-        hover = self.draw_window_lower_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["medium"], box_state="hover")
-        armed = self.draw_window_lower_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["medium"], box_state="armed")
-        disabled = self.build_disabled_bitmap(idle)
-        disabled_armed = self.build_disabled_bitmap(armed)
-        hidden = self.build_hidden_bitmap((control_size, control_size))
-        return InteractiveVisuals(
-            idle=idle,
-            hover=hover,
-            armed=armed,
-            disabled=disabled,
-            disabled_armed=disabled_armed,
-            hidden=hidden,
-            hit_rect=Rect(0, 0, control_size, control_size),
-        )
-
-    def draw_window_hide_control_bitmap(self, size: int, col1, col2, *, box_state: str = "idle") -> Surface:
-        surface = Surface((size, size), pygame.SRCALPHA).convert_alpha()
-        draw_box_bitmap(surface, box_state, Rect(0, 0, size, size), BUILT_IN_COLOURS)
-        pad_x = max(1, int(size * 0.2))
-        bar_h = max(1, int(size * 0.25))
-        bar_y = int(size * 0.8) - (bar_h - max(1, int(size * 0.1))) - 1
-        bar_w = max(1, size - (2 * pad_x))
-        if bar_y + bar_h > size:
-            bar_y = max(0, size - bar_h)
-        bar_rect = Rect(pad_x, bar_y, bar_w, bar_h)
-        draw_rect(surface, col1, bar_rect)
-        draw_rect(surface, col2, bar_rect, 1)
-        return surface
-
-    def build_window_hide_control_visuals(self, size: int) -> InteractiveVisuals:
-        control_size = max(2, int(size))
-        idle = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="idle")
-        hover = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="hover")
-        armed = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="armed")
-        disabled = self.build_disabled_bitmap(idle)
-        disabled_armed = self.build_disabled_bitmap(armed)
-        hidden = self.build_hidden_bitmap((control_size, control_size))
-        return InteractiveVisuals(
-            idle=idle,
-            hover=hover,
-            armed=armed,
-            disabled=disabled,
-            disabled_armed=disabled_armed,
-            hidden=hidden,
-            hit_rect=Rect(0, 0, control_size, control_size),
-        )
-
     def build_window_chrome_visuals(self, width: int, titlebar_height: int, title: str, *, title_font_role: str = "title") -> WindowChromeVisuals:
         start = perf_counter()
         title_font = self.fonts.get_font(title_font_role)
         font_based_height = max(14, title_font.get_linesize() + 8)
-        requested_height = max(2, int(titlebar_height))
+        requested_height = max(2, self.resolve_size(titlebar_height))
         # Respect caller-provided titlebar height so text centering aligns with
         # the actual bar size, while still preventing glyph clipping.
         chrome_height = max(requested_height, font_based_height)
@@ -426,8 +379,6 @@ class BuiltInGraphicsFactory:
         inactive.blit(inactive_text, (5, inactive_y))
         active.blit(active_text, (5, active_y))
 
-        lower = self.draw_window_lower_control_bitmap(chrome_height, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["medium"], box_state="idle")
-
         first_frame_profiler().record_once(
             "visual.window_chrome",
             f"{title_font_role}:{width}x{chrome_height}:{title}",
@@ -435,7 +386,41 @@ class BuiltInGraphicsFactory:
             detail="build_window_chrome_visuals",
         )
 
-        return WindowChromeVisuals(title_bar_inactive=inactive, title_bar_active=active, lower_control=lower)
+        return WindowChromeVisuals(title_bar_inactive=inactive, title_bar_active=active)
+
+
+    def draw_window_hide_control_bitmap(self, size: int, col1, col2, *, box_state: str = "idle") -> Surface:
+        surface = Surface((size, size), pygame.SRCALPHA).convert_alpha()
+        draw_box_bitmap(surface, box_state, Rect(0, 0, size, size), BUILT_IN_COLOURS)
+        pad_x = max(1, int(size * 0.2))
+        bar_h = max(1, int(size * 0.25))
+        bar_y = int(size * 0.8) - (bar_h - max(1, int(size * 0.1))) - 1
+        bar_w = max(1, size - (2 * pad_x))
+        if bar_y + bar_h > size:
+            bar_y = max(0, size - bar_h)
+        bar_rect = Rect(pad_x, bar_y, bar_w, bar_h)
+        draw_rect(surface, col1, bar_rect)
+        draw_rect(surface, col2, bar_rect, 1)
+        return surface
+
+
+    def build_window_hide_control_visuals(self, size: int) -> InteractiveVisuals:
+        control_size = max(2, int(size))
+        idle = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="idle")
+        hover = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="hover")
+        armed = self.draw_window_hide_control_bitmap(control_size, BUILT_IN_COLOURS["full"], BUILT_IN_COLOURS["none"], box_state="armed")
+        disabled = self.build_disabled_bitmap(idle)
+        disabled_armed = self.build_disabled_bitmap(armed)
+        hidden = self.build_hidden_bitmap((control_size, control_size))
+        return InteractiveVisuals(
+            idle=idle,
+            hover=hover,
+            armed=armed,
+            disabled=disabled,
+            disabled_armed=disabled_armed,
+            hidden=hidden,
+            hit_rect=Rect(0, 0, control_size, control_size),
+        )
 
     def draw_arrow_visuals(self, rect: Rect, direction: int) -> InteractiveVisuals:
         visuals = self.build_frame_visuals(rect)

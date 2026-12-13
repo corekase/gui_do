@@ -16,6 +16,7 @@ from ..focus.focus_manager import FocusManager
 from ..actions.action_manager import ActionManager
 from ..events.event_bus import EventBus
 from ..data.invalidation import InvalidationTracker
+from . import view_transform
 from .scene import Scene
 from .renderer import Renderer
 from .first_frame_profiler import first_frame_profiler
@@ -110,6 +111,14 @@ class GuiApplication:
         self.lock_area = None
         self._point_lock_recenter_rect = self._build_point_lock_recenter_rect()
         self._lock_point_last_raw_pos = None
+        # Set when the pointer is warped back to the lock point; the motion
+        # event pygame emits for that warp is not user movement.
+        self._lock_point_warp_pending = False
+        # Recentering the physical pointer is expensive and pygame reports the
+        # warp as mouse motion, which leaks into locked drags (visible jump when
+        # the pointer reaches the inner 80% box). Locked drags read relative
+        # deltas, so the warp is unnecessary: off by default.
+        self.lock_point_recenter_enabled = False
         self._cursor_assets = {}
         self._active_cursor_name = None
         self._screen_preamble: Callable[[], None] | None = None
@@ -243,7 +252,20 @@ class GuiApplication:
             fill_rect = Rect(inner.left, inner.top, fill_width, inner.height)
             pygame.draw.rect(surface, theme.highlight, fill_rect, border_radius=5)
 
+    @property
+    def prewarm_enabled(self) -> bool:
+        """Whether startup/prewarm rasterisation runs (off by default).
+
+        Prewarm builds visuals at the natural size; with render zoom the layout
+        immediately re-fits and rebuilds them, so the work is discarded. Set
+        ``GUI_DO_PREWARM=1`` to restore the old behaviour while the machinery is
+        being removed (plans/window-layout-handler/15-subplan-remove-prewarm.md).
+        """
+        return os.getenv("GUI_DO_PREWARM", "").strip().lower() in {"1", "true", "yes", "on"}
+
     def queue_scene_prewarm(self, scene_name: str | None = None, *, force: bool = False) -> bool:
+        if not self.prewarm_enabled:
+            return False
         target_scene = self._active_scene_name if scene_name is None else str(scene_name)
         self._ensure_startup_prewarm_state()
         self._ensure_startup_prewarm_overlay_state()
@@ -1297,7 +1319,7 @@ class GuiApplication:
         return rect
 
     def _enforce_point_lock(self, event) -> None:
-        if self.lock_point_pos is None:
+        if self.lock_point_pos is None or not self.lock_point_recenter_enabled:
             return
         if not event.is_mouse_motion():
             return
@@ -1306,7 +1328,38 @@ class GuiApplication:
             return
         if self._point_lock_recenter_rect.collidepoint(raw_pos):
             return
+        self._lock_point_warp_pending = True
         pygame.mouse.set_pos(self.lock_point_pos)
+
+    def control_by_id(self, control_id):
+        """Find a control by ``control_id`` anywhere in the active scene."""
+        target = str(control_id)
+        try:
+            nodes = list(self.scene.nodes)
+        except Exception:
+            return None
+        stack = list(nodes)
+        while stack:
+            node = stack.pop()
+            if str(getattr(node, "control_id", "")) == target:
+                return node
+            stack.extend(getattr(node, "children", ()))
+        return None
+
+    def screen_rect_for_id(self, control_id, rect):
+        control = self.control_by_id(control_id)
+        if control is None or rect is None:
+            return rect
+        mapped = self.screen_rect_for_control(control, (rect.x, rect.y, rect.width, rect.height))
+        return pygame.Rect(mapped) if isinstance(mapped, tuple) else rect
+
+    def _render_zoom_for(self, control) -> float:
+        """Render zoom of the window containing ``control`` (delegates)."""
+        return view_transform.transform_for(control).zoom
+
+    def _screen_point_for_control(self, control, point):
+        """Map a window-space point into screen space (delegates)."""
+        return view_transform.transform_for(control).window_to_screen_point(point)
 
     def set_lock_point(self, locking_object, point=None) -> None:
         if locking_object is None:
@@ -1322,6 +1375,25 @@ class GuiApplication:
             self._lock_point_last_raw_pos = None
             return
         self.locking_object = locking_object
+        # ``point`` arrives in the locking control's own space; the lock point is
+        # compared against raw hardware positions and used to draw the cursor, so
+        # it must live in screen space.
+        if point is not None:
+            authored_point = point
+            point = self._screen_point_for_control(locking_object, point)
+            try:
+                pexlog(
+                    "lock_point",
+                    getattr(locking_object, "control_id", locking_object),
+                    "authored",
+                    authored_point,
+                    "screen",
+                    point,
+                    "zoom",
+                    self._render_zoom_for(locking_object),
+                )
+            except Exception:
+                pass
         self._point_lock_recenter_rect = self._build_point_lock_recenter_rect()
         if point is None:
             point = self._point_lock_recenter_rect.center
@@ -1351,10 +1423,44 @@ class GuiApplication:
             return None
         if not event.is_mouse_motion():
             return None
+        # Prefer the relative delta: the pointer is warped back to the lock point
+        # while locked, so absolute position comparisons see a large jump every
+        # warp and the pan "wraps". ``raw_rel`` is warp-free.
+        if getattr(self, "_lock_point_warp_pending", False):
+            # Drop the motion produced by the recenter warp.
+            self._lock_point_warp_pending = False
+            self._lock_point_last_raw_pos = event.raw_pos
+            return (0, 0)
+        rel = event.raw_rel
+        if isinstance(rel, tuple) and len(rel) == 2 and (rel[0] or rel[1]):
+            self._lock_point_last_raw_pos = event.raw_pos
+            try:
+                from .pointer_trace import pexlog
+
+                pexlog(
+                    "lock_delta.rel",
+                    "owner",
+                    getattr(self.locking_object, "control_id", self.locking_object),
+                    "rel",
+                    rel,
+                    "raw",
+                    event.raw_pos,
+                    "lock",
+                    self.lock_point_pos,
+                    "zoom",
+                    self._render_zoom_for(getattr(self, "locking_object", None)),
+                )
+            except Exception:
+                pass
+            # ``rel``/``raw_rel`` were already mapped into the locking control's
+            # space by the window; scaling again here double-applies the zoom.
+            return (int(rel[0]), int(rel[1]))
         raw_pos = event.raw_pos
         if not (isinstance(raw_pos, tuple) and len(raw_pos) == 2):
             return None
         raw_pos = (int(raw_pos[0]), int(raw_pos[1]))
+        # Deltas must be expressed in the locking control's space: the pointer
+        # moves in screen pixels, a zoomed canvas consumes logical ones.
         if raw_pos == self.lock_point_pos:
             self._lock_point_last_raw_pos = raw_pos
             rel = event.raw_rel
@@ -1367,7 +1473,7 @@ class GuiApplication:
         dy = raw_pos[1] - self._lock_point_last_raw_pos[1]
         self._lock_point_last_raw_pos = raw_pos
         if dx != 0 or dy != 0:
-            return (dx, dy)
+            return (int(dx), int(dy))
         rel = event.raw_rel
         if isinstance(rel, tuple) and len(rel) == 2:
             return (int(rel[0]), int(rel[1]))
@@ -1376,6 +1482,20 @@ class GuiApplication:
     @property
     def logical_pointer_pos(self):
         return self._logical_pointer_pos
+
+    def pointer_position_for(self, control):
+        """The pointer in ``control``'s window space (delegates)."""
+        transform = view_transform.transform_for(control)
+        return transform.screen_to_window_point(self._logical_pointer_pos)
+
+    def set_pointer_from_control(self, control, pos) -> None:
+        """Publish a window-space pointer into screen space (delegates)."""
+        if not (isinstance(pos, tuple) and len(pos) == 2):
+            return
+        transform = view_transform.transform_for(control)
+        self.set_logical_pointer_position(
+            transform.window_to_screen_point(pos), apply_constraints=False
+        )
 
     def set_logical_pointer_position(self, pos, *, apply_constraints: bool = True) -> None:
         """Set logical pointer position and input state pointer in one place."""
@@ -1515,34 +1635,6 @@ class GuiApplication:
         # initialized in update()/draw() rather than feature prewarm hooks.
         runtime.scene.update(0.0)
         runtime.scene.draw(warm_surface, runtime.theme)
-        self._prewarm_hidden_windows(runtime.scene, warm_surface, runtime.theme, scene_name=target_scene)
-        return warmed
-
-    def _prewarm_hidden_windows(
-        self,
-        scene: "Scene",
-        surface: pygame.Surface,
-        theme: "ColorTheme",
-        *,
-        scene_name: str | None = None,
-    ) -> int:
-        """Draw hidden windows once so first user show does not hitch on lazy visuals."""
-        query_windows = getattr(scene, "_window_query_nodes", None)
-        if not callable(query_windows):
-            return 0
-
-        target_scene = self._active_scene_name if scene_name is None else str(scene_name)
-        windows, _task_panels = query_windows()
-        warmed = 0
-        for window in windows:
-            if bool(getattr(window, "visible", False)):
-                continue
-            draw = getattr(window, "draw", None)
-            if not callable(draw):
-                continue
-            draw(surface, theme)
-            self._schedule_hidden_window_child_prewarm(target_scene, window)
-            warmed += 1
         return warmed
 
     def draw_screen_features(self, surface, theme) -> None:
@@ -1594,8 +1686,8 @@ class GuiApplication:
 
     def _mutate_window_z_order(self, window, *, to_front: bool, scene_name: str | None = None) -> tuple[object, bool]:
         parent = getattr(window, "parent", None)
-        method_name = "_raise_window" if to_front else "_lower_window"
-        reorder = getattr(parent, method_name, None)
+        method_name = "_raise_window"
+        reorder = getattr(parent, method_name, None) if to_front else None
         if not callable(reorder):
             parent_children = getattr(parent, "children", None)
             if isinstance(parent_children, list) and window in parent_children:
@@ -1622,6 +1714,13 @@ class GuiApplication:
         if window is None:
             return False
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
+        # Raising a window from another workspace switches to it first: the task
+        # bar lists every window, so clicking one must bring its workspace up.
+        workspace_of = getattr(tiling, "workspace_of", None)
+        if callable(workspace_of) and bool(getattr(window, "_workspace_hidden", False)):
+            set_workspace = getattr(tiling, "set_workspace", None)
+            if callable(set_workspace):
+                set_workspace(int(workspace_of(window)))
         parent, reordered = self._mutate_window_z_order(window, to_front=True, scene_name=scene_name)
 
         is_layout_enabled = bool(relayout) and self.is_window_layout_enabled(scene_name=scene_name)
@@ -1635,43 +1734,28 @@ class GuiApplication:
                 return True
         return bool(reordered)
 
-    def lower_window(self, window, *, relayout: bool = True, scene_name: str | None = None) -> bool:
-        if window is None:
-            return False
+    def workspace_count(self, scene_name: str | None = None) -> int:
+        """Number of workspaces the current window set is split into."""
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
-        parent, reordered = self._mutate_window_z_order(window, to_front=False, scene_name=scene_name)
-        if bool(relayout) and self.is_window_layout_enabled(scene_name=scene_name):
-            # Lowering puts the window last in the tiling order and demotes its
-            # z-order; peers reflow in front of it.
-            move_to_back = getattr(tiling, "move_window_to_back", None)
-            if callable(move_to_back):
-                move_to_back(window)
-                top_visible = getattr(parent, "_top_visible_window", None)
-                set_active = getattr(parent, "_set_active_window", None)
-                clear_active = getattr(parent, "_clear_active_windows", None)
-                if callable(top_visible) and callable(set_active):
-                    target = top_visible()
-                    if target is None:
-                        if callable(clear_active):
-                            clear_active()
-                    else:
-                        set_active(target)
-                return True
-            arrange_windows = getattr(tiling, "arrange_windows", None)
-            if callable(arrange_windows):
-                arrange_windows(demoted_windows=(window,), force=True)
-                top_visible = getattr(parent, "_top_visible_window", None)
-                set_active = getattr(parent, "_set_active_window", None)
-                clear_active = getattr(parent, "_clear_active_windows", None)
-                if callable(top_visible) and callable(set_active):
-                    target = top_visible()
-                    if target is None:
-                        if callable(clear_active):
-                            clear_active()
-                    else:
-                        set_active(target)
-                return True
-        return bool(reordered)
+        return int(getattr(tiling, "last_workspace_count", 1))
+
+    def current_workspace(self, scene_name: str | None = None) -> int:
+        tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
+        return int(getattr(tiling, "current_workspace", 0))
+
+    def set_workspace(self, index: int, *, immediate: bool = False, scene_name: str | None = None) -> int:
+        """Select a workspace (clamped) and re-lay it out."""
+        tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
+        setter = getattr(tiling, "set_workspace", None)
+        if callable(setter):
+            setter(int(index), immediate=immediate)
+        return int(getattr(tiling, "current_workspace", 0))
+
+    def switch_workspace(self, delta: int = 1, *, immediate: bool = False, scene_name: str | None = None) -> int:
+        """Cycle forwards/backwards through the available workspaces."""
+        count = max(1, self.workspace_count(scene_name=scene_name))
+        target = (self.current_workspace(scene_name=scene_name) + int(delta)) % count
+        return self.set_workspace(target, immediate=immediate, scene_name=scene_name)
 
     def tile_windows(
         self,

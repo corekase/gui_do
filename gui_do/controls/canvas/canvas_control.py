@@ -68,11 +68,19 @@ class CanvasControl(UiNode):
 
     def __init__(self, control_id: str, rect: Rect, max_events: int = 256) -> None:
         super().__init__(control_id, rect)
-        self._canvas_backing = Surface(self.rect.size).convert_alpha()
-        self._canvas_backing.fill((0, 0, 0, 0))
-        self._canvas_capacity = self.rect.size
-        self._canvas_size = self.rect.size
-        self.canvas = self._canvas_backing.subsurface(Rect((0, 0), self._canvas_size))
+        # Logical (design) size: the canvas always draws in these pixel
+        # coordinates, whatever scale the window is rendered at. Presentation
+        # scales the finished buffer; input is mapped back by the window.
+        self.logical_size: tuple[int, int] = (int(rect.width), int(rect.height))
+        # Lazy backing: a zoomed window re-fits its canvases constantly, so a
+        # rect-sized surface built here is usually wasted. Allocated on first use.
+        self._canvas_backing: Surface | None = None
+        self._canvas_capacity = (0, 0)
+        self._canvas_size = (0, 0)
+        self._canvas_view: Surface | None = None
+        # Bumped whenever the canvas buffer is handed out for drawing: the
+        # scaled presentation cache must not outlive a frame of new pixels.
+        self._canvas_revision = 0
         self._events: deque[CanvasEventPacket] = deque(maxlen=max(1, int(max_events)))
         self.coalesce_motion_events = True
         self.overflow_mode = "drop_oldest"
@@ -80,6 +88,15 @@ class CanvasControl(UiNode):
         self._dropped_events = 0
         self._visuals = None
         self._visual_size = None
+
+    @property
+    def canvas(self) -> Surface:
+        self._ensure_canvas_size()
+        assert self._canvas_view is not None
+        # Conservative invalidation: callers obtain this surface to draw into it,
+        # so the cached scaled copy is stale as soon as it is handed out.
+        self._canvas_revision += 1
+        return self._canvas_view
 
     def get_canvas_surface(self) -> Surface:
         return self.canvas
@@ -105,9 +122,22 @@ class CanvasControl(UiNode):
             return None
         return self._events.popleft()
 
+    def set_logical_size(self, width: int, height: int) -> None:
+        """Change the canvas' design size (the pixel space it draws in)."""
+        # Do not reset ``_canvas_size``: the resize path uses it as the old size
+        # to preserve existing pixels and only clear newly exposed area.
+        self.logical_size = (max(1, int(width)), max(1, int(height)))
+
     def _ensure_canvas_size(self) -> None:
-        target_size = self.rect.size
-        if self._canvas_size == target_size:
+        target_size = self.logical_size
+        if self._canvas_backing is not None and self._canvas_size == target_size:
+            return
+        if self._canvas_backing is None:
+            self._canvas_backing = Surface(target_size).convert_alpha()
+            self._canvas_backing.fill((0, 0, 0, 0))
+            self._canvas_capacity = target_size
+            self._canvas_view = self._canvas_backing.subsurface(Rect((0, 0), target_size))
+            self._canvas_size = target_size
             return
         old_width, old_height = self._canvas_size
         target_width, target_height = target_size
@@ -116,7 +146,7 @@ class CanvasControl(UiNode):
         if target_width > capacity_width or target_height > capacity_height:
             resized = Surface(target_size).convert_alpha()
             resized.fill((0, 0, 0, 0))
-            resized.blit(self.canvas, (0, 0))
+            resized.blit(self._canvas_view or resized, (0, 0))
             self._canvas_backing = resized
             self._canvas_capacity = target_size
         else:
@@ -125,7 +155,7 @@ class CanvasControl(UiNode):
             if target_height > old_height:
                 self._canvas_backing.fill((0, 0, 0, 0), Rect(0, old_height, target_width, target_height - old_height))
 
-        self.canvas = self._canvas_backing.subsurface(Rect((0, 0), target_size))
+        self._canvas_view = self._canvas_backing.subsurface(Rect((0, 0), target_size))
         self._canvas_size = target_size
 
     def handle_event(self, event: GuiEvent, _app, theme=None) -> bool:
@@ -176,6 +206,27 @@ class CanvasControl(UiNode):
         self._dropped_events = 0
         return event.is_mouse_down() or event.is_mouse_up() or event.is_mouse_motion() or event.is_mouse_wheel()
 
+    def _scaled_canvas(self) -> Surface:
+        """The backing canvas scaled to the current draw rect (render zoom).
+
+        A zoomed window draws its subtree with scaled geometry, so this control's
+        rect shrinks while the backing surface stays at design size; blit the
+        canvas scaled rather than letting it overflow the frame.
+        """
+        target = (max(1, int(self.rect.width)), max(1, int(self.rect.height)))
+        self._ensure_canvas_size()
+        source = self._canvas_view
+        if target == self.logical_size:
+            return source
+        cached = getattr(self, "_scaled_canvas_cache", None)
+        if cached is not None and cached[0] == target and cached[1] == self._canvas_revision:
+            return cached[2]
+        from pygame.transform import smoothscale
+
+        scaled = smoothscale(source, target)
+        self._scaled_canvas_cache = (target, self._canvas_revision, scaled)
+        return scaled
+
     def draw(self, surface: Surface, theme: "ColorTheme") -> None:
         self._ensure_canvas_size()
         factory = theme.graphics_factory
@@ -191,4 +242,4 @@ class CanvasControl(UiNode):
             hovered=False,
         )
         surface.blit(selected, self.rect)
-        surface.blit(self.canvas, self.rect)
+        surface.blit(self._scaled_canvas(), self.rect)

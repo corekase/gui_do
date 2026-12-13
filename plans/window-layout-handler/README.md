@@ -131,3 +131,31 @@ Full evidence: `08-verification-report.md`.
 this refactor is therefore: no new findings in `gui_do/layout/window_layout_handler.py`, targeting
 zero for that file by the end of stage 5. At the end of stage 2 the file went from 16 findings
 (legacy copy) to 9 (all in code that stages 3–5 rewrite or delete).
+
+---
+
+## Current status (end of this work session)
+
+The refactor landed far past the original "same behaviour, less cruft" brief: the layout model was
+deliberately changed, with each change measured and approved in conversation.
+
+| subplan | outcome |
+| --- | --- |
+| 01–08 | specification, cruft inventory, staged rewrite, differential proof (1,710 seeded scenarios) |
+| 09 | single ordering: drop resolves by splicing into the existing order; idempotent repeats |
+| 10 | zoom-to-fit: one uniform scale for the visible set; geometry **and** contents scale |
+| 11 | workspaces: fitted row groups, persisted membership, switching API, tiler-owned render suppression |
+| 12 | render-space zoom design and the canvas→geometry transition |
+| 13 | lower-widget retirement (widget, spec, factory, actions, callers, tests) |
+| 14 | pipeline scale: `BuiltInFactory(scale)`, `theme.factory_for`, `ScaledThemeView`, subtree geometry |
+| 15 | prewarm removal: hidden-window pass gone, caches keyed `(size, scale)`, lazy backdrop/canvas, prewarm off by default |
+
+Gates at the end of the session: **suite 4,799 OK**, contract subset 17 OK, `docs/intent/audit.py`
+ALL CHECKS PASSED, 27 files changed (+1097/−1105), nothing committed.
+
+Outstanding, in order:
+
+1. Delete the prewarm machinery and startup overlay (behaviour already disabled by
+   `GUI_DO_PREWARM`, so this is hygiene) plus its five test modules.
+2. Collapse `WindowControl.zoom` and the tiler's `render_scale`/`zoom=` into a single name.
+3. Visual pass on the demo at ~0.64 scale: drops, canvas input, scrollbars.

@@ -22,7 +22,7 @@ with the same order, sizes and work area reproduces the same layout.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pygame import Rect
 
@@ -40,6 +40,16 @@ class Layout:
     page_layers: list[list[object]]
     placements: dict[object, tuple[int, int]]
     too_wide: set[object]
+    overflow: int = 0
+    scale: float = 1.0
+    sizes: dict[object, tuple[int, int]] = field(default_factory=dict)
+    workspaces: list[list[Shelf]] = field(default_factory=list)
+    workspace_index: int = 0
+    workspace_of: dict[object, int] = field(default_factory=dict)
+
+    @property
+    def workspace_count(self) -> int:
+        return len(self.workspaces) or 1
 
 
 @dataclass
@@ -119,31 +129,18 @@ def pack_pages(
 
     for window in order:
         width = max(1, int(rects[window].width))
-        height = fit_height(window, rects, work)
         is_too_wide = width > int(work.width)
         if is_too_wide:
             too_wide.add(window)
 
         wraps = bool(shelf) and (shelf_width + gap + width) > int(work.width)
         starts_shelf = window in break_before or is_too_wide or wraps
-        # A shelf takes the height of its tallest member, so appending a tall
-        # window to a shorter shelf can push the page past the work height.
-        # Such a window starts its own shelf (and page) instead of being
-        # clamped off-centre later.
-        if shelf and not starts_shelf:
-            starts_shelf = page_height(page + [shelf + [window]], rects, work, gap) > int(work.height)
 
         if shelf and not starts_shelf:
             shelf.append(window)
             shelf_width += gap + width
             continue
 
-        # Opening a new shelf: a page always accepts at least one shelf, and a
-        # shelf starts a new page when it would not fit the current one -- or
-        # when the caller demands a page break here.
-        committed = page + ([shelf] if shelf else [])
-        if committed and page_height(committed, rects, work, gap) + gap + height > int(work.height):
-            close_page()
         close_shelf()
         shelf = [window]
         shelf_width = width
@@ -152,6 +149,94 @@ def pack_pages(
 
     close_page()
     return pages, too_wide
+
+
+def row_width(row: Shelf, rects: dict[object, Rect], gap: int) -> int:
+    if not row:
+        return 0
+    return sum(max(1, int(rects[window].width)) for window in row) + gap * (len(row) - 1)
+
+
+def row_height(row: Shelf, rects: dict[object, Rect]) -> int:
+    if not row:
+        return 0
+    return max(max(1, int(rects[window].height)) for window in row)
+
+
+def grid_height(rows: list[Shelf], rects: dict[object, Rect], gap: int = 0) -> int:
+    if not rows:
+        return 0
+    return sum(row_height(row, rects) for row in rows) + gap * (len(rows) - 1)
+
+
+def position_rows(
+    rows: list[Shelf],
+    rects: dict[object, Rect],
+    work: Rect,
+    gap: int,
+) -> tuple[dict[object, tuple[int, int]], list[object]]:
+    """Center each row horizontally and the grid vertically inside the work area."""
+    placements: dict[object, tuple[int, int]] = {}
+    total = grid_height(rows, rects, gap)
+    if total <= int(work.height):
+        y = int(work.y) + (int(work.height) - total) // 2
+    else:
+        y = int(work.y)
+    layer: list[object] = []
+    for row in rows:
+        height = row_height(row, rects)
+        width = row_width(row, rects, gap)
+        x = int(work.x) + max(0, (int(work.width) - width) // 2)
+        for window in row:
+            placements[window] = (int(x), int(y))
+            layer.append(window)
+            x += max(1, int(rects[window].width)) + gap
+        y += height + gap
+    return placements, layer
+
+
+def group_rows_by_membership(
+    rows: list[Shelf],
+    membership: dict[object, int] | None,
+    active: int,
+    rects: dict[object, Rect],
+    work: Rect,
+    gap: int,
+    min_scale: float,
+) -> list[list[Shelf]]:
+    """Assign rows to workspaces, keeping each window's existing membership.
+
+    New rows (no member with a workspace) join the active workspace. A workspace
+    whose natural height would need a zoom below ``min_scale`` sheds its last row
+    into a fresh workspace until it fits, so membership only changes when a
+    workspace genuinely overflows.
+    """
+    membership = membership or {}
+    groups: dict[int, list[Shelf]] = {}
+    for row in rows:
+        workspace = next(
+            (int(membership[window]) for window in row if window in membership), int(active)
+        )
+        groups.setdefault(workspace, []).append(row)
+
+    while True:
+        overflowed = None
+        for workspace in sorted(groups):
+            group = groups[workspace]
+            if len(group) <= 1:
+                continue
+            total = grid_height(group, rects, gap)
+            if total <= 0:
+                continue
+            if min(1.0, int(work.height) / total) < min_scale:
+                overflowed = workspace
+                break
+        if overflowed is None:
+            break
+        carried = groups[overflowed].pop()
+        target = max(groups) + 1
+        groups.setdefault(target, []).insert(0, carried)
+    return [groups[key] for key in sorted(groups)]
 
 
 def position_pages(
@@ -183,22 +268,130 @@ def position_pages(
     return placements, page_layers
 
 
+def fit_group(
+    rows: list[Shelf],
+    rects: dict[object, Rect],
+    work: Rect,
+    gap: int,
+) -> tuple[dict[object, tuple[int, int]], dict[object, tuple[int, int]], float]:
+    """Position one workspace's rows and uniformly scale it down to fit."""
+    placements, _layer = position_rows(rows, rects, work, gap)
+    sizes = {
+        window: (max(1, int(rects[window].width)), max(1, int(rects[window].height)))
+        for window in placements
+    }
+    if not placements:
+        return placements, sizes, 1.0
+
+    left = min(x for x, _y in placements.values())
+    top = min(y for _x, y in placements.values())
+    grid_right = max(x + sizes[window][0] for window, (x, _y) in placements.items())
+    grid_bottom = max(y + sizes[window][1] for window, (_x, y) in placements.items())
+    grid_width = max(1, grid_right - left)
+    grid_height_value = max(1, grid_bottom - top)
+
+    scale = min(1.0, int(work.width) / grid_width, int(work.height) / grid_height_value)
+    if scale < 1.0:
+        scaled_width = max(1, round(grid_width * scale))
+        scaled_height = max(1, round(grid_height_value * scale))
+        origin_x = int(work.x) + (int(work.width) - scaled_width) // 2
+        origin_y = int(work.y) + (int(work.height) - scaled_height) // 2
+        placements = {
+            window: (
+                origin_x + round((x - left) * scale),
+                origin_y + round((y - top) * scale),
+            )
+            for window, (x, y) in placements.items()
+        }
+        sizes = {
+            window: (max(1, round(w * scale)), max(1, round(h * scale)))
+            for window, (w, h) in sizes.items()
+        }
+    return placements, sizes, scale
+
+
 def solve(
     order: list[object],
     rects: dict[object, Rect],
     work: Rect,
     gap: int,
     force_row_before: set[object] | None = None,
+    *,
+    workspace_index: int = 0,
+    min_scale: float = 0.5,
+    membership: dict[object, int] | None = None,
 ) -> Layout:
-    """Pack and position ``order`` -- the only entry point to the solver."""
+    """Pack and position ``order`` -- the only entry point to the solver.
+
+    Rows are laid out at natural sizes and split into fitted workspaces when a
+    single grid would have to zoom below ``min_scale``; the selected workspace is
+    then placed and, if it still does not fit, uniformly scaled (never up).
+    """
     pages, too_wide = pack_pages(order, rects, work, gap, force_row_before)
-    placements, page_layers = position_pages(pages, rects, work, gap)
+    rows = pages[0] if pages else []
+    workspaces = group_rows_by_membership(
+        rows, membership, workspace_index, rects, work, gap, min_scale
+    )
+    index = 0 if not workspaces else max(0, min(int(workspace_index), len(workspaces) - 1))
+    current = workspaces[index] if workspaces else []
+
+    placements: dict[object, tuple[int, int]] = {}
+    sizes: dict[object, tuple[int, int]] = {}
+    layers: list[list[object]] = []
+    current_scale = 1.0
+    for group_index, group in enumerate(workspaces or [[]]):
+        group_placements, group_sizes, group_scale = fit_group(group, rects, work, gap)
+        if group_index == index:
+            placements = group_placements
+            sizes = group_sizes
+            layers = [[window for row in group for window in row]]
+            current_scale = group_scale
+        else:
+            # Off-workspace windows still get a real rect (their own workspace's
+            # fitted grid); workspaces overlap each other by design.
+            placements.update(group_placements)
+            sizes.update(group_sizes)
+
+    workspace_of = {
+        window: group_index
+        for group_index, group in enumerate(workspaces)
+        for row in group
+        for window in row
+    }
+    if not placements:
+        return Layout(
+            [current],
+            [[]],
+            placements,
+            too_wide,
+            sizes=sizes,
+            workspaces=workspaces,
+            workspace_index=index,
+            workspace_of=workspace_of,
+        )
+
+    current_right = max(
+        (placements[window][0] + sizes[window][0] for row in current for window in row),
+        default=int(work.left),
+    )
+    current_bottom = max(
+        (placements[window][1] + sizes[window][1] for row in current for window in row),
+        default=int(work.top),
+    )
+    overflow = max(0, current_bottom - int(work.bottom), current_right - int(work.right))
     return Layout(
-        pages=pages,
-        page_layers=page_layers,
+        pages=[current],
+        page_layers=layers,
         placements=placements,
         too_wide=too_wide,
+        overflow=overflow,
+        scale=current_scale,
+        sizes=sizes,
+        workspaces=workspaces,
+        workspace_index=index,
+        workspace_of=workspace_of,
     )
+
 
 
 def spatial_rows(

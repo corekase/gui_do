@@ -59,11 +59,28 @@ def zoom_life_view_about(feature: LifeFeature, anchor_local: tuple[float, float]
     feature.life_origin[1] = anchor_y - ((anchor_y - feature.life_origin[1]) / old_size) * clamped_size
     feature.life_cell_size = clamped_size
     slider_value = max(0, min(11, (clamped_size // 2) - 1))
-    feature.zoom_slider.value = float(slider_value)
-    feature.life_zoom_slider_last_value = int(slider_value)
+    # Writing the quantised slider value back mid-drag snaps the handle to whole
+    # steps (it looked like the value reset). Only the feature state is updated
+    # while dragging; the slider stays where the pointer is.
+    slider = getattr(feature, "zoom_slider", None)
+    # Mid-drag the handle must stay under the pointer: writing a quantised value
+    # back would snap it (it looked like the value reset to the minimum). The
+    # capture owner check covers the case where ``dragging`` lives on another
+    # control instance than the one the feature holds.
+    app = getattr(getattr(feature, "demo", None), "app", None)
+    capture = getattr(app, "pointer_capture", None)
+    slider_drag_active = bool(
+        getattr(slider, "dragging", False)
+        or (capture is not None and slider is not None and capture.is_owned_by(slider.control_id))
+    )
+    if slider is not None and not slider_drag_active:
+        slider.value = float(slider_value)
+        feature.life_zoom_slider_last_value = int(slider_value)
 
 
 def on_life_zoom_slider_changed(feature: LifeFeature, value: float, _reason) -> None:
+    # Apply the zoom continuously while dragging; rounding here would make the
+    # handle jump between integer steps.
     sync_life_zoom_from_slider(feature, int(round(value)))
 
 

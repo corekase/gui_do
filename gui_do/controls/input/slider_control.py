@@ -136,6 +136,12 @@ class SliderControl(_AxisDragControlBase):
 
     def _set_value(self, new_value: float, reason: ValueChangeReason = ValueChangeReason.PROGRAMMATIC) -> bool:
         old_value = self.value
+        try:
+            from ...app.pointer_trace import pexlog
+
+            pexlog("slider.set", self.control_id, "from", old_value, "to", float(new_value), "reason", reason)
+        except Exception:
+            pass
         self.value = float(new_value)
         self._clamp_value()
         changed = self.value != old_value
@@ -143,12 +149,21 @@ class SliderControl(_AxisDragControlBase):
             self._programmatic_change_epoch += 1
         if changed:
             dispatch_value_change(self.on_change, self.value, reason)
+            # The handle moves with the value: mark the control dirty or a frame
+            # that only redraws invalidated regions keeps the old thumb (it looked
+            # like the handle vanished until release).
+            self.invalidate()
         return changed
 
     def handle_rect(self) -> Rect:
         self._normalize_range()
         handle_len = self._handle_length()
-        pixel = self._drag_handle_axis_pixel if self.dragging else self._to_pixel(self.value, handle_len)
+        # Always derive the handle from the value, in the CURRENT rect space.
+        # The drag pixel is captured in window space at press time; using it while
+        # a zoomed draw has scaled ``self.rect`` mixed two spaces and put the thumb
+        # outside the canvas (invisible for the whole drag). The value already
+        # tracks the pointer exactly, so this is both simpler and space-safe.
+        pixel = self._to_pixel(self.value, handle_len)
         if self.axis == LayoutAxis.HORIZONTAL:
             return Rect(int(round(pixel - (handle_len / 2.0))), self.rect.y, handle_len, self.rect.height)
         return Rect(self.rect.x, int(round(pixel - (handle_len / 2.0))), self.rect.width, handle_len)
@@ -180,7 +195,11 @@ class SliderControl(_AxisDragControlBase):
         max_pointer = max(max_pointer, min_pointer)
         return Rect(int(pointer_pos[0]), min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos, handle_len: int) -> None:
+    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos, handle_len: int, *, view_event=None) -> None:
+        # Anchor-adjusted band in OWNER space: it must offset the pointer by the
+        # grab point, otherwise reaching the cage edge drives the handle past the
+        # track end (value snapping to the minimum). Mapping to screen happens
+        # exactly once, below.
         lock_rect = self._build_lock_rect(pointer_pos, handle_len)
         axis_lock = self._lock_area_axis_rect(app, pointer_pos, handle_len)
         if axis_lock is not None:
@@ -189,11 +208,16 @@ class SliderControl(_AxisDragControlBase):
                 lock_rect = clipped
             else:
                 lock_rect = axis_lock
+        # Two consumers, two spaces: the control clamps its own (owner-space)
+        # rect, while the capture clamps the screen-space pointer it renders.
+        # Owner space for this control's maths, screen space for the capture:
+        # ``clamp`` compares against the screen pointer, so it must be screen.
+        self._drag_lock_rect = Rect(lock_rect)
         app.pointer_capture.lock_rect = Rect(lock_rect)
 
-    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos, handle_len: int):
-        self._refresh_drag_lock_rect(app, pointer_pos, handle_len)
-        lock = app.pointer_capture.lock_rect
+    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos, handle_len: int, *, view_event=None):
+        self._refresh_drag_lock_rect(app, pointer_pos, handle_len, view_event=view_event)
+        lock = getattr(self, "_drag_lock_rect", None) or app.pointer_capture.lock_rect
         if lock is None:
             pointer_axis = int(pointer_pos[0]) if self.axis == LayoutAxis.HORIZONTAL else int(pointer_pos[1])
             return pointer_pos, pointer_axis
@@ -204,7 +228,11 @@ class SliderControl(_AxisDragControlBase):
             pointer_axis = min(max(int(pointer_pos[1]), lock.top), lock.bottom - 1)
             pointer_pos = (int(lock.left), int(pointer_axis))
         # Keep rendered cursor anchored without warping hardware every motion event.
-        app.set_logical_pointer_position(pointer_pos, apply_constraints=False)
+        publish = getattr(app, "set_pointer_from_control", None)
+        if callable(publish):
+            publish(self, pointer_pos)
+        else:
+            app.set_logical_pointer_position(pointer_pos, apply_constraints=False)
         return pointer_pos, pointer_axis
 
     def _update_drag_handle_pixel(self, pointer_axis: int, handle_len: int) -> int:
@@ -222,6 +250,32 @@ class SliderControl(_AxisDragControlBase):
             if self.dragging:
                 self._end_drag(app)
             return False
+
+        try:
+            from ...app.pointer_trace import pexlog
+
+            if event.is_mouse_down(1):
+                handle = self.handle_rect()
+                pointer = event.pos
+                pexlog(
+                    "slider.down",
+                    self.control_id,
+                    "pos",
+                    pointer,
+                    "rect",
+                    tuple(self.rect),
+                    "handle",
+                    tuple(handle),
+                    "hit_handle",
+                    bool(isinstance(pointer, tuple) and handle.collidepoint(pointer)),
+                    "in_rect",
+                    bool(isinstance(pointer, tuple) and self.rect.collidepoint(pointer)),
+                    "dragging",
+                    self.dragging,
+                )
+        except Exception:
+            pass
+
 
         if self.dragging and self._drag_start_programmatic_epoch != self._programmatic_change_epoch:
             self._end_drag(app)
@@ -247,7 +301,10 @@ class SliderControl(_AxisDragControlBase):
                 return self._set_value(self.value - step, reason=ValueChangeReason.KEYBOARD)
 
         event_pointer = event.pos if isinstance(event.pos, tuple) and len(event.pos) == 2 else None
-        pointer = app.logical_pointer_pos
+        # Prefer the event position: the window maps it into this control's space.
+        # ``app.logical_pointer_pos`` is screen space, so hit-testing a control-space
+        # handle rect against it fails whenever the window is render-zoomed.
+        pointer = event_pointer if event_pointer is not None else app.logical_pointer_pos
         if event.is_mouse_down(1) and isinstance(pointer, tuple) and len(pointer) == 2:
             handle = self.handle_rect()
             if handle.collidepoint(pointer):
@@ -256,8 +313,29 @@ class SliderControl(_AxisDragControlBase):
                 else:
                     self._drag_anchor_offset = pointer[1] - handle.y
                 handle_len = self._handle_length()
-                self._refresh_drag_lock_rect(app, pointer, handle_len)
-                app.pointer_capture.begin(self.control_id, app.pointer_capture.lock_rect, use_relative_motion=True)
+                self._refresh_drag_lock_rect(app, pointer, handle_len, view_event=event)
+                # Owner-space band + a mapper snapshot from the event's stamped
+                # transform: the capture converts once per clamp, so a band that
+                # changes during the drag cannot drift out of space.
+                from ...app.view_transform import ViewTransform
+
+                transform = ViewTransform(
+                    zoom=float(getattr(event, "view_zoom", 1.0) or 1.0),
+                    origin=tuple(getattr(event, "view_origin", (0, 0)) or (0, 0)),
+                )
+
+                self._drag_view_transform = transform
+
+                def _to_screen(rect, _t=transform):
+                    converted = _t.window_to_screen_rect(pygame.Rect(rect))
+                    return (converted.left, converted.top, converted.width, converted.height)
+
+                app.pointer_capture.begin(
+                    self.control_id,
+                    self._drag_lock_rect,
+                    use_relative_motion=True,
+                    screen_rect_for=_to_screen,
+                )
                 pointer_pos = app.logical_pointer_pos
                 pointer_axis = int(pointer_pos[0]) if self.axis == LayoutAxis.HORIZONTAL else int(pointer_pos[1])
                 self._update_drag_handle_pixel(pointer_axis, handle_len)
@@ -266,19 +344,33 @@ class SliderControl(_AxisDragControlBase):
                 return True
 
         if event.is_mouse_motion() and self.dragging and app.pointer_capture.is_owned_by(self.control_id):
-            pointer_pos = app.logical_pointer_pos
+            # Captured motion carries the SCREEN pointer; convert with the transform
+            # snapshotted at press (captured events have no window stamp).
+            transform = getattr(self, "_drag_view_transform", None)
+            if transform is None:
+                from ...app.view_transform import IDENTITY as _IDENTITY
+
+                transform = _IDENTITY
+            pointer_pos = transform.screen_to_window_point(app.logical_pointer_pos)
             if self._ancestor_window() is None and isinstance(pointer_pos, tuple) and len(pointer_pos) == 2 and app.scene._point_in_window(pointer_pos):
                 self._end_drag(app, sync_pointer=True, release_pos=pointer_pos)
                 return False
             handle_len = self._handle_length()
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             return self._set_value(self._to_value(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
 
         if event.is_mouse_up(1) and self.dragging:
-            pointer_pos = app.logical_pointer_pos
+            from ...app.view_transform import ViewTransform
+
+            transform = getattr(self, "_drag_view_transform", None)
+            if transform is None:
+                from ...app.view_transform import IDENTITY
+
+                transform = IDENTITY
+            pointer_pos = transform.screen_to_window_point(app.logical_pointer_pos)
             handle_len = self._handle_length()
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             self._set_value(self._to_value(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
             self._end_drag(app, sync_pointer=True)
@@ -314,10 +406,16 @@ class SliderControl(_AxisDragControlBase):
         travel_size = (self.rect.width, self.rect.height)
         handle_size = (handle.width, handle.height)
         if self._track_visuals is None or self._track_visuals_size != travel_size:
-            self._track_visuals = factory.build_frame_visuals(self.rect)
+            # Build at the origin: the factory rasterises the rect's offset into the
+            # bitmap, so passing the live rect puts the frame outside the surface.
+            self._track_visuals = factory.build_frame_visuals(
+                pygame.Rect(0, 0, self.rect.width, self.rect.height)
+            )
             self._track_visuals_size = travel_size
         if self._handle_visuals is None or self._handle_visuals_size != handle_size:
-            self._handle_visuals = factory.build_frame_visuals(handle)
+            self._handle_visuals = factory.build_frame_visuals(
+                pygame.Rect(0, 0, handle.width, handle.height)
+            )
             self._handle_visuals_size = handle_size
         track_selected = factory.resolve_visual_state(
             self._track_visuals,
@@ -326,12 +424,15 @@ class SliderControl(_AxisDragControlBase):
             armed=False,
             hovered=False,
         )
+        # Never ask for an "armed" handle: sliders build idle/hovered/disabled
+        # only, and a missing state resolves to an empty bitmap — the thumb
+        # vanished for the whole drag. Dragging uses the hovered look instead.
         handle_selected = factory.resolve_visual_state(
             self._handle_visuals,
             visible=self.visible,
             enabled=self.enabled,
-            armed=self.dragging or self._focus_activation_armed,
-            hovered=not self.dragging,
+            armed=self._focus_activation_armed,
+            hovered=True,
         )
         surface.blit(track_selected, self.rect)
         surface.blit(handle_selected, handle)

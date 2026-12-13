@@ -506,12 +506,31 @@ class TestCanvasControlEventQueue(unittest.TestCase):
         cc.canvas.fill((12, 34, 56, 255))
         backing_id = id(cc._canvas_backing)
 
-        cc.rect.size = (120, 90)
+        # The canvas pixel space is its logical size, not the drawn rect: a
+        # render-zoomed window shrinks the rect without touching the buffer.
+        cc.set_logical_size(120, 90)
         cc._ensure_canvas_size()
 
         self.assertEqual((120, 90), cc.canvas.get_size())
         self.assertEqual(backing_id, id(cc._canvas_backing))
         self.assertEqual((12, 34, 56, 255), cc.canvas.get_at((0, 0)))
+
+    def test_scaled_presentation_refreshes_when_the_canvas_is_redrawn(self):
+        # A zoomed window draws the canvas buffer scaled; that scaled copy must
+        # not be cached across new pixels or the feature keeps showing frame N-1.
+        cc = CanvasControl("cc", Rect(0, 0, 200, 200))
+        cc.canvas.fill((255, 0, 0, 255))
+        cc.rect = Rect(0, 0, 100, 100)  # rect shrinks during a zoomed draw
+
+        first = cc._scaled_canvas()
+        self.assertEqual((100, 100), first.get_size())
+        self.assertEqual((255, 0, 0), first.get_at((2, 2))[:3])
+
+        cc.canvas.fill((0, 0, 255, 255))  # feature draws a new frame
+        second = cc._scaled_canvas()
+
+        self.assertEqual((0, 0, 255), second.get_at((2, 2))[:3], "stale scaled cache")
+        self.assertEqual((200, 200), cc._canvas_size, "logical buffer must not be reallocated")
 
 
 if __name__ == "__main__":

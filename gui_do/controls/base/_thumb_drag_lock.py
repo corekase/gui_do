@@ -47,6 +47,27 @@ def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_po
         anchor = int(pointer_pos[0]) - int(handle_rect.x)
 
     lock_rect = _anchor_adjusted_lock_rect(axis_name, track_rect, handle_rect, anchor, pointer_pos)
+    # The lock rect is authored in the owner's space; a render-zoomed window
+    # needs it in screen space or the capture clamp fights every motion event.
+    mapper = getattr(app, "screen_rect_for_id", None)
+    authored = (int(lock_rect.x), int(lock_rect.y), int(lock_rect.width), int(lock_rect.height))
+    if callable(mapper):
+        lock_rect = mapper(owner_id, lock_rect)
+    try:
+        from ...app.pointer_trace import pexlog
+
+        pexlog(
+            "thumb.begin",
+            owner_id,
+            "authored",
+            authored,
+            "mapped",
+            (int(lock_rect.x), int(lock_rect.y), int(lock_rect.width), int(lock_rect.height)),
+            "anchor",
+            anchor,
+        )
+    except Exception:
+        pass
     app.pointer_capture.begin(str(owner_id), lock_rect, use_relative_motion=True)
     return anchor
 
@@ -80,7 +101,15 @@ def captured_pointer_pos(app, owner_id: str, axis: str) -> tuple[int, int] | Non
     else:
         raise ValueError("axis must be 'x' or 'y'")
 
-    app.set_logical_pointer_position(clamped, apply_constraints=False)
+    # ``clamped`` is in the owner's space; publish it back into screen space so
+    # the drawn cursor and the capture clamp agree inside a zoomed window.
+    reachable = getattr(app, "control_by_id", None)
+    publisher = getattr(app, "set_pointer_from_control", None)
+    control = reachable(owner_id) if callable(reachable) else None
+    if control is not None and callable(publisher):
+        publisher(control, clamped)
+    else:
+        app.set_logical_pointer_position(clamped, apply_constraints=False)
     return clamped
 
 

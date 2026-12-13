@@ -135,6 +135,9 @@ class WindowControl(UiNode):
         content_width = max(1, int(size[0]))
         content_height = max(1, int(size[1]))
         self._content_size = (content_width, content_height)
+        # Render zoom: the window keeps its natural rect and draws its contents
+        # scaled into ``display_rect`` (no reflow, fonts and bitmaps scale).
+        self.zoom: float = 1.0
         total_height = content_height + max(self._TITLEBAR_MIN_HEIGHT, int(titlebar_height))
         rect = Rect(0, 0, content_width, total_height)
         super().__init__(control_id, rect)
@@ -145,25 +148,25 @@ class WindowControl(UiNode):
         self.parent: UiNode | None = None
         self._chrome = None
         self._chrome_size = (0, 0, "")
+        # Set while a zoomed draw temporarily rescales the subtree: layout
+        # side effects (content-host sync, presenter resize) must not run then,
+        # or they would compute positions from scaled rects and persist them.
+        self._render_zoom_active = False
+        # Reused offscreen canvas for the zoomed draw (avoid a per-frame surface).
+        self._zoom_canvas: pygame.Surface | None = None
+        self._zoom_canvas_size: tuple[int, int] = (0, 0)
         self._disabled_overlay = None
         self._disabled_overlay_size = (0, 0)
+        # No surface is allocated here: a zoomed window is re-fitted constantly,
+        # so construction-time bitmaps are usually thrown away unused. The black
+        # backdrop is created on first restore instead.
         self._pristine = None
-        if not use_frame_backdrop:
-            self._pristine = pygame.Surface((self.rect.width, self.rect.height))
-            self._pristine.fill((0, 0, 0))
+        self._frame_backdrop_disabled = not use_frame_backdrop
         self._pristine_scaled = None
         self._pristine_scaled_size = (0, 0)
         self._frame_visuals = None
         self._frame_visual_size = (0, 0)
         placeholder = pygame.Surface((1, 1), pygame.SRCALPHA)
-        self._lower_control_button = ImageButtonControl(
-            f"{control_id}__lower_order",
-            Rect(0, 0, 1, 1),
-            placeholder,
-            placeholder,
-            placeholder,
-            on_click=self._queue_lower_control_click,
-        )
         self._hide_control_button = ImageButtonControl(
             f"{control_id}__hide",
             Rect(0, 0, 1, 1),
@@ -173,7 +176,6 @@ class WindowControl(UiNode):
             on_click=self._on_hide_control_click,
         )
         self._hide_control_visual_size = (0, 0)
-        self._lower_control_visual_size = (0, 0)
         self._titlebar_control_requests: list[str] = []
         self.set_titlebar_controls(titlebar_controls)
         self._content_host = _WindowContentHost(f"{self.control_id}__content", self.content_rect())
@@ -249,6 +251,8 @@ class WindowControl(UiNode):
         self._content_host_rect_dirty = True
 
     def _sync_content_host_rect(self) -> None:
+        if getattr(self, "_render_zoom_active", False):
+            return
         if not self._content_host_rect_dirty:
             return
         previous_rect = Rect(self._content_host.rect)
@@ -269,6 +273,8 @@ class WindowControl(UiNode):
             WindowControl._translate_subtree(child, dx, dy)
 
     def _notify_presenter_resized(self) -> None:
+        if getattr(self, "_render_zoom_active", False):
+            return
         if self.presenter is not None and hasattr(self.presenter, "on_resize"):
             self.presenter.on_resize(Rect(self.rect))
 
@@ -312,7 +318,10 @@ class WindowControl(UiNode):
 
     def restore_pristine(self, surface) -> bool:
         if self._pristine is None:
-            return False
+            if not self._frame_backdrop_disabled:
+                return False
+            self._pristine = pygame.Surface((self.rect.width, self.rect.height))
+            self._pristine.fill((0, 0, 0))
         target_size = (self.rect.width, self.rect.height)
         bitmap = self._pristine
         if bitmap.get_size() != target_size:
@@ -324,7 +333,11 @@ class WindowControl(UiNode):
         return True
 
     def _draw_default_window_background(self, surface, theme, factory, *, visible_for_visuals: bool) -> None:
-        visual_size = (self.rect.width, self.rect.height)
+        visual_size = (
+            self.rect.width,
+            self.rect.height,
+            round(float(getattr(factory, "scale", 1.0)), 4),
+        )
         if self._frame_visuals is None or self._frame_visual_size != visual_size:
             self._frame_visuals = factory.build_frame_visuals(self.rect)
             self._frame_visual_size = visual_size
@@ -336,6 +349,19 @@ class WindowControl(UiNode):
             hovered=False,
         )
         surface.blit(selected, self.rect)
+
+    @property
+    def display_rect(self) -> Rect:
+        """Screen rect the window occupies after render zoom (one transform)."""
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        if abs(zoom - 1.0) < 1e-6:
+            return Rect(self.rect)
+        return Rect(
+            int(self.rect.x),
+            int(self.rect.y),
+            max(1, int(round(int(self.rect.width) * zoom))),
+            max(1, int(round(int(self.rect.height) * zoom))),
+        )
 
     @property
     def active(self) -> bool:
@@ -360,9 +386,6 @@ class WindowControl(UiNode):
         # Reserve trailing titlebar controls so drag starts only in free title area.
         control_size = max(12, self.titlebar_height)
         reserved_width = 0
-        if self._include_window_lower_button():
-            lower_width = max(1, int(self._lower_control_button.rect.width))
-            reserved_width += lower_width if lower_width > 1 else control_size
         if self._include_window_hide_image_button():
             hide_width = max(1, int(self._hide_control_button.rect.width))
             reserved_width += hide_width if hide_width > 1 else control_size
@@ -373,28 +396,21 @@ class WindowControl(UiNode):
     def _normalize_titlebar_controls(spec) -> dict:
         if spec is None:
             return {
-                "include_window_lower_button": True,
                 "include_window_hide_image_button": True,
             }
         if isinstance(spec, dict):
             raw = spec
         else:
             raw = {
-                "include_window_lower_button": getattr(spec, "include_window_lower_button", None),
                 "include_window_hide_image_button": getattr(spec, "include_window_hide_image_button", None),
             }
-        lower_value = raw.get("include_window_lower_button")
         hide_value = raw.get("include_window_hide_image_button")
         return {
-            "include_window_lower_button": True if lower_value is None else bool(lower_value),
             "include_window_hide_image_button": True if hide_value is None else bool(hide_value),
         }
 
     def set_titlebar_controls(self, spec) -> None:
         self.titlebar_controls = self._normalize_titlebar_controls(spec)
-
-    def _include_window_lower_button(self) -> bool:
-        return bool(self.titlebar_controls.get("include_window_lower_button", True))
 
     def _include_window_hide_image_button(self) -> bool:
         return bool(self.titlebar_controls.get("include_window_hide_image_button", True))
@@ -429,45 +445,21 @@ class WindowControl(UiNode):
             max(1, int(self._content_size[1])),
         )
 
-    def lower_control_rect(self) -> Rect:
-        if not self._include_window_lower_button():
-            return Rect(self.rect.right, self.rect.top, 0, 0)
-        if self._lower_control_button is not None:
-            width = max(1, int(self._lower_control_button.rect.width))
-            height = max(1, int(self._lower_control_button.rect.height))
-            if width > 1 and height > 1:
-                return Rect(self.rect.right - width, self.rect.top, width, height)
-        if self._chrome is not None:
-            lower_rect = self._chrome.lower_control.get_rect()
-            return Rect(self.rect.right - lower_rect.width, self.rect.top, lower_rect.width, lower_rect.height)
-        size = max(12, self.titlebar_height)
-        top = self.rect.top
-        return Rect(self.rect.right - size, top, size, size)
-
     def hide_control_rect(self) -> Rect:
         if not self._include_window_hide_image_button():
             return Rect(self.rect.right, self.rect.top, 0, 0)
-        lower_rect = self.lower_control_rect()
         if self._hide_control_button is not None:
             width = max(1, int(self._hide_control_button.rect.width))
             height = max(1, int(self._hide_control_button.rect.height))
             if width > 1 and height > 1:
-                left = lower_rect.left - width if self._include_window_lower_button() else self.rect.right - width
-                return Rect(left, self.rect.top, width, height)
+                return Rect(self.rect.right - width, self.rect.top, width, height)
         size = max(12, self.titlebar_height)
-        top = self.rect.top
-        left = lower_rect.left - size if self._include_window_lower_button() else self.rect.right - size
-        return Rect(left, top, size, size)
+        return Rect(self.rect.right - size, self.rect.top, size, size)
 
     def _on_hide_control_click(self) -> None:
         if not self._include_window_hide_image_button():
             return
         self._titlebar_control_requests.append("hide")
-
-    def _queue_lower_control_click(self) -> None:
-        if not self._include_window_lower_button():
-            return
-        self._titlebar_control_requests.append("lower")
 
     def consume_titlebar_control_requests(self) -> tuple[str, ...]:
         if not self._titlebar_control_requests:
@@ -483,20 +475,16 @@ class WindowControl(UiNode):
                 return True
         return False
 
-    def consume_lower_control_click_request(self) -> bool:
-        return self._pop_titlebar_control_request("lower")
-
     def consume_hide_control_click_request(self) -> bool:
         return self._pop_titlebar_control_request("hide")
 
-    def is_lower_control_pressed(self) -> bool:
-        lower_pressed = self._include_window_lower_button() and bool(getattr(self._lower_control_button, "pressed", False))
-        hide_pressed = self._include_window_hide_image_button() and bool(getattr(self._hide_control_button, "pressed", False))
-        return bool(lower_pressed or hide_pressed)
+    def is_titlebar_control_pressed(self) -> bool:
+        return bool(
+            self._include_window_hide_image_button()
+            and bool(getattr(self._hide_control_button, "pressed", False))
+        )
 
-    def clear_lower_control_hover(self) -> None:
-        if self._include_window_lower_button():
-            self._lower_control_button.reconcile_hover(False)
+    def clear_titlebar_control_hover(self) -> None:
         if self._include_window_hide_image_button():
             self._hide_control_button.reconcile_hover(False)
 
@@ -507,66 +495,34 @@ class WindowControl(UiNode):
         if self._hide_control_button.rect != target:
             self._hide_control_button.set_rect(target)
 
-    def _sync_lower_control_button_rect(self) -> None:
-        if self._lower_control_button is None or not self._include_window_lower_button():
-            return
-        target = self.lower_control_rect()
-        if self._lower_control_button.rect != target:
-            self._lower_control_button.set_rect(target)
-
-    def _ensure_lower_control_button_visuals(self, theme: "ColorTheme") -> None:
-        if not self._include_window_lower_button():
-            return
-        factory = theme.graphics_factory
-        control_size = max(12, self.titlebar_height)
-        if self._lower_control_visual_size == (control_size, control_size):
-            return
-        visuals = factory.build_window_lower_control_visuals(control_size)
-        self._lower_control_button.set_bitmaps(visuals.idle, visuals.hover, visuals.armed, factory=factory)
-        self._lower_control_visual_size = (control_size, control_size)
-
     def _ensure_hide_control_button_visuals(self, theme: "ColorTheme") -> None:
         if not self._include_window_hide_image_button():
             return
         factory = theme.graphics_factory
         control_size = max(12, self.titlebar_height)
-        if self._hide_control_visual_size == (control_size, control_size):
+        visual_key = (control_size, round(float(getattr(factory, "scale", 1.0)), 4))
+        if self._hide_control_visual_size == visual_key:
             return
         visuals = factory.build_window_hide_control_visuals(control_size)
         self._hide_control_button.set_bitmaps(visuals.idle, visuals.hover, visuals.armed, factory=factory)
-        self._hide_control_visual_size = (control_size, control_size)
+        self._hide_control_visual_size = visual_key
 
-    def handle_lower_control_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_titlebar_control_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         if not (self.visible and self.enabled):
-            self._lower_control_button.hovered = False
-            self._lower_control_button.pressed = False
             self._hide_control_button.hovered = False
             self._hide_control_button.pressed = False
             return False
-        include_lower = self._include_window_lower_button()
         include_hide = self._include_window_hide_image_button()
-        if not (include_lower or include_hide):
-            self._lower_control_button.hovered = False
-            self._lower_control_button.pressed = False
+        if not include_hide:
             self._hide_control_button.hovered = False
             self._hide_control_button.pressed = False
             return False
         if theme is not None:
-            if include_lower:
-                self._ensure_lower_control_button_visuals(theme)
-            if include_hide:
-                self._ensure_hide_control_button_visuals(theme)
-        if include_lower:
-            self._sync_lower_control_button_rect()
-        if include_hide:
-            self._sync_hide_control_button_rect()
-        self._lower_control_button.enabled = self.enabled
-        self._lower_control_button.visible = self.visible and include_lower
+            self._ensure_hide_control_button_visuals(theme)
+        self._sync_hide_control_button_rect()
         self._hide_control_button.enabled = self.enabled
-        self._hide_control_button.visible = self.visible and include_hide
-        hide_consumed = self._hide_control_button.handle_event(event, app, theme) if include_hide else False
-        lower_consumed = self._lower_control_button.handle_event(event, app, theme) if include_lower else False
-        return bool(hide_consumed or lower_consumed)
+        self._hide_control_button.visible = self.visible
+        return bool(self._hide_control_button.handle_event(event, app, theme))
 
     def _on_visibility_changed(self, old_visible: bool, new_visible: bool) -> None:
         if self.presenter is not None:
@@ -698,6 +654,43 @@ class WindowControl(UiNode):
         raw = event.pos
         return isinstance(raw, tuple) and len(raw) == 2 and self.rect.collidepoint(raw)
 
+    def _stamp_view_transform(self, event: GuiEvent) -> None:
+        """Record this window's render transform on the event for its controls."""
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        event.view_zoom = zoom
+        event.view_origin = (int(self.rect.x), int(self.rect.y))
+
+    def _map_event_to_natural(self, event: GuiEvent) -> tuple:
+        """Save and rewrite event positions into the window's natural space."""
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        saved = (event.pos, event.rel, event.raw_pos, event.raw_rel)
+        if abs(zoom - 1.0) < 1e-6:
+            return saved
+        origin_x, origin_y = int(self.rect.x), int(self.rect.y)
+
+        def point(value):
+            if value is None:
+                return None
+            return (
+                int(origin_x + (value[0] - origin_x) / zoom),
+                int(origin_y + (value[1] - origin_y) / zoom),
+            )
+
+        def delta(value):
+            if value is None:
+                return None
+            return (int(value[0] / zoom), int(value[1] / zoom))
+
+        event.pos = point(event.pos)
+        event.raw_pos = point(event.raw_pos)
+        event.rel = delta(event.rel)
+        event.raw_rel = delta(event.raw_rel)
+        return saved
+
+    @staticmethod
+    def _restore_event(event: GuiEvent, saved: tuple) -> None:
+        event.pos, event.rel, event.raw_pos, event.raw_rel = saved
+
     def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         # Capture phase: propagate normally without opaque-window clamping.
         # Returning True here would prevent the scene from ever reaching the target
@@ -709,6 +702,54 @@ class WindowControl(UiNode):
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
     def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+        # Only the *event* is mapped into this window's space; the application's
+        # logical pointer stays in screen space (OS cursor, capture lock rects and
+        # other windows all read it).
+        self._stamp_view_transform(event)
+        saved = self._map_event_to_natural(event)
+        try:
+            try:
+                from ...app.pointer_trace import pexlog
+
+                if event.is_mouse_down(1) and event.pos is not None:
+                    hits = [
+                        getattr(child, "control_id", "?")
+                        for child in self.children
+                        if getattr(child, "rect", None) is not None
+                        and child.rect.collidepoint(event.pos)
+                    ]
+                    pexlog(
+                        "window.down",
+                        self.control_id,
+                        "pos",
+                        event.pos,
+                        "children_hit",
+                        hits,
+                        "children",
+                        [(getattr(c, "control_id", "?"), tuple(c.rect)) for c in self.children][:6],
+                    )
+            except Exception:
+                pass
+            result = self._handle_event_native(event, app, theme)
+            try:
+                from ...app.pointer_trace import pexlog
+
+                if event.is_mouse_down(1):
+                    pexlog(
+                        "window.down.result",
+                        self.control_id,
+                        "consumed",
+                        result,
+                        "stopped",
+                        event.propagation_stopped,
+                    )
+            except Exception:
+                pass
+            return result
+        finally:
+            self._restore_event(event, saved)
+
+    def _handle_event_native(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         if not self._accepts_event_scope(event, app):
             return False
         if self._dispatch_window_handler(event):
@@ -752,22 +793,14 @@ class WindowControl(UiNode):
         source_rect = Rect(0, 0, title_rect.width, title_rect.height)
         surface.blit(title_bitmap, title_rect.topleft, source_rect)
         draw_rect(surface, theme.dark, self.rect, 2)
-        include_lower = self._include_window_lower_button()
         include_hide = self._include_window_hide_image_button()
-        if include_lower:
-            self._ensure_lower_control_button_visuals(theme)
-            self._sync_lower_control_button_rect()
         if include_hide:
             self._ensure_hide_control_button_visuals(theme)
             self._sync_hide_control_button_rect()
-        self._lower_control_button.enabled = self.enabled
-        self._lower_control_button.visible = visible_for_visuals and include_lower
         self._hide_control_button.enabled = self.enabled
         self._hide_control_button.visible = visible_for_visuals and include_hide
         if include_hide:
             self._hide_control_button.draw(surface, theme)
-        if include_lower:
-            self._lower_control_button.draw(surface, theme)
 
         # Debug overlay removed; normal rendering restored.
 
@@ -793,7 +826,16 @@ class WindowControl(UiNode):
     def ensure_chrome_layout(self, theme: "ColorTheme", *, record_profile: bool = False) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
-        chrome_key = (self.rect.width, self.titlebar_height, self.title, self.title_font_role, font_revision)
+        # Keyed on stable inputs only: the build re-fits ``titlebar_height`` from
+        # the resulting bitmap, so including the derived height would make every
+        # frame a cache miss and rebuild the chrome forever.
+        chrome_key = (
+            self.rect.width,
+            self.title,
+            self.title_font_role,
+            font_revision,
+            round(float(getattr(factory, "scale", 1.0)), 4),
+        )
         if self._chrome is not None and self._chrome_size == chrome_key:
             return
 
@@ -814,7 +856,7 @@ class WindowControl(UiNode):
             self._sync_content_host_rect()
         if self.titlebar_height != old_titlebar_height or int(self.rect.height) != old_total_height:
             self._notify_presenter_resized()
-        self._chrome_size = (self.rect.width, self.titlebar_height, self.title, self.title_font_role, font_revision)
+        self._chrome_size = chrome_key
         if record_profile:
             first_frame_profiler().record_once(
                 "control.first_draw",
@@ -824,6 +866,74 @@ class WindowControl(UiNode):
             )
 
     def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        if abs(zoom - 1.0) < 1e-6:
+            self._draw_at_native(surface, theme)
+            return
+        self._draw_zoomed(surface, theme, zoom)
+
+    def _draw_zoomed(self, surface: pygame.Surface, theme: "ColorTheme", zoom: float) -> None:
+        """Draw the window with its whole subtree laid out at ``zoom``.
+
+        Every rect in the subtree is re-placed relative to the window origin and
+        scaled by ``zoom``, then drawn into a display-sized canvas with a theme
+        whose graphics factory resolves sizes at the same ratio. Text, frames and
+        bitmaps are therefore rasterised at their final size (no down-blit), and
+        the original geometry is restored afterwards.
+        """
+        display = self.display_rect
+        size = (max(1, int(display.width)), max(1, int(display.height)))
+        if self._zoom_canvas is None or self._zoom_canvas_size != size:
+            self._zoom_canvas = pygame.Surface(size, pygame.SRCALPHA)
+            self._zoom_canvas_size = size
+        canvas = self._zoom_canvas
+        canvas.fill((0, 0, 0, 0))
+        origin_x, origin_y = int(self.rect.x), int(self.rect.y)
+        entries = self._subtree_rects()
+        self._render_zoom_active = True
+        try:
+            self._scale_rects(entries, zoom, origin_x, origin_y)
+            scaled_theme = theme.scaled(zoom) if hasattr(theme, "scaled") else theme
+            self._draw_at_native(canvas, scaled_theme)
+        finally:
+            self._restore_rects(entries)
+            self._render_zoom_active = False
+        surface.blit(canvas, display.topleft)
+        # A zoomed window is drawn from a canvas, so child dirty rects are in
+        # window space and never match the screen: keep the whole window dirty or
+        # a moving child (e.g. a slider thumb) is not repainted while dragging.
+        self.invalidate()
+
+    def _subtree_rects(self) -> list[tuple[object, Rect]]:
+        """Snapshot every rect in this window's subtree (for scaling/restore)."""
+        entries: list[tuple[object, Rect]] = [(self, Rect(self.rect))]
+        stack = list(self.children)
+        while stack:
+            node = stack.pop()
+            rect = getattr(node, "rect", None)
+            if isinstance(rect, Rect):
+                entries.append((node, Rect(rect)))
+            stack.extend(getattr(node, "children", ()))
+        return entries
+
+    @staticmethod
+    def _scale_rects(
+        entries: list[tuple[object, Rect]], zoom: float, origin_x: int, origin_y: int
+    ) -> None:
+        """Re-place each rect relative to the window origin, scaled by ``zoom``."""
+        for node, rect in entries:
+            scaled = node.rect
+            scaled.x = round((rect.x - origin_x) * zoom)
+            scaled.y = round((rect.y - origin_y) * zoom)
+            scaled.width = max(1, round(rect.width * zoom))
+            scaled.height = max(1, round(rect.height * zoom))
+
+    @staticmethod
+    def _restore_rects(entries: list[tuple[object, Rect]], ) -> None:
+        for node, rect in entries:
+            node.rect = Rect(rect)
+
+    def _draw_at_native(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
         transition_controller = self.visibility_transition_controller
         if transition_controller is not None and transition_controller.should_render():
             transition_controller.render(

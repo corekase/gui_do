@@ -764,11 +764,7 @@ def set_window_visible_state(
         else:
             raise_window_in_parent(window)
     elif window is not None and was_visible and not is_visible:
-        lower_window = getattr(app, "lower_window", None) if app is not None else None
-        if callable(lower_window):
-            lower_window(window, relayout=False)
-        else:
-            lower_window_in_parent(window)
+        lower_window_in_parent(window)
     if window is not None and is_visible:
         window.visible = True
     if not from_toggle and toggle is not None and hasattr(toggle, "pushed"):
@@ -879,7 +875,6 @@ class FeatureWindowPresentationModel:
     def _normalize_titlebar_controls(spec) -> dict:
         if spec is None:
             return {
-                "include_window_lower_button": True,
                 "include_window_hide_image_button": True,
                 "menus_enabled": True,
             }
@@ -887,15 +882,12 @@ class FeatureWindowPresentationModel:
             raw = spec
         else:
             raw = {
-                "include_window_lower_button": getattr(spec, "include_window_lower_button", None),
                 "include_window_hide_image_button": getattr(spec, "include_window_hide_image_button", None),
                 "menus_enabled": getattr(spec, "menus_enabled", None),
             }
-        lower_value = raw.get("include_window_lower_button")
         hide_value = raw.get("include_window_hide_image_button")
         menus_enabled_value = raw.get("menus_enabled")
         return {
-            "include_window_lower_button": True if lower_value is None else bool(lower_value),
             "include_window_hide_image_button": True if hide_value is None else bool(hide_value),
             "menus_enabled": True if menus_enabled_value is None else bool(menus_enabled_value),
         }

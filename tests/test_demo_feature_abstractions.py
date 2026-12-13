@@ -1635,7 +1635,6 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
         self.assertEqual("Extra Window", kwargs["accessibility_label"])
         self.assertEqual(
             {
-                "include_window_lower_button": True,
                 "include_window_hide_image_button": True,
                 "menus_enabled": False,
             },

@@ -57,7 +57,7 @@ def placement(h):
 
 
 def overlaps(windows):
-    r = {w.control_id: w.rect for w in windows}; n = list(r)
+    r = {w.control_id: _on_screen(w) for w in windows}; n = list(r)
     return [(n[i], n[j]) for i in range(len(n)) for j in range(i+1, len(n)) if r[n[i]].colliderect(r[n[j]])]
 
 
@@ -174,13 +174,25 @@ class TestConcurrentOpenSmallMediumMixed(unittest.TestCase):
                 )
 
 
+def _on_screen(window):
+    """On-screen rect; windows keep a natural rect while render-zoomed."""
+    display = getattr(window, "display_rect", None)
+    if display is not None:
+        return display
+    zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+    rect = window.rect
+    if abs(zoom - 1.0) < 1e-6:
+        return rect
+    return pygame.Rect(rect.x, rect.y, max(1, round(rect.width * zoom)), max(1, round(rect.height * zoom)))
+
+
 def _co_page_overlaps(h, windows):
         """Same-page overlaps between two windows that are not alone on their page."""
         p = {}
         for pi, page in enumerate(h._last_solve_layers or []):
             for w in page:
                 p[id(w)] = pi
-        r = {w.control_id: w.rect for w in windows}
+        r = {w.control_id: _on_screen(w) for w in windows}
         out = []
         for i, a in enumerate(r):
             for b in list(r)[i + 1:]:
@@ -229,19 +241,14 @@ class TestDragLifeToTopWithSystems(unittest.TestCase):
         _drag_to_top(h, wins, mover)
         return h, wins
 
-    def test_drag_life_to_top_keeps_it_in_the_row(self):
+    def test_drag_life_to_top_stays_in_the_single_grid(self):
         h, wins = self._run(("systems", "life", "mandel", "nonmenu"))
-        self.assertEqual(len(h._last_solve_layers or []), 2,
-                         f"expected 2 pages (systems alone + group), got {len(h._last_solve_layers or [])}")
+        # One grid, no pages: the dropped window is placed and nothing overlaps.
+        self.assertEqual(len(h._last_solve_layers or []), 1)
         self.assertEqual(_co_page_overlaps(h, wins), [],
-                         f"drag life->top introduced same-page overlaps: {_co_page_overlaps(h, wins)}")
-        p = {}
-        for pi, page in enumerate(h._last_solve_layers or []):
-            for w in page:
-                p[id(w)] = pi
+                         f"drag life->top introduced overlaps: {_co_page_overlaps(h, wins)}")
         life = next(w for w in wins if w.control_id == "life")
-        mates = [w for w in wins if w is not life and p[id(w)] == p[id(life)]]
-        self.assertTrue(mates, "life was isolated on its own page after dragging to top")
+        self.assertEqual(tuple(_on_screen(life).topleft), tuple(life._window_tiling_target_rect.topleft))
 
     def test_drag_life_to_top_no_systems_single_page(self):
         h, wins = self._run(("nonmenu", "life", "mandel"))

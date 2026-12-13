@@ -224,7 +224,7 @@ class PanelControl(UiNode):
 
     def _top_window_at(self, pos) -> UiNode | None:
         for child in reversed(self.children):
-            if child.visible and child.enabled and self._is_window_like(child) and child.rect.collidepoint(pos):
+            if child.visible and child.enabled and self._is_window_click_target(child, pos):
                 return child
         return None
 
@@ -237,15 +237,15 @@ class PanelControl(UiNode):
                 if blocks_pointer_at(pos):
                     return child
                 continue
-            if child.rect.collidepoint(pos):
+            if self._window_hit_rect(child).collidepoint(pos):
                 return child
         return None
 
-    def _clear_window_lower_control_hovers(self) -> None:
+    def _clear_window_titlebar_control_hovers(self) -> None:
         for child in self.children:
             if not self._is_window_like(child):
                 continue
-            clear_hover = getattr(child, "clear_lower_control_hover", None)
+            clear_hover = getattr(child, "clear_titlebar_control_hover", None)
             if callable(clear_hover):
                 clear_hover()
 
@@ -254,7 +254,7 @@ class PanelControl(UiNode):
             return False
         if self._top_task_panel_at(pointer_pos) is None:
             return False
-        self._clear_window_lower_control_hovers()
+        self._clear_window_titlebar_control_hovers()
         return True
 
     def _consume_pointer_for_top_task_panel(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
@@ -279,8 +279,8 @@ class PanelControl(UiNode):
         event.stop_propagation()
         return True
 
-    def _dispatch_lower_control_event(self, window: UiNode, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
-        handle = getattr(window, "handle_lower_control_event", None)
+    def _dispatch_titlebar_control_event(self, window: UiNode, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+        handle = getattr(window, "handle_titlebar_control_event", None)
         if not callable(handle):
             return False
         consumed = bool(handle(event, app, theme))
@@ -307,17 +307,11 @@ class PanelControl(UiNode):
         consume_hide_click = getattr(window, "consume_hide_control_click_request", None)
         if callable(consume_hide_click) and bool(consume_hide_click()):
             requests.append("hide")
-        consume_click = getattr(window, "consume_lower_control_click_request", None)
-        if callable(consume_click) and bool(consume_click()):
-            requests.append("lower")
         return tuple(requests)
 
     def _dispatch_window_titlebar_control_action(self, window: UiNode, request: str, app: "GuiApplication") -> bool:
         if request == "hide":
             if not self._set_window_visible_state(window, False, app):
-                lower_window = getattr(app, "lower_window", None) if app is not None else None
-                if callable(lower_window):
-                    lower_window(window, relayout=False)
                 window.visible = False
                 tile_windows = getattr(app, "tile_windows", None) if app is not None else None
                 if callable(tile_windows):
@@ -326,52 +320,16 @@ class PanelControl(UiNode):
                     except TypeError:
                         tile_windows()
             return True
-        if request == "lower":
-            lower_window = getattr(app, "lower_window", None) if app is not None else None
-            if callable(lower_window) and bool(lower_window(window)):
-                return True
-
-            self._lower_window(window)
-            new_top = self._top_visible_window()
-            if new_top is None:
-                self._clear_active_windows()
-            else:
-                self._set_active_window(new_top)
-
-            # Legacy fallback for callers that do not yet expose the app-level
-            # lower_window helper. Lowering is a stacking action: re-tile in the
-            # stable geometry order (no synthetic drop) and demote z-order only.
-            window_tiling = getattr(app, "window_tiling", None) if app is not None else None
-            arrange_windows = getattr(window_tiling, "arrange_windows", None) if window_tiling is not None else None
-            tile_windows = getattr(app, "tile_windows", None) if app is not None else None
-            is_window_layout_enabled = getattr(app, "is_window_layout_enabled", None) if app is not None else None
-            if not callable(is_window_layout_enabled):
-                is_window_layout_enabled = getattr(app, "is_window_tiling_enabled", None) if app is not None else None
-            auto_layout_enabled = True
-            if callable(is_window_layout_enabled):
-                auto_layout_enabled = bool(is_window_layout_enabled())
-            if auto_layout_enabled:
-                used_relayout = False
-                move_to_back = getattr(window_tiling, "move_window_to_back", None) if window_tiling is not None else None
-                if callable(move_to_back):
-                    try:
-                        move_to_back(window)
-                        used_relayout = True
-                    except TypeError:
-                        used_relayout = False
-                if not used_relayout and callable(arrange_windows):
-                    try:
-                        arrange_windows(demoted_windows=(window,), force=True)
-                        used_relayout = True
-                    except TypeError:
-                        used_relayout = False
-                if not used_relayout and callable(tile_windows):
-                    try:
-                        tile_windows(as_visibility_event=True, force=True)
-                    except TypeError:
-                        tile_windows()
-            return True
         return False
+
+    @staticmethod
+    def _window_hit_rect(node) -> Rect:
+        """On-screen rect: render-zoomed windows are hit-tested where they draw."""
+        display = getattr(node, "display_rect", None)
+        return display if isinstance(display, Rect) else node.rect
+
+    def _is_window_click_target(self, child, pos) -> bool:
+        return bool(self._is_window_like(child) and self._window_hit_rect(child).collidepoint(pos))
 
     @staticmethod
     def _set_window_visible_state(window: UiNode, next_visible: bool, app: "GuiApplication") -> bool:
@@ -527,26 +485,6 @@ class PanelControl(UiNode):
         if window.visible and window.enabled:
             self._set_active_window(window)
             return
-        active_window = self._top_visible_window()
-        if active_window is None:
-            self._clear_active_windows()
-            return
-        self._set_active_window(active_window)
-
-    def _lower_window(self, window: UiNode) -> None:
-        if window not in self.children:
-            return
-        self.children.remove(window)
-        first_window_idx = None
-        for idx, child in enumerate(self.children):
-            if self._is_window_like(child):
-                first_window_idx = idx
-                break
-        if first_window_idx is None:
-            self.children.append(window)
-        else:
-            self.children.insert(first_window_idx, window)
-
         active_window = self._top_visible_window()
         if active_window is None:
             self._clear_active_windows()
@@ -731,18 +669,18 @@ class PanelControl(UiNode):
             for candidate in reversed(self.children):
                 if not self._is_window_like(candidate):
                     continue
-                is_pressed = getattr(candidate, "is_lower_control_pressed", None)
+                is_pressed = getattr(candidate, "is_titlebar_control_pressed", None)
                 if callable(is_pressed) and bool(is_pressed()):
                     pressed_window = candidate
                     break
             if pressed_window is not None:
-                if self._dispatch_lower_control_event(pressed_window, event, app, theme):
+                if self._dispatch_titlebar_control_event(pressed_window, event, app, theme):
                     return True
 
             if isinstance(raw, tuple) and len(raw) == 2:
                 top_window = self._top_window_at(raw)
                 if top_window is not None and top_window is not pressed_window:
-                    if self._dispatch_lower_control_event(top_window, event, app, theme):
+                    if self._dispatch_titlebar_control_event(top_window, event, app, theme):
                         return True
 
                 if event.is_mouse_motion():
@@ -751,10 +689,10 @@ class PanelControl(UiNode):
                             continue
                         if not self._is_window_like(candidate):
                             continue
-                        is_pressed = getattr(candidate, "is_lower_control_pressed", None)
+                        is_pressed = getattr(candidate, "is_titlebar_control_pressed", None)
                         if callable(is_pressed) and bool(is_pressed()):
                             continue
-                        clear_hover = getattr(candidate, "clear_lower_control_hover", None)
+                        clear_hover = getattr(candidate, "clear_titlebar_control_hover", None)
                         if callable(clear_hover):
                             clear_hover()
 
@@ -865,7 +803,7 @@ class PanelControl(UiNode):
             for window in reversed(self.children):
                 if not self._is_window_like(window) or not window.visible or not window.enabled:
                     continue
-                if window.rect.collidepoint(raw):
+                if self._window_hit_rect(window).collidepoint(raw):
                     self._set_active_window(window)
                     # Titlebar drag detection (assume y < titlebar_height is titlebar, or use a method if available)
                     titlebar_height = getattr(window, "titlebar_height", 32)

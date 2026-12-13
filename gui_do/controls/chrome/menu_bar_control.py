@@ -885,10 +885,6 @@ class MenuStripControl(UiNode):
                 raise_window = getattr(self._app, "raise_window", None)
                 if callable(raise_window):
                     raise_window(window, relayout=False)
-            else:
-                lower_window = getattr(self._app, "lower_window", None)
-                if callable(lower_window):
-                    lower_window(window, relayout=False)
         window.visible = next_visible
         if self._on_window_toggled is not None:
             self._on_window_toggled(window, next_visible)

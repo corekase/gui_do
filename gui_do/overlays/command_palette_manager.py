@@ -1178,10 +1178,6 @@ class CommandPaletteManager:
             raise_window = getattr(app, "raise_window", None)
             if callable(raise_window):
                 raise_window(window, relayout=False)
-        else:
-            lower_window = getattr(app, "lower_window", None)
-            if callable(lower_window):
-                lower_window(window, relayout=False)
         window.visible = next_visible
         tile_windows = getattr(app, "tile_windows", None)
         if callable(tile_windows):

@@ -2,6 +2,8 @@ from typing import List, Optional
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from pygame import Rect
+
 from ..events.gui_event import EventPhase, EventType, GuiEvent
 from ..controls.base.ui_node import UiNode
 from ..theme.color_theme import ColorTheme
@@ -10,6 +12,28 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     import pygame
     from ..app.gui_application import GuiApplication
+
+
+def _hit_rect(node: object) -> Rect:
+    """Geometry used for hit-testing: the on-screen rect when zoomed.
+
+    A render-zoomed window keeps its natural rect for layout and draws into
+    ``display_rect``; pointer routing must follow what the user sees.
+    """
+    display = getattr(node, "display_rect", None)
+    return display if isinstance(display, Rect) else node.rect
+
+
+def _shown(node: object) -> bool:
+    """Visibility as rendered: user visibility minus tiler workspace suppression.
+
+    ``window.visible`` stays user intent (task panel, transitions); the tiler
+    marks windows of non-current workspaces with ``_workspace_hidden`` so they
+    are neither drawn nor hit-tested.
+    """
+    return bool(getattr(node, "visible", False)) and not bool(
+        getattr(node, "_workspace_hidden", False)
+    )
 
 
 class Scene:
@@ -80,7 +104,7 @@ class Scene:
 
     def update(self, dt_seconds: float) -> None:
         for node in self.nodes:
-            if node.visible:
+            if _shown(node):
                 node.update(dt_seconds)
 
     def _is_window_like(self, node: UiNode) -> bool:
@@ -146,7 +170,7 @@ class Scene:
     def active_window(self) -> UiNode | None:
         windows, _task_panels = self._window_query_nodes()
         for node in reversed(windows):
-            if node.active and node.visible and node.enabled:
+            if node.active and _shown(node) and node.enabled:
                 return node
         return None
 
@@ -155,7 +179,7 @@ class Scene:
             return False
         windows, _task_panels = self._window_query_nodes()
         for node in windows:
-            if node.visible and node.enabled and node.rect.collidepoint(pos):
+            if _shown(node) and node.enabled and _hit_rect(node).collidepoint(pos):
                 return True
         return False
 
@@ -166,7 +190,7 @@ class Scene:
             return None
         windows, _task_panels = self._window_query_nodes()
         for node in reversed(windows):
-            if node.visible and node.enabled and node.rect.collidepoint(pos):
+            if _shown(node) and node.enabled and _hit_rect(node).collidepoint(pos):
                 return node
         return None
 
@@ -186,17 +210,17 @@ class Scene:
                 return node
         return None
 
-    def _clear_window_lower_control_hovers(self) -> None:
+    def _clear_window_titlebar_control_hovers(self) -> None:
         windows, _task_panels = self._window_query_nodes()
         for window in windows:
-            clear_hover = getattr(window, "clear_lower_control_hover", None)
+            clear_hover = getattr(window, "clear_titlebar_control_hover", None)
             if callable(clear_hover):
                 clear_hover()
 
     def reconcile_pointer_occlusion(self, pointer_pos) -> None:
         if self._top_task_panel_blocking(pointer_pos) is None:
             return
-        self._clear_window_lower_control_hovers()
+        self._clear_window_titlebar_control_hovers()
 
     def _consume_pointer_for_task_panel(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         pointer_capture = getattr(app, "pointer_capture", None)
@@ -218,7 +242,7 @@ class Scene:
         top_task_panel = self._top_task_panel_blocking(pos)
         if top_task_panel is None:
             return False
-        self._clear_window_lower_control_hovers()
+        self._clear_window_titlebar_control_hovers()
         consumed = bool(top_task_panel.handle_routed_event(event.with_phase(EventPhase.TARGET), app, theme=theme))
         if consumed or event.propagation_stopped or event.default_prevented:
             return True
@@ -240,7 +264,7 @@ class Scene:
         """Return True when node and all ancestors are visible/enabled."""
         current = node
         while current is not None:
-            if not current.visible or not current.enabled:
+            if not _shown(current) or not current.enabled:
                 return False
             current = current.parent
         return True
@@ -269,28 +293,28 @@ class Scene:
                         break
                 if not hit_interactive:
                     for node in windows:
-                        if node.visible and node.enabled and node.rect.collidepoint(pos):
+                        if _shown(node) and node.enabled and _hit_rect(node).collidepoint(pos):
                             hit_interactive = True
                             break
                 if not hit_interactive:
                     self._clear_active_windows()
         capture_event = event.with_phase(EventPhase.CAPTURE)
         for node in self.nodes:
-            if node.visible and node.enabled and self._dispatch_node_event(node, capture_event, app, theme=theme):
+            if _shown(node) and node.enabled and self._dispatch_node_event(node, capture_event, app, theme=theme):
                 return True
             if capture_event.propagation_stopped:
                 return True
 
         target_event = event.with_phase(EventPhase.TARGET)
         for node in reversed(self.nodes):
-            if node.visible and node.enabled and self._dispatch_node_event(node, target_event, app, theme=theme):
+            if _shown(node) and node.enabled and self._dispatch_node_event(node, target_event, app, theme=theme):
                 return True
             if target_event.propagation_stopped:
                 return True
 
         bubble_event = event.with_phase(EventPhase.BUBBLE)
         for node in self.nodes:
-            if node.visible and node.enabled and self._dispatch_node_event(node, bubble_event, app, theme=theme):
+            if _shown(node) and node.enabled and self._dispatch_node_event(node, bubble_event, app, theme=theme):
                 return True
             if bubble_event.propagation_stopped:
                 return True
@@ -320,7 +344,7 @@ class Scene:
         top_window = None
         if blocking_task_panel is None:
             for node in reversed(windows):
-                if node.visible and node.enabled and node.rect.collidepoint(pos):
+                if _shown(node) and node.enabled and _hit_rect(node).collidepoint(pos):
                     top_window = node
                     break
         best: UiNode | None = None
@@ -329,7 +353,7 @@ class Scene:
         # Reversed iteration with first-match break is equivalent and avoids
         # evaluating the remainder once the top-most focus target is found.
         for node in reversed(walk_nodes):
-            if not (node.visible and node.enabled):
+            if not (_shown(node) and node.enabled):
                 continue
             if (
                 self._is_effectively_interactive(node)
@@ -356,7 +380,7 @@ class Scene:
 
     def draw(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
         if app is not None and self._top_task_panel_blocking(getattr(app, "logical_pointer_pos", None)) is not None:
-            self._clear_window_lower_control_hovers()
+            self._clear_window_titlebar_control_hovers()
         # Draw all non-focused nodes first, then draw focused node last to ensure it's on top.
         focused_node = None
         if app is not None:
@@ -365,7 +389,7 @@ class Scene:
                 focused_node = None
 
         for node in self.nodes:
-            if not node.visible:
+            if not _shown(node):
                 continue
 
             # Skip the focused node for now; we'll draw it last
