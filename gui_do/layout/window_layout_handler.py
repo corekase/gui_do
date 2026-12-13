@@ -344,10 +344,15 @@ class WindowLayoutHandler:
         ref = getattr(window, "_window_tiling_target_rect", None)
         current = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         if isinstance(ref, Rect):
-            if bool(getattr(window, "_window_tiling_animating", False)):
-                if abs(int(current.x) - int(ref.x)) > 64 or abs(int(current.y) - int(ref.y)) > 64:
-                    window._window_tiling_animating = False
-                    return Rect(current)
+            # Mid open-animation (visibility transition OR tile tween): reference
+            # the stable target, not the live mid-flight rect -- the live rect
+            # would pollute row preservation / the solve and force spurious page
+            # breaks when a window is animating while another opens.
+            mid_animation = bool(getattr(window, "_window_tiling_animating", False))
+            if not mid_animation:
+                checker = getattr(window, "is_visibility_transition_active", None)
+                mid_animation = bool(callable(checker) and checker())
+            if mid_animation:
                 return Rect(ref)
             if abs(int(current.x) - int(ref.x)) > 4 or abs(int(current.y) - int(ref.y)) > 4:
                 return Rect(current)
@@ -799,6 +804,59 @@ class WindowLayoutHandler:
 
         targets, fallback, page_layers = self._solve_layout(order, window_rects, work, force_rows)
 
+        # Robust clean-prefer: if a visibility relayout strands a window on its
+        # own page or overlaps two non-alone windows (e.g. a window opened
+        # concurrently while animating), prefer the clean re-tile (stable tiling
+        # targets, natural order, no forced rows) when it integrates every window
+        # with no same-page overlap between non-alone windows and no more pages.
+        # A click/re-layout would produce this clean result, so don't leave a
+        # concurrent-open window isolated/overlapping when it fits alongside.
+        def _co_page_overlap(pages, rects):
+            for pg in pages:
+                for _i in range(len(pg)):
+                    for _j in range(_i + 1, len(pg)):
+                        if rects[pg[_i]].colliderect(rects[pg[_j]]):
+                            return True
+            _alone = {id(pg[0]) for pg in pages if len(pg) == 1}
+            for _i in range(len(pages)):
+                for _j in range(_i + 1, len(pages)):
+                    for _a in pages[_i]:
+                        for _b in pages[_j]:
+                            if rects[_a].colliderect(rects[_b]) and id(_a) not in _alone and id(_b) not in _alone:
+                                return True
+            return False
+
+        current_rects = {
+            w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
+            for w, tx, ty in targets
+        }
+        clean_rects = {}
+        for w in windows:
+            _stable = getattr(w, "_window_tiling_target_rect", None)
+            clean_rects[w] = _stable if isinstance(_stable, Rect) else window_rects[w]
+        clean_targets, _cf, clean_pages = self._solve_layout(list(windows), clean_rects, work, set())
+        clean_rects_solved = {
+            w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
+            for w, tx, ty in clean_targets
+        }
+        # Prefer the clean re-tile when it removes a same-page overlap between two
+        # non-alone windows (the concurrent-open mis-solution a click would fix),
+        # or fixes an isolation the current layout has -- provided the clean re-tile
+        # has no same-page overlap between non-alone windows and no more pages.
+        # (A window alone on its own page in the clean result is fine when it's not
+        # overlapping; a huge window that can't share stays alone in both.)
+        current_overlap = _co_page_overlap(page_layers, current_rects)
+        current_isolated = any(self._window_is_alone_on_its_page(w, page_layers) for w in windows)
+        clean_isolated = any(self._window_is_alone_on_its_page(w, clean_pages) for w in windows)
+        clean_no_overlap = not _co_page_overlap(clean_pages, clean_rects_solved)
+        better = (
+            clean_no_overlap
+            and len(clean_pages) <= len(page_layers)
+            and (current_overlap or (current_isolated and not clean_isolated))
+        )
+        if better:
+            targets, fallback, page_layers = clean_targets, _cf, clean_pages
+
         self._apply_layer_z_order(
             page_layers,
             demote=demoted_lowered,
@@ -1071,23 +1129,73 @@ class WindowLayoutHandler:
         # dragged window on its own page while others occupy other pages, prefer
         # a single-page layout (re-solve without the isolating new-row force)
         # when one fits without overlaps, so the windows fit together.
-        if len(page_layers) > 1 and self._window_is_alone_on_its_page(window, page_layers):
-            alt_targets, _alt_fallback, alt_pages = self._solve_layout(order, layout_rects, work, set())
-            # Validate the alt against its own solved targets (not the input
-            # layout_rects, which include the dragged window's live rect at the
-            # drop point and can falsely overlap its neighbors), so a valid
-            # single-page layout is accepted even though the dragged window's
-            # live rect sits somewhere else.
-            alt_rects = {
-                w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
-                for w, tx, ty in alt_targets
-            }
-            if (
-                len(alt_pages) == 1
-                and window in alt_pages[0]
-                and self._pages_have_no_overlaps(alt_pages, alt_rects)
-            ):
-                targets, fallback, page_layers = alt_targets, _alt_fallback, alt_pages
+        # Edge drop: if the forced plan strands/centers the dragged window on its
+        # own page, leaves a same-page overlap between two non-alone windows, or
+        # needs more pages than a clean re-tile, prefer the clean re-tile (every
+        # window at its stable tiling target, natural order, no forced rows) when
+        # it integrates the dragged window and has no same-page overlap between
+        # non-alone windows. Cross-page overlap involving a window alone on its
+        # page (e.g. a huge window that can't share -- the overlap the settled
+        # layout already has) is acceptable. If no clean overlap-free re-tile
+        # exists, keep the forced plan rather than regress.
+        forced_rects = {
+            w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
+            for w, tx, ty in targets
+        }
+
+        def _co_page_overlap(pages, rects):
+            # True if any two windows on the same page overlap, or two non-alone
+            # windows on different pages overlap (cross-page with a window alone
+            # on its page is allowed -- that's the huge-window/settled overlap).
+            for pg in pages:
+                for _i in range(len(pg)):
+                    for _j in range(_i + 1, len(pg)):
+                        if rects[pg[_i]].colliderect(rects[pg[_j]]):
+                            return True
+            _alone = {id(pg[0]) for pg in pages if len(pg) == 1}
+            for _i in range(len(pages)):
+                for _j in range(_i + 1, len(pages)):
+                    for _a in pages[_i]:
+                        for _b in pages[_j]:
+                            if rects[_a].colliderect(rects[_b]) and id(_a) not in _alone and id(_b) not in _alone:
+                                return True
+            return False
+
+        # clean stable re-tile (what a re-layout/click produces): each window at
+        # its stable tiling target, natural order, no forced rows. Not the live/
+        # drop rect (the dragged window's live rect sits at the drop edge, e.g.
+        # y=0 in the menu bar, and makes the packer overlap it with neighbours).
+        alt_layout_rects = {}
+        for w in windows:
+            _stable = getattr(w, "_window_tiling_target_rect", None)
+            alt_layout_rects[w] = _stable if isinstance(_stable, Rect) else self._layout_reference_rect(w)
+        alt_targets, _alt_fallback, alt_pages = self._solve_layout(list(windows), alt_layout_rects, work, set())
+        alt_rects = {
+            w: Rect(int(tx), int(ty), self._full_window_rect(w).width, self._full_window_rect(w).height)
+            for w, tx, ty in alt_targets
+        }
+        clean_ok = (
+            not self._window_is_alone_on_its_page(window, alt_pages)
+            and not _co_page_overlap(alt_pages, alt_rects)
+        )
+        forced_bad = (
+            len(page_layers) > 1
+            and (
+                self._window_is_alone_on_its_page(window, page_layers)
+                or _co_page_overlap(page_layers, forced_rects)
+                # The dragged window's live rect at the drop overlapping a
+                # neighbour (the preview left it there / it was dropped on top)
+                # is also a defect: re-tile it into the clean group instead of
+                # leaving it centred/overlapped at the drop edge.
+                # The dragged window's live rect at the drop overlapping a
+                # neighbour (the preview left it there / it was dropped on top)
+                # is also a defect: re-tile into the clean group instead of
+                # leaving it centred/overlapped at the drop edge.
+                or any(window.rect.colliderect(w.rect) for w in windows if w is not window)
+            )
+        )
+        if clean_ok and (forced_bad or len(alt_pages) < len(page_layers)):
+            targets, fallback, page_layers = alt_targets, _alt_fallback, alt_pages
 
         self._apply_layer_z_order(page_layers, demote=demoted_set, promote=promoted_set)
         self._apply_targets(targets, scene_snapshot, immediate=bool(immediate))
