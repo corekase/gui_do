@@ -392,6 +392,9 @@ class WindowLayoutHandler:
         if callable(cancel_for_tag):
             cancel_for_tag(tag)
         window._window_tiling_animating = True
+        # Position-only motion: any superseded size tween is gone, so return to
+        # the native zoom draw.
+        self._clear_zoom_animation_state(window)
 
         last = [start_x, start_y]
 
@@ -432,6 +435,7 @@ class WindowLayoutHandler:
         target_zoom: float,
         *,
         duration: float,
+        warm_at: float = 0.75,
     ) -> None:
         """Grow/shrink to *target_zoom* while gliding to the target position.
 
@@ -457,11 +461,20 @@ class WindowLayoutHandler:
 
         start_rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         start_zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+        if not bool(getattr(window, "_window_zoom_animating", False)):
+            # Freeze the render reference at the tween's start scale so the
+            # window can keep drawing with visuals cached at rest.
+            setattr(window, "_window_zoom_animation_reference", start_zoom)
+        setattr(window, "_window_zoom_animation_target", float(target_zoom))
+        setattr(window, "_window_zoom_warm_at", float(warm_at))
         move_by = getattr(window, "move_by", None)
         last = [int(start_rect.x), int(start_rect.y)]
         last_zoom = [start_zoom]
         finished = [False]
         setattr(window, "_window_tiling_animating", True)
+        # Tell the window to draw from a natural-size buffer while the scale is
+        # changing; per-frame re-rasterisation of its controls is the hot spot.
+        setattr(window, "_window_zoom_animating", True)
 
         def _shift(dx: int, dy: int) -> None:
             if (dx != 0 or dy != 0) and callable(move_by):
@@ -490,6 +503,7 @@ class WindowLayoutHandler:
             rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             _shift(int(target_x) - int(rect.x), int(target_y) - int(rect.y))
             setattr(window, "_window_tiling_animating", False)
+            self._clear_zoom_animation_state(window)
 
         queued_any = False
         for apply_fn in (_apply_position, _apply_zoom):
@@ -529,11 +543,22 @@ class WindowLayoutHandler:
         if dx != 0 or dy != 0:
             window.move_by(dx, dy)
 
+    @staticmethod
+    def _clear_zoom_animation_state(window: object) -> None:
+        """Return a window to the crisp native zoom draw."""
+        setattr(window, "_window_zoom_animating", False)
+        setattr(window, "_window_zoom_animation_reference", None)
+        setattr(window, "_window_zoom_animation_target", None)
+        setattr(window, "_window_zoom_warm_at", None)
+
     def _cancel_window_motion(self, window: object) -> None:
         tweens = getattr(self.app, "tweens", None)
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
         if callable(cancel_for_tag):
             cancel_for_tag(f"window_tiling:{id(window)}")
+        # A cancelled size tween leaves the live scale where it stopped; draw it
+        # natively again rather than through the animation buffer.
+        self._clear_zoom_animation_state(window)
 
     @staticmethod
     def _set_window_tiling_target(window: object, target_x: int, target_y: int) -> None:
@@ -834,6 +859,29 @@ class WindowLayoutHandler:
             duration = WINDOW_TILING_ANIMATION_DURATION_SECONDS
         immediate_set = set(immediate_windows or ())
         skip = skip_windows or set()
+        target_zooms: dict[object, float] = {}
+        scale_windows: list[object] = []
+        for window in placements:
+            if window in skip:
+                continue
+            target_zoom = (
+                zooms.get(window) if zooms is not None else (float(zoom) if zoom is not None else None)
+            )
+            if target_zoom is None:
+                continue
+            target_zooms[window] = float(target_zoom)
+            if abs(float(getattr(window, "zoom", 1.0) or 1.0) - float(target_zoom)) > 1e-6:
+                scale_windows.append(window)
+        # Stagger the target-scale prewarm: each window flips its render
+        # reference from the start scale to the target scale at a different
+        # point in the tween, so no single frame rebuilds every control.
+        scale_count = len(scale_windows)
+        warm_slots = {
+            window: (
+                0.55 + (0.4 * index / (scale_count - 1)) if scale_count > 1 else 0.8
+            )
+            for index, window in enumerate(scale_windows)
+        }
         for window, (target_x, target_y) in placements.items():
             if window in skip:
                 continue
@@ -843,11 +891,7 @@ class WindowLayoutHandler:
                 )
             else:
                 clamped_x, clamped_y = (int(target_x), int(target_y))
-            target_zoom: float | None = None
-            if zooms is not None:
-                target_zoom = zooms.get(window)
-            elif zoom is not None:
-                target_zoom = float(zoom)
+            target_zoom = target_zooms.get(window)
             self._set_window_tiling_target(window, clamped_x, clamped_y)
             current = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             if duration <= 0.0 or window in immediate_set:
@@ -860,7 +904,12 @@ class WindowLayoutHandler:
             ) > 1e-6
             if zoom_changes:
                 self._animate_window_scale_and_move(
-                    window, clamped_x, clamped_y, float(target_zoom), duration=duration
+                    window,
+                    clamped_x,
+                    clamped_y,
+                    float(target_zoom),
+                    duration=duration,
+                    warm_at=warm_slots.get(window, 0.8),
                 )
             elif (clamped_x, clamped_y) != (int(current.x), int(current.y)):
                 self._animate_window_to(window, clamped_x, clamped_y, duration=duration)

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 from time import perf_counter
 from typing import Optional, Tuple
@@ -64,6 +63,19 @@ class BuiltInGraphicsFactory:
         # together (the facade is cached per ratio by the theme).
         fonts_for = getattr(theme, "fonts_for", None)
         self.fonts = fonts_for(self.scale) if callable(fonts_for) else theme.fonts
+        # Style/size/state backgrounds are label-independent; caching them makes a
+        # window with many same-size buttons rasterise each backdrop once instead
+        # of flood-filling one per button (a major animation/settle cost).
+        self._state_bitmap_cache: dict[tuple, Surface] = {}
+
+    def _cached_state_surface(self, key: tuple, build) -> Surface:
+        cached = self._state_bitmap_cache.get(key)
+        if cached is None:
+            cached = build()
+            if len(self._state_bitmap_cache) >= 512:
+                self._state_bitmap_cache.clear()
+            self._state_bitmap_cache[key] = cached
+        return cached
 
     def resolve_size(self, pixels: int) -> int:
         """Scale a design-pixel size by this factory's zoom factor."""
@@ -103,20 +115,32 @@ class BuiltInGraphicsFactory:
             if old_colour == new_colour:
                 return
             width, height = surface.get_size()
-            queue = deque([start])
-            while queue:
-                x, y = queue.popleft()
+            # Scanline flood fill: spans are filled per row and only new runs are
+            # queued, which is substantially cheaper than a per-pixel BFS on the
+            # wide rounded-button bitmaps built during a zoom animation.
+            stack: list[tuple[int, int]] = [(int(start[0]), int(start[1]))]
+            while stack:
+                x, y = stack.pop()
                 if pixels[x, y] != old_colour:
                     continue
-                pixels[x, y] = new_colour
-                if x > 0:
-                    queue.append((x - 1, y))
-                if x < width - 1:
-                    queue.append((x + 1, y))
-                if y > 0:
-                    queue.append((x, y - 1))
-                if y < height - 1:
-                    queue.append((x, y + 1))
+                left = x
+                while left > 0 and pixels[left - 1, y] == old_colour:
+                    left -= 1
+                right = x
+                while right < width - 1 and pixels[right + 1, y] == old_colour:
+                    right += 1
+                for fill_x in range(left, right + 1):
+                    pixels[fill_x, y] = new_colour
+                for next_y in (y - 1, y + 1):
+                    if 0 <= next_y < height:
+                        fill_x = left
+                        while fill_x <= right:
+                            if pixels[fill_x, next_y] == old_colour:
+                                stack.append((fill_x, next_y))
+                                while fill_x <= right and pixels[fill_x, next_y] == old_colour:
+                                    fill_x += 1
+                            else:
+                                fill_x += 1
             blit_array(surface, pixels)
         finally:
             if pixels is not None:
@@ -151,8 +175,15 @@ class BuiltInGraphicsFactory:
 
     def _draw_built_in_button_surface(self, text: str, rect: Rect, state: str, *, font_role: str = "body", highlight: bool = False) -> Surface:
         width, height = rect.size
-        surface = Surface((width, height)).convert()
-        draw_box_bitmap(surface, state, Rect(0, 0, width, height), BUILT_IN_COLOURS)
+
+        def _build_background() -> Surface:
+            background = Surface((width, height)).convert()
+            draw_box_bitmap(background, state, Rect(0, 0, width, height), BUILT_IN_COLOURS)
+            return background
+
+        surface = self._cached_state_surface(
+            ("box", int(width), int(height), state), _build_background
+        ).copy()
         text_bitmap = self.render_text(text, colour=self.theme.highlight if highlight else self.theme.text, role_name=font_role)
         text_rect = text_bitmap.get_rect(center=(width // 2, height // 2 - 1))
         surface.blit(text_bitmap, text_rect)
@@ -209,8 +240,15 @@ class BuiltInGraphicsFactory:
 
     def _draw_round_button_surface(self, text: str, rect: Rect, state: str, *, font_role: str = "body", highlight: bool = False) -> Surface:
         width, height = rect.size
-        surface = Surface((width, height), pygame.SRCALPHA).convert_alpha()
-        self._draw_rounded_state(surface, state)
+
+        def _build_background() -> Surface:
+            background = Surface((width, height), pygame.SRCALPHA).convert_alpha()
+            self._draw_rounded_state(background, state)
+            return background
+
+        surface = self._cached_state_surface(
+            ("round", int(width), int(height), state), _build_background
+        ).copy()
         text_bitmap = self.render_text(text, colour=self.theme.highlight if highlight else self.theme.text, role_name=font_role)
         text_rect = text_bitmap.get_rect(center=(width // 2, height // 2))
         surface.blit(text_bitmap, text_rect)
@@ -218,7 +256,10 @@ class BuiltInGraphicsFactory:
 
     def _draw_angle_button_surface(self, text: str, rect: Rect, state: str, *, font_role: str = "body", highlight: bool = False) -> Surface:
         width, height = rect.size
-        surface = self._draw_angle_state((width, height), state)
+        surface = self._cached_state_surface(
+            ("angle", int(width), int(height), state),
+            lambda: self._draw_angle_state((width, height), state),
+        ).copy()
         text_bitmap = self.render_text(text, colour=self.theme.highlight if highlight else self.theme.text, role_name=font_role)
         text_rect = text_bitmap.get_rect(center=(width // 2, height // 2))
         surface.blit(text_bitmap, text_rect)

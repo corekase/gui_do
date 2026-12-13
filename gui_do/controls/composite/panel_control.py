@@ -181,6 +181,10 @@ class PanelControl(UiNode):
             except Exception:
                 pass
         window._window_tiling_animating = False
+        setattr(window, "_window_zoom_animating", False)
+        setattr(window, "_window_zoom_animation_reference", None)
+        setattr(window, "_window_zoom_animation_target", None)
+        setattr(window, "_window_zoom_warm_at", None)
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         window._window_tiling_target_rect = Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
 

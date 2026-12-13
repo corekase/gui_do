@@ -162,6 +162,16 @@ class WindowControl(UiNode):
         self._zoom_canvas_size: tuple[int, int] = (0, 0)
         # Set when the subtree needs a repaint; cleared by the zoomed draw.
         self._zoom_needs_repaint = True
+        # Set by the tiler while a focus/size tween is running: the window is
+        # drawn at the tween's starting scale and that canvas is scaled per
+        # frame, avoiding per-frame re-rasterisation of every control at a new
+        # pixel size.
+        self._window_zoom_animating = False
+        self._window_zoom_animation_reference: float | None = None
+        self._window_zoom_animation_target: float | None = None
+        self._window_zoom_warm_at: float | None = None
+        self._animated_zoom_scaled: pygame.Surface | None = None
+        self._animated_zoom_scaled_size: tuple[int, int] = (0, 0)
         self._disabled_overlay = None
         self._disabled_overlay_size = (0, 0)
         # No surface is allocated here: a zoomed window is re-fitted constantly,
@@ -935,7 +945,10 @@ class WindowControl(UiNode):
         if bool(getattr(self, "_workspace_hidden", False)):
             return
         zoom = float(getattr(self, "zoom", 1.0) or 1.0)
-        if abs(zoom - 1.0) < 1e-6:
+        # A zoom tween must stay on the animation path even as it approaches 1.0,
+        # otherwise it snaps to a full native rebuild for the last frames.
+        animating = bool(getattr(self, "_window_zoom_animating", False))
+        if abs(zoom - 1.0) < 1e-6 and not animating:
             self._draw_at_native(surface, theme)
             return
         self._draw_zoomed(surface, theme, zoom)
@@ -948,9 +961,36 @@ class WindowControl(UiNode):
         whose graphics factory resolves sizes at the same ratio. Text, frames and
         bitmaps are therefore rasterised at their final size (no down-blit), and
         the original geometry is restored afterwards.
+
+        While a size tween is in flight the subtree is instead drawn once at
+        natural size and the finished buffer is scaled to the animation frame:
+        scaling geometry every frame forces every control to rebuild its
+        bitmaps (rounded buttons flood-fill their background) at a new pixel
+        size, which is far more expensive than one smoothscale. The crisp native
+        pass returns as soon as the tween settles.
         """
+        if self._should_use_buffered_zoom():
+            self._draw_zoomed_buffered(surface, theme, zoom)
+            return
         display = self.display_rect
-        size = (max(1, int(display.width)), max(1, int(display.height)))
+        canvas = self._render_zoomed_canvas(theme, zoom)
+        surface.blit(canvas, display.topleft)
+        # Keep the window dirty while zoomed. Child invalidate() calls can early-out on
+        # a stale ``_dirty`` flag (verified: the window stayed clean when a slider
+        # invalidated), so relying on the subtree to mark the window leaves moving
+        # children unrepainted. The ``invalidate`` override maps this to the display
+        # rect, so the cost is this window only.
+        self.invalidate()
+        self._zoom_needs_repaint = False
+
+    def _render_zoomed_canvas(
+        self, theme: "ColorTheme", render_zoom: float
+    ) -> pygame.Surface:
+        """Render the subtree at ``render_zoom`` into the reusable zoom canvas."""
+        size = (
+            max(1, int(round(int(self.rect.width) * render_zoom))),
+            max(1, int(round(int(self.rect.height) * render_zoom))),
+        )
         if self._zoom_canvas is None or self._zoom_canvas_size != size:
             self._zoom_canvas = pygame.Surface(size, pygame.SRCALPHA)
             self._zoom_canvas_size = size
@@ -961,11 +1001,11 @@ class WindowControl(UiNode):
         old_titlebar_height = int(self.titlebar_height)
         self._render_zoom_active = True
         try:
-            self._scale_rects(entries, zoom, origin_x, origin_y)
+            self._scale_rects(entries, render_zoom, origin_x, origin_y)
             # The titlebar is chrome measured in design pixels: scale it with the
             # subtree or the title text and hide widget keep their full-size bar.
             self.titlebar_height = max(1, int(round(self._scaled_titlebar_min_height())))
-            scaled_theme = theme.scaled(zoom) if hasattr(theme, "scaled") else theme
+            scaled_theme = theme.scaled(render_zoom) if hasattr(theme, "scaled") else theme
             self._draw_at_native(canvas, scaled_theme)
         finally:
             self._restore_rects(entries)
@@ -975,12 +1015,68 @@ class WindowControl(UiNode):
             # space; the scaled pass leaves them in canvas coordinates, so a click
             # in window space never hit them (hide worked only unscaled).
             self._sync_hide_control_button_rect()
-        surface.blit(canvas, display.topleft)
-        # Keep the window dirty while zoomed. Child invalidate() calls can early-out on
-        # a stale ``_dirty`` flag (verified: the window stayed clean when a slider
-        # invalidated), so relying on the subtree to mark the window leaves moving
-        # children unrepainted. The ``invalidate`` override maps this to the display
-        # rect, so the cost is this window only.
+        return canvas
+
+    def _should_use_buffered_zoom(self) -> bool:
+        """True while a size tween runs and no visibility/shear effect owns the draw."""
+        if not bool(getattr(self, "_window_zoom_animating", False)):
+            return False
+        if self._render_zoom_active:
+            return False
+        controller = self.visibility_transition_controller
+        if controller is not None and controller.should_render():
+            return False
+        return True
+
+    def _draw_zoomed_buffered(
+        self, surface: pygame.Surface, theme: "ColorTheme", zoom: float
+    ) -> None:
+        """Render at the tween's starting scale, then scale to the live frame.
+
+        Controls keep the bitmaps they built at rest, so an animation frame costs
+        one window draw plus one ``smoothscale`` instead of re-rasterising every
+        control at a new pixel size. Rendering (rather than snapshotting once)
+        keeps live content updating during the tween.
+        """
+        reference = getattr(self, "_window_zoom_animation_reference", None)
+        if not isinstance(reference, (int, float)) or float(reference) <= 0.0:
+            reference = float(zoom)
+            self._window_zoom_animation_reference = reference
+        target = getattr(self, "_window_zoom_animation_target", None)
+        warm_at = getattr(self, "_window_zoom_warm_at", None)
+        if (
+            isinstance(target, (int, float))
+            and isinstance(warm_at, (int, float))
+            and abs(float(target) - float(reference)) > 1e-6
+        ):
+            progress = (float(zoom) - float(reference)) / (float(target) - float(reference))
+            if progress >= float(warm_at):
+                # Move the reference onto the final scale so this window's
+                # controls rebuild once, spread across the tween, and the native
+                # frame at settle time hits warm caches.
+                reference = float(target)
+                self._window_zoom_animation_reference = reference
+        canvas = self._render_zoomed_canvas(theme, float(reference))
+
+        display = self.display_rect
+        target_size = (max(1, int(display.width)), max(1, int(display.height)))
+        source_size = canvas.get_size()
+        if target_size == source_size:
+            surface.blit(canvas, display.topleft)
+        else:
+            scaled = self._animated_zoom_scaled
+            width, height = target_size
+            if scaled is None or width > scaled.get_width() or height > scaled.get_height():
+                capacity = (
+                    max(width, int((scaled.get_width() if scaled is not None else width) * 1.5)),
+                    max(height, int((scaled.get_height() if scaled is not None else height) * 1.5)),
+                )
+                scaled = pygame.Surface(capacity, pygame.SRCALPHA)
+                self._animated_zoom_scaled = scaled
+                self._animated_zoom_scaled_size = capacity
+            target = scaled.subsurface(pygame.Rect(0, 0, width, height))
+            pygame.transform.smoothscale(canvas, target_size, target)
+            surface.blit(target, display.topleft)
         self.invalidate()
         self._zoom_needs_repaint = False
 

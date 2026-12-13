@@ -1,0 +1,129 @@
+"""Render-zoom animation fast path and bitmap-cache correctness.
+
+The tiler marks windows that are tweening their scale; those windows are drawn
+from a canvas rendered at the tween's starting scale and smoothscaled per frame,
+and button style backdrops are cached per size/state rather than flood-filled per
+label. These tests pin the observable behavior of both optimizations.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+import pygame
+from pygame import Rect, Surface
+
+from gui_do import GuiApplication
+from gui_do.controls.chrome.window_control import WindowControl
+from gui_do.graphics.built_in_factory import BuiltInGraphicsFactory
+
+
+def _alpha_bytes(surface: Surface) -> bytes:
+    return pygame.image.tobytes(surface, "RGBA")
+
+
+class TestScanlineFloodFill(unittest.TestCase):
+    def test_scanline_fill_matches_reference_bfs(self):
+        def build() -> Surface:
+            surface = Surface((46, 26), pygame.SRCALPHA).convert_alpha()
+            pygame.draw.rect(surface, (0, 0, 0, 255), Rect(0, 0, 46, 26), 1)
+            return surface
+
+        filled = build()
+        expected = build()
+        factory = BuiltInGraphicsFactory.__new__(BuiltInGraphicsFactory)
+        factory._flood_fill(filled, (20, 12), (0, 150, 150))
+
+        # Reference: ordinary 4-connected BFS fill.
+        pixels = pygame.PixelArray(expected)
+        new_colour = expected.map_rgb((0, 150, 150))
+        old_colour = pixels[(20, 12)]
+        queue = [(20, 12)]
+        width, height = expected.get_size()
+        while queue:
+            x, y = queue.pop(0)
+            if pixels[x, y] != old_colour:
+                continue
+            pixels[x, y] = new_colour
+            if x > 0:
+                queue.append((x - 1, y))
+            if x < width - 1:
+                queue.append((x + 1, y))
+            if y > 0:
+                queue.append((x, y - 1))
+            if y < height - 1:
+                queue.append((x, y + 1))
+        del pixels
+
+        self.assertEqual(_alpha_bytes(filled), _alpha_bytes(expected))
+
+
+class TestButtonBackdropCache(unittest.TestCase):
+    def test_same_size_buttons_reuse_one_state_backdrop(self):
+        app = GuiApplication(Surface((640, 480)))
+        factory = getattr(app.theme, "graphics_factory")
+        factory._state_bitmap_cache.clear()
+        rect = Rect(0, 0, 120, 30)
+
+        first = factory.build_interactive_visuals("round", "Alpha", rect)
+        cached_after_first = len(factory._state_bitmap_cache)
+        self.assertEqual(cached_after_first, 3, "idle/hover/armed backdrops")
+
+        second = factory.build_interactive_visuals("round", "Beta", rect)
+        self.assertEqual(
+            len(factory._state_bitmap_cache),
+            cached_after_first,
+            "a second label at the same size must not rebuild the backdrops",
+        )
+        self.assertNotEqual(first.idle, second.idle)
+        self.assertEqual(first.idle.get_size(), second.idle.get_size())
+        self.assertEqual(first.idle.get_at((60, 15)), second.idle.get_at((60, 15)))
+
+
+class TestBufferedZoomDraw(unittest.TestCase):
+    def test_animation_renders_at_start_scale_then_warms_to_target(self):
+        app, window, surface = _build_surface()
+        window.zoom = 0.5
+        window.draw(surface, app.theme)  # warm the 0.5 visuals
+
+        rendered: list[float] = []
+        original = window._render_zoomed_canvas
+
+        def spy(theme, render_zoom):
+            rendered.append(float(render_zoom))
+            return original(theme, render_zoom)
+
+        window._render_zoomed_canvas = spy
+        window._window_zoom_animating = True
+        window._window_zoom_animation_reference = 0.5
+        window._window_zoom_animation_target = 1.0
+        window._window_zoom_warm_at = 0.9
+
+        window.zoom = 0.6
+        window.draw(surface, app.theme)
+        self.assertTrue(window._should_use_buffered_zoom())
+        self.assertAlmostEqual(rendered[-1], 0.5, places=6)
+
+        # Near the target the reference flips, so the settle frame hits warm caches.
+        window.zoom = 0.97
+        window.draw(surface, app.theme)
+        self.assertAlmostEqual(window._window_zoom_animation_reference, 1.0, places=6)
+        self.assertAlmostEqual(rendered[-1], 1.0, places=6)
+
+        # Something was actually painted inside the animated display rect.
+        pixel = window.display_rect.center
+        self.assertGreater(surface.get_at(pixel).a, 0)
+
+        window._window_zoom_animating = False
+        self.assertFalse(window._should_use_buffered_zoom())
+
+
+def _build_surface():
+    app = GuiApplication(pygame.Surface((900, 700)))
+    window = WindowControl("probe", (360, 240), "Probe")
+    window.rect.topleft = (30, 30)
+    return app, window, pygame.Surface((900, 700))
+
+
+if __name__ == "__main__":
+    unittest.main()
