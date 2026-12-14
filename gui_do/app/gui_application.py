@@ -19,11 +19,13 @@ from ..data.invalidation import InvalidationTracker
 from . import view_transform
 from .scene import Scene
 from .renderer import Renderer
+from .frame_governor import FrameQualityGovernor
 from .first_frame_profiler import first_frame_profiler
 from ..telemetry.telemetry import configure_telemetry
 from ..telemetry.telemetry import telemetry_collector
 from ..graphics.built_in_factory import BuiltInGraphicsFactory
 from ..graphics import load_pristine_surface
+from ..graphics.frame_quality import begin_animation_frame
 from ..graphics.window_effect_scratch_pad import WindowEffectScratchPad
 from ..focus.focus_visualizer import FocusVisualizer
 from ..focus.window_focus_manager import WindowFocusManager
@@ -69,6 +71,13 @@ class GuiApplication:
         self.task_panel_focus = TaskPanelFocusManager()
         self._last_active_window = None
         self.actions = ActionManager()
+        self.frame_governor = FrameQualityGovernor()
+        quality_mode = os.environ.get("GUI_DO_ANIMATION_QUALITY", "").strip()
+        if quality_mode:
+            try:
+                self.frame_governor.configure(mode=quality_mode)
+            except ValueError:
+                pass
 
         self.events = EventBus()
         self.invalidation = InvalidationTracker()
@@ -1275,6 +1284,7 @@ class GuiApplication:
 
     def draw(self):
         """Render one frame. Returns list of dirty rects or None (full redraw)."""
+        begin_animation_frame()
         collector = telemetry_collector()
         with collector.span("gui_application", "draw", metadata={"scene_name": self._active_scene_name}):
             first_frame_profiler().begin_frame(self._active_scene_name)
@@ -1289,6 +1299,21 @@ class GuiApplication:
     def draw_screen_features(self, surface, theme) -> None:
         """Render dedicated screen features behind scene controls each frame."""
         self.features.draw_direct_features(surface, theme)
+
+    def configure_animation_quality(
+        self, mode: str = "auto", *, target_fps: int | None = None
+    ) -> None:
+        """Select automatic or fixed animation quality (full/balanced/low)."""
+        self.frame_governor.configure(mode=mode, target_fps=target_fps)
+
+    @property
+    def animation_quality(self) -> str:
+        """Currently effective animation quality level."""
+        return self.frame_governor.quality_name
+
+    def note_frame_cost(self, total_ms: float) -> None:
+        """Feed measured update+draw time to the adaptive quality governor."""
+        self.frame_governor.note_frame(total_ms)
 
     def set_window_layout_enabled(self, enabled: bool, relayout: bool = True, scene_name: str | None = None) -> None:
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling

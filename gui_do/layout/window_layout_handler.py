@@ -576,6 +576,7 @@ class WindowLayoutHandler:
             # Freeze the render reference at the tween's start scale so the
             # window can keep drawing with visuals cached at rest.
             setattr(window, "_window_zoom_animation_reference", start_zoom)
+            setattr(window, "_zoom_canvas_token", None)
         setattr(window, "_window_zoom_animation_target", float(target_zoom))
         setattr(window, "_window_zoom_warm_at", float(warm_at))
         move_by = getattr(window, "move_by", None)
@@ -663,6 +664,7 @@ class WindowLayoutHandler:
         setattr(window, "_window_zoom_animation_reference", None)
         setattr(window, "_window_zoom_animation_target", None)
         setattr(window, "_window_zoom_warm_at", None)
+        setattr(window, "_zoom_canvas_token", None)
 
     def _note_animation_started(self, window: object, duration: float) -> None:
         """Remember when this window's current layout tween will finish."""

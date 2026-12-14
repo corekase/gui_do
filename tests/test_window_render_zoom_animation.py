@@ -16,6 +16,11 @@ from pygame import Rect, Surface
 from gui_do import GuiApplication
 from gui_do.controls.chrome.window_control import WindowControl
 from gui_do.graphics.built_in_factory import BuiltInGraphicsFactory
+from gui_do.graphics.frame_quality import (
+    begin_animation_frame,
+    reset_animation_quality,
+    set_animation_quality,
+)
 
 
 def setUpModule() -> None:
@@ -96,6 +101,12 @@ class TestButtonBackdropCache(unittest.TestCase):
 
 
 class TestBufferedZoomDraw(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_animation_quality()
+
+    def tearDown(self) -> None:
+        reset_animation_quality()
+
     def test_animation_renders_at_start_scale_then_warms_to_target(self):
         app, window, surface = _build_surface()
         window.zoom = 0.5
@@ -131,6 +142,69 @@ class TestBufferedZoomDraw(unittest.TestCase):
 
         window._window_zoom_animating = False
         self.assertFalse(window._should_use_buffered_zoom())
+
+    def test_balanced_quality_skips_content_redraw_but_keeps_scaling(self):
+        app, window, surface = _build_surface()
+        window.zoom = 0.5
+        window.draw(surface, app.theme)
+
+        rendered: list[float] = []
+        original = window._render_zoomed_canvas
+
+        def spy(theme, render_zoom):
+            rendered.append(float(render_zoom))
+            return original(theme, render_zoom)
+
+        window._render_zoomed_canvas = spy
+        window._window_zoom_animating = True
+        window._window_zoom_animation_reference = 0.5
+        window._window_zoom_animation_target = 1.0
+        window._window_zoom_warm_at = 2.0
+        window.zoom = 0.6
+        set_animation_quality("balanced")
+
+        begin_animation_frame()
+        window.draw(surface, app.theme)
+        first_count = len(rendered)
+        self.assertGreater(first_count, 0)
+        # Same frame bucket: the buffered canvas is reused, not re-rasterised.
+        window.draw(surface, app.theme)
+        self.assertEqual(first_count, len(rendered))
+
+        begin_animation_frame()
+        begin_animation_frame()
+        window.draw(surface, app.theme)
+        self.assertEqual(first_count + 1, len(rendered))
+        self.assertGreater(surface.get_at(window.display_rect.center).a, 0)
+
+    def test_low_quality_renders_the_animation_buffer_at_reduced_scale(self):
+        app, window, surface = _build_surface()
+        window.zoom = 0.5
+        window.draw(surface, app.theme)
+
+        rendered: list[float] = []
+        original = window._render_zoomed_canvas
+
+        def spy(theme, render_zoom):
+            rendered.append(float(render_zoom))
+            return original(theme, render_zoom)
+
+        window._render_zoomed_canvas = spy
+        window._window_zoom_animating = True
+        window._window_zoom_animation_reference = 0.5
+        window._window_zoom_animation_target = 1.0
+        window._window_zoom_warm_at = 2.0
+        window.zoom = 0.6
+        set_animation_quality("low")
+
+        begin_animation_frame()
+        window.draw(surface, app.theme)
+        self.assertAlmostEqual(rendered[-1], 0.5 * 0.7, places=6)
+
+    def test_animation_frame_serial_advances(self):
+        first = begin_animation_frame()
+        second = begin_animation_frame()
+        self.assertEqual(first + 1, second)
 
 
 class TestVisibilityHandoffZoomState(unittest.TestCase):

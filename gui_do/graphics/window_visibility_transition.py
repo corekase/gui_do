@@ -5,6 +5,7 @@ from typing import Any, Optional
 import pygame
 
 from ..layout.window_layout_handler import WINDOW_TILING_ANIMATION_DURATION_SECONDS
+from .frame_quality import current_animation_quality
 from .window_effect_scratch_pad import WindowEffectScratchPad
 
 
@@ -414,7 +415,11 @@ class WindowVisibilityTransitionController:
         assert self.scaled_buffer is not None
 
         target = self.scaled_buffer.subsurface(pygame.Rect(0, 0, scaled_w, scaled_h))
-        pygame.transform.smoothscale(
+        quality = current_animation_quality()
+        transform = (
+            pygame.transform.smoothscale if quality.smooth_scale else pygame.transform.scale
+        )
+        transform(
             self.buffer.subsurface(pygame.Rect(0, 0, render_w, render_h)),
             (scaled_w, scaled_h),
             target,

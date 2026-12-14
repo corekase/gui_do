@@ -1,4 +1,5 @@
 import os
+from time import perf_counter
 
 import pygame
 
@@ -10,6 +11,10 @@ class UiEngine:
         self.app = app
         self.target_fps = max(1, int(target_fps))
         self.clock = pygame.time.Clock()
+        governor = getattr(app, "frame_governor", None)
+        configure = getattr(governor, "configure", None)
+        if callable(configure):
+            configure(target_fps=self.target_fps)
 
     @property
     def current_fps(self) -> float:
@@ -35,8 +40,12 @@ class UiEngine:
                 if not app.running:
                     break
                 dt_seconds = clock.tick(target_fps) / 1000.0
+                frame_start = perf_counter()
                 app.update(dt_seconds)
                 dirty = app.draw()
+                note_cost = getattr(app, "note_frame_cost", None)
+                if callable(note_cost):
+                    note_cost((perf_counter() - frame_start) * 1000.0)
                 if os.name == "nt":
                     display_flip()
                 elif dirty:

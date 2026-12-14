@@ -1,0 +1,87 @@
+"""Adaptive animation quality: governor thresholds and manual overrides."""
+
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+import pygame
+
+from gui_do import GuiApplication
+from gui_do.app.frame_governor import FrameQualityGovernor
+from gui_do.graphics.frame_quality import (
+    QUALITY_SPECS,
+    current_animation_quality,
+    reset_animation_quality,
+)
+
+
+class TestFrameQualityGovernor(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_animation_quality()
+
+    def tearDown(self) -> None:
+        reset_animation_quality()
+
+    def test_defaults_to_full_quality(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        self.assertEqual("auto", governor.mode)
+        self.assertEqual("full", governor.quality_name)
+        self.assertAlmostEqual(1000.0 / 60.0, governor.frame_budget_ms)
+
+    def test_slow_frames_lower_quality_and_fast_frames_restore_it(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        for _ in range(40):
+            governor.note_frame(25.0)
+        self.assertEqual("balanced", governor.quality_name)
+        self.assertEqual(2, current_animation_quality().buffer_redraw_divisor)
+
+        # Clear the cooldown with fast frames; the governor raises again once
+        # its hysteresis window is satisfied.
+        for _ in range(200):
+            governor.note_frame(4.0)
+        self.assertEqual("full", governor.quality_name)
+        self.assertEqual(1, current_animation_quality().buffer_redraw_divisor)
+
+    def test_manual_levels_are_fixed_and_auto_restores_full(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        governor.configure(mode="low")
+        self.assertEqual("low", governor.quality_name)
+        self.assertFalse(current_animation_quality().smooth_scale)
+        self.assertAlmostEqual(0.7, current_animation_quality().buffer_scale)
+
+        # Manual mode ignores frame cost.
+        for _ in range(100):
+            governor.note_frame(50.0)
+        self.assertEqual("low", governor.quality_name)
+
+        governor.configure(mode="auto")
+        self.assertEqual("full", governor.quality_name)
+        self.assertTrue(current_animation_quality().smooth_scale)
+
+    def test_environment_can_pin_a_quality_for_comparisons(self):
+        with patch.dict("os.environ", {"GUI_DO_ANIMATION_QUALITY": "low"}):
+            app = GuiApplication(pygame.Surface((640, 480)))
+        self.assertEqual("low", app.animation_quality)
+
+    def test_unknown_mode_is_rejected(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        with self.assertRaises(ValueError):
+            governor.configure(mode="ultra")
+
+    def test_app_exposes_quality_configuration(self):
+        app = GuiApplication(pygame.Surface((640, 480)))
+        self.assertEqual("full", app.animation_quality)
+        app.configure_animation_quality("balanced")
+        self.assertEqual("balanced", app.animation_quality)
+        app.configure_animation_quality("auto")
+        self.assertEqual("full", app.animation_quality)
+        self.assertEqual(QUALITY_SPECS["full"], current_animation_quality())
+
+        for _ in range(40):
+            app.note_frame_cost(25.0)
+        self.assertEqual("balanced", app.animation_quality)
+
+
+if __name__ == "__main__":
+    unittest.main()

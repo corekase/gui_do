@@ -10,6 +10,7 @@ from ...app.first_frame_profiler import first_frame_profiler
 from ..base.ui_node import UiNode
 from ..input.image_button_control import ImageButtonControl
 from ...graphics import load_pristine_surface
+from ...graphics.frame_quality import animation_frame_serial, current_animation_quality
 from ...graphics.window_visibility_transition import WindowVisibilityTransitionController
 from ...app.screen_util import get_screen_size
 from ...app.error_handling import logical_error
@@ -160,6 +161,7 @@ class WindowControl(UiNode):
         # Reused offscreen canvas for the zoomed draw (avoid a per-frame surface).
         self._zoom_canvas: pygame.Surface | None = None
         self._zoom_canvas_size: tuple[int, int] = (0, 0)
+        self._zoom_canvas_token: object | None = None
         # Set when the subtree needs a repaint; cleared by the zoomed draw.
         self._zoom_needs_repaint = True
         # Set by the tiler while a focus/size tween is running: the window is
@@ -1056,7 +1058,23 @@ class WindowControl(UiNode):
                 # frame at settle time hits warm caches.
                 reference = float(target)
                 self._window_zoom_animation_reference = reference
-        canvas = self._render_zoomed_canvas(theme, float(reference))
+        quality = current_animation_quality()
+        render_zoom = float(reference) * quality.buffer_scale
+        render_size = (
+            max(1, int(round(int(self.rect.width) * render_zoom))),
+            max(1, int(round(int(self.rect.height) * render_zoom))),
+        )
+        bucket = animation_frame_serial() // max(1, quality.buffer_redraw_divisor)
+        cache_token = (round(render_zoom, 4), bucket)
+        canvas = self._zoom_canvas
+        if (
+            quality.buffer_redraw_divisor <= 1
+            or self._zoom_canvas_token != cache_token
+            or canvas is None
+            or canvas.get_size() != render_size
+        ):
+            canvas = self._render_zoomed_canvas(theme, render_zoom)
+            self._zoom_canvas_token = cache_token
 
         display = self.display_rect
         target_size = (max(1, int(display.width)), max(1, int(display.height)))
@@ -1075,7 +1093,12 @@ class WindowControl(UiNode):
                 self._animated_zoom_scaled = scaled
                 self._animated_zoom_scaled_size = capacity
             target = scaled.subsurface(pygame.Rect(0, 0, width, height))
-            pygame.transform.smoothscale(canvas, target_size, target)
+            transform = (
+                pygame.transform.smoothscale
+                if quality.smooth_scale
+                else pygame.transform.scale
+            )
+            transform(canvas, target_size, target)
             surface.blit(target, display.topleft)
         self.invalidate()
         self._zoom_needs_repaint = False
