@@ -64,6 +64,11 @@ WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
 # Opening/closing re-solves the whole grid: a short tween keeps the overlap
 # between a snapped new window and its gliding peers to a couple of frames.
 WINDOW_TILING_VISIBILITY_ANIMATION_DURATION_SECONDS = 0.18
+# Layout tweens are staggered slightly per window so they do not all reach the
+# native/crisp settle frame together (one expensive rebuild frame on slower
+# machines). The extra time is capped so a relayout still feels immediate.
+WINDOW_TILING_ANIMATION_STAGGER_SECONDS = 0.02
+WINDOW_TILING_ANIMATION_MAX_STAGGER_SECONDS = 0.08
 
 
 @dataclass(frozen=True)
@@ -103,6 +108,10 @@ class WindowLayoutHandler:
         self.scene = scene
         self.enabled = False
         self._clock = monotonic
+        self.animation_stagger_seconds: float = WINDOW_TILING_ANIMATION_STAGGER_SECONDS
+        self.animation_stagger_max_seconds: float = (
+            WINDOW_TILING_ANIMATION_MAX_STAGGER_SECONDS
+        )
         self.gap = 16
         self.padding = 16
         self.avoid_task_panel = True
@@ -320,7 +329,9 @@ class WindowLayoutHandler:
             candidate for candidate in self._focus_history if candidate in visible
         ]
 
-    def _focus_layout_fits(self, windows: list[object], work: Rect) -> bool:
+    def _focus_layout_fits(
+        self, windows: list[object], work: Rect, *, allow_column: bool = True
+    ) -> bool:
         """True when the focused layout can place the whole set without draining."""
         if len(windows) < 2 or self.focused_window is None:
             return True
@@ -334,11 +345,43 @@ class WindowLayoutHandler:
                 self.focused_window,
                 None,
                 min_zoom=self.min_zoom,
+                allow_column=allow_column,
             )
             is not None
         )
 
-    def _drain_for_overflow(self, windows: list[object], work: Rect) -> list[object]:
+    def _drain_candidates(
+        self, windows: list[object], focus: object | None
+    ) -> list[object]:
+        """Visible windows eligible for drain, oldest focus first (excluding focus)."""
+        pool = set(windows)
+        candidates: list[object] = []
+        seen: set[int] = set()
+        for window in self._focus_history:
+            if window in pool and window is not focus and id(window) not in seen:
+                candidates.append(window)
+                seen.add(id(window))
+        for window in windows:
+            if window is not focus and id(window) not in seen:
+                candidates.append(window)
+                seen.add(id(window))
+        return candidates
+
+    def _close_drain_victim(self, window: object) -> bool:
+        closer = getattr(self.app, "close_window_for_layout_drain", None)
+        if not callable(closer):
+            return False
+        try:
+            handled = bool(closer(window))
+        except Exception:  # noqa: BLE001 - a failing closer must not break layout
+            return False
+        if not handled:
+            return False
+        return not bool(getattr(window, "visible", True))
+
+    def _drain_for_overflow(
+        self, windows: list[object], work: Rect, *, allow_column: bool = True
+    ) -> list[object]:
         """Close oldest focused task-bar windows until the focused layout fits.
 
         Non-menu/non-task-bar windows return False from the app closer and are
@@ -355,36 +398,75 @@ class WindowLayoutHandler:
         closer = getattr(self.app, "close_window_for_layout_drain", None)
         if focus is None or len(windows) < 2 or not callable(closer):
             return []
-        if self._focus_layout_fits(windows, work):
+        if self._focus_layout_fits(windows, work, allow_column=allow_column):
             return []
 
-        pool = set(windows)
-        candidates: list[object] = []
-        seen: set[int] = set()
-        for window in self._focus_history:
-            if window in pool and window is not focus and id(window) not in seen:
-                candidates.append(window)
-                seen.add(id(window))
-        for window in windows:
-            if window is not focus and id(window) not in seen:
-                candidates.append(window)
-                seen.add(id(window))
-
+        candidates = self._drain_candidates(windows, focus)
         closed: list[object] = []
-        while candidates and not self._focus_layout_fits(windows, work):
+        while candidates and not self._focus_layout_fits(
+            windows, work, allow_column=allow_column
+        ):
             victim = candidates.pop(0)
-            try:
-                handled = bool(closer(victim))
-            except Exception:  # noqa: BLE001 - a failing closer must not break layout
-                handled = False
-            if not handled:
-                continue
-            if bool(getattr(victim, "visible", True)):
-                # The presentation claimed the close but did not hide it; leave
-                # it in the solve rather than pretending the set shrank.
+            if not self._close_drain_victim(victim):
                 continue
             closed.append(victim)
             windows[:] = [window for window in windows if window is not victim]
+        return closed
+
+    def _drain_for_drop(
+        self,
+        window: object,
+        windows: list[object],
+        point: tuple[int, int],
+        work: Rect,
+        z_rank: dict[object, int] | None,
+    ) -> list[object]:
+        """Drain for an explicit drop using the drop's own forced-row layout.
+
+        A top/bottom edge drop forces a row before/after the dragged window; the
+        normal focus-fit probe would accept a compact column and stop draining
+        too early, leaving the actual drop solve to fall back to a shrunken grid.
+        """
+        if (
+            not self.auto_drain_enabled
+            or not self.focus_zoom_enabled
+            or not self.zoom_to_fit
+            or len(windows) < 2
+        ):
+            return []
+        closer = getattr(self.app, "close_window_for_layout_drain", None)
+        if not callable(closer):
+            return []
+
+        candidates = self._drain_candidates(windows, window)
+
+        def drop_fits() -> bool:
+            rects = self._drop_rects(windows, window)
+            others = [other for other in windows if other is not window]
+            order, forced = self._insertion_plan_for_drop(
+                window, point, others, rects, z_rank, work=work
+            )
+            return (
+                solve_focus(
+                    order,
+                    rects,
+                    work,
+                    int(self.gap),
+                    window,
+                    forced,
+                    min_zoom=self.min_zoom,
+                    allow_column=False,
+                )
+                is not None
+            )
+
+        closed: list[object] = []
+        while candidates and not drop_fits():
+            victim = candidates.pop(0)
+            if not self._close_drain_victim(victim):
+                continue
+            closed.append(victim)
+            windows[:] = [candidate for candidate in windows if candidate is not victim]
         return closed
 
     # ------------------------------------------------------------------
@@ -882,12 +964,15 @@ class WindowLayoutHandler:
         force_row_before: set[object] | None = None,
         *,
         focused_window: object | None = None,
+        allow_focus_column: bool = True,
     ) -> Layout:
         """Pack and position ``order``; the only entry point to the solver.
 
         When focus zoom is enabled and a main window is available, the solver
         keeps it at 100% and shrinks its peers just enough to fit; a peer set
         that cannot fit above ``min_zoom`` falls back to the uniform solve.
+        Explicit drop layouts pass ``allow_focus_column=False`` so a forced edge
+        row is not overridden by the main-plus-column candidate.
         """
         focus = self.focused_window if focused_window is None else focused_window
         if self.focus_zoom_enabled and self.zoom_to_fit and focus is not None:
@@ -899,6 +984,7 @@ class WindowLayoutHandler:
                 focus,
                 force_row_before,
                 min_zoom=self.min_zoom,
+                allow_column=bool(allow_focus_column),
             )
             if focused_layout is not None:
                 return focused_layout
@@ -1035,6 +1121,13 @@ class WindowLayoutHandler:
             )
             for index, window in enumerate(scale_windows)
         }
+        stagger_slots: dict[object, int] = {}
+        stagger_index = 0
+        for window in placements:
+            if window in skip or window in immediate_set:
+                continue
+            stagger_slots[window] = stagger_index
+            stagger_index += 1
         for window, (target_x, target_y) in placements.items():
             if window in skip:
                 continue
@@ -1060,6 +1153,11 @@ class WindowLayoutHandler:
                 remaining = self._remaining_animation_seconds(window)
                 if remaining is not None:
                     window_duration = remaining
+                else:
+                    step = max(0.0, float(self.animation_stagger_seconds))
+                    limit = max(0.0, float(self.animation_stagger_max_seconds))
+                    stagger = min(limit, stagger_slots.get(window, 0) * step)
+                    window_duration = duration + stagger
             if zoom_changes:
                 self._animate_window_scale_and_move(
                     window,
@@ -1138,7 +1236,6 @@ class WindowLayoutHandler:
         # since the previous solve must take part, or it would be mistaken for a
         # pre-existing mid-animation window and never placed.
         visible_now = {window for window in windows if bool(getattr(window, "visible", False))}
-        previous_visible = set(self._last_visible_windows)
         had_visible_before = bool(self._last_visible_windows)
         if preserve_existing_rows:
             newly_shown |= visible_now - self._last_visible_windows
@@ -1409,6 +1506,8 @@ class WindowLayoutHandler:
         other_windows: list[object],
         layout_rects: dict[object, Rect],
         z_rank: dict[object, int] | None = None,
+        *,
+        work: Rect | None = None,
     ) -> tuple[list[object], set[object]]:
         """Build a packing plan that inserts ``moving_window`` at the drop slot.
 
@@ -1457,7 +1556,26 @@ class WindowLayoutHandler:
 
         # Rows whose vertical band contains the drop point.
         containing = [band for band in bands if band.top <= drop_y <= band.bottom]
-        if containing:
+        edge_band = max(8, int(self.gap))
+        top_edge = bool(work is not None and drop_y <= int(work.top) + edge_band)
+        bottom_edge = bool(
+            work is not None and drop_y >= int(work.bottom) - edge_band
+        )
+        force: set[object] = set()
+        if top_edge:
+            # A drop at the top edge starts a new top row, even if the pointer is
+            # a few pixels inside the current top row's band. Force the old top
+            # row to break so the dragged window is not spliced in at its left.
+            index = 0
+            force.add(moving_window)
+            if reading_order:
+                force.add(reading_order[0])
+        elif bottom_edge:
+            # Symmetric bottom edge: append a new bottom row, isolated from the
+            # current bottom row.
+            index = len(reading_order)
+            force.add(moving_window)
+        elif containing:
             # Prefer a row whose horizontal span actually covers the drop point
             # (dropping left of a centred row lands on the window behind it, not
             # inside the row), then the frontmost of those rows.
@@ -1477,7 +1595,6 @@ class WindowLayoutHandler:
             # Inserting at the row's left edge means "left of this row": the
             # dragged window starts the row and the row's windows follow it in
             # the same shelf. Landing inside the row just joins it.
-            force: set[object] = set()
             if index == target.start_index:
                 force.add(moving_window)
         else:
@@ -1499,7 +1616,7 @@ class WindowLayoutHandler:
             else:
                 index = bands[insert_row_pos].start_index
 
-            force = {moving_window}
+            force.add(moving_window)
             # Force the following window (head of the next row) to break too, so
             # the new row stays isolated instead of absorbing the moving window.
             if index < len(reading_order):
@@ -1594,8 +1711,10 @@ class WindowLayoutHandler:
             return
 
         # The dragged window is the one the user is working with: it becomes
-        # the focused (full size) window for this solve.
+        # the focused (full size) window for this solve, and it is the newest
+        # focus for drain recency.
         self.focused_window = window
+        self._record_focus(window, windows)
 
         rects = self._drop_rects(windows, window)
         others = [other for other in windows if other is not window]
@@ -1611,13 +1730,34 @@ class WindowLayoutHandler:
             self._restore_drag_session(window, snapshot, immediate, demote=demoted, promote=promoted)
             return
 
-        order, forced = self._insertion_plan_for_drop(window, point, others, rects, snapshot.z_rank)
+        # Drops solve through the same focus/drain lifecycle as ordinary
+        # relayouts. Otherwise an edge drop that cannot fit falls back to a
+        # paginated/shrunken layout instead of draining the oldest windows.
+        # Column layouts are disabled: a forced edge row must not be replaced by
+        # the main-plus-column arrangement (which pins the window far left).
+        drained = self._drain_for_drop(window, windows, point, work, snapshot.z_rank)
+        if drained:
+            removed = set(drained)
+            demoted -= removed
+            promoted -= removed
+            self._recently_shown -= removed
+            self._prune_focus_history(windows)
+            rects = self._drop_rects(windows, window)
+            others = [other for other in windows if other is not window]
+
+        order, forced = self._insertion_plan_for_drop(
+            window, point, others, rects, snapshot.z_rank, work=work
+        )
         # A pinned (lowered) window owns page 0. A drop that starts a new row
         # after it must start a new page, or it would land on a lower shelf of
         # the pinned page and cover a peer.
-        layout = self._solve(order, rects, work, forced)
+        layout = self._solve(
+            order, rects, work, forced, allow_focus_column=False
+        )
         if not self._is_acceptable(layout, window, work):
-            clean = self._first_acceptable_clean(windows, window, rects, work)
+            clean = self._first_acceptable_clean(
+                windows, window, rects, work, allow_focus_column=False
+            )
             if clean is not None:
                 layout = clean
 
@@ -1649,10 +1789,16 @@ class WindowLayoutHandler:
                 zooms=layout.zooms if self.zoom_to_fit else None,
             )
         self.reset_drag_preview()
-        # A drop solves the moved window canonically, but other windows' rows may
-        # still be transient from a recent show; keep those tracked so a later
-        # visibility change does not pin them.
+        # A drop solves the moved window canonically, but its row (and other
+        # recently shown rows) stays transient: a later visibility change must
+        # re-tile instead of pinning it. Drops use the same lifecycle as normal
+        # relayouts, which is the common edge-drop path.
+        self._recently_shown.add(window)
         self._recently_shown &= set(windows)
+        self._last_visible_windows = {
+            window for window in windows if getattr(window, "visible", False)
+        }
+        self._prune_focus_history(windows)
 
     def _drop_rects(self, windows: list[object], dragged: object) -> dict[object, Rect]:
         """Reference rects for drop resolution.
@@ -1715,10 +1861,14 @@ class WindowLayoutHandler:
         dragged: object,
         rects: dict[object, Rect],
         work: Rect,
+        *,
+        allow_focus_column: bool = True,
     ) -> Layout | None:
         """First canonical packing that accepts the dragged window, if any."""
         for order in self._clean_candidate_orders(windows, dragged):
-            layout = self._solve(order, rects, work)
+            layout = self._solve(
+                order, rects, work, allow_focus_column=allow_focus_column
+            )
             if self._is_acceptable(layout, dragged, work):
                 return layout
         return None
@@ -1770,14 +1920,16 @@ class WindowLayoutHandler:
             self._drag_preview_rects if latched else self._session_rects(windows, window)
         )
         order, forced = self._insertion_plan_for_drop(
-            window, pointer_point, others, reference, snapshot.z_rank
+            window, pointer_point, others, reference, snapshot.z_rank, work=work
         )
         plan = (tuple(order), frozenset(forced))
         if latched and plan == self._drag_preview_plan:
             return
 
         rects = {item: self._natural_rect(item) for item in windows}
-        layout = self._solve(order, rects, work, forced)
+        layout = self._solve(
+            order, rects, work, forced, allow_focus_column=False
+        )
         self._apply_placements(
             layout.placements,
             snapshot,

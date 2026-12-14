@@ -110,6 +110,44 @@ class TestAutomaticLayoutDrain(unittest.TestCase):
         self.assertTrue(windows[-1].visible)
         self.assertEqual(windows[-1].zoom, 1.0)
 
+    def test_drop_overflow_uses_the_same_drain_lifecycle(self):
+        app, windows, tiling = _build(
+            [
+                ("big", (1500, 900)),
+                ("nonmenu", (162, 59)),
+                ("old1", (700, 700)),
+                ("old2", (700, 700)),
+                ("new1", (700, 700)),
+                ("new2", (700, 700)),
+            ]
+        )
+        closed: list[str] = []
+        _set_closer(app, closed, {"old1", "old2", "new1", "new2"})
+        tiling.auto_drain_enabled = True
+        dragged = windows[0]
+        work = _work(app)
+        point = (int(work.centerx), int(work.top) + 1)
+        grab = (dragged.rect.width // 2, 10)
+        dragged.rect.topleft = (point[0] - grab[0], point[1] - grab[1])
+        # Ensure the drop is not mistaken for a nudge on the window's own slot.
+        setattr(
+            dragged,
+            "_window_tiling_target_rect",
+            pygame.Rect(-9999, -9999, dragged.rect.width, dragged.rect.height),
+        )
+        tiling.arrange_windows_during_drag(dragged, point)
+        app.tweens.update(1.0)
+        tiling.arrange_windows_for_drop(
+            dragged, point, immediate=True, promoted_windows=(dragged,)
+        )
+        app.tweens.update(1.0)
+
+        self.assertEqual(["old1", "old2", "new1", "new2"], closed)
+        self.assertIs(tiling._focus_history[-1], dragged, "drop must mark newest focus")
+        self.assertIn(dragged, tiling._recently_shown)
+        self.assertEqual(dragged.zoom, 1.0)
+        self.assertEqual(tiling.last_workspace_count, 1)
+
     def test_no_drain_when_the_focused_layout_already_fits(self):
         app, windows, tiling = _build(
             [

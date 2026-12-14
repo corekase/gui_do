@@ -416,6 +416,28 @@ class TestFocusScaleAnimation(unittest.TestCase):
             for second in shown[index + 1:]:
                 self.assertFalse(first.colliderect(second), "animated slots must not overlap")
 
+    def test_relayout_staggers_tween_completion_times(self):
+        a = _WindowNode(0, 0, 900, 900)
+        b = _WindowNode(0, 0, 900, 900)
+        c = _WindowNode(0, 0, 300, 200)
+        tweens = _TimedTweens()
+        handler, _app, _scene = _make_handler([a, b, c], tweens=tweens)
+        handler.arrange_windows(immediate=True)
+
+        handler.arrange_windows(raised_windows=(a,))
+        durations = [duration for _tag, duration in tweens.durations]
+        self.assertTrue(durations)
+        self.assertGreater(
+            len(set(round(duration, 6) for duration in durations)),
+            1,
+            "layout tweens must not all finish on the same frame",
+        )
+        self.assertGreaterEqual(min(durations), 0.5)
+        self.assertLessEqual(
+            max(durations),
+            0.5 + handler.animation_stagger_max_seconds + 1e-9,
+        )
+
     def test_relayout_retargets_inflight_tween_with_remaining_time(self):
         a = _WindowNode(0, 0, 900, 900)
         b = _WindowNode(0, 0, 900, 900)
@@ -424,6 +446,7 @@ class TestFocusScaleAnimation(unittest.TestCase):
         handler, _app, _scene = _make_handler([a, b, c], tweens=tweens)
         now = [100.0]
         handler._clock = lambda: now[0]
+        handler.animation_stagger_seconds = 0.0
 
         handler.arrange_windows(immediate=True)  # settle with c focused
         handler.arrange_windows(raised_windows=(a,))

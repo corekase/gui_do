@@ -610,6 +610,7 @@ def solve_focus(
     *,
     min_zoom: float = 0.5,
     scale_iterations: int = 16,
+    allow_column: bool = True,
 ) -> Layout | None:
     """Pack with the focused window at 100% and its peers scaled to fit.
 
@@ -641,9 +642,10 @@ def solve_focus(
     )
     if shelves is not None:
         candidates.append(shelves)
-    column = _solve_focus_column(order, natural, work, gap, focused_window, min_zoom)
-    if column is not None:
-        candidates.append(column)
+    if allow_column:
+        column = _solve_focus_column(order, natural, work, gap, focused_window, min_zoom)
+        if column is not None:
+            candidates.append(column)
 
     if not candidates:
         return None
