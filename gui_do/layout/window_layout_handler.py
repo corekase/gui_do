@@ -10,9 +10,11 @@ Layout model
   its natural (100%) size. Every other window is packed at a smaller scale --
   the largest scale that still fits, comparing a row packing with a
   main-window-plus-stacked-column packing and taking whichever leaves the peers
-  bigger (ties keep the row layout). When the set already fits at natural sizes
+  larger (ties keep the row layout). When the set already fits at natural sizes
   nothing shrinks. If peers would have to drop below ``min_zoom`` the solver
-  falls back to the uniform fit / workspace model below.
+  falls back to the uniform fit / workspace model below. Edge drops first retry
+  at ``drop_min_zoom`` before any automatic drain, because a forced top/bottom
+  row is more constrained than a normal raise.
 * **Zoom to fit (fallback).** When a focused solution cannot fit, windows keep
   their *natural* sizes for packing and the whole grid is uniformly scaled by
   one factor (``last_zoom``). The scale is applied through the graphics
@@ -161,6 +163,10 @@ class WindowLayoutHandler:
         # Lowest scale a non-focused window may be shrunk to (focused tiling).
         # Below this the layout falls back to workspace pagination.
         self.min_zoom: float = 0.35
+        # Edge drops may shrink peers further than normal tiling before they are
+        # allowed to drain windows: a top/bottom drop constrains the arrangement
+        # much more than a raise, and shrinking is less destructive than closing.
+        self.drop_min_zoom: float = 0.15
         # Workspaces: fitted row groups when one grid would zoom too small.
         self.current_workspace: int = 0
         self.last_workspace_count: int = 1
@@ -413,6 +419,40 @@ class WindowLayoutHandler:
             windows[:] = [window for window in windows if window is not victim]
         return closed
 
+    def _drop_zoom_floor(self) -> float:
+        """Lowest peer scale an edge drop may use before draining windows."""
+        return min(float(self.min_zoom), float(self.drop_min_zoom))
+
+    def _drop_layout_fits(
+        self,
+        window: object,
+        windows: list[object],
+        point: tuple[int, int],
+        work: Rect,
+        z_rank: dict[object, int] | None,
+        *,
+        min_zoom: float,
+    ) -> bool:
+        """True when the forced edge-drop arrangement fits at ``min_zoom``."""
+        rects = self._drop_rects(windows, window)
+        others = [other for other in windows if other is not window]
+        order, forced = self._insertion_plan_for_drop(
+            window, point, others, rects, z_rank, work=work
+        )
+        return (
+            solve_focus(
+                order,
+                rects,
+                work,
+                int(self.gap),
+                window,
+                forced,
+                min_zoom=min_zoom,
+                allow_column=False,
+            )
+            is not None
+        )
+
     def _drain_for_drop(
         self,
         window: object,
@@ -420,12 +460,16 @@ class WindowLayoutHandler:
         point: tuple[int, int],
         work: Rect,
         z_rank: dict[object, int] | None,
+        *,
+        min_zoom: float | None = None,
     ) -> list[object]:
         """Drain for an explicit drop using the drop's own forced-row layout.
 
         A top/bottom edge drop forces a row before/after the dragged window; the
         normal focus-fit probe would accept a compact column and stop draining
         too early, leaving the actual drop solve to fall back to a shrunken grid.
+        The drop first tries its lower peer-zoom floor; only if that still cannot
+        fit are oldest-focused windows drained.
         """
         if (
             not self.auto_drain_enabled
@@ -438,28 +482,14 @@ class WindowLayoutHandler:
         if not callable(closer):
             return []
 
-        candidates = self._drain_candidates(windows, window)
+        fit_zoom = self.min_zoom if min_zoom is None else float(min_zoom)
 
         def drop_fits() -> bool:
-            rects = self._drop_rects(windows, window)
-            others = [other for other in windows if other is not window]
-            order, forced = self._insertion_plan_for_drop(
-                window, point, others, rects, z_rank, work=work
-            )
-            return (
-                solve_focus(
-                    order,
-                    rects,
-                    work,
-                    int(self.gap),
-                    window,
-                    forced,
-                    min_zoom=self.min_zoom,
-                    allow_column=False,
-                )
-                is not None
+            return self._drop_layout_fits(
+                window, windows, point, work, z_rank, min_zoom=fit_zoom
             )
 
+        candidates = self._drain_candidates(windows, window)
         closed: list[object] = []
         while candidates and not drop_fits():
             victim = candidates.pop(0)
@@ -965,6 +995,7 @@ class WindowLayoutHandler:
         *,
         focused_window: object | None = None,
         allow_focus_column: bool = True,
+        min_zoom: float | None = None,
     ) -> Layout:
         """Pack and position ``order``; the only entry point to the solver.
 
@@ -974,6 +1005,7 @@ class WindowLayoutHandler:
         Explicit drop layouts pass ``allow_focus_column=False`` so a forced edge
         row is not overridden by the main-plus-column candidate.
         """
+        effective_min_zoom = self.min_zoom if min_zoom is None else float(min_zoom)
         focus = self.focused_window if focused_window is None else focused_window
         if self.focus_zoom_enabled and self.zoom_to_fit and focus is not None:
             focused_layout = solve_focus(
@@ -983,7 +1015,7 @@ class WindowLayoutHandler:
                 int(self.gap),
                 focus,
                 force_row_before,
-                min_zoom=self.min_zoom,
+                min_zoom=effective_min_zoom,
                 allow_column=bool(allow_focus_column),
             )
             if focused_layout is not None:
@@ -995,7 +1027,7 @@ class WindowLayoutHandler:
             int(self.gap),
             force_row_before,
             workspace_index=int(self.current_workspace),
-            min_zoom=self.min_zoom if self.zoom_to_fit else 1.0,
+            min_zoom=effective_min_zoom if self.zoom_to_fit else 1.0,
             membership=self._workspace_membership(order),
         )
 
@@ -1746,11 +1778,28 @@ class WindowLayoutHandler:
         # a full-size main over scaled peers must not close them because the
         # forced-row arrangement happens to be infeasible.
         edge_drop = self._drop_at_edge(work, point)
-        drained = (
-            self._drain_for_drop(window, windows, point, work, snapshot.z_rank)
-            if edge_drop
-            else []
-        )
+        drop_min_zoom = float(self.min_zoom)
+        drained: list[object] = []
+        if edge_drop and self.zoom_to_fit and self.focus_zoom_enabled:
+            # Prefer shrinking the peers to the edge-drop floor over closing
+            # windows. The normal tiling minimum is too conservative for a
+            # forced top/bottom row; only drain when even the floor cannot fit.
+            if not self._drop_layout_fits(
+                window, windows, point, work, snapshot.z_rank,
+                min_zoom=float(self.min_zoom),
+            ):
+                floor = self._drop_zoom_floor()
+                if self._drop_layout_fits(
+                    window, windows, point, work, snapshot.z_rank,
+                    min_zoom=floor,
+                ):
+                    drop_min_zoom = floor
+                else:
+                    drop_min_zoom = floor
+                    drained = self._drain_for_drop(
+                        window, windows, point, work, snapshot.z_rank,
+                        min_zoom=floor,
+                    )
         if drained:
             removed = set(drained)
             demoted -= removed
@@ -1767,11 +1816,17 @@ class WindowLayoutHandler:
         # after it must start a new page, or it would land on a lower shelf of
         # the pinned page and cover a peer.
         layout = self._solve(
-            order, rects, work, forced, allow_focus_column=False
+            order,
+            rects,
+            work,
+            forced,
+            allow_focus_column=False,
+            min_zoom=drop_min_zoom,
         )
         if not self._is_acceptable(layout, window, work):
             clean = self._first_acceptable_clean(
-                windows, window, rects, work, allow_focus_column=False
+                windows, window, rects, work, allow_focus_column=False,
+                min_zoom=drop_min_zoom,
             )
             if clean is not None:
                 layout = clean
@@ -1780,7 +1835,7 @@ class WindowLayoutHandler:
             # The forced row/edge packing could not keep the main window whole.
             # Prefer the standard focused solution (which may use the column)
             # over dropping to a uniform shrink or pagination.
-            standard = self._solve(windows, rects, work)
+            standard = self._solve(windows, rects, work, min_zoom=drop_min_zoom)
             if self._is_focus_layout(standard, window) and self._is_acceptable(
                 standard, window, work
             ):
@@ -1888,11 +1943,16 @@ class WindowLayoutHandler:
         work: Rect,
         *,
         allow_focus_column: bool = True,
+        min_zoom: float | None = None,
     ) -> Layout | None:
         """First canonical packing that accepts the dragged window, if any."""
         for order in self._clean_candidate_orders(windows, dragged):
             layout = self._solve(
-                order, rects, work, allow_focus_column=allow_focus_column
+                order,
+                rects,
+                work,
+                allow_focus_column=allow_focus_column,
+                min_zoom=min_zoom,
             )
             if self._is_acceptable(layout, dragged, work):
                 return layout

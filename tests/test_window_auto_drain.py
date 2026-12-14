@@ -12,11 +12,12 @@ from gui_do.controls.chrome.window_control import WindowControl
 
 def _build(
     entries: list[tuple[str, tuple[int, int]]],
+    size: tuple[int, int] = (1920, 1080),
 ) -> tuple[GuiApplication, list[WindowControl], WindowLayoutHandler]:
-    app = GuiApplication(pygame.Surface((1920, 1080)))
+    app = GuiApplication(pygame.Surface(size))
     windows: list[WindowControl] = []
-    for control_id, size in entries:
-        window = WindowControl(control_id, size, control_id)
+    for control_id, window_size in entries:
+        window = WindowControl(control_id, window_size, control_id)
         window.visible = True
         app.scene.add(window)
         windows.append(window)
@@ -147,6 +148,54 @@ class TestAutomaticLayoutDrain(unittest.TestCase):
         self.assertIn(dragged, tiling._recently_shown)
         self.assertEqual(dragged.zoom, 1.0)
         self.assertEqual(tiling.last_workspace_count, 1)
+
+    def test_top_edge_drop_prefers_smaller_peer_zoom_over_drain(self):
+        app, windows, tiling = _build(
+            [
+                ("life", (620, 656)),
+                ("systems", (1536, 864)),
+                ("nonmenu", (162, 59)),
+            ],
+            size=(1600, 900),
+        )
+        closed: list[str] = []
+        _set_closer(app, closed, {"systems"})
+        by_id = {window.control_id: window for window in windows}
+        # Task-bar order, then the non-menu window, then focus life again.
+        for control_id in ("systems", "life", "nonmenu", "life"):
+            tiling.arrange_windows(
+                raised_windows=(by_id[control_id],),
+                focused_window=by_id[control_id],
+                force=True,
+                immediate=True,
+            )
+        tiling.auto_drain_enabled = True
+        dragged = by_id["life"]
+        work = _work(app)
+        point = (int(work.centerx), int(work.top) + 1)
+        grab = (dragged.rect.width // 2, 10)
+        dragged.rect.topleft = (point[0] - grab[0], point[1] - grab[1])
+        setattr(
+            dragged,
+            "_window_tiling_target_rect",
+            pygame.Rect(-9999, -9999, dragged.rect.width, dragged.rect.height),
+        )
+        tiling.arrange_windows_during_drag(dragged, point)
+        app.tweens.update(1.0)
+        tiling.arrange_windows_for_drop(
+            dragged, point, immediate=True, promoted_windows=(dragged,)
+        )
+        app.tweens.update(1.0)
+
+        self.assertEqual([], closed, "shrink peers before closing them")
+        self.assertTrue(all(window.visible for window in windows))
+        self.assertIs(tiling.focused_window, dragged)
+        self.assertLess(
+            by_id["systems"].zoom,
+            tiling.min_zoom,
+            "the edge-drop floor should shrink below the normal tiling minimum",
+        )
+        self.assertGreaterEqual(by_id["systems"].zoom, tiling.drop_min_zoom)
 
     def test_interior_drop_does_not_drain_scaled_peers(self):
         app, windows, tiling = _build(

@@ -152,6 +152,9 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
 - **LAY-038**: Visibility re-solves SHALL preserve existing row assignments for stable
   windows, while a window shown in the current or previous visibility delta SHALL remain
   free so a later set change re-tiles it instead of pinning it to a stale row.
+- **LAY-039**: An edge drop that cannot fit at `min_zoom` SHALL retry its forced
+  arrangement at `drop_min_zoom` (default `0.15`) before draining any window; only when
+  that lower floor still cannot fit SHALL automatic drain run.
 
 ## 5. Invariants
 
