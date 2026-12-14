@@ -578,19 +578,25 @@ def _solve_focus_column(
 
     placements: dict[object, tuple[int, int]] = {}
     sizes: dict[object, tuple[int, int]] = {}
+    # Center the whole main+column block, not just the column in the leftover
+    # width. Otherwise a narrow main window sits on the left padding and a much
+    # wider peer column starts far to its right, leaving a conspicuous gap.
+    column_span = max(size[0] for size in peer_sizes.values())
+    block_width = main_w + int(gap) + int(column_span)
+    block_left = int(work.x) + max(0, (int(work.width) - int(block_width)) // 2)
     placements[focused_window] = (
-        int(work.x),
+        int(block_left),
         int(work.y) + max(0, (int(work.height) - main_h) // 2),
     )
     sizes[focused_window] = (main_w, main_h)
 
-    column_left = int(work.x) + main_w + int(gap)
+    column_left = int(block_left) + main_w + int(gap)
     column_height = sum(size[1] for size in peer_sizes.values()) + total_gap
     y = int(work.y) + max(0, (int(work.height) - column_height) // 2)
     rows: list[Shelf] = [[focused_window]]
     for window in peers:
         width, height = peer_sizes[window]
-        placements[window] = (column_left + max(0, (column_w - width) // 2), y)
+        placements[window] = (column_left + max(0, (int(column_span) - width) // 2), y)
         sizes[window] = (width, height)
         rows.append([window])
         y += height + int(gap)

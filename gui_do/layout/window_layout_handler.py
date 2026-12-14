@@ -1685,6 +1685,17 @@ class WindowLayoutHandler:
             min(max(int(win_rect.centery), work.top), work.bottom),
         )
 
+    def _drop_at_edge(self, work: Rect, point: tuple[int, int]) -> bool:
+        """True when a drop point lies in the work area's edge band."""
+        band = max(8, int(self.gap))
+        x, y = int(point[0]), int(point[1])
+        return (
+            x <= int(work.left) + band
+            or x >= int(work.right) - band
+            or y <= int(work.top) + band
+            or y >= int(work.bottom) - band
+        )
+
     def arrange_windows_for_drop(
         self,
         window: object,
@@ -1731,11 +1742,15 @@ class WindowLayoutHandler:
             return
 
         # Drops solve through the same focus/drain lifecycle as ordinary
-        # relayouts. Otherwise an edge drop that cannot fit falls back to a
-        # paginated/shrunken layout instead of draining the oldest windows.
-        # Column layouts are disabled: a forced edge row must not be replaced by
-        # the main-plus-column arrangement (which pins the window far left).
-        drained = self._drain_for_drop(window, windows, point, work, snapshot.z_rank)
+        # relayouts. Only edge drops drain: an interior drop that merely reorders
+        # a full-size main over scaled peers must not close them because the
+        # forced-row arrangement happens to be infeasible.
+        edge_drop = self._drop_at_edge(work, point)
+        drained = (
+            self._drain_for_drop(window, windows, point, work, snapshot.z_rank)
+            if edge_drop
+            else []
+        )
         if drained:
             removed = set(drained)
             demoted -= removed
@@ -1760,6 +1775,16 @@ class WindowLayoutHandler:
             )
             if clean is not None:
                 layout = clean
+
+        if not edge_drop and not self._is_focus_layout(layout, window):
+            # The forced row/edge packing could not keep the main window whole.
+            # Prefer the standard focused solution (which may use the column)
+            # over dropping to a uniform shrink or pagination.
+            standard = self._solve(windows, rects, work)
+            if self._is_focus_layout(standard, window) and self._is_acceptable(
+                standard, window, work
+            ):
+                layout = standard
 
         self.last_overflow = int(layout.overflow)
         self.last_zoom = float(layout.zoom)

@@ -148,6 +148,39 @@ class TestAutomaticLayoutDrain(unittest.TestCase):
         self.assertEqual(dragged.zoom, 1.0)
         self.assertEqual(tiling.last_workspace_count, 1)
 
+    def test_interior_drop_does_not_drain_scaled_peers(self):
+        app, windows, tiling = _build(
+            [
+                ("big", (1500, 900)),
+                ("nonmenu", (162, 59)),
+                ("old1", (700, 700)),
+                ("old2", (700, 700)),
+                ("new1", (700, 700)),
+            ]
+        )
+        closed: list[str] = []
+        _set_closer(app, closed, {"old1", "old2", "new1"})
+        tiling.auto_drain_enabled = True
+        dragged = windows[0]
+        point = windows[2].display_rect.center
+        grab = (dragged.rect.width // 2, 10)
+        dragged.rect.topleft = (point[0] - grab[0], point[1] - grab[1])
+        setattr(
+            dragged,
+            "_window_tiling_target_rect",
+            pygame.Rect(-9999, -9999, dragged.rect.width, dragged.rect.height),
+        )
+        tiling.arrange_windows_during_drag(dragged, point)
+        app.tweens.update(1.0)
+        tiling.arrange_windows_for_drop(
+            dragged, point, immediate=True, promoted_windows=(dragged,)
+        )
+        app.tweens.update(1.0)
+
+        self.assertEqual([], closed, "an interior drop must not close peers")
+        self.assertTrue(all(window.visible for window in windows))
+        self.assertEqual(dragged.zoom, 1.0)
+
     def test_no_drain_when_the_focused_layout_already_fits(self):
         app, windows, tiling = _build(
             [

@@ -347,6 +347,42 @@ class TestFocusedWindowLayout(unittest.TestCase):
             self.fail("life window has no tiling target")
         self.assertEqual(tuple(life.rect.topleft), tuple(target.topleft))
 
+    def test_column_block_is_centered_with_a_gap_not_left_padding(self):
+        app = GuiApplication(pygame.Surface((1920, 1080)))
+        windows = []
+        for control_id, size in {
+            "life": (620, 656),
+            "systems": (1536, 864),
+            "mandel": (676, 644),
+        }.items():
+            window = WindowControl(control_id, size, control_id)
+            window.visible = True
+            app.scene.add(window)
+            windows.append(window)
+        app.set_window_layout_enabled(True)
+        app.tile_windows(force=True, immediate=True)
+        app.tweens.update(1.0)
+        life = next(window for window in windows if window.control_id == "life")
+        app.raise_window(life)
+        app.tweens.update(1.0)
+
+        tiling = app.window_tiling
+        work = tiling._work_area_rect(tiling._scene_layout_snapshot())
+        peers = [window for window in windows if window is not life]
+        self.assertGreater(
+            life.display_rect.left,
+            work.left + 10,
+            "the main+column block should be centered, not pinned to the padding",
+        )
+        nearest_gap = min(
+            peer.display_rect.left - life.display_rect.right for peer in peers
+        )
+        self.assertLessEqual(
+            nearest_gap,
+            tiling.gap + 1,
+            "the peer column should sit one gap from the main window",
+        )
+
     def test_a_set_that_fits_needs_no_shrinking(self):
         app = GuiApplication(pygame.Surface((1920, 1080)))
         windows = [
