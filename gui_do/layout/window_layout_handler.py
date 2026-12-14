@@ -127,6 +127,11 @@ class WindowLayoutHandler:
         # hidden since. They stay free from row preservation across visibility
         # reflows and drag/drop solves, so a later set change re-tiles them.
         self._recently_shown: set[object] = set()
+        # Focus recency, oldest first: layout drain closes from the front.
+        self._focus_history: list[object] = []
+        # Automatic drain: when the focused layout cannot fit, close the oldest
+        # focused task-bar windows until it does.
+        self.auto_drain_enabled: bool = True
         # Pixels by which the single row grid exceeds the work area (0 when it
         # fits). The layout never overlaps rows; the app can scroll/zoom the
         # overflow instead.
@@ -283,6 +288,104 @@ class WindowLayoutHandler:
                 if active in pool:
                     return active
         return visible[-1]
+
+    def _record_focus(self, window: object | None, windows: list[object]) -> None:
+        """Track focus recency (oldest first) for automatic layout drain."""
+        if window is None:
+            return
+        if not self._focus_history:
+            self._focus_history = [
+                candidate
+                for candidate in windows
+                if candidate is not window and getattr(candidate, "visible", False)
+            ]
+        else:
+            known = {id(candidate) for candidate in self._focus_history}
+            for candidate in windows:
+                if (
+                    candidate is not window
+                    and getattr(candidate, "visible", False)
+                    and id(candidate) not in known
+                ):
+                    self._focus_history.append(candidate)
+                    known.add(id(candidate))
+        self._focus_history = [
+            candidate for candidate in self._focus_history if candidate is not window
+        ]
+        self._focus_history.append(window)
+
+    def _prune_focus_history(self, windows: list[object]) -> None:
+        visible = set(windows)
+        self._focus_history = [
+            candidate for candidate in self._focus_history if candidate in visible
+        ]
+
+    def _focus_layout_fits(self, windows: list[object], work: Rect) -> bool:
+        """True when the focused layout can place the whole set without draining."""
+        if len(windows) < 2 or self.focused_window is None:
+            return True
+        rects = {window: self._natural_rect(window) for window in windows}
+        return (
+            solve_focus(
+                windows,
+                rects,
+                work,
+                int(self.gap),
+                self.focused_window,
+                None,
+                min_zoom=self.min_zoom,
+            )
+            is not None
+        )
+
+    def _drain_for_overflow(self, windows: list[object], work: Rect) -> list[object]:
+        """Close oldest focused task-bar windows until the focused layout fits.
+
+        Non-menu/non-task-bar windows return False from the app closer and are
+        skipped. Closing suppresses the normal visibility re-tile: the current
+        solve continues with the reduced set and animates everything else.
+        """
+        if (
+            not self.auto_drain_enabled
+            or not self.focus_zoom_enabled
+            or not self.zoom_to_fit
+        ):
+            return []
+        focus = self.focused_window
+        closer = getattr(self.app, "close_window_for_layout_drain", None)
+        if focus is None or len(windows) < 2 or not callable(closer):
+            return []
+        if self._focus_layout_fits(windows, work):
+            return []
+
+        pool = set(windows)
+        candidates: list[object] = []
+        seen: set[int] = set()
+        for window in self._focus_history:
+            if window in pool and window is not focus and id(window) not in seen:
+                candidates.append(window)
+                seen.add(id(window))
+        for window in windows:
+            if window is not focus and id(window) not in seen:
+                candidates.append(window)
+                seen.add(id(window))
+
+        closed: list[object] = []
+        while candidates and not self._focus_layout_fits(windows, work):
+            victim = candidates.pop(0)
+            try:
+                handled = bool(closer(victim))
+            except Exception:  # noqa: BLE001 - a failing closer must not break layout
+                handled = False
+            if not handled:
+                continue
+            if bool(getattr(victim, "visible", True)):
+                # The presentation claimed the close but did not hide it; leave
+                # it in the solve rather than pretending the set shrank.
+                continue
+            closed.append(victim)
+            windows[:] = [window for window in windows if window is not victim]
+        return closed
 
     # ------------------------------------------------------------------
     # Work area
@@ -1059,12 +1162,33 @@ class WindowLayoutHandler:
 
         # The main window: an explicit raise/drop names it, a window that just
         # opened takes focus, otherwise the current focus persists.
-        self.focused_window = self._resolve_focus_window(
+        previous_focus = self.focused_window
+        resolved_focus = self._resolve_focus_window(
             windows,
             explicit=focused_window,
             newly_shown=explicit_shown or newly_shown,
             promoted=promoted,
         )
+        if resolved_focus is not None and (
+            resolved_focus is not previous_focus
+            or resolved_focus not in self._focus_history
+        ):
+            self._record_focus(resolved_focus, windows)
+        self.focused_window = resolved_focus
+
+        # Automatic drain: a focused layout that cannot fit closes the oldest
+        # focused task-bar windows until it can. Non-menu windows are refused by
+        # the app closer and are skipped.
+        drained = self._drain_for_overflow(windows, work)
+        if drained:
+            removed = set(drained)
+            visible_now -= removed
+            self._last_visible_windows = visible_now
+            newly_shown -= removed
+            promoted -= removed
+            demoted -= removed
+            self._recently_shown -= removed
+            self._prune_focus_history(windows)
 
         rects = self._placement_rects(windows, skipped)
 
@@ -1134,6 +1258,7 @@ class WindowLayoutHandler:
             self._recently_shown = {
                 window for window in self._recently_shown if window in visible_set
             }
+        self._prune_focus_history(windows)
 
     def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
         """Persisted workspace of each window (missing = never assigned)."""
@@ -1816,6 +1941,7 @@ class WindowLayoutHandler:
         padding: int | None = None,
         avoid_task_panel: bool | None = None,
         focus_zoom_enabled: bool | None = None,
+        auto_drain_enabled: bool | None = None,
         relayout: bool = True,
     ) -> None:
         if gap is not None:
@@ -1826,5 +1952,7 @@ class WindowLayoutHandler:
             self.avoid_task_panel = bool(avoid_task_panel)
         if focus_zoom_enabled is not None:
             self.focus_zoom_enabled = bool(focus_zoom_enabled)
+        if auto_drain_enabled is not None:
+            self.auto_drain_enabled = bool(auto_drain_enabled)
         if relayout and self.enabled:
             self.arrange_windows()

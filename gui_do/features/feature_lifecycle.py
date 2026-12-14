@@ -1155,6 +1155,31 @@ class FeatureWindowPresentationModel:
             return False
         return getattr(self.host, str(toggle_attribute_name), None) is not None
 
+    def close_for_layout_drain(self, window) -> bool:
+        """Hide a task-bar window for automatic layout drain, without re-tiling.
+
+        The layout handler is already solving the remaining set; the normal
+        visibility-tile callback is suppressed so closing a victim does not
+        recurse into another solve. The window still gets its configured close
+        effect and its toggle state is synced.
+        """
+        if not self.has_task_bar_entry(window):
+            return False
+        key = self._key_for_window(window)
+        if key is None:
+            return False
+        binding = self.get_binding(key)
+        set_window_visible_state(
+            self.get_window(key),
+            False,
+            toggle=self.get_toggle(key),
+            tile_windows=lambda: None,
+            host=self.host,
+            app=getattr(self.host, "app", None),
+            binding=binding,
+        )
+        return True
+
     def toggle_window(self, window) -> bool:
         """Toggle a window by object reference, routing through the presentation model.
 

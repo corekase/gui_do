@@ -1,0 +1,152 @@
+"""Automatic layout drain: close oldest focused task-bar windows until it fits."""
+
+from __future__ import annotations
+
+import unittest
+
+import pygame
+
+from gui_do import GuiApplication, WindowLayoutHandler
+from gui_do.controls.chrome.window_control import WindowControl
+
+
+def _build(
+    entries: list[tuple[str, tuple[int, int]]],
+) -> tuple[GuiApplication, list[WindowControl], WindowLayoutHandler]:
+    app = GuiApplication(pygame.Surface((1920, 1080)))
+    windows: list[WindowControl] = []
+    for control_id, size in entries:
+        window = WindowControl(control_id, size, control_id)
+        window.visible = True
+        app.scene.add(window)
+        windows.append(window)
+    app.set_window_layout_enabled(True)
+    tiling = app.window_tiling
+    # Seed focus recency in declaration order without triggering drain.
+    tiling.auto_drain_enabled = False
+    for window in windows:
+        tiling.arrange_windows(
+            raised_windows=(window,), focused_window=window, force=True, immediate=True
+        )
+    return app, windows, tiling
+
+
+def _set_closer(app: GuiApplication, closed: list[str], closable: set[str]) -> None:
+    def close_for_drain(window) -> bool:
+        if window.control_id in closable:
+            window.visible = False
+            closed.append(window.control_id)
+            return True
+        return False
+
+    setattr(app, "close_window_for_layout_drain", close_for_drain)
+
+
+def _work(app: GuiApplication) -> pygame.Rect:
+    tiling = app.window_tiling
+    return tiling._work_area_rect(tiling._scene_layout_snapshot())
+
+
+class TestAutomaticLayoutDrain(unittest.TestCase):
+    def test_oldest_focused_closable_windows_are_closed_until_it_fits(self):
+        app, windows, tiling = _build(
+            [
+                ("nonmenu", (700, 700)),  # not in the task-bar list: skipped
+                ("old1", (700, 700)),
+                ("old2", (700, 700)),
+                ("new1", (700, 700)),
+                ("new2", (700, 700)),
+                ("focus", (1500, 900)),
+            ]
+        )
+        closed: list[str] = []
+        _set_closer(app, closed, {"old1", "old2", "new1", "new2"})
+        tiling.auto_drain_enabled = True
+
+        tiling.arrange_windows(
+            raised_windows=(windows[-1],), focused_window=windows[-1], force=True, immediate=True
+        )
+        app.tweens.update(1.0)
+
+        self.assertEqual(["old1", "old2"], closed)
+        visible = {window.control_id: window for window in windows if window.visible}
+        self.assertIn("nonmenu", visible, "non-menu windows are never drained")
+        self.assertIn("new1", visible)
+        self.assertIn("new2", visible)
+        focus = visible["focus"]
+        self.assertEqual(focus.zoom, 1.0, "focused window stays at 100%")
+
+        work = _work(app)
+        for window in visible.values():
+            self.assertTrue(work.contains(window.display_rect), window.control_id)
+        members = list(visible.values())
+        for index, first in enumerate(members):
+            for second in members[index + 1:]:
+                self.assertFalse(
+                    first.display_rect.colliderect(second.display_rect),
+                    f"{first.control_id} overlaps {second.control_id}",
+                )
+
+    def test_screen_sized_focus_drains_every_closable_peer(self):
+        app, windows, tiling = _build(
+            [
+                ("a", (400, 300)),
+                ("b", (400, 300)),
+                ("c", (400, 300)),
+                ("focus", (1888, 900)),
+            ]
+        )
+        closed: list[str] = []
+        _set_closer(app, closed, {"a", "b", "c"})
+        tiling.auto_drain_enabled = True
+
+        tiling.arrange_windows(
+            raised_windows=(windows[-1],), focused_window=windows[-1], force=True, immediate=True
+        )
+        app.tweens.update(1.0)
+
+        self.assertEqual(["a", "b", "c"], closed)
+        self.assertFalse(any(window.visible for window in windows[:-1]))
+        self.assertTrue(windows[-1].visible)
+        self.assertEqual(windows[-1].zoom, 1.0)
+
+    def test_no_drain_when_the_focused_layout_already_fits(self):
+        app, windows, tiling = _build(
+            [
+                ("a", (300, 200)),
+                ("b", (400, 300)),
+            ]
+        )
+        closed: list[str] = []
+        _set_closer(app, closed, {"a", "b"})
+        tiling.auto_drain_enabled = True
+
+        tiling.arrange_windows(
+            raised_windows=(windows[-1],), focused_window=windows[-1], force=True, immediate=True
+        )
+
+        self.assertEqual([], closed)
+        self.assertTrue(all(window.visible for window in windows))
+
+    def test_drain_disabled_keeps_every_window_open(self):
+        app, windows, tiling = _build(
+            [
+                ("a", (700, 700)),
+                ("b", (700, 700)),
+                ("focus", (1500, 900)),
+            ]
+        )
+        closed: list[str] = []
+        _set_closer(app, closed, {"a", "b"})
+        tiling.auto_drain_enabled = False
+
+        tiling.arrange_windows(
+            raised_windows=(windows[-1],), focused_window=windows[-1], force=True, immediate=True
+        )
+
+        self.assertEqual([], closed)
+        self.assertTrue(all(window.visible for window in windows))
+
+
+if __name__ == "__main__":
+    unittest.main()

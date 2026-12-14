@@ -1322,6 +1322,7 @@ class GuiApplication:
         gap=None,
         padding=None,
         avoid_task_panel=None,
+        auto_drain_enabled=None,
         relayout: bool = True,
         scene_name: str | None = None,
     ) -> None:
@@ -1330,6 +1331,7 @@ class GuiApplication:
             gap=gap,
             padding=padding,
             avoid_task_panel=avoid_task_panel,
+            auto_drain_enabled=auto_drain_enabled,
             relayout=relayout,
         )
 
@@ -1358,6 +1360,36 @@ class GuiApplication:
             return parent if parent is not None else scene, True
         reorder(window)
         return parent, True
+
+    def _iter_window_presentations(self):
+        """Presentations that can manage feature windows (app-level + hosts)."""
+        app_presentation = getattr(self, "window_presentation", None)
+        if app_presentation is not None:
+            yield app_presentation
+        features = getattr(self, "features", None)
+        feature_hosts = getattr(features, "_feature_hosts", None)
+        if isinstance(feature_hosts, dict):
+            for host in feature_hosts.values():
+                presentation = getattr(host, "window_presentation", None)
+                if presentation is not None and presentation is not app_presentation:
+                    yield presentation
+
+    def close_window_for_layout_drain(self, window) -> bool:
+        """Close a task-bar window as part of automatic layout drain.
+
+        Returns False for windows outside the shared window menu/task bar list;
+        the layout handler skips those victims.
+        """
+        for presentation in self._iter_window_presentations():
+            closer = getattr(presentation, "close_for_layout_drain", None)
+            if not callable(closer):
+                continue
+            try:
+                if closer(window):
+                    return True
+            except Exception:  # noqa: BLE001 - a failing presentation must not break layout
+                continue
+        return False
 
     def raise_window(self, window, *, relayout: bool = True, scene_name: str | None = None) -> bool:
         if window is None:
