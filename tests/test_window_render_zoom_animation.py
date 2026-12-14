@@ -177,6 +177,41 @@ class TestBufferedZoomDraw(unittest.TestCase):
         self.assertEqual(first_count + 1, len(rendered))
         self.assertGreater(surface.get_at(window.display_rect.center).a, 0)
 
+    def test_balanced_quality_holds_the_settle_canvas_after_reference_switch(self):
+        app, window, surface = _build_surface()
+        window.zoom = 0.5
+        window.draw(surface, app.theme)
+
+        rendered: list[float] = []
+        original = window._render_zoomed_canvas
+
+        def spy(theme, render_zoom):
+            rendered.append(float(render_zoom))
+            return original(theme, render_zoom)
+
+        window._render_zoomed_canvas = spy
+        window._window_zoom_animating = True
+        window._window_zoom_animation_reference = 0.5
+        window._window_zoom_animation_target = 1.0
+        window._window_zoom_warm_at = 0.0
+        window.zoom = 0.6
+        set_animation_quality("balanced")
+
+        begin_animation_frame()
+        window.draw(surface, app.theme)
+        first_count = len(rendered)
+        self.assertEqual(first_count, 1)
+        self.assertAlmostEqual(window._window_zoom_animation_reference, 1.0, places=6)
+
+        # The settle reference is held: scale updates come from the cached
+        # high-resolution canvas, not a per-frame high-resolution redraw.
+        for _ in range(3):
+            begin_animation_frame()
+            begin_animation_frame()
+            window.zoom = min(1.0, window.zoom + 0.1)
+            window.draw(surface, app.theme)
+        self.assertEqual(first_count, len(rendered))
+
     def test_low_quality_renders_the_animation_buffer_at_reduced_scale(self):
         app, window, surface = _build_surface()
         window.zoom = 0.5

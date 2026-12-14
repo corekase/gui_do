@@ -36,6 +36,10 @@ class FrameQualityGovernor:
     SPIKE_FRAME_FRACTION = 1.35
     SEVERE_SPIKE_FRACTION = 2.0
     SPIKE_COUNT = 2
+    # After a spike-lowered level, stay there for a sustained calm period. A
+    # grow animation's cheap opening frames otherwise look like recovery and the
+    # governor raises full quality just in time for the expensive target phase.
+    RAISE_HOLD_FRAMES = 120
 
     def __init__(self, *, target_fps: int = 60, mode: str = "auto") -> None:
         self.target_fps = max(1, int(target_fps))
@@ -44,6 +48,7 @@ class FrameQualityGovernor:
         self._samples: deque[float] = deque(maxlen=self.SAMPLE_WINDOW)
         self._recent: deque[float] = deque(maxlen=self.SPIKE_WINDOW)
         self._cooldown = 0
+        self._raise_hold = 0
         self.configure(mode=mode, target_fps=self.target_fps)
 
     @property
@@ -70,6 +75,7 @@ class FrameQualityGovernor:
                 self._samples.clear()
                 self._recent.clear()
                 self._cooldown = 0
+                self._raise_hold = 0
                 self._apply_level(0)
             elif normalized in QUALITY_SPECS:
                 self.mode = normalized
@@ -92,6 +98,8 @@ class FrameQualityGovernor:
         self._samples.append(elapsed)
         self._recent.append(elapsed)
         budget = self.frame_budget_ms
+        if self._raise_hold > 0:
+            self._raise_hold -= 1
         if self._cooldown > 0:
             self._cooldown -= 1
             return
@@ -110,6 +118,7 @@ class FrameQualityGovernor:
             self._samples.clear()
             self._recent.clear()
             self._cooldown = 15
+            self._raise_hold = self.RAISE_HOLD_FRAMES
             return
 
         if len(self._samples) < self.MIN_SAMPLES:
@@ -127,9 +136,10 @@ class FrameQualityGovernor:
             self._apply_level(self._level + 1)
             self._samples.clear()
             self._cooldown = 30
+            self._raise_hold = self.RAISE_HOLD_FRAMES
             return
 
-        if self._level > 0 and (
+        if self._level > 0 and self._raise_hold <= 0 and (
             over_ratio <= self.RAISE_UNDER_RATIO
             and average < budget * self.RAISE_AVERAGE_FRACTION
         ):

@@ -38,7 +38,7 @@ class TestFrameQualityGovernor(unittest.TestCase):
 
         # Clear the cooldown with fast frames; the governor raises again once
         # its hysteresis window is satisfied.
-        for _ in range(200):
+        for _ in range(500):
             governor.note_frame(4.0)
         self.assertEqual("full", governor.quality_name)
         self.assertEqual(1, current_animation_quality().buffer_redraw_divisor)
@@ -65,6 +65,21 @@ class TestFrameQualityGovernor(unittest.TestCase):
         governor = FrameQualityGovernor(target_fps=60)
         for _ in range(20):
             governor.note_frame(18.0)
+        self.assertEqual("full", governor.quality_name)
+
+    def test_quality_stays_lowered_through_the_raise_hold(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        for _ in range(10):
+            governor.note_frame(5.0)
+        governor.note_frame(40.0)
+        self.assertEqual("balanced", governor.quality_name)
+        # Cheap opening frames of another grow must not bounce quality back to
+        # full before its expensive target phase.
+        for _ in range(60):
+            governor.note_frame(4.0)
+        self.assertEqual("balanced", governor.quality_name)
+        for _ in range(200):
+            governor.note_frame(4.0)
         self.assertEqual("full", governor.quality_name)
 
     def test_manual_levels_are_fixed_and_auto_restores_full(self):

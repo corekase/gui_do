@@ -1064,15 +1064,24 @@ class WindowControl(UiNode):
             max(1, int(round(int(self.rect.width) * render_zoom))),
             max(1, int(round(int(self.rect.height) * render_zoom))),
         )
+        at_target = (
+            isinstance(target, (int, float))
+            and abs(float(reference) - float(target)) <= 1e-6
+        )
+        hold_target = bool(at_target and quality.freeze_target_phase)
         bucket = animation_frame_serial() // max(1, quality.buffer_redraw_divisor)
-        cache_token = (round(render_zoom, 4), bucket)
+        cache_token = (
+            (round(render_zoom, 4), "settle")
+            if hold_target
+            else (round(render_zoom, 4), bucket)
+        )
         canvas = self._zoom_canvas
-        if (
-            quality.buffer_redraw_divisor <= 1
-            or self._zoom_canvas_token != cache_token
-            or canvas is None
-            or canvas.get_size() != render_size
-        ):
+        cache_valid = (
+            self._zoom_canvas_token == cache_token
+            and canvas is not None
+            and canvas.get_size() == render_size
+        )
+        if (not hold_target and quality.buffer_redraw_divisor <= 1) or not cache_valid:
             canvas = self._render_zoomed_canvas(theme, render_zoom)
             self._zoom_canvas_token = cache_token
 

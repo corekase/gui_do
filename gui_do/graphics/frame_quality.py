@@ -27,17 +27,30 @@ class AnimationQualitySpec:
     smooth_scale: bool
     buffer_redraw_divisor: int
     buffer_scale: float
+    freeze_target_phase: bool = False
 
 
 QUALITY_SPECS: dict[str, AnimationQualitySpec] = {
     "full": AnimationQualitySpec(
-        name="full", smooth_scale=True, buffer_redraw_divisor=1, buffer_scale=1.0
+        name="full",
+        smooth_scale=True,
+        buffer_redraw_divisor=1,
+        buffer_scale=1.0,
+        freeze_target_phase=False,
     ),
     "balanced": AnimationQualitySpec(
-        name="balanced", smooth_scale=True, buffer_redraw_divisor=2, buffer_scale=0.85
+        name="balanced",
+        smooth_scale=True,
+        buffer_redraw_divisor=2,
+        buffer_scale=0.85,
+        freeze_target_phase=True,
     ),
     "low": AnimationQualitySpec(
-        name="low", smooth_scale=False, buffer_redraw_divisor=3, buffer_scale=0.7
+        name="low",
+        smooth_scale=False,
+        buffer_redraw_divisor=3,
+        buffer_scale=0.7,
+        freeze_target_phase=True,
     ),
 }
 
