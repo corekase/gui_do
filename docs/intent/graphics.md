@@ -39,6 +39,8 @@ buffers) shared and reference-counted rather than recreated per frame.
 - Particles: `ParticleSystem`, `Emitter`, `ParticleLayer`, `AnimatedShapeField`.
 - Window visual effects: `ShearWindowController`,
   `WindowVisibilityTransitionController`, `WindowEffectScratchPad`.
+- Animation quality policy: `AnimationQualitySpec`, `QUALITY_SPECS`/`QUALITY_LEVELS`,
+  `current_animation_quality`/`set_animation_quality`, and the animation frame serial.
 
 **Out of scope (owned elsewhere):**
 
@@ -75,7 +77,12 @@ buffers) shared and reference-counted rather than recreated per frame.
   control API, producing `InteractiveVisuals` and `WindowChromeVisuals`.
 - **GFX-013**: The window-effect controllers (`ShearWindowController`,
   `WindowVisibilityTransitionController`) SHALL animate window titlebar shear and window
-  hide/show transitions using a shared promoted surface pool.
+  hide/show or grow/shrink transitions using a shared promoted surface pool; the
+  visibility controller SHALL track live window-tiling targets while a transition runs.
+- **GFX-014**: `AnimationQualitySpec` SHALL define the animation-only quality policy
+  (`full`, `balanced`, `low`) with smooth-scale choice, buffer-redraw divisor,
+  buffer scale, and target-phase freeze; the module SHALL expose selection, reset,
+  frame-serial advance, and query functions for that policy.
 
 ## 4. Operations
 
@@ -130,6 +137,18 @@ buffers) shared and reference-counted rather than recreated per frame.
   seek/loop via `update(dt)`.
 - **GFX-033**: `VectorPath.transform(...)` SHALL return a **new** path (immutability);
   `contains_point(...)` SHALL use the even-odd rule.
+- **GFX-034**: `WindowVisibilityTransitionController` SHALL support `hide_show` and
+  `grow_shrink` modes, SHALL advance with smoothstep progress, and SHALL use the shared
+  `WindowEffectScratchPad` slots rather than allocating per-frame surfaces.
+- **GFX-035**: `set_animation_quality(...)` SHALL accept only `full`, `balanced`, or
+  `low`; `current_animation_quality()` SHALL return the active policy;
+  `begin_animation_frame()`/`animation_frame_serial()` SHALL advance and query the
+  animation frame serial.
+- **GFX-036**: The animation quality levels SHALL mean: `full` redraws the reference
+  canvas every frame at full resolution with smooth interpolation; `balanced` redraws
+  every other frame at reduced resolution; `low` redraws every third frame at further
+  reduced resolution with nearest-neighbour scaling. The final target frame MAY reuse
+  the reference canvas on reduced levels.
 
 ## 5. Invariants
 
@@ -143,6 +162,10 @@ buffers) shared and reference-counted rather than recreated per frame.
   their inputs.
 - **GFX-044**: `OffscreenRenderTarget.flip()` SHALL be a no-op (no display to update),
   while `LiveRenderTarget.flip()` SHALL present the frame.
+- **GFX-045**: Animation quality SHALL affect only in-flight animation rendering; the
+  settled native window draw path SHALL always render at full quality.
+- **GFX-046**: Window-effect scratch surfaces SHALL remain shared across controllers and
+  SHALL be released only through the scratch-pad reference count.
 
 ## 6. Relationships
 
@@ -162,9 +185,17 @@ buffers) shared and reference-counted rather than recreated per frame.
   be reviewed.
 - Potential tier inversion: `ParticleLayer.draw` takes a `ColorTheme` (theme, tier 4)
   while `graphics` is tier 2. Verify whether this is an intentional exception or a
-  boundary violation to fix.
+  boundary-fix candidate.
+- `WindowVisibilityTransitionController` imports `WINDOW_TILING_ANIMATION_DURATION_SECONDS`
+  from `gui_do/layout/`, which is a higher tier than `graphics/`. This is a known boundary
+  inversion; the timing constant should move to `graphics/` or `scheduling/` if the tier
+  rule is enforced.
 - `WindowEffectScratchPad` and `WindowVisibilityTransitionController` are window-chrome
   specific; they may belong in `controls/chrome` or `overlays` rather than generic
   graphics.
 - `DrawPhase` members are confirmed as `BACKGROUND/FOREGROUND/OVERLAY/DEBUG` (pinned in
   GFX-002).
+- Animation quality is selected by the app-level `FrameQualityGovernor` (spike detection,
+  cooldowns, raise hold) while the actual policy lives here. Keep the quality names and
+  policy contract synchronised; this split is intentional so the render path does not
+  depend on the application tier.

@@ -18,7 +18,10 @@ can nest inside any other, with standardized padding/gap/inset/margin semantics.
 
 It also owns the geometry services layout needs: lazy rect providers for nesting, a
 layout registry for extensibility, responsive breakpoint selection, snap/alignment
-guides for dragging, and window tiling for window-like scenes.
+guides for dragging, and window tiling for window-like scenes. Window tiling is a
+focused-window model: the focused window keeps its natural size, peers are scaled
+around it through shelf or main-plus-column arrangements, and the handler supplies
+drag/drop insertion, automatic drain, workspaces, and animated placement.
 
 ## 2. Scope & Boundaries
 
@@ -34,8 +37,10 @@ guides for dragging, and window tiling for window-like scenes.
 - Responsive: `ResponsiveLayout`, `Breakpoint`.
 - Snapping: `SnapGrid`, `AlignmentGuide`, `SnapTarget`, `SnapComposer`.
 - Viewport: `Viewport` (scroll-and-zoom state).
-- Window tiling: `WindowLayoutHandler`, `AnchorLayout`.
-- Animation: `LayoutAnimator`.
+- Window tiling: `WindowLayoutHandler`, `AnchorLayout`, and the pure shelf/focus
+  solvers in `shelf_packing` (`pack_pages`, `solve`, `solve_focus`).
+- Animation: `LayoutAnimator`; window tiling owns its placement tween schedule but
+  delegates visual quality to `graphics`/`app`.
 
 **Out of scope (owned elsewhere):**
 
@@ -73,7 +78,9 @@ guides for dragging, and window tiling for window-like scenes.
 - **LAY-011**: The snap system (`SnapGrid`, `AlignmentGuide`, `SnapTarget`, `SnapComposer`)
   SHALL provide grid snapping and edge/center alignment detection for dragging.
 - **LAY-012**: `WindowLayoutHandler` SHALL arrange window-like scene nodes into a
-  non-overlapping, centered tiling, with live drag-preview reflow.
+  centered tiling with no same-page overlaps, whose focused window keeps its natural size
+  and whose peers are scaled, with live drag-preview reflow, drop insertion, and
+  workspace/pagination fallbacks.
 - **LAY-013**: `CellCaretLayout` SHALL place variable-size items in cells, advancing a
   caret and overflowing by cell.
 - **LAY-014**: `LayoutRegistry` SHALL be a registry for named layout handler classes
@@ -83,6 +90,12 @@ guides for dragging, and window tiling for window-like scenes.
 - **LAY-016**: `LayoutAnimator` SHALL animate layout transitions via `TweenManager`.
 - **LAY-017**: `AnchorLayout` SHALL be an anchor-only placement helper used by
   application/runtime window placement.
+- **LAY-018**: A focused window-layout solve SHALL compare a shelf arrangement with a
+  main-window-plus-stacked-column arrangement and SHALL select the candidate that lets
+  the peers stay larger; ties SHALL prefer the shelf arrangement.
+- **LAY-019**: A focused window-layout solve SHALL place the focused window at 100% of
+  its natural size and SHALL reject candidates whose peers would fall below
+  `min_zoom`.
 
 ## 4. Operations
 
@@ -110,11 +123,35 @@ guides for dragging, and window tiling for window-like scenes.
   optional anchor), screen↔local coordinate conversion, `visible_rect`, and `subscribe`.
 - **LAY-029**: `SnapComposer.snap(rect, threshold_px)` SHALL return a snapped copy combining
   grid snapping and alignment-guide targets.
-- **LAY-030**: `WindowLayoutHandler.arrange_windows(...)` SHALL produce a non-overlapping,
-  centered tiling; `arrange_windows_during_drag(...)` SHALL provide a live drag-preview
-  reflow; `reset_drag_preview()` SHALL forget the latched preview slot.
+- **LAY-030**: `WindowLayoutHandler.arrange_windows(...)` SHALL produce a centered tiling
+  with no same-page overlaps; `arrange_windows_during_drag(...)` SHALL provide a live
+  drag-preview reflow; `reset_drag_preview()` SHALL forget the latched preview slot.
 - **LAY-031**: `LayoutAnimator.apply_constraint`/`apply_targets` SHALL animate nodes to
   target rects; `cancel()` SHALL cancel all in-flight layout tweens immediately.
+- **LAY-032**: Window focus resolution SHALL use the precedence explicit request →
+  newly shown window → promoted (raised) window → previously focused window that is
+  still visible → scene active window → topmost visible window.
+- **LAY-033**: `arrange_windows_for_drop(...)` SHALL make the dragged window the focused
+  window, resolve its insertion from the committed drag-session rects, restore the
+  committed layout when the drop lands on the dragged window's own slot, and suppress
+  automatic drain for interior drops.
+- **LAY-034**: Automatic drain SHALL close oldest-focused eligible windows through the
+  application's layout-drain closer until the focused layout fits; it SHALL NOT close
+  the focused window, SHALL skip windows the closer refuses, and SHALL only run when
+  focus zoom, zoom-to-fit, and automatic drain are enabled.
+- **LAY-035**: When a focused solve cannot fit at `min_zoom`, the handler SHALL use the
+  uniform zoom-to-fit solve; when that solution would fall below `min_zoom`, it SHALL split
+  rows into workspaces/pages. Windows outside the current workspace SHALL remain
+  user-visible but be suppressed from drawing and hit-testing.
+- **LAY-036**: Window placement tweens SHALL animate position and render zoom in
+  parallel, use the shorter visibility duration for open/close re-solves, and apply a
+  capped per-window stagger so settle frames do not coincide.
+- **LAY-037**: A main-plus-column focused solve SHALL center the combined main+column
+  block horizontally and center each peer within the widest peer column, leaving one
+  `gap` between the main window and the peer column.
+- **LAY-038**: Visibility re-solves SHALL preserve existing row assignments for stable
+  windows, while a window shown in the current or previous visibility delta SHALL remain
+  free so a later set change re-tiles it instead of pinning it to a stale row.
 
 ## 5. Invariants
 
@@ -130,6 +167,14 @@ guides for dragging, and window tiling for window-like scenes.
   identity on the model).
 - **LAY-045**: Layout engines SHALL be registered by name in `LayoutRegistry` to be
   discoverable/constructible from specs.
+- **LAY-046**: A committed focused window layout SHALL keep the focused window at 1.0,
+  keep every peer at or above `min_zoom`, and SHALL NOT contain overlapping rects on the
+  same page; otherwise the handler SHALL drain eligible windows or fall back.
+- **LAY-047**: A window outside the current workspace SHALL be marked
+  `_workspace_hidden` and SHALL NOT draw or receive pointer input while its own
+  `visible` flag still records user intent.
+- **LAY-048**: Automatic drain SHALL NOT remove the focused window and SHALL NOT remove
+  a window whose layout-drain close is refused by the application.
 
 ## 6. Relationships
 
@@ -137,10 +182,13 @@ guides for dragging, and window tiling for window-like scenes.
   `LayoutAnimator` → `TweenManager`) and `data/` (observable viewport/breakpoint state). It
   SHALL NOT import from `controls/`, `app/`, `overlays/`, or `features/`.
 - **LAY-051**: Consumed by `controls` (layout managers attached to `UiNode`), `app` (window
-  placement via `WindowLayoutHandler`/`AnchorLayout`), and `features` (showcase/spec-driven
-  assembly).
+  placement via `WindowLayoutHandler`/`AnchorLayout`, tiling configuration, and the drain
+  closer), and `features` (task-bar window lifecycle and placement metadata).
 - **LAY-052**: `docs/unified_layout_spec.md` is the normative spec this document implements;
   conflicts resolve in favor of the spec until this layer is ratified.
+- **LAY-053**: `WindowLayoutHandler` SHALL NOT depend on application- or feature-level
+  close policy directly; automatic drain SHALL be driven through a caller-supplied
+  `Application.close_window_for_layout_drain`-style callback.
 
 ## 7. Development Notes
 
@@ -153,7 +201,14 @@ guides for dragging, and window tiling for window-like scenes.
   found in the inventory. Confirm where it is implemented or whether it is unbuilt.
 - `CellCaretLayout` appears demo-showcase-driven; its generality as a framework engine
   needs review.
-- `WindowLayoutHandler` is window-manager-like; whether it belongs in `layout/` or `app/`
-  should be revisited against `docs/architecture.md` tier rules.
+- `WindowLayoutHandler` is now a window-management policy layer (focus zoom, auto drain,
+  workspaces, drag/drop insertion) while `shelf_packing` owns pure geometry. Whether that
+  policy belongs in `layout/` or `app/` should be revisited against
+  `docs/architecture.md` tier rules.
+- Window motion uses the graphics animation-quality policy and the app frame governor;
+  the layout constants (`WINDOW_TILING_ANIMATION_DURATION_SECONDS`,
+  `WINDOW_TILING_VISIBILITY_ANIMATION_DURATION_SECONDS`, stagger caps) are shared with
+  the window transition controller. Keep those durations aligned when changing either
+  layer.
 - The rect-source abstraction appears in many signatures but its defining module/protocol
   should be pinned once located.

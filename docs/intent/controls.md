@@ -160,6 +160,9 @@ important thing this subsystem pins down.
 - **CTL-125**: `PropertyInspectorPanel` SHALL render the groups/properties of a
   `PropertyInspectorModel` (`set_model`, `refresh`, `selected_property`);
   `NotificationPanelControl` SHALL render a `NotificationCenter` log.
+- **CTL-126**: `WindowControl.dispatch_content_mouse_event(event, app, theme)` SHALL map
+  the event into window-natural coordinates, force the target phase, dispatch it to the
+  content children, and return whether a content control consumed it.
 
 ### 3.5 Composite controls (`controls/composite`)
 
@@ -178,6 +181,14 @@ important thing this subsystem pins down.
   rendering (`is_overlay`).
 - **CTL-165**: `ErrorBoundary` SHALL be a transparent wrapper that isolates errors from its child
   (`has_error`, `error`, `recover`) so a failing child does not crash the scene.
+- **CTL-166**: `PanelControl` SHALL route a left press on a scaled-down window to the window
+  content controls first; when a control consumes it, the control operates, the window
+  becomes active, and the window SHALL NOT grow; when no control consumes it, the press
+  SHALL focus and grow the window.
+- **CTL-167**: `PanelControl` SHALL recognize a double left click on the same scaled-down
+  window within `SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S` (0.4 s) and
+  `SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX` (8 px); a first control-consuming click SHALL be
+  held for that interval so a second click can cancel it and focus/grow over the control.
 
 ### 3.6 Data controls & virtualization (`controls/data`)
 
@@ -214,6 +225,10 @@ important thing this subsystem pins down.
 - **CTL-024**: Focus routing: keyboard events SHALL reach the focused control via
   `handle_routed_event`; controls whose `accepts_focus()` is false SHALL NOT receive keyboard
   routing.
+- **CTL-025**: For a control-consuming press on a scaled-down window, `PanelControl` SHALL
+  withhold the matching release until the double-click interval expires; on timeout it
+  SHALL deliver the release to the control; on a qualifying second press it SHALL cancel
+  the pending click and consume the gesture as window focus/grow input.
 
 ## 5. Invariants
 
@@ -256,5 +271,11 @@ important thing this subsystem pins down.
   controls may be historical.
 - Virtualization (`VirtualizationCore`/`RecyclePool`/`MeasurePolicy`) is a reusable engine; confirm
   it is shared by `DataGridControl`/`ListViewControl`/`TreeControl` rather than reimplemented.
-- Claim ID blocks: 001–016 `UiNode`, 020–024 operations, 040–046 invariants, 050–059 input,
-  090–094 display, 120–125 chrome, 160–165 composite, 190–193 data, 200–202 relationships.
+- Scaled-window click arbitration intentionally delays a control's activation by up to
+  the double-click interval when the window is scaled. That delay is the price of a
+  single-click/double-click distinction that cannot be known in advance; attempts to fire
+  the control immediately make double-click focus ambiguous and can trigger the control
+  once before the window grows. Keep the delay only for the scaled-window path.
+- Claim IDs: 001-016 `UiNode`, 020-025 operations, 040-046 invariants, 050-059 input,
+  090-094 display, 120-126 chrome, 160-167 composite, 190-193 data, 200-202
+  relationships.

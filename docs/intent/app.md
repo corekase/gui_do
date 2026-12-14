@@ -69,6 +69,10 @@ telemetry together. It is the integration point where every other subsystem meet
   context-manager support.
 - **APP-014**: `FirstFrameProfiler` SHALL collect one-time first-open hotspot timings with
   lightweight logging (`record_once`, `time_once`, `profile_first_frame`).
+- **APP-015**: `FrameQualityGovernor` SHALL measure update+draw frame cost and select an
+  animation-quality level (`full`, `balanced`, `low`) with spike detection, cooldowns,
+  and a raise hold; `GuiApplication.configure_animation_quality`,
+  `animation_quality`, and `note_frame_cost` SHALL expose/feed that governor.
 
 ## 4. Operations
 
@@ -103,6 +107,12 @@ telemetry together. It is the integration point where every other subsystem meet
   instances in LIFO order.
 - **APP-032**: `UiEngine.run(max_frames)` SHALL run until `app.running` is false or the frame limit
   is reached.
+- **APP-033**: `GuiApplication.close_window_for_layout_drain(window)` SHALL offer the
+  window to each registered presentation's layout-drain closer and SHALL return `True`
+  only when one accepts and hides it.
+- **APP-034**: `GuiApplication.configure_window_tiling(...)` SHALL configure tiling gap,
+  padding, task-panel avoidance, and automatic-drain behavior; it SHALL delegate to the
+  active scene's `WindowLayoutHandler`.
 
 ## 5. Invariants
 
@@ -114,6 +124,8 @@ telemetry together. It is the integration point where every other subsystem meet
 - **APP-044**: `ServiceScope.dispose` SHALL dispose owned instances in LIFO order.
 - **APP-045**: `chain_screen_fallthrough` handlers SHALL fire only when the full event pipeline
   returns unconsumed (last-resort handlers).
+- **APP-046**: `UiEngine.run(...)` SHALL feed the measured update+draw cost to
+  `GuiApplication.note_frame_cost` after each frame when that hook exists.
 
 ## 6. Relationships
 
@@ -129,7 +141,12 @@ telemetry together. It is the integration point where every other subsystem meet
   telemetry in one class). Consider splitting into services; `ServiceScope` already exists — verify
   whether it is actually used or whether `GuiApplication` uses direct attribute wiring.
 - The window layout/tiling methods on `GuiApplication` overlap `WindowLayoutHandler` in
-  `layout/`; clarify ownership (app orchestrates, layout computes?).
+  `layout/`: the app orchestrates tiling/drain and owns the presentation closer, while
+  `layout/` computes the geometry and focus policy. Keep that split explicit when adding
+  window behavior.
+- `FrameQualityGovernor` is process-wide animation-quality policy fed by `UiEngine` and
+  consumed by window rendering; it deliberately changes quality only during animations,
+  not the settled draw path.
 - `run` vs `run_entrypoint` are two loop entry points; clarify which is canonical and when each is
   used.
 - `FirstFrameProfiler` is performance instrumentation; confirm it is opt-in and not enabled by

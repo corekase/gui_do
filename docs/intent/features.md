@@ -76,6 +76,12 @@ application — features are the unit of reuse.
 - **FEAT-015**: `features` SHALL include declarative orchestration specs: `FeatureDependencySpec`,
   `WorkflowSpec`, `RecomputeNodeSpec`, `QoSPolicySpec`, `HealthProbeSpec`, `WorkloadBudgetSpec`,
   `CheckpointSpec`.
+- **FEAT-016**: `FeatureWindowPresentationModel.has_window(window)` SHALL resolve a window
+  by object identity, then `control_id`, then binding scan, and SHALL report registration
+  independent of whether the window has a task-bar toggle.
+- **FEAT-017**: `FeatureWindowPresentationModel.has_task_bar_entry(window)` SHALL be true
+  only when the window is registered and its binding's configured toggle control exists
+  on the host; registration alone SHALL NOT qualify a window as a task-bar window.
 
 ## 4. Operations
 
@@ -93,6 +99,9 @@ application — features are the unit of reuse.
   fire `on_activate` callbacks.
 - **FEAT-026**: `ScenePresentationModel.ensure_scene_root(scene_name, control_id)` SHALL create or get
   the scene root for a scene.
+- **FEAT-027**: `FeatureWindowPresentationModel.close_for_layout_drain(window)` SHALL hide
+  only a task-bar window, sync its toggle state, suppress the normal visibility re-tile,
+  and return `True`; it SHALL return `False` for non-task-bar windows.
 
 ## 5. Invariants
 
@@ -121,6 +130,9 @@ application — features are the unit of reuse.
 
 ## 7. Development Notes
 
+- Task-bar membership is deliberately narrower than window registration: a window can be
+  registered for lifecycle and still be excluded from window-menu/task-panel lists and
+  automatic drain. Preserve that distinction when adding a window type.
 - `features` is the largest subsystem (153 classes, 22 modules). Much of it is declarative specs
   (`data_driven_runtime` has 57 classes, `runtime_systems` has 56). Confirm which specs are core vs
   speculative/aspirational.
