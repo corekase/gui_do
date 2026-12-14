@@ -32,7 +32,7 @@ class TestFrameQualityGovernor(unittest.TestCase):
     def test_slow_frames_lower_quality_and_fast_frames_restore_it(self):
         governor = FrameQualityGovernor(target_fps=60)
         for _ in range(40):
-            governor.note_frame(25.0)
+            governor.note_frame(20.0)
         self.assertEqual("balanced", governor.quality_name)
         self.assertEqual(2, current_animation_quality().buffer_redraw_divisor)
 
@@ -42,6 +42,30 @@ class TestFrameQualityGovernor(unittest.TestCase):
             governor.note_frame(4.0)
         self.assertEqual("full", governor.quality_name)
         self.assertEqual(1, current_animation_quality().buffer_redraw_divisor)
+
+    def test_short_grow_end_spike_lowers_quality_without_waiting_for_average(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        for _ in range(10):
+            governor.note_frame(5.0)
+        self.assertEqual("full", governor.quality_name)
+        # Two near-budget spikes in a short window catch a large window's
+        # end-of-grow phase immediately.
+        governor.note_frame(24.0)
+        governor.note_frame(24.0)
+        self.assertEqual("balanced", governor.quality_name)
+
+    def test_single_severe_spike_lowers_quality(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        for _ in range(10):
+            governor.note_frame(5.0)
+        governor.note_frame(40.0)
+        self.assertEqual("balanced", governor.quality_name)
+
+    def test_fast_frames_do_not_trigger_the_spike_path(self):
+        governor = FrameQualityGovernor(target_fps=60)
+        for _ in range(20):
+            governor.note_frame(18.0)
+        self.assertEqual("full", governor.quality_name)
 
     def test_manual_levels_are_fixed_and_auto_restores_full(self):
         governor = FrameQualityGovernor(target_fps=60)
@@ -79,7 +103,7 @@ class TestFrameQualityGovernor(unittest.TestCase):
         self.assertEqual(QUALITY_SPECS["full"], current_animation_quality())
 
         for _ in range(40):
-            app.note_frame_cost(25.0)
+            app.note_frame_cost(20.0)
         self.assertEqual("balanced", app.animation_quality)
 
 

@@ -29,12 +29,20 @@ class FrameQualityGovernor:
     HIGH_AVERAGE_FRACTION = 0.90
     RAISE_UNDER_RATIO = 0.05
     RAISE_AVERAGE_FRACTION = 0.55
+    # A grow animation can be cheap for most of its duration and spike only
+    # near the end (large window at high resolution). Catch that in a handful of
+    # frames instead of waiting for the 30-frame average.
+    SPIKE_WINDOW = 5
+    SPIKE_FRAME_FRACTION = 1.35
+    SEVERE_SPIKE_FRACTION = 2.0
+    SPIKE_COUNT = 2
 
     def __init__(self, *, target_fps: int = 60, mode: str = "auto") -> None:
         self.target_fps = max(1, int(target_fps))
         self.mode = "auto"
         self._level = 0
         self._samples: deque[float] = deque(maxlen=self.SAMPLE_WINDOW)
+        self._recent: deque[float] = deque(maxlen=self.SPIKE_WINDOW)
         self._cooldown = 0
         self.configure(mode=mode, target_fps=self.target_fps)
 
@@ -60,6 +68,7 @@ class FrameQualityGovernor:
             if normalized == "auto":
                 self.mode = "auto"
                 self._samples.clear()
+                self._recent.clear()
                 self._cooldown = 0
                 self._apply_level(0)
             elif normalized in QUALITY_SPECS:
@@ -81,13 +90,31 @@ class FrameQualityGovernor:
         except (TypeError, ValueError):
             return
         self._samples.append(elapsed)
+        self._recent.append(elapsed)
+        budget = self.frame_budget_ms
         if self._cooldown > 0:
             self._cooldown -= 1
             return
+
+        # Near-end grow spikes are short-lived: react within a few frames.
+        spike_count = sum(
+            sample > budget * self.SPIKE_FRAME_FRACTION for sample in self._recent
+        )
+        severe_spike = any(
+            sample > budget * self.SEVERE_SPIKE_FRACTION for sample in self._recent
+        )
+        if self._level < len(QUALITY_LEVELS) - 1 and (
+            severe_spike or spike_count >= self.SPIKE_COUNT
+        ):
+            self._apply_level(self._level + 1)
+            self._samples.clear()
+            self._recent.clear()
+            self._cooldown = 15
+            return
+
         if len(self._samples) < self.MIN_SAMPLES:
             return
 
-        budget = self.frame_budget_ms
         average = mean(self._samples)
         over_ratio = sum(
             elapsed > budget * 1.05 for elapsed in self._samples
