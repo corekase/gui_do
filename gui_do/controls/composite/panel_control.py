@@ -16,6 +16,10 @@ if TYPE_CHECKING:
 class PanelControl(UiNode):
     """Container control that owns child controls."""
 
+    SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S = 0.4
+    SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX = 8
+
+
     def __init__(self, control_id: str, rect: Rect, draw_background: bool = True, constraints: "ConstraintLayout | None" = None) -> None:
         super().__init__(control_id, rect)
         self.children: list[UiNode] = []
@@ -29,6 +33,19 @@ class PanelControl(UiNode):
         # Button of a navigation press that was consumed with its window, so the
         # matching release is swallowed too (no orphan up reaches a control).
         self._swallowed_click_button: int | None = None
+        # Double-click on a scaled window grows it even over a large control.
+        # A click that a control consumes is held for the double-click interval
+        # before its release is delivered, so a second click can cancel it
+        # instead of operating the control and growing the window.
+        self._scaled_click_clock_s = 0.0
+        self._scaled_click_last_window = None
+        self._scaled_click_last_time_s = -1e9
+        self._scaled_click_last_pos: tuple[int, int] | None = None
+        self._scaled_click_pending_window = None
+        self._scaled_click_pending_release: GuiEvent | None = None
+        self._scaled_click_pending_deadline_s = 0.0
+        self._scaled_click_pending_app = None
+        self._scaled_click_pending_theme = None
         self._active_window: UiNode | None = None
         self._pending_capture_release_owner_id = None
         self._visual_size = None
@@ -770,10 +787,100 @@ class PanelControl(UiNode):
         self._apply_constraints_if_dirty()
 
     def update(self, dt_seconds: float) -> None:
+        self._scaled_click_clock_s += max(0.0, float(dt_seconds))
         self._reapply_constraints()
         for child in self.children:
             if child.visible or bool(getattr(child, "is_visibility_transition_active", lambda: False)()):
                 child.update(dt_seconds)
+        self._flush_scaled_click_if_due()
+
+    # ------------------------------------------------------------------
+    # Scaled-window click / double-click disambiguation
+    # ------------------------------------------------------------------
+    def _scaled_click_is_double(self, window, pos: tuple[int, int]) -> bool:
+        if self._scaled_click_last_window is not window:
+            return False
+        if self._scaled_click_last_pos is None:
+            return False
+        elapsed = self._scaled_click_clock_s - self._scaled_click_last_time_s
+        dx = int(pos[0]) - self._scaled_click_last_pos[0]
+        dy = int(pos[1]) - self._scaled_click_last_pos[1]
+        max_slop_sq = (
+            self.SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX
+            * self.SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX
+        )
+        return elapsed <= self.SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S and (
+            dx * dx + dy * dy
+        ) <= max_slop_sq
+
+    def _remember_scaled_click(self, window, pos: tuple[int, int]) -> None:
+        self._scaled_click_last_window = window
+        self._scaled_click_last_time_s = self._scaled_click_clock_s
+        self._scaled_click_last_pos = (int(pos[0]), int(pos[1]))
+
+    def _forget_scaled_click_sequence(self) -> None:
+        self._scaled_click_last_window = None
+        self._scaled_click_last_time_s = -1e9
+        self._scaled_click_last_pos = None
+
+    def _start_pending_scaled_click(self, window, app, theme=None) -> None:
+        self._scaled_click_pending_window = window
+        self._scaled_click_pending_release = None
+        self._scaled_click_pending_deadline_s = (
+            self._scaled_click_clock_s
+            + self.SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S
+        )
+        self._scaled_click_pending_app = app
+        self._scaled_click_pending_theme = theme
+
+    def _flush_scaled_click(self, app=None) -> None:
+        window = self._scaled_click_pending_window
+        release = self._scaled_click_pending_release
+        theme = self._scaled_click_pending_theme
+        if app is None:
+            app = self._scaled_click_pending_app
+        self._scaled_click_pending_window = None
+        self._scaled_click_pending_release = None
+        self._scaled_click_pending_deadline_s = 0.0
+        self._scaled_click_pending_app = None
+        self._scaled_click_pending_theme = None
+        if window is None or release is None or app is None:
+            return
+        if not bool(getattr(window, "visible", True)):
+            return
+        dispatch = getattr(window, "dispatch_content_mouse_event", None)
+        if callable(dispatch):
+            dispatch(release, app, theme)
+
+    def _cancel_pending_scaled_click(self, app) -> None:
+        window = self._scaled_click_pending_window
+        theme = self._scaled_click_pending_theme
+        self._scaled_click_pending_window = None
+        self._scaled_click_pending_release = None
+        self._scaled_click_pending_deadline_s = 0.0
+        self._scaled_click_pending_app = None
+        self._scaled_click_pending_theme = None
+        if window is None or app is None or not bool(getattr(window, "visible", True)):
+            return
+        dispatch = getattr(window, "dispatch_content_mouse_event", None)
+        if not callable(dispatch):
+            return
+        cancel = GuiEvent(
+            kind=EventType.MOUSE_BUTTON_UP,
+            type=0,
+            pos=(-100000, -100000),
+            raw_pos=(-100000, -100000),
+            button=1,
+        )
+        dispatch(cancel, app, theme)
+
+    def _flush_scaled_click_if_due(self) -> None:
+        if (
+            self._scaled_click_pending_window is not None
+            and self._scaled_click_pending_release is not None
+            and self._scaled_click_clock_s >= self._scaled_click_pending_deadline_s
+        ):
+            self._flush_scaled_click(self._scaled_click_pending_app)
 
     def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         # Release pointer capture if needed
@@ -796,6 +903,20 @@ class PanelControl(UiNode):
                 self._drag_window = None
                 self._drag_last_pos = None
                 self._drag_offset = None
+
+        if (
+            self._scaled_click_pending_window is not None
+            and event.is_mouse_up(1)
+        ):
+            # The press was a control click held for double-click
+            # disambiguation. Hold the release until the interval expires;
+            # a second click will cancel the click and grow the window.
+            self._scaled_click_pending_release = event
+            if self._scaled_click_clock_s >= self._scaled_click_pending_deadline_s:
+                self._flush_scaled_click(app)
+            event.prevent_default()
+            event.stop_propagation()
+            return True
 
         if (
             self._swallowed_click_button is not None
@@ -843,32 +964,6 @@ class PanelControl(UiNode):
                 event.stop_propagation()
                 return True
 
-        # A press on a shrunken window is a navigation press: selecting it
-        # re-tiles the scene, and the press itself must not reach the window
-        # (small controls under a scaled-down layout are easy to hit by mistake).
-        # A press on the focused 100% window behaves normally below.
-        if (
-            self._drag_window is None
-            and event.is_mouse_down(1)
-            and isinstance(raw, tuple)
-            and len(raw) == 2
-            and self._window_layout_enabled(app)
-        ):
-            clicked_window = self._top_window_at(raw)
-            if (
-                clicked_window is not None
-                and not self._is_window_full_scale(clicked_window)
-                # An already-focused window keeps normal input even when a
-                # uniform fallback could not give it 100% (otherwise the user
-                # could never interact with the focused window at all).
-                and not bool(getattr(clicked_window, "active", False))
-            ):
-                self._swallowed_click_button = 1
-                self._consume_click_as_focus(clicked_window, app)
-                event.prevent_default()
-                event.stop_propagation()
-                return True
-
         if self._drag_window is None and (event.is_mouse_motion() or event.is_mouse_down(1) or event.is_mouse_up(1)):
             pressed_window = None
             for candidate in reversed(self.children):
@@ -900,6 +995,58 @@ class PanelControl(UiNode):
                         clear_hover = getattr(candidate, "clear_titlebar_control_hover", None)
                         if callable(clear_hover):
                             clear_hover()
+
+        # A press on a shrunken window is normally a navigation press. If a
+        # content control consumes the press, let it operate normally instead:
+        # the window stays scaled and does not animate to full size. Only an
+        # unconsumed body/titlebar press focuses and grows the window.
+        if (
+            self._drag_window is None
+            and event.is_mouse_down(1)
+            and isinstance(raw, tuple)
+            and len(raw) == 2
+            and self._window_layout_enabled(app)
+        ):
+            clicked_window = self._top_window_at(raw)
+            if (
+                clicked_window is not None
+                and not self._is_window_full_scale(clicked_window)
+            ):
+                if self._scaled_click_is_double(clicked_window, raw):
+                    # The first click was held (it landed on a control); a
+                    # second click cancels that pending control click and grows.
+                    self._forget_scaled_click_sequence()
+                    self._cancel_pending_scaled_click(app)
+                    self._swallowed_click_button = 1
+                    self._consume_click_as_focus(clicked_window, app)
+                    event.prevent_default()
+                    event.stop_propagation()
+                    return True
+
+                if self._scaled_click_pending_window is not None:
+                    # A new press elsewhere resolves the held click immediately.
+                    if self._scaled_click_pending_release is None:
+                        self._cancel_pending_scaled_click(app)
+                    else:
+                        self._flush_scaled_click(app)
+
+                self._remember_scaled_click(clicked_window, raw)
+                dispatch_content = getattr(
+                    clicked_window, "dispatch_content_mouse_event", None
+                )
+                if callable(dispatch_content) and dispatch_content(
+                    event, app, theme
+                ):
+                    self._set_active_window(clicked_window)
+                    self._start_pending_scaled_click(clicked_window, app, theme)
+                    event.prevent_default()
+                    event.stop_propagation()
+                    return True
+                self._swallowed_click_button = 1
+                self._consume_click_as_focus(clicked_window, app)
+                event.prevent_default()
+                event.stop_propagation()
+                return True
 
         # --- Handle window chrome events before children ---
         # Mouse motion: dragging window

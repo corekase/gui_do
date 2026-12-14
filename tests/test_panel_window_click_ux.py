@@ -1,8 +1,12 @@
-"""Window click navigation: shrunken windows focus, full-size windows receive the click.
+"""Window click navigation: controls win, otherwise a scaled window grows.
 
-* A press on a window that is not drawn at 100% selects it (focus + re-tile) and
-  is consumed, so a small control under the cursor never receives it.
-- A press on a full-scale (focused) window keeps normal behaviour: titlebar
+* A press on a scaled-down window is offered to its content controls first.
+  If a control consumes it, the control's release-based click is held for the
+  double-click interval. A second click within 400 ms and 8 px cancels that
+  pending control action and focuses/grows the window instead.
+* If no control consumes the press, it is consumed as navigation input: the
+  window is focused and grows to 100%.
+* A press on a full-scale (focused) window keeps normal behaviour: titlebar
   drags start, content clicks reach the controls, and no re-tile happens.
 """
 
@@ -28,20 +32,21 @@ SIZES = {
 
 
 class _Probe(UiNode):
-    """Content child that records whether a left press reached it."""
+    """Content child that records presses and optionally consumes them."""
 
-    def __init__(self, window: WindowControl) -> None:
+    def __init__(self, window: WindowControl, *, consume: bool = True) -> None:
         super().__init__(f"{window.control_id}__probe", Rect(window.rect))
+        self.consume = bool(consume)
         self.presses = 0
         self.releases = 0
 
     def handle_event(self, _event: GuiEvent, _app, theme=None) -> bool:
         if _event.is_mouse_down(1):
             self.presses += 1
-            return True
+            return self.consume
         if _event.is_mouse_up(1):
             self.releases += 1
-            return True
+            return self.consume
         return False
 
 
@@ -152,8 +157,8 @@ class GuiControlRoot(PanelControl):
         return False
 
 
-def _attach_probe(window: WindowControl) -> _Probe:
-    probe = _Probe(window)
+def _attach_probe(window: WindowControl, *, consume: bool = True) -> _Probe:
+    probe = _Probe(window, consume=consume)
     window.add(probe)
     return probe
 
@@ -166,10 +171,10 @@ def _layout_state(windows: dict[str, WindowControl]) -> dict[str, tuple[tuple[in
 
 
 class TestWindowClickNavigation(unittest.TestCase):
-    def test_press_on_scaled_window_body_focuses_and_consumes(self):
+    def test_press_on_scaled_window_body_focuses_when_no_control_consumes(self):
         app, panel, windows = _build()
         life = windows["life"]
-        probe = _attach_probe(life)
+        probe = _attach_probe(life, consume=False)
         self.assertLess(life.zoom, 1.0, "life starts as a shrunken peer")
 
         event = _mouse_down(life.display_rect.center)
@@ -180,11 +185,88 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertTrue(event.propagation_stopped)
         self.assertIs(app.window_tiling.focused_window, life)
         self.assertIsNone(panel._drag_window, "a focus press must not start a drag")
-        self.assertEqual(probe.presses, 0, "the press must not reach the window contents")
+        self.assertEqual(probe.presses, 1, "the press is offered to the contents first")
 
         app.tweens.update(1.0)
         self.assertEqual(life.zoom, 1.0)
         self.assertLess(windows["systems"].zoom, 1.0, "the previous main shrinks to a peer")
+
+    def test_press_on_scaled_window_control_operates_without_growing(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        probe = _attach_probe(life, consume=True)
+        original_focus = app.window_tiling.focused_window
+        self.assertLess(life.zoom, 1.0)
+
+        event = _mouse_down(life.display_rect.center)
+        consumed = panel.on_event_capture(event, app)
+        app.tweens.update(1.0)
+
+        self.assertTrue(consumed)
+        self.assertEqual(probe.presses, 1, "the control consumes and operates the press")
+        self.assertIs(app.window_tiling.focused_window, original_focus)
+        self.assertLess(life.zoom, 1.0, "a control click must not grow the window")
+        self.assertTrue(life.active, "the clicked window still becomes active")
+
+    def test_real_button_click_on_scaled_window_operates_without_growing(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        clicks: list[str] = []
+        button = ButtonControl(
+            "scaled_cta",
+            Rect(
+                life.rect.x + 10,
+                life.rect.y + 10,
+                life.rect.width - 20,
+                life.rect.height - 40,
+            ),
+            "Run",
+            on_click=lambda: clicks.append("run"),
+        )
+        life.add(button)
+        original_focus = app.window_tiling.focused_window
+        point = life.display_rect.center
+
+        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+        self.assertTrue(button.pressed, "the button receives the press")
+        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+        self.assertEqual(clicks, [], "the single click is held for the double-click window")
+        panel.update(panel.SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S + 0.05)
+        app.tweens.update(1.0)
+
+        self.assertEqual(clicks, ["run"])
+        self.assertIs(app.window_tiling.focused_window, original_focus)
+        self.assertLess(life.zoom, 1.0)
+
+    def test_double_click_on_scaled_window_grows_and_cancels_control_click(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        clicks: list[str] = []
+        button = ButtonControl(
+            "scaled_cta",
+            Rect(
+                life.rect.x + 10,
+                life.rect.y + 10,
+                life.rect.width - 20,
+                life.rect.height - 40,
+            ),
+            "Run",
+            on_click=lambda: clicks.append("run"),
+        )
+        life.add(button)
+        point = life.display_rect.center
+
+        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+        panel.update(0.05)
+        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+        app.tweens.update(1.0)
+
+        self.assertEqual(clicks, [], "the double-click must not operate the control")
+        self.assertFalse(button.pressed)
+        self.assertIs(app.window_tiling.focused_window, life)
+        self.assertEqual(life.zoom, 1.0)
 
     def test_navigation_focus_clears_hovered_controls(self):
         app, panel, windows = _build()
@@ -211,13 +293,13 @@ class TestWindowClickNavigation(unittest.TestCase):
     def test_navigation_press_and_release_are_both_swallowed(self):
         app, panel, windows = _build()
         life = windows["life"]
-        probe = _attach_probe(life)
+        probe = _attach_probe(life, consume=False)
         self.assertLess(life.zoom, 1.0)
         point = life.display_rect.center
 
         self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
         self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        self.assertEqual(probe.presses, 0)
+        self.assertEqual(probe.presses, 1)
         self.assertEqual(probe.releases, 0, "no orphan release may reach the window")
 
         # The swallowed gesture does not poison the next click: once life is the
@@ -225,7 +307,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         app.tweens.update(1.0)
         self.assertEqual(life.zoom, 1.0)
         panel.on_event_capture(_mouse_down(life.display_rect.center), app)
-        self.assertEqual(probe.presses, 1)
+        self.assertEqual(probe.presses, 2)
 
     def test_press_on_scaled_window_titlebar_focuses_without_dragging(self):
         app, panel, windows = _build()

@@ -5,7 +5,7 @@ import pygame
 from pygame import Rect
 from pygame.draw import rect as draw_rect
 
-from ...events.gui_event import GuiEvent
+from ...events.gui_event import EventPhase, GuiEvent
 from ...app.first_frame_profiler import first_frame_profiler
 from ..base.ui_node import UiNode
 from ..input.image_button_control import ImageButtonControl
@@ -546,6 +546,27 @@ class WindowControl(UiNode):
         try:
             return self._handle_titlebar_control_event_native(event, app, theme)
         finally:
+            self._restore_event(event, saved)
+
+    def dispatch_content_mouse_event(
+        self, event: GuiEvent, app: "GuiApplication", theme=None
+    ) -> bool:
+        """Dispatch a press to the window contents and report control consumption.
+
+        Used by the panel before deciding whether a click on a scaled-down
+        window is a navigation click (focus/grow) or an ordinary control click.
+        The event is mapped into window space and forced to the target phase;
+        only the content children are probed, so the window's bounds fallback
+        does not masquerade as control consumption.
+        """
+        self._stamp_view_transform(event)
+        saved = self._map_event_to_natural(event)
+        old_phase = event.phase
+        event.phase = EventPhase.TARGET
+        try:
+            return bool(self._dispatch_children(event, app, reverse=True, theme=theme))
+        finally:
+            event.phase = old_phase
             self._restore_event(event, saved)
 
     def _handle_titlebar_control_event_native(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
