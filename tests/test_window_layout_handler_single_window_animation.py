@@ -679,6 +679,48 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         handler.arrange_windows_during_drag(moving, (5000, 100))
         self.assertNotEqual(handler._drag_preview_plan, first_plan)
 
+    def test_drag_preview_preserves_committed_spatial_order(self):
+        """The preview must not re-derive row order from its own moving rects."""
+        a = _WindowNode(0, 0, 300, 200)
+        b = _WindowNode(0, 0, 300, 200)
+        c = _WindowNode(0, 0, 300, 200)
+        handler, _app, _scene = _make_handler([a, b, c])
+        handler.arrange_windows(immediate=True)
+        moving = c
+        handler.arrange_windows_during_drag(moving, (-50, 100))
+        session = dict(handler._drag_session_rects)
+        captured: dict[object, Rect] = {}
+        original = handler._insertion_plan_for_drop
+
+        def spy(
+            window,
+            drop_point,
+            other_windows,
+            layout_rects,
+            z_rank=None,
+            *,
+            work=None,
+        ):
+            captured.update(layout_rects)
+            return original(
+                window,
+                drop_point,
+                other_windows,
+                layout_rects,
+                z_rank,
+                work=work,
+            )
+
+        handler._insertion_plan_for_drop = spy
+        handler.arrange_windows_during_drag(moving, (5000, 100))
+
+        for other in (a, b):
+            self.assertEqual(
+                tuple(captured[other]),
+                tuple(session[other]),
+                "preview reflow must not replace committed ordering rects",
+            )
+
     def test_reset_drag_preview_clears_latched_slot(self):
         a = _WindowNode(0, 0, 300, 200)
         b = _WindowNode(0, 0, 300, 200)

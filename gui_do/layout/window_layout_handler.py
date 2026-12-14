@@ -2001,9 +2001,11 @@ class WindowLayoutHandler:
             and self._drag_preview_rects is not None
             and set(self._drag_preview_rects) == set(others)
         )
-        reference = (
-            self._drag_preview_rects if latched else self._session_rects(windows, window)
-        )
+        # Resolve the drop insertion against the layout committed at drag start,
+        # not the reflowed preview. Re-deriving rows from moving preview rects
+        # can reorder unaffected windows as they animate; the session snapshot
+        # preserves their spatial reading order for the whole gesture.
+        reference = self._session_rects(windows, window)
         order, forced = self._insertion_plan_for_drop(
             window, pointer_point, others, reference, snapshot.z_rank, work=work
         )

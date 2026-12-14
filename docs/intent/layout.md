@@ -178,6 +178,9 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
   `visible` flag still records user intent.
 - **LAY-048**: Automatic drain SHALL NOT remove the focused window and SHALL NOT remove
   a window whose layout-drain close is refused by the application.
+- **LAY-049**: A drag gesture SHALL resolve drop insertion against the committed
+  drag-session rects, so preview reflow cannot reorder unaffected windows; their spatial
+  reading order SHALL be preserved for the whole gesture.
 
 ## 6. Relationships
 
