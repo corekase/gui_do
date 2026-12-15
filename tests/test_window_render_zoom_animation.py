@@ -236,6 +236,44 @@ class TestBufferedZoomDraw(unittest.TestCase):
         window.draw(surface, app.theme)
         self.assertAlmostEqual(rendered[-1], 0.5 * 0.7, places=6)
 
+    def test_buffered_animation_scales_the_titlebar_with_the_canvas(self):
+        app, window, surface = _build_surface()
+        window.zoom = 0.9
+        window.draw(surface, app.theme)
+
+        captured: list[int] = []
+        original = window._draw_at_native
+
+        def spy(target, theme):
+            captured.append(int(window.titlebar_height))
+            return original(target, theme)
+
+        window._draw_at_native = spy
+        window._window_zoom_animating = True
+        window._window_zoom_animation_reference = 0.5
+        window._window_zoom_animation_target = 1.0
+        window._window_zoom_warm_at = 2.0
+
+        window.draw(surface, app.theme)
+
+        self.assertTrue(captured)
+        expected = max(1, round(window.titlebar_height * 0.5))
+        self.assertEqual(
+            expected,
+            captured[-1],
+            "buffered frames must scale the actual titlebar with the canvas render zoom",
+        )
+        self.assertEqual(
+            window.rect.width,
+            window._chrome_size[0],
+            "chrome must be designed at natural width, not the live tween zoom",
+        )
+        self.assertEqual(
+            window.titlebar_height,
+            window._chrome_size[1],
+            "chrome bar must be designed at the window's actual titlebar height",
+        )
+
     def test_animation_frame_serial_advances(self):
         first = begin_animation_frame()
         second = begin_animation_frame()

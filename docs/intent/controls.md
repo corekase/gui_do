@@ -276,6 +276,10 @@ important thing this subsystem pins down.
   single-click/double-click distinction that cannot be known in advance; attempts to fire
   the control immediately make double-click focus ambiguous and can trigger the control
   once before the window grows. Keep the delay only for the scaled-window path.
+- Window chrome scales through the canvas `render_zoom` during buffered animation. Controls
+  that still draw design-pixel text or geometry directly (instead of resolving through the
+  scaled theme/factory) can render oversized inside a scaled window; audit those controls
+  before relying on window scaling for them.
 - Claim IDs: 001-016 `UiNode`, 020-025 operations, 040-046 invariants, 050-059 input,
   090-094 display, 120-126 chrome, 160-167 composite, 190-193 data, 200-202
   relationships.

@@ -105,10 +105,30 @@ class WindowControl(UiNode):
     presenter: object | None = None
     _TITLEBAR_MIN_HEIGHT = 14
 
-    def _scaled_titlebar_min_height(self) -> int:
-        """Design minimum titlebar height at the window's current render zoom."""
-        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
-        return max(1, round(self._TITLEBAR_MIN_HEIGHT * zoom))
+    def _active_render_zoom(self) -> float:
+        """The zoom the current draw pass renders at.
+
+        During a buffered animation frame the subtree is rendered at the canvas
+        ``render_zoom`` and then scaled to the live display rect. Chrome bitmaps
+        must be designed against that same ratio: using the live tween zoom made
+        the titlebar and hide icon grow at a different rate than the window.
+        """
+        if bool(getattr(self, "_render_zoom_active", False)):
+            value = getattr(self, "_render_zoom_value", None)
+            if isinstance(value, (int, float)) and float(value) > 0.0:
+                return float(value)
+        return float(getattr(self, "zoom", 1.0) or 1.0)
+
+    def _scaled_titlebar_min_height(self, zoom: float | None = None) -> int:
+        """Design minimum titlebar height at a given render zoom.
+
+        ``zoom`` defaults to the window's live render zoom. Pass the canvas
+        ``render_zoom`` when rendering a buffered animation frame: using the
+        live (animating) zoom there made the titlebar and its text grow at a
+        different rate than the scaled subtree.
+        """
+        render_zoom = float(getattr(self, "zoom", 1.0) or 1.0) if zoom is None else float(zoom)
+        return max(1, round(self._TITLEBAR_MIN_HEIGHT * render_zoom))
     _TITLEBAR_VERTICAL_PADDING = 8
 
     def set_presenter(self, presenter) -> None:
@@ -528,7 +548,7 @@ class WindowControl(UiNode):
             return
         factory_for = getattr(theme, "factory_for", None)
         factory = factory_for(1.0) if callable(factory_for) else theme.graphics_factory
-        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        zoom = self._active_render_zoom()
         design_size = max(12, int(round(int(self.titlebar_height) / zoom)))
         visual_key = (design_size, "design")
         if self._hide_control_visual_size == visual_key:
@@ -885,7 +905,8 @@ class WindowControl(UiNode):
             surface.blit(self._bar_scaled, bar_rect.topleft)
         else:
             surface.blit(title_bitmap, bar_rect.topleft)
-        draw_rect(surface, theme.dark, self.rect, 2)
+        border_width = max(1, int(round(2 * self._active_render_zoom())))
+        draw_rect(surface, theme.dark, self.rect, border_width)
         include_hide = self._include_window_hide_image_button()
         if include_hide:
             self._ensure_hide_control_button_visuals(theme)
@@ -923,7 +944,7 @@ class WindowControl(UiNode):
         bitmap is therefore always generated at natural size from the unscaled
         factory and scaled into the drawn bar with ``smoothscale``.
         """
-        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        zoom = self._active_render_zoom()
         factory_for = getattr(theme, "factory_for", None)
         factory = factory_for(1.0) if callable(factory_for) else theme.graphics_factory
         font_revision = factory.font_revision()
@@ -1022,18 +1043,25 @@ class WindowControl(UiNode):
         origin_x, origin_y = int(self.rect.x), int(self.rect.y)
         entries = self._subtree_rects()
         old_titlebar_height = int(self.titlebar_height)
+        previous_render_zoom = getattr(self, "_render_zoom_value", None)
         self._render_zoom_active = True
+        self._render_zoom_value = float(render_zoom)
         try:
             self._scale_rects(entries, render_zoom, origin_x, origin_y)
-            # The titlebar is chrome measured in design pixels: scale it with the
-            # subtree or the title text and hide widget keep their full-size bar.
-            self.titlebar_height = max(1, int(round(self._scaled_titlebar_min_height())))
+            # The titlebar is chrome measured in design pixels: scale its real
+            # current height with the subtree. Using the *minimum* design height
+            # (or the live tween zoom) made the bar shorter than the window's
+            # actual bar during buffered animation, then jump at settle.
+            self.titlebar_height = max(
+                1, int(round(old_titlebar_height * render_zoom))
+            )
             scaled_theme = theme.scaled(render_zoom) if hasattr(theme, "scaled") else theme
             self._draw_at_native(canvas, scaled_theme)
         finally:
             self._restore_rects(entries)
             self.titlebar_height = old_titlebar_height
             self._render_zoom_active = False
+            self._render_zoom_value = previous_render_zoom
             # The titlebar buttons are positioned by ``hide_control_rect`` in WINDOW
             # space; the scaled pass leaves them in canvas coordinates, so a click
             # in window space never hit them (hide worked only unscaled).

@@ -113,6 +113,11 @@ telemetry together. It is the integration point where every other subsystem meet
 - **APP-034**: `GuiApplication.configure_window_tiling(...)` SHALL configure tiling gap,
   padding, task-panel avoidance, and automatic-drain behavior; it SHALL delegate to the
   active scene's `WindowLayoutHandler`.
+- **APP-035**: A middle-button press SHALL be consumed as a window snap only when the
+  pointer is on the top window, that window is the focused window, and the point is in
+  its free titlebar area excluding titlebar controls; the snap SHALL simulate a drop at
+  the top-centre of the work area. Otherwise the press SHALL remain available to the
+  configured global pointer action, such as the command palette.
 
 ## 5. Invariants
 
