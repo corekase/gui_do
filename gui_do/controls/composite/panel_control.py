@@ -1239,7 +1239,22 @@ class PanelControl(UiNode):
                         event.prevent_default()
                         event.stop_propagation()
                         return True
-                    # Body press: activate and pass through to the contents.
+                    # Body press: a double-click runs the same top-snap action
+                    # even for a full-scale window; a single press activates the
+                    # window and passes through to the contents.
+                    if self._scaled_click_is_double(window, raw):
+                        self._forget_scaled_click_sequence()
+                        self._cancel_pending_scaled_click(app)
+                        self._swallowed_click_button = 1
+                        snap = getattr(app, "snap_window_to_top_center", None)
+                        if callable(snap) and snap(window):
+                            self._set_active_window(window)
+                        else:
+                            self._consume_click_as_focus(window, app)
+                        event.prevent_default()
+                        event.stop_propagation()
+                        return True
+                    self._remember_scaled_click(window, raw)
                     self._set_active_window(window)
                     raise_window = getattr(app, "raise_window", None)
                     if callable(raise_window):

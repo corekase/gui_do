@@ -308,6 +308,28 @@ class TestWindowClickNavigation(unittest.TestCase):
         ]
         self.assertEqual([life], first_row, "titlebar double-click snaps to its own first row")
 
+    def test_double_click_on_full_size_window_body_snaps_to_top(self):
+        app, panel, windows = _build()
+        systems = windows["systems"]
+        self.assertEqual(systems.zoom, 1.0)
+        point = systems.display_rect.center
+
+        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+        panel.update(0.05)
+        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+        app.tweens.update(1.0)
+
+        self.assertIs(app.window_tiling.focused_window, systems)
+        self.assertEqual(systems.zoom, 1.0)
+        first_row = [
+            window
+            for window in windows.values()
+            if window.visible and window.display_rect.top == systems.display_rect.top
+        ]
+        self.assertEqual([systems], first_row, "full-size body double-click snaps to top")
+
     def test_navigation_focus_clears_hovered_controls(self):
         app, panel, windows = _build()
         life = windows["life"]

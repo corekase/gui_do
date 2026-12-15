@@ -45,6 +45,7 @@ import contextlib
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
+from math import isqrt
 from time import monotonic
 
 from pygame import Rect
@@ -1511,9 +1512,9 @@ class WindowLayoutHandler:
         """Prefer the canonical re-tile only when the preferred layout is worse.
 
         The clean layout wins only when it is overlap-free and needs no more
-        pages while the preferred layout overlaps. Under focus zoom both layouts
-        may be valid arrangements of the same set (row-preserving shelves vs a
-        main-plus-column packing); the one that leaves the peers larger wins.
+        pages while the preferred layout overlaps. Between two valid focus
+        layouts, the row count closest to a square-ish grid wins; when the row
+        counts tie, the one that leaves the peers larger wins.
         """
         if len(clean.pages) > len(preferred.pages):
             return preferred
@@ -1521,6 +1522,17 @@ class WindowLayoutHandler:
             return preferred
         if self._layout_has_illegal_overlap(preferred, work):
             return clean
+        total = len(clean.placements)
+        if total > 1:
+            desired_rows = isqrt(total - 1) + 1
+            preferred_rows = sum(len(page) for page in preferred.pages)
+            clean_rows = sum(len(page) for page in clean.pages)
+            preferred_distance = abs(preferred_rows - desired_rows)
+            clean_distance = abs(clean_rows - desired_rows)
+            if clean_distance < preferred_distance:
+                return clean
+            if preferred_distance < clean_distance:
+                return preferred
         if focused_window is not None and self._is_focus_layout(
             preferred, focused_window
         ) and self._is_focus_layout(clean, focused_window):

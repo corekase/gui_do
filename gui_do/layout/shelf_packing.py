@@ -15,10 +15,9 @@ Two-Dimensional Packing") is:
   member;
 * a window wraps to a new shelf when it would exceed the work width, and opens
   a new page when the shelf it would start cannot fit the work height;
-* after greedy packing, rows with no explicit break are rebalanced. A set of
-  multiple windows uses the smallest row count at or above that greedy count
-  (and at least two) that keeps row counts within one of each other, when the
-  balanced split still fits.
+* after greedy packing, rows with no explicit break are rebalanced toward a
+  square-ish grid: row counts differ by at most one and the row count is the
+  closest square-root layout that still fits.
 
 Packing consumes sizes only, so a solve is position independent: repeating it
 with the same order, sizes and work area reproduces the same layout.
@@ -28,6 +27,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from math import isqrt
 
 from pygame import Rect
 
@@ -110,13 +110,15 @@ def balance_rows(
     gap: int,
     *,
     target_rows: int | None = None,
-) -> Page:
+    strict: bool = False,
+) -> Page | None:
     """Redistribute a page's windows into rows with near-equal counts.
 
     The greedy shelf pack decides how many rows are needed from widths. This
     pass keeps the window order but may use more rows (up to ``target_rows``)
     so counts differ by at most one, provided the balanced rows still fit the
-    work area. Otherwise the greedy rows are returned unchanged.
+    work area. In non-strict mode the greedy rows are returned unchanged;
+    strict mode returns ``None`` so the caller can retry at a smaller scale.
     """
     if not page:
         return page
@@ -125,12 +127,13 @@ def balance_rows(
         return page
     flat = [window for row in page for window in row]
     if any(max(1, int(rects[window].width)) > int(work.width) for window in flat):
-        return page
+        return None if strict else page
 
     desired_rows = len(page)
     if target_rows is not None:
         desired_rows = max(len(page), min(int(target_rows), total))
-    for row_count in range(desired_rows, len(page) - 1, -1):
+    stop_rows = desired_rows if strict else len(page)
+    for row_count in range(desired_rows, stop_rows - 1, -1):
         base, remainder = divmod(total, row_count)
         target_counts = [
             base + (1 if index < remainder else 0) for index in range(row_count)
@@ -150,7 +153,7 @@ def balance_rows(
         if grid_height(balanced, rects, gap) > int(work.height):
             continue
         return balanced
-    return page
+    return None if strict else page
 
 
 def pack_pages(
@@ -161,13 +164,15 @@ def pack_pages(
     force_row_before: set[object] | None = None,
     *,
     balance_counts: bool = True,
+    balance_strict: bool = False,
 ) -> tuple[list[Page], set[object]]:
     """Pack windows into pages of shelves (level-oriented, order preserving).
 
     Returns the pages and the set of windows too wide for the work area; each of
     those sits alone on its own shelf and is later clamped by the caller.
-    Rows are rebalanced by count only when no explicit row break was requested
-    and ``balance_counts`` is true.
+    Rows are rebalanced by count when no explicit row break was requested and
+    ``balance_counts`` is true. ``balance_strict`` makes a square-ish balanced
+    split mandatory so a focused solver can lower its scale until it fits.
     """
     break_before = set(force_row_before or ())
     pages: list[Page] = []
@@ -212,19 +217,23 @@ def pack_pages(
 
     close_page()
     if balance_counts and not break_before:
-        pages = [
-            balance_rows(
+        balanced_pages: list[Page] = []
+        for page in pages:
+            total = sum(len(row) for row in page)
+            result = balance_rows(
                 page,
                 rects,
                 work,
                 gap,
-                target_rows=max(
-                    len(page),
-                    2 if sum(len(row) for row in page) >= 2 else 1,
-                ),
+                target_rows=max(len(page), isqrt(max(0, total - 1)) + 1),
+                strict=balance_strict,
             )
-            for page in pages
-        ]
+            if result is None:
+                if balance_strict:
+                    return [], too_wide
+                result = page
+            balanced_pages.append(result)
+        pages = balanced_pages
     return pages, too_wide
 
 
@@ -556,7 +565,9 @@ def _solve_focus_shelves(
                 )
         return result
 
-    def pack(scale: float) -> tuple[dict[object, Rect], list[Shelf], set[object]]:
+    def pack(
+        scale: float, *, strict: bool = True
+    ) -> tuple[dict[object, Rect], list[Shelf], set[object]]:
         sized = scaled_rects(scale)
         pages, too_wide = pack_pages(
             order,
@@ -565,33 +576,42 @@ def _solve_focus_shelves(
             gap,
             force_row_before,
             balance_counts=balance_counts,
+            balance_strict=strict,
         )
         return sized, (pages[0] if pages else []), too_wide
 
-    def fits(scale: float) -> bool:
-        sized, rows, too_wide = pack(scale)
+    def fits(scale: float, *, strict: bool = True) -> bool:
+        sized, rows, too_wide = pack(scale, strict=strict)
         if too_wide or not rows:
             return False
         if any(row_width(row, sized, gap) > int(work.width) for row in rows):
             return False
         return grid_height(rows, sized, gap) <= int(work.height)
 
-    scale = 1.0
-    if not fits(scale):
+    def find_scale(strict: bool) -> float | None:
+        scale = 1.0
+        if fits(scale, strict=strict):
+            return scale
         low = float(max(0.0, min(1.0, float(min_zoom))))
-        if not fits(low):
+        if not fits(low, strict=strict):
             return None
         high = 1.0
         steps = max(1, int(scale_iterations))
         for _ in range(steps):
             mid = (low + high) / 2.0
-            if fits(mid):
+            if fits(mid, strict=strict):
                 low = mid
             else:
                 high = mid
-        scale = low
+        return low
 
-    sized, rows, too_wide = pack(scale)
+    strict_scale = find_scale(True)
+    strict = strict_scale is not None
+    scale = strict_scale if strict else find_scale(False)
+    if scale is None:
+        return None
+
+    sized, rows, too_wide = pack(scale, strict=strict)
     placements, _layer = position_rows(rows, sized, work, gap)
     if not placements:
         return None

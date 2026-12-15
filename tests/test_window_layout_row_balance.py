@@ -27,7 +27,7 @@ class TestRowBalance(unittest.TestCase):
 
         self.assertEqual(set(), too_wide)
         self.assertEqual(1, len(pages))
-        self.assertEqual([2, 3], sorted(len(row) for row in pages[0]))
+        self.assertEqual([1, 2, 2], sorted(len(row) for row in pages[0]))
 
     def test_two_windows_are_balanced_as_one_per_row(self):
         windows = [_Window(str(index)) for index in range(2)]

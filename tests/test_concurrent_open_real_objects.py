@@ -121,7 +121,15 @@ class TestConcurrentOpenSecondSharesPage(unittest.TestCase):
         sec_page = p[id(sec)]
         others = {p[id(w)] for w in (w0, mf)}
         isolated = sec_page not in others
-        tr = {w.control_id: w._window_tiling_target_rect for w in windows}
+        tr = {
+            w.control_id: pygame.Rect(
+                int(w._window_tiling_target_rect.x),
+                int(w._window_tiling_target_rect.y),
+                max(1, int(round(w._window_tiling_target_rect.width * float(w.zoom)))),
+                max(1, int(round(w._window_tiling_target_rect.height * float(w.zoom)))),
+            )
+            for w in windows
+        }
         n = list(tr)
         ov = [(n[i], n[j]) for i in range(len(n)) for j in range(i+1, len(n)) if tr[n[i]].colliderect(tr[n[j]])]
         return pages(h), isolated, ov, sec
