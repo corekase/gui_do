@@ -12,7 +12,7 @@ from pygame import Rect
 from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
 from ...theme.design_metrics import measure_text_width, resolve_design_size
-from ...app.view_transform import transform_for
+from ..base._hit_space import draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -264,16 +264,6 @@ class TabControl(UiNode):
     # Event handling
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _draw_ratio(theme) -> float:
-        """The ratio the given theme resolves draw geometry at."""
-        text_scale = getattr(theme, "text_scale", None)
-        if isinstance(text_scale, (int, float)):
-            return float(text_scale)
-        factory = getattr(theme, "graphics_factory", None)
-        scale = getattr(factory, "scale", 1.0)
-        return float(scale) if isinstance(scale, (int, float)) else 1.0
-
     def _hit_geometry(self, pos) -> tuple[list[Rect], Rect, tuple[int, int]]:
         """``(tab rects, strip rect, point)`` for hit-testing *pos*.
 
@@ -284,13 +274,9 @@ class TabControl(UiNode):
         nothing has been drawn at the zoom now in effect, the geometry is re-derived
         in window space instead.
         """
-        transform = transform_for(self)
         drawn_rect = self._tab_drawn_rect
-        if self._tab_rects and drawn_rect is not None and abs(transform.zoom - self._tab_drawn_zoom) < 1e-6:
-            point = (int(pos[0]), int(pos[1]))
-            if not transform.is_identity:
-                screen_x, screen_y = transform.window_to_screen_point(point)
-                point = (screen_x - transform.origin[0], screen_y - transform.origin[1])
+        point = to_drawn_space(self, pos, self._tab_drawn_zoom)
+        if self._tab_rects and drawn_rect is not None and point is not None:
             row_h = int(self._tab_row_height_px)
             strip_h = max(1, min(row_h * max(1, int(self._tab_rows)), int(drawn_rect.height)))
             strip_rect = Rect(
@@ -378,7 +364,7 @@ class TabControl(UiNode):
         # Rects for the draw space only; event hit-testing re-derives them in
         # window space (see _tab_layout) and must never read these.
         self._tab_rects = tab_rects
-        self._tab_drawn_zoom = self._draw_ratio(theme)
+        self._tab_drawn_zoom = draw_ratio(theme)
         self._tab_drawn_rect = Rect(r)
         self._tab_rows = rows
         row_h, _pad_h = self._tab_metrics(theme)

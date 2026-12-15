@@ -13,6 +13,7 @@ class _TextButtonControlBase(_HoverPressControlBase):
         self.font_role = font_role
         self._visuals = None
         self._visual_key = None
+        self._visuals_cache: dict[tuple, object] = {}
 
     @property
     def font_role(self) -> str:

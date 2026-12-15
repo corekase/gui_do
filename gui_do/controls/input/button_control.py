@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
 
+# One cached visual set per (look, size, font, ratio); a window that alternates
+# between a native and a zoomed draw needs two, so the cap leaves slack.
+_VISUAL_CACHE_LIMIT = 8
+
 
 class ButtonControl(_TextButtonControlBase):
     """Clickable push button control."""
@@ -71,17 +75,37 @@ class ButtonControl(_TextButtonControlBase):
     def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
-        visual_key = (self.style, self.text, self.font_role, self.rect.width, self.rect.height, font_revision)
-        if self._visuals is None or self._visual_key != visual_key:
+        # The ratio is part of the key: a per-ratio factory rasterises at that
+        # ratio, so a zoomed draw and a native draw of the same button need
+        # different bitmaps. Keeping the last few in a small cache stops a window
+        # that alternates between the two from re-flood-filling every frame.
+        ratio = float(getattr(factory, "scale", 1.0) or 1.0)
+        visual_key = (
+            self.style,
+            self.text,
+            self.font_role,
+            self.rect.width,
+            self.rect.height,
+            font_revision,
+            round(ratio, 4),
+        )
+        visuals = self._visuals_cache.get(visual_key)
+        if visuals is None:
             start = perf_counter()
-            self._visuals = factory.build_interactive_visuals(self.style, self.text, self.rect, font_role=self.font_role)
+            visuals = factory.build_interactive_visuals(
+                self.style, self.text, self.rect, font_role=self.font_role
+            )
+            if len(self._visuals_cache) >= _VISUAL_CACHE_LIMIT:
+                self._visuals_cache.clear()
+            self._visuals_cache[visual_key] = visuals
             self._visual_key = visual_key
             first_frame_profiler().record_once(
                 "control.first_draw",
                 f"button:{self.control_id}",
                 (perf_counter() - start) * 1000.0,
-                detail=f"style={self.style} size={self.rect.width}x{self.rect.height}",
+                detail=f"style={self.style} size={self.rect.width}x{self.rect.height} ratio={ratio:.3f}",
             )
+        self._visuals = visuals
         selected = factory.resolve_visual_state(
             self._visuals,
             visible=self.visible,

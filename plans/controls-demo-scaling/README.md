@@ -20,7 +20,7 @@ per-control findings are discovered by probes, not assumed here.
 
 | Gate | Baseline | Command |
 | --- | --- | --- |
-| Unit suite | **4851 tests, OK**, ~1.2 s (4880 after stage 1) | `PYTHONPATH=. /usr/bin/python3 -m unittest discover -s tests` |
+| Unit suite | **4851 tests, OK**, ~1.2 s (4931 after stage 2) | `PYTHONPATH=. /usr/bin/python3 -m unittest discover -s tests` |
 | Intent audit | **ALL CHECKS PASSED** (22 docs, 629 claims) | `/usr/bin/python3 docs/intent/audit.py` |
 | Ruff, repo-wide | **RED — 1072 findings** (pre-existing) | `ruff check .` |
 | Ruff, files in scope | **18 findings** — `features/controls_demo/controls_demo_feature.py:20 RUF012`; `gui_do/app/view_transform.py` 8× RUF046; `gui_do/controls/base/_thumb_drag_lock.py` UP035 + S110 + BLE001; `gui_do/controls/input/button_control.py:58 SIM102`; `gui_do/controls/input/scrollbar_control.py` 4× RUF046 | `ruff check --output-format=concise features/controls_demo/ gui_do/controls/input/scrollbar_control.py gui_do/controls/input/button_control.py gui_do/app/view_transform.py gui_do/controls/base/_thumb_drag_lock.py` |
@@ -117,7 +117,7 @@ callback), and finally the probe at `zoom ∈ {1.0, 0.75, 0.5, 0.35}`.
 
 - [x] Stage 0 — baseline recorded
 - [x] Stage 1 — tab shell (see `03-subplan-01-demo-tab-shell.md` § Stage log)
-- [ ] Stage 2 — core audit + probe
+- [x] Stage 2 — core audit + probe (`04-subplan-02-scaling-core.md` § Stage log)
 - [ ] Stage 3 — input tab
 - [ ] Stage 4 — display tab
 - [ ] Stage 5 — chrome tab

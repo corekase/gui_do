@@ -11,6 +11,7 @@ from pygame import Rect
 from ..base.ui_node import UiNode
 from ...events.gui_event import GuiEvent
 from ...theme.design_metrics import measure_text_width
+from ..base._hit_space import draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -72,6 +73,9 @@ class BreadcrumbControl(UiNode):
         self._on_navigate = on_navigate
         self._hit_rects: list[Rect | None] = []
         self._hovered_index: int = -1
+        # Space the last draw laid these rects out in (see _index_at).
+        self._drawn_zoom: float = 1.0
+        self._drawn_rect: Rect | None = None
         self.tab_index = 0
 
     # ------------------------------------------------------------------
@@ -169,6 +173,8 @@ class BreadcrumbControl(UiNode):
         # Draw-space copy for diagnostics only: hit-testing re-derives the layout
         # in the space the event arrives in (see _segment_layout).
         self._hit_rects = [seg.label_rect if seg.clickable else None for seg in segments]
+        self._drawn_zoom = draw_ratio(theme)
+        self._drawn_rect = Rect(r)
         last_idx = len(self._items) - 1
 
         for idx, (item, seg) in enumerate(zip(self._items, segments)):
@@ -250,9 +256,18 @@ class BreadcrumbControl(UiNode):
         return segments
 
     def _index_at(self, pos: tuple, theme: ColorTheme | None = None) -> int:
-        if not self.rect.collidepoint(pos):
+        """Index of the crumb under *pos*, hit-testing the geometry that was drawn."""
+        point = to_drawn_space(self, pos, self._drawn_zoom)
+        if point is not None and self._hit_rects:
+            bounds = self._drawn_rect
+            hits = self._hit_rects
+        else:
+            point = (int(pos[0]), int(pos[1]))
+            bounds = self.rect
+            hits = [seg.label_rect if seg.clickable else None for seg in self._segment_layout(theme)]
+        if bounds is None or not bounds.collidepoint(point):
             return -1
-        for idx, seg in enumerate(self._segment_layout(theme)):
-            if seg.clickable and seg.label_rect.collidepoint(pos):
+        for idx, hit in enumerate(hits):
+            if hit is not None and hit.collidepoint(point):
                 return idx
         return -1

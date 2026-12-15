@@ -85,8 +85,8 @@ gets an explicit disposition in its stage.
 
 | Id | Where | Defect |
 | --- | --- | --- |
-| PD-1 | `scrollbar_control.handle_rect` | press-time `_drag_handle_axis_pixel` used as draw geometry → thumb drawn at a natural-space pixel inside a scaled rect while dragging |
-| PD-2 | `scrollbar_control._handle_length` | thumb floor `12` design px (and `12` when `content_size <= 0`) not resolved for the ratio |
+| PD-1 (**fixed, stage 2**) | `scrollbar_control.handle_rect` | press-time `_drag_handle_axis_pixel` used as draw geometry → thumb drawn at a natural-space pixel inside a scaled rect while dragging |
+| PD-2 | `scrollbar_control._handle_length` (**fixed, stage 2**) | thumb floor `12` design px (and `12` when `content_size <= 0`) not resolved for the ratio |
 | PD-3 | `tab_control` | `_TAB_H = 32`, `_TAB_PAD_H = 12` read in `draw`, never resolved → strip kept design height inside a scaled window. **Fixed in stage 1**; stage 2 verifies at 0.25/0.35 |
 | PD-4 | `slider_control` | same press-time-anchor draw pattern as PD-1 to be confirmed by probe |
 | PD-5 | `scrollbar_control`, `slider_control` | `pexlog` tracer calls + `_debug_zoom_probe` reference (debug scaffolding) |

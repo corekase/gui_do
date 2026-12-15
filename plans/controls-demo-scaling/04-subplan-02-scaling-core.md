@@ -67,6 +67,50 @@ Rules baked into the harness:
 | Removing the tracer deletes the only diagnosis path for a later drag defect | fix + probe land in the same step; the tracer is re-addable via git history and the fix has a red test |
 | Fixing `handle_rect` shifts what the drag anchor measures | anchor stays in window space; only the *drawn* pixel changes — assert both offset and drawn position |
 
-## Stage log
+## Stage log (closed)
 
-_(filled when the stage closes)_
+### What landed
+
+| Step | Result |
+| --- | --- |
+| 2.1 | `tests/scaling_probe.py` — real-window draw, canvas↔window mapping, gesture stubs, `ensure_display()` (a later module quits the display; probes re-arm it), zoom guard, rect-restore and draw-twice assertions. Smoke-tested by `tests/test_scaling_probe_harness.py` (7 tests). |
+| 2.2 | **PD-1 fixed** (`BC-1`): scrollbar `handle_rect(theme)` always derives the thumb from `offset` in the current rect space. Red proof at zoom 0.5 before the fix: thumb `(220, 100, 80, 9)` outside track `(0, 100, 200, 9)`. |
+| 2.3 | **PD-2 fixed** (`BC-2`): the thumb floor is `resolve_design_size(theme, _MIN_THUMB_PX)` per draw. Thumb/track ratio at zoom 1.0 vs 0.25 was `0.06` vs `0.12`; now equal. |
+| 2.4 | **PD-3 verified** (fixed in stage 1): new deep-zoom tests at 0.35/0.25 assert the drawn row height, the clamped strip and that a click after a deep-zoom draw still selects the painted tab. |
+| 2.5 | **PD-4 disproved** — the slider already derives its thumb from `value`. A different defect surfaced instead (`BC-11`): `handle_size` (16 design px) was returned raw, so at zoom 0.5 the thumb was 16 px wide inside a 9 px track. Resolved through the factory; `tests/test_slider_scaling.py` (4 tests) pins thumb width ≈ `round(16 * zoom)`, containment and a zoomed drag. |
+| 2.6 | **BC-4 landed**: the button's visual cache key includes the draw ratio and keeps up to 8 sets, so a window that alternates native/zoomed frames no longer rebuilds every button every frame (`tests/test_button_visual_cache_scaling.py`, 3 tests: rebuild count stable across alternating draws, label change rebuilds, cache bounded). |
+| 2.7 | **PD-5 done**: `pexlog` blocks and the `_debug_zoom_probe` getattr are gone from scrollbar and slider, along with the now-dead `_drag_handle_axis_pixel` state (removed from `_AxisDragControlBase` too). `app/pointer_trace.py` stays: `window_control`, `pointer_capture` and `_thumb_drag_lock` still use it as an env-gated tracer. |
+| 2.8 | **Class gate** (`tests/test_control_hit_space_probe.py`): the probe found that toolbar / breadcrumb / chip input still hit their *design* layout while the window paints a scaled one — the deeper form of PD-6/PD-7. Fixed with a shared `gui_do/controls/base/_hit_space.py` (`draw_ratio`, `to_drawn_space`) now used by tab, toolbar, breadcrumb and chip input: hit the geometry that was painted, mapped through the window transform, falling back to a window-space layout when the zoom changed since the draw (`BC-10`). |
+
+### Gate output
+
+```
+python -m unittest tests.test_scaling_probe_harness tests.test_scrollbar_scaling     tests.test_slider_scaling tests.test_control_hit_space_probe tests.test_button_visual_cache_scaling
+Ran 18 tests ... OK
+
+python -m unittest discover -s tests
+Ran 4931 tests ... OK        (stage 1 closed at 4907)
+
+python docs/intent/audit.py
+ALL CHECKS PASSED
+
+ruff delta: scrollbar 4→4, slider 9→3 (tracer removal), button 1→1,
+toolbar 1→1, breadcrumb 1→1, chip input 5→5, tab 1→1, new modules 0
+```
+
+Real application, headless (`features/config.py` bootstrap, tiler fits the set):
+
+```
+app zoom: 0.3587
+tab clicks correct: [True, True, True, True, True]
+```
+
+### Deviations
+
+- The hit-space conversion moved into a shared helper instead of being repeated per
+  control (the tab control's private copy was removed), because four controls now need
+  the same rule.
+- The probe harness re-arms the pygame display: another test module quits it earlier in
+  a full-suite run, which surfaced as "cannot convert without format" during probes.
+- `test_scrollbar_scaling` reads the thumb through `handle_rect(theme)` from inside the
+  draw, so it measures the geometry the draw itself would paint.

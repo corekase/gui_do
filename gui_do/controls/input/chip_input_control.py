@@ -10,6 +10,7 @@ from pygame import Rect
 from ..base.ui_node import UiNode
 from ...events.gui_event import EventType, GuiEvent
 from ...theme.design_metrics import measure_text_width
+from ..base._hit_space import draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -80,6 +81,9 @@ class ChipInputControl(UiNode):
         self._cursor_timer = 0.0
         # Track per-chip close-button rects (rebuilt on draw)
         self._chip_close_rects: list[Rect | None] = []
+        # Space the last draw laid the close buttons out in (see handle_event).
+        self._drawn_zoom: float = 1.0
+        self._drawn_rect: Rect | None = None
         self.tab_index = 0
 
     # ------------------------------------------------------------------
@@ -173,8 +177,14 @@ class ChipInputControl(UiNode):
 
         # Click on chip close button
         if event.is_mouse_down(1) and pos is not None:
-            for idx, close_rect in enumerate(self._close_layout(theme)):
-                if close_rect and close_rect.collidepoint(pos):
+            point = to_drawn_space(self, pos, self._drawn_zoom)
+            if point is not None and self._chip_close_rects:
+                close_rects = self._chip_close_rects
+            else:
+                point = (int(pos[0]), int(pos[1]))
+                close_rects = self._close_layout(theme)
+            for idx, close_rect in enumerate(close_rects):
+                if close_rect and close_rect.collidepoint(point):
                     self._values.pop(idx)
                     self._chip_close_rects = []
                     if self._on_change:
@@ -240,6 +250,8 @@ class ChipInputControl(UiNode):
         # Draw-space copy for diagnostics only: hit-testing re-derives the layout
         # in the space the event arrives in (see _chip_layout).
         self._chip_close_rects = self._close_layout(theme)
+        self._drawn_zoom = draw_ratio(theme)
+        self._drawn_rect = Rect(r)
 
         # Background
         if not self.enabled:

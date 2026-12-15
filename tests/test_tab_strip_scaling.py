@@ -189,6 +189,28 @@ class TestTabStripScaling(unittest.TestCase):
         self.assertEqual(Rect(0, 0, 200, 17), control.rect)
 
 
+class TestTabDeepZoom(unittest.TestCase):
+    """PD-3 verification: the strip resolves at 0.25/0.35 and stays hit-testable."""
+
+    def test_strip_resolves_at_deep_zoom(self):
+        theme = _theme()
+        for zoom in (0.35, 0.25):
+            control = TabControl(
+                "tabs", Rect(0, 0, round(1536 * zoom), max(1, round(34 * zoom))),
+                items=[TabItem(key, label) for key, label in _TABS],
+            )
+            control.draw(pygame.Surface(control.rect.size, pygame.SRCALPHA), theme.scaled(zoom))
+            self.assertEqual(max(1, round(_TAB_H * zoom)), control._tab_row_height_px)
+            self.assertLessEqual(control._tab_strip_h(), control.rect.height)
+            for tab_rect in control._tab_rects:
+                self.assertTrue(control.rect.contains(tab_rect))
+
+    def test_click_after_a_deep_zoom_draw_selects_the_tab(self):
+        window, tabs = _windowed_tabs(0.25)
+        self.assertTrue(_click_drawn_tab(window, tabs, 1, 0.25))
+        self.assertEqual(_TABS[1][0], tabs.selected_key)
+
+
 class TestTabHitTestingSpace(unittest.TestCase):
     """A click must select the tab that was painted, at any render ratio."""
 

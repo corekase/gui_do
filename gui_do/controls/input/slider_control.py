@@ -10,6 +10,7 @@ from ...events.value_change import dispatch_value_change
 from ...events.value_change import validate_value_change_callback
 from ..base._axis_drag_control_base import _AxisDragControlBase
 from ...layout.layout_axis import LayoutAxis
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -68,8 +69,15 @@ class SliderControl(_AxisDragControlBase):
         self._normalize_range()
         self.value = min(max(self.value, self.minimum), self.maximum)
 
-    def _handle_length(self) -> int:
-        return max(1, int(self.handle_size))
+    def _handle_length(self, theme: "ColorTheme | None" = None) -> int:
+        """Thumb width, in the rect space of the draw the theme belongs to.
+
+        ``handle_size`` is a design value: returned raw it kept the thumb at design
+        size while a zoomed draw shrank the track around it.
+        """
+        if theme is None:
+            return max(1, int(self.handle_size))
+        return max(1, resolve_design_size(theme, int(self.handle_size)))
 
     def _to_pixel(self, value: float, handle_len: int) -> int:
         self._normalize_range()
@@ -136,12 +144,6 @@ class SliderControl(_AxisDragControlBase):
 
     def _set_value(self, new_value: float, reason: ValueChangeReason = ValueChangeReason.PROGRAMMATIC) -> bool:
         old_value = self.value
-        try:
-            from ...app.pointer_trace import pexlog
-
-            pexlog("slider.set", self.control_id, "from", old_value, "to", float(new_value), "reason", reason)
-        except Exception:
-            pass
         self.value = float(new_value)
         self._clamp_value()
         changed = self.value != old_value
@@ -155,9 +157,10 @@ class SliderControl(_AxisDragControlBase):
             self.invalidate()
         return changed
 
-    def handle_rect(self) -> Rect:
+    def handle_rect(self, theme: "ColorTheme | None" = None) -> Rect:
+        """Thumb rect in the rect space of the current draw (derived from ``value``)."""
         self._normalize_range()
-        handle_len = self._handle_length()
+        handle_len = self._handle_length(theme)
         # Always derive the handle from the value, in the CURRENT rect space.
         # The drag pixel is captured in window space at press time; using it while
         # a zoomed draw has scaled ``self.rect`` mixed two spaces and put the thumb
@@ -236,46 +239,14 @@ class SliderControl(_AxisDragControlBase):
         return pointer_pos, pointer_axis
 
     def _update_drag_handle_pixel(self, pointer_axis: int, handle_len: int) -> int:
-        """Clamp *pointer_axis* to travel bounds, update ``_drag_handle_axis_pixel``, and return the raw axis pixel."""
-        is_h = self.axis == LayoutAxis.HORIZONTAL
-        origin = self.rect.left if is_h else self.rect.top
-        span = max(0, (self.rect.width if is_h else self.rect.height) - handle_len)
-        half = handle_len / 2.0
-        axis_pixel = pointer_axis - self._drag_anchor_offset + (handle_len // 2)
-        self._drag_handle_axis_pixel = min(max(axis_pixel, int(round(origin + half))), int(round(origin + half + span)))
-        return axis_pixel
+        """Axis pixel for *pointer_axis*, offset by the grab point, in the current rect space."""
+        return pointer_axis - self._drag_anchor_offset + (handle_len // 2)
 
     def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         if not self.visible or not self.enabled:
             if self.dragging:
                 self._end_drag(app)
             return False
-
-        try:
-            from ...app.pointer_trace import pexlog
-
-            if event.is_mouse_down(1):
-                handle = self.handle_rect()
-                pointer = event.pos
-                pexlog(
-                    "slider.down",
-                    self.control_id,
-                    "pos",
-                    pointer,
-                    "rect",
-                    tuple(self.rect),
-                    "handle",
-                    tuple(handle),
-                    "hit_handle",
-                    bool(isinstance(pointer, tuple) and handle.collidepoint(pointer)),
-                    "in_rect",
-                    bool(isinstance(pointer, tuple) and self.rect.collidepoint(pointer)),
-                    "dragging",
-                    self.dragging,
-                )
-        except Exception:
-            pass
-
 
         if self.dragging and self._drag_start_programmatic_epoch != self._programmatic_change_epoch:
             self._end_drag(app)
@@ -306,13 +277,13 @@ class SliderControl(_AxisDragControlBase):
         # handle rect against it fails whenever the window is render-zoomed.
         pointer = event_pointer if event_pointer is not None else app.logical_pointer_pos
         if event.is_mouse_down(1) and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle = self.handle_rect()
+            handle = self.handle_rect(theme)
             if handle.collidepoint(pointer):
                 if self.axis == LayoutAxis.HORIZONTAL:
                     self._drag_anchor_offset = pointer[0] - handle.x
                 else:
                     self._drag_anchor_offset = pointer[1] - handle.y
-                handle_len = self._handle_length()
+                handle_len = self._handle_length(theme)
                 self._refresh_drag_lock_rect(app, pointer, handle_len, view_event=event)
                 # Owner-space band + a mapper snapshot from the event's stamped
                 # transform: the capture converts once per clamp, so a band that
@@ -355,7 +326,7 @@ class SliderControl(_AxisDragControlBase):
             if self._ancestor_window() is None and isinstance(pointer_pos, tuple) and len(pointer_pos) == 2 and app.scene._point_in_window(pointer_pos):
                 self._end_drag(app, sync_pointer=True, release_pos=pointer_pos)
                 return False
-            handle_len = self._handle_length()
+            handle_len = self._handle_length(theme)
             pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             return self._set_value(self._to_value(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
@@ -369,7 +340,7 @@ class SliderControl(_AxisDragControlBase):
 
                 transform = IDENTITY
             pointer_pos = transform.screen_to_window_point(app.logical_pointer_pos)
-            handle_len = self._handle_length()
+            handle_len = self._handle_length(theme)
             pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             self._set_value(self._to_value(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
@@ -401,7 +372,7 @@ class SliderControl(_AxisDragControlBase):
             self._set_value(float(state["value"]))
 
     def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
-        handle = self.handle_rect()
+        handle = self.handle_rect(theme)
         factory = theme.graphics_factory
         travel_size = (self.rect.width, self.rect.height)
         handle_size = (handle.width, handle.height)

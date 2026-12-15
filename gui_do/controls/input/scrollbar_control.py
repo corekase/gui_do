@@ -1,6 +1,5 @@
 import pygame
 
-from ...app.pointer_trace import pexlog
 from typing import Optional, TYPE_CHECKING
 
 from pygame import Rect
@@ -12,6 +11,7 @@ from ...events.value_change import dispatch_value_change
 from ...events.value_change import validate_value_change_callback
 from ..base._axis_drag_control_base import _AxisDragControlBase
 from ...layout.layout_axis import LayoutAxis
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -28,6 +28,11 @@ _SCROLLBAR_FOCUS_KEYS: frozenset[int] = frozenset((
     pygame.K_UP,
     pygame.K_DOWN,
 ))
+
+# Design (natural) pixels: the thumb's minimum length resolves through the draw's
+# factory, so a render-zoomed window keeps it proportional instead of pinning it
+# at design size while the track halves.
+_MIN_THUMB_PX = 12
 
 
 class ScrollbarControl(_AxisDragControlBase):
@@ -130,16 +135,23 @@ class ScrollbarControl(_AxisDragControlBase):
         # driven by directional/page/home/end keys and pointer interaction.
         return
 
-    def _handle_length(self) -> int:
+    def _handle_length(self, theme: "ColorTheme | None" = None) -> int:
+        """Thumb length, in the rect space of the draw the theme belongs to.
+
+        The minimum length is a design constant: flooring it at 12 *pixels* kept
+        the thumb full-size while the track halved, so it stopped tracking a
+        zoomed window.
+        """
+        minimum = resolve_design_size(theme, _MIN_THUMB_PX) if theme is not None else _MIN_THUMB_PX
         if self.content_size <= 0:
-            return 12
+            return minimum
         ratio = min(1.0, self.viewport_size / float(self.content_size))
         if self.axis == LayoutAxis.HORIZONTAL:
             track_span = max(1, self.rect.width)
         else:
             track_span = max(1, self.rect.height)
         base = int(round(track_span * ratio))
-        return max(1, min(track_span, max(12, base)))
+        return max(1, min(track_span, max(minimum, base)))
 
     def _offset_to_pixel_with_len(self, handle_len: int) -> int:
         max_offset = self._max_offset()
@@ -153,10 +165,16 @@ class ScrollbarControl(_AxisDragControlBase):
         ratio = min(max(pixel / float(travel_span), 0.0), 1.0)
         return int(round(ratio * max_offset))
 
-    def handle_rect(self) -> Rect:
+    def handle_rect(self, theme: "ColorTheme | None" = None) -> Rect:
+        """Thumb rect in the rect space of the current draw.
+
+        Always derived from ``offset``: the press-time drag pixel lives in window
+        space, so using it as draw geometry put the thumb outside its own track
+        whenever a render-zoomed draw had scaled ``self.rect``.
+        """
         self._clamp_offset()
-        handle_len = self._handle_length()
-        pixel = self._drag_handle_axis_pixel if self.dragging else self._offset_to_pixel_with_len(handle_len)
+        handle_len = self._handle_length(theme)
+        pixel = self._offset_to_pixel_with_len(handle_len)
         if self.axis == LayoutAxis.HORIZONTAL:
             return Rect(self.rect.left + pixel, self.rect.top, handle_len, self.rect.height)
         return Rect(self.rect.left, self.rect.top + pixel, self.rect.width, handle_len)
@@ -221,13 +239,10 @@ class ScrollbarControl(_AxisDragControlBase):
         return pointer_pos, pointer_axis
 
     def _update_drag_handle_pixel(self, pointer_axis: int, handle_len: int) -> int:
-        """Compute axis pixel from *pointer_axis*, clamp and store in ``_drag_handle_axis_pixel``, return the raw axis pixel."""
+        """Axis pixel for *pointer_axis*, measured from the track start."""
         is_h = self.axis == LayoutAxis.HORIZONTAL
         track_origin = self.rect.left if is_h else self.rect.top
-        axis_pixel = pointer_axis - track_origin - self._drag_anchor_offset
-        travel_span = max(1, (self.rect.width if is_h else self.rect.height) - handle_len)
-        self._drag_handle_axis_pixel = min(max(axis_pixel, 0), travel_span)
-        return axis_pixel
+        return pointer_axis - track_origin - self._drag_anchor_offset
 
     def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         if not self.visible or not self.enabled:
@@ -265,21 +280,8 @@ class ScrollbarControl(_AxisDragControlBase):
         # Prefer the event position: a render-zoomed window maps it into this
         # control's logical space, while the app pointer is screen-space.
         pointer = event_pointer if event_pointer is not None else app.pointer_position_for(self)
-        if event.is_mouse_down(1):
-            pexlog(
-                "scrollbar.down", self.control_id,
-                "kind", event.kind,
-                "event_pos", event_pointer,
-                "pointer", pointer,
-                "handle", tuple(self.handle_rect()),
-                "hit", bool(isinstance(pointer, tuple) and self.handle_rect().collidepoint(pointer)),
-                "zoom", getattr(getattr(self, "_debug_zoom_probe", None), "x", "n/a"),
-                "focus", getattr(self, "focused", None),
-            )
-        if isinstance(pointer, tuple) and len(pointer) == 2 and event.is_mouse_motion() and self.dragging:
-            pexlog("scrollbar.move", self.control_id, "pointer", pointer, "offset", self.offset)
         if event.is_mouse_down(1) and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle = self.handle_rect()
+            handle = self.handle_rect(theme)
             if handle.collidepoint(pointer):
                 if self.axis == LayoutAxis.HORIZONTAL:
                     self._drag_anchor_offset = pointer[0] - handle.x
@@ -310,14 +312,8 @@ class ScrollbarControl(_AxisDragControlBase):
                     screen_rect_for=_to_screen,
                 )
                 pointer_pos = pointer
-                self._drag_handle_axis_pixel = (
-                    int(pointer_pos[0]) - self.rect.left - self._drag_anchor_offset
-                    if self.axis == LayoutAxis.HORIZONTAL
-                    else int(pointer_pos[1]) - self.rect.top - self._drag_anchor_offset
-                )
                 self._drag_start_programmatic_epoch = self._programmatic_change_epoch
                 self.dragging = True
-                pexlog("scrollbar.drag_start", self.control_id, "handle", tuple(handle), "at", pointer)
                 return True
 
         if event.is_mouse_motion() and self.dragging and app.pointer_capture.is_owned_by(self.control_id):
@@ -331,14 +327,14 @@ class ScrollbarControl(_AxisDragControlBase):
             if self._ancestor_window() is None and isinstance(pointer_pos, tuple) and len(pointer_pos) == 2 and app.scene._point_in_window(pointer_pos):
                 self._end_drag(app, sync_pointer=True, release_pos=pointer_pos)
                 return False
-            handle_len = self._handle_length()
+            handle_len = self._handle_length(theme)
             pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             return self._set_offset(self._pixel_to_offset(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
 
         if event.is_mouse_up(1) and self.dragging:
             pointer_pos = event_pointer if event_pointer is not None else app.pointer_position_for(self)
-            handle_len = self._handle_length()
+            handle_len = self._handle_length(theme)
             pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
             self._set_offset(self._pixel_to_offset(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
@@ -373,7 +369,7 @@ class ScrollbarControl(_AxisDragControlBase):
             self._set_offset(int(state["offset"]))
 
     def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
-        handle = self.handle_rect()
+        handle = self.handle_rect(theme)
         factory = theme.graphics_factory
         track_size = (self.rect.width, self.rect.height)
         handle_size = (handle.width, handle.height)

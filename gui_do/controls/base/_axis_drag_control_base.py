@@ -14,7 +14,6 @@ class _AxisDragControlBase(_FocusActivatableControlBase):
     def _init_axis_drag_state(self) -> None:
         self.dragging = False
         self._drag_anchor_offset = 0
-        self._drag_handle_axis_pixel = 0
         self._programmatic_change_epoch = 0
         self._drag_start_programmatic_epoch = 0
 
