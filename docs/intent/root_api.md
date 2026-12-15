@@ -21,13 +21,13 @@ knowing (or reaching into) the internal module layout.
 
 - The root import contract (`from gui_do import <name>`).
 - The explicit `__all__` export list and its tier organization.
-- The recommended entry point (`bootstrap_host_application`).
+- The recommended entry point (`bootstrap`).
 - Package-level side effects at import (version, DPI awareness).
 
 **Out of scope (owned elsewhere):**
 
 - Subsystem behavior → the per-subsystem intent docs (`events.md`, `app.md`, ...).
-- The demo/consumer application → `demo_features/` (outside the package boundary).
+- The demo/consumer application → `features/` (outside the package boundary).
 
 ## 3. Core Abstractions
 
@@ -45,12 +45,12 @@ knowing (or reaching into) the internal module layout.
   (`_enable_windows_dpi_awareness`) to avoid scaled client-area padding; it is a no-op on non-Windows.
 - **ROOT-007**: The root SHALL organize `__all__` into tiers (Tier 1–32) reflecting dependency order
   and recommendation; **Tier 1 = primary entry points & data-driven APIs**.
-- **ROOT-008**: `bootstrap_host_application(host, config: HostApplicationConfig)` SHALL be the
+- **ROOT-008**: `bootstrap(host, config: HostApplicationConfig)` SHALL be the
   recommended entry point for building a new application (data-driven, declarative specs).
 
 ## 4. Operations
 
-- **ROOT-020**: `bootstrap_host_application(host, config)` SHALL bootstrap a host application from
+- **ROOT-020**: `bootstrap(host, config)` SHALL bootstrap a host application from
   declarative specs (defined in `features/data_driven_runtime.py`).
 - **ROOT-021**: `from gui_do import GuiApplication` SHALL provide the core application coordinator
   (Tier 2).
@@ -61,8 +61,8 @@ knowing (or reaching into) the internal module layout.
 
 - **ROOT-040**: The public API SHALL be a stable surface across releases; renaming or removing an
   `__all__` name SHALL be treated as a breaking change.
-- **ROOT-041**: The root SHALL NOT import `demo_features` (boundary contract,
-  `docs/architecture_boundary_spec.md`).
+- **ROOT-041**: The root SHALL NOT import the repository-root consumer `features/` package
+  (boundary contract, `docs/architecture_boundary_spec.md`).
 - **ROOT-042**: `__version__` SHALL match `gui_do/_version.py` (single source of truth; the maintainer
   edits it manually and owns release tags).
 
@@ -90,7 +90,7 @@ knowing (or reaching into) the internal module layout.
   `add_group_label`, `split_slot_bounds`, `minimize_window_menu_entries`, ...). Confirm whether these
   belong on the public surface or are internal helpers that leaked into the root.
 - **Tier 1 (131 names)** is the recommended data-driven surface (`FeatureSpec`, `WindowSpec`,
-  `RuntimeSceneSpec`, `ActionSpec`, `bootstrap_host_application`, ...). Confirm docs/tests steer new
+  `RuntimeSceneSpec`, `ActionSpec`, `bootstrap`, ...). Confirm docs/tests steer new
   apps here rather than at the lower-level `GuiApplication` wiring.
 - **Import-time side effect**: the root calls `_enable_windows_dpi_awareness()` at import. Confirm
   this is acceptable (it is a process-wide Windows setting) and that it is a no-op elsewhere.

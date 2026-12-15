@@ -95,7 +95,8 @@ scenes by named route.
 ## 6. Relationships
 
 - **STA-050**: `state` SHALL depend on `data` (`ObservableValue`) and reference `app`
-  (`GuiApplication`, scenes) for `Router`. It SHALL NOT import `demo_features`.
+  (`GuiApplication`, scenes) for `Router`. It SHALL NOT import the repository-root consumer
+  `features/` package.
 - **STA-051**: Consumed by `app` (`AppStateStore`, `Router`, `CommandHistory`), `features`
   (state-driven features), and `controls` (state binding).
 - **STA-052**: `state` provides application state management, undo/redo, state machines, and

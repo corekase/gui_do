@@ -1,6 +1,6 @@
 ## Introduction
 
-This tutorial walks through the repository’s runnable demo as one continuous project. The goal is not just to show isolated API calls, but to explain how the pieces in [gui_do_demo.py](gui_do_demo.py), [demo_features/demo_config.py](demo_features/demo_config.py), and the feature packages under [demo_features/](demo_features) fit together.
+This tutorial walks through the repository’s runnable demo as one continuous project. The goal is not just to show isolated API calls, but to explain how the pieces in [gui_do_demo.py](gui_do_demo.py), [features/config.py](features/config.py), and the feature packages under [features/](features) fit together.
 
 The tutorial follows the same design stance as the codebase and the manual:
 
@@ -17,7 +17,7 @@ Why this section now: before writing any feature code, you need the mental model
 
 The repo’s demo is built around four concepts that recur throughout the rest of the tutorial.
 
-1. The host bootstraps the application through `bootstrap_host_application()` and a host config built from spec objects.
+1. The host bootstraps the application through `bootstrap()` and a host config built from spec objects.
 2. Feature packages own scene-level behavior, runtime bindings, and any helper modules they need.
 3. Observable state carries data through the runtime without requiring every consumer to poll.
 4. Routed and logic features split communication and update work into ownership-aware pieces.
@@ -68,7 +68,7 @@ After installation, run the demo entrypoint from the repository root:
 python gui_do_demo.py
 ```
 
-Expected runtime outcome: the demo opens using the configuration assembled in `demo_features/demo_config.py`.
+Expected runtime outcome: the demo opens using the configuration assembled in `features/config.py`.
 
 Troubleshooting: if the app fails before opening a window, check that `pygame` and `numpy` are installed in the active environment and that the editable install was done from the repository root.
 
@@ -81,23 +81,23 @@ The first feature in the demo is the main-scene feature. It is the place where t
 The repository entrypoint stays thin:
 
 ```python
-from gui_do import bootstrap_host_application
+from gui_do import bootstrap
 
-from demo_features.demo_config import DEMO_BOOTSTRAP_CONFIG
+from features.config import BOOTSTRAP
 
 
 class GuiDoDemo:
     """Interactive demo app showcasing gui_do controls and scene workflows."""
 
     def __init__(self) -> None:
-        bootstrap_host_application(self, DEMO_BOOTSTRAP_CONFIG)
+        bootstrap(self, BOOTSTRAP)
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run_entrypoint(target_fps=DEMO_BOOTSTRAP_CONFIG.target_fps)
+    GuiDoDemo().app.run_entrypoint(target_fps=BOOTSTRAP.target_fps)
 ```
 
-The main feature itself is built as a normal `Feature` subclass. In the repo, [demo_features/main/main_feature.py](demo_features/main/main_feature.py) does two things that matter for this tutorial:
+The main feature itself is built as a normal `Feature` subclass. In the repo, [features/main/main_feature.py](features/main/main_feature.py) does two things that matter for this tutorial:
 
 - `build()` calls a helper that constructs the main scene surface;
 - `bind_runtime()` wires the runtime spec, including the exit key behavior for the main scene.
@@ -132,14 +132,14 @@ Troubleshooting: if the scene does not appear, verify that `initial_scene_name` 
 Milestone listing so far:
 
 - `gui_do_demo.py`
-- `demo_features/demo_config.py`
-- `demo_features/main/main_feature.py`
+- `features/config.py`
+- `features/main/main_feature.py`
 
 ## Reactive State: Making the UI Respond
 
 This section explains how the demo keeps values reactive instead of manually copying state through every layer. The repository’s showcase feature is the clearest example because it combines `ObservableValue` with an observable effect spec.
 
-The direct pattern in [demo_features/showcase/showcase_feature.py](demo_features/showcase/showcase_feature.py) is:
+The direct pattern in [features/showcase/showcase_feature.py](features/showcase/showcase_feature.py) is:
 
 ```python
 from gui_do import ObservableValue, ObservableEffectSpec, RoutedRuntimeSpec
@@ -201,9 +201,9 @@ Troubleshooting: if a handler keeps firing after a feature is gone, check whethe
 Milestone listing at this point:
 
 - `gui_do_demo.py`
-- `demo_features/demo_config.py`
-- `demo_features/main/main_feature.py`
-- `demo_features/showcase/showcase_feature.py`
+- `features/config.py`
+- `features/main/main_feature.py`
+- `features/showcase/showcase_feature.py`
 
 ## Feature Types
 
@@ -252,7 +252,7 @@ Troubleshooting: if a feature feels overcomplicated, the most common mistake is 
 
 The demo becomes more interesting once the first scene is no longer alone. The repository’s second major story is feature communication, and the clearest example is the pairing between the Life feature and its logic companion.
 
-In [demo_features/life/life_feature.py](demo_features/life/life_feature.py), the routed feature declares message handlers and updates local state when the companion logic sends back data:
+In [features/life/life_feature.py](features/life/life_feature.py), the routed feature declares message handlers and updates local state when the companion logic sends back data:
 
 ```python
 from gui_do import FeatureMessage, RoutedFeature, WindowControl
@@ -276,7 +276,7 @@ class LifeFeature(RoutedFeature):
             self.life_cells = set(cells)
 ```
 
-The companion logic feature in [demo_features/mandelbrot/mandelbrot_logic_feature.py](demo_features/mandelbrot/mandelbrot_logic_feature.py) shows the other side of the split: a `LogicFeature` registers runnable work during `bind_runtime()` and keeps the computational heavy lifting separate from presentation.
+The companion logic feature in [features/mandelbrot/mandelbrot_logic_feature.py](features/mandelbrot/mandelbrot_logic_feature.py) shows the other side of the split: a `LogicFeature` registers runnable work during `bind_runtime()` and keeps the computational heavy lifting separate from presentation.
 
 An inferred communication pattern that mirrors the repo is:
 
@@ -304,11 +304,11 @@ Troubleshooting: if the UI is not updating, check the topic name first. A routed
 Milestone listing now includes the second feature path:
 
 - `gui_do_demo.py`
-- `demo_features/demo_config.py`
-- `demo_features/main/main_feature.py`
-- `demo_features/showcase/showcase_feature.py`
-- `demo_features/life/life_feature.py`
-- `demo_features/mandelbrot/mandelbrot_logic_feature.py`
+- `features/config.py`
+- `features/main/main_feature.py`
+- `features/showcase/showcase_feature.py`
+- `features/life/life_feature.py`
+- `features/mandelbrot/mandelbrot_logic_feature.py`
 
 Why this section now: once one feature can talk to another, you can separate compute from presentation without inventing new coupling rules for every subsystem.
 
@@ -366,7 +366,7 @@ Expected runtime outcome: actions can be triggered from keyboard input, scene na
 
 Caution: use `InputMap` for declarative bindings and `ActionManager` for dispatch. Mixing the two responsibilities makes it harder to reason about who owns the shortcut state.
 
-Scene hotkeys are declared, not registered ad hoc. The demo declares its shortcuts through `ActionHotkeySpec` records on the routed runtime spec, which is why the binding list is discoverable in `demo_features/main/main_specs.py` rather than scattered through feature code:
+Scene hotkeys are declared, not registered ad hoc. The demo declares its shortcuts through `ActionHotkeySpec` records on the routed runtime spec, which is why the binding list is discoverable in `features/main/main_specs.py` rather than scattered through feature code:
 
 ```python
 import pygame
@@ -393,7 +393,7 @@ Troubleshooting: if a shortcut does not fire, check the binding order and the ac
 
 Milestone listing:
 
-- `demo_features/demo_config.py` declares the demo actions.
+- `features/config.py` declares the demo actions.
 - `tests/test_action_middleware_and_theme_manager.py` and `tests/test_input_map_and_chord.py` cover the public shortcut behavior.
 
 ## Spec Reference for Builders
@@ -474,9 +474,9 @@ This is the runnable project that the tutorial has been describing.
 │   ├── public_api_spec.md
 │   ├── runtime_operating_contracts.md
 │   └── unified_layout_spec.md
-├── demo_features/
+├── features/
 │   ├── __init__.py
-│   ├── demo_config.py
+│   ├── config.py
 │   ├── data/
 │   ├── life/
 │   │   ├── __init__.py
@@ -517,24 +517,11 @@ This is the runnable project that the tutorial has been describing.
 │   │   ├── showcase_inspectable.py
 │   │   ├── showcase_runtime_helpers.py
 │   │   └── showcase_specs.py
-│   └── systems/
-│       ├── __init__.py
-│       ├── systems_commands.py
-│       ├── systems_data_helpers.py
-│       ├── systems_feature.py
-│       ├── systems_graphics_helpers.py
-│       ├── systems_helpers.py
-│       ├── systems_history_helpers.py
-│       ├── systems_infrastructure_helpers.py
-│       ├── systems_models.py
-│       ├── systems_motion_helpers.py
-│       ├── systems_persistence_helpers.py
-│       ├── systems_presenter.py
-│       ├── systems_scheduling_helpers.py
-│       ├── systems_state_helpers.py
-│       ├── systems_text_helpers.py
-│       ├── systems_theme_helpers.py
-│       └── systems_validation_helpers.py
+│   ├── controls_demo/
+│   │   ├── __init__.py
+│   │   ├── controls_demo_feature.py
+│   │   ├── controls_demo_presenter.py
+│   │   └── controls_demo_specs.py
 ├── gui_do/
 │   ├── __init__.py
 │   ├── _version.py
@@ -547,7 +534,7 @@ This is the runnable project that the tutorial has been describing.
 └── pyproject.toml
 ```
 
-The important structural takeaway is that each feature package keeps its own public boundary in `__init__.py`, while bootstrap orchestration stays in `demo_features/demo_config.py`.
+The important structural takeaway is that each feature package keeps its own public boundary in `__init__.py`, while bootstrap orchestration stays in `features/config.py`.
 
 Expected runtime outcome: if you follow this layout in a new app, you get a consistent import boundary, predictable feature ownership, and a demo structure that maps directly to the runtime contract documents.
 

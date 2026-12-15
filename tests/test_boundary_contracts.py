@@ -13,23 +13,25 @@ def _imported_modules(path: Path) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             modules.extend(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+        elif isinstance(node, ast.ImportFrom) and node.module is not None and node.level == 0:
+            # Only absolute imports cross the package boundary; ``from .features``
+            # is the framework's own subsystem, not the consumer package.
             modules.append(node.module)
     return modules
 
 
 class TestBoundaryContracts(unittest.TestCase):
-    def test_gui_package_does_not_import_demo_features(self):
+    def test_gui_package_does_not_import_features(self):
         root = Path(__file__).resolve().parents[1]
         gui_root = root / "gui_do"
 
         violations = []
         for path in _python_files(gui_root):
             for module in _imported_modules(path):
-                if module == "demo_features" or module.startswith("demo_features."):
+                if module == "features" or module.startswith("features."):
                     violations.append(path.relative_to(root).as_posix())
 
-        self.assertEqual([], violations, msg=f"gui_do imports demo_features in: {violations}")
+        self.assertEqual([], violations, msg=f"gui_do imports features in: {violations}")
 
     def test_demo_entrypoint_uses_gui_root_import(self):
         root = Path(__file__).resolve().parents[1]

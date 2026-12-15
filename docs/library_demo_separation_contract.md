@@ -7,19 +7,19 @@
 ## Repository Roles
 
 - `gui_do/`: framework runtime, controls, events, layout, state, persistence, telemetry, and bootstrap APIs.
-- `demo_features/`: demo feature implementations and demo-owned assets.
+- `features/`: demo feature implementations and demo-owned assets.
 - `gui_do_demo.py`: demo entrypoint that consumes public `gui_do` exports.
 - `tests/`: framework and contract tests.
 - `docs/`: architecture, API, and runtime contract documentation.
 
 ## Import Boundary
 
-- Framework code under `gui_do/` must not import from `demo_features`.
+- Framework code under `gui_do/` must not import from `features`.
 - Consumer entrypoints should import from `gui_do` root exports instead of internal `gui_do.*` modules.
 
 Current enforcement:
 
-- `tests/test_boundary_contracts.py::test_gui_package_does_not_import_demo_features`
+- `tests/test_boundary_contracts.py::test_gui_package_does_not_import_features`
 - `tests/test_boundary_contracts.py::test_demo_entrypoint_uses_gui_root_import`
 
 ## Packaging Boundary
@@ -32,7 +32,7 @@ Current enforcement:
 
 - Treat demo code as a consumer integration layer.
 - Keep framework APIs demo-agnostic.
-- Add new demo-only schemas/events under `demo_features/` unless they are intended as reusable framework primitives.
+- Add new demo-only schemas/events under `features/` unless they are intended as reusable framework primitives.
 
 ## Related Docs
 

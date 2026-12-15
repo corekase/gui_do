@@ -1,9 +1,9 @@
-from demo_features.life.life_feature import LifeFeature
-from demo_features.main.main_feature import MainFeature
-from demo_features.mandelbrot.mandelbrot_feature import MandelbrotFeature
-from demo_features.moving_shapes.moving_shapes_backdrop_feature import MovingShapesBackdropFeature
-from demo_features.showcase.showcase_feature import ShowcaseFeature
-from demo_features.systems.systems_feature import SystemsFeature
+from features.controls_demo.controls_demo_feature import ControlsDemoFeature
+from features.life.life_feature import LifeFeature
+from features.main.main_feature import MainFeature
+from features.mandelbrot.mandelbrot_feature import MandelbrotFeature
+from features.moving_shapes.moving_shapes_backdrop_feature import MovingShapesBackdropFeature
+from features.showcase.showcase_feature import ShowcaseFeature
 
 from gui_do import (
     ActionBindingSpec,
@@ -31,13 +31,13 @@ def _build_demo_palette_entries(app):
     return ()
 
 
-DEMO_BOOTSTRAP_CONFIG = build_host_application_config(
+BOOTSTRAP = build_host_application_config(
     HostApplicationBindingSpec(
         display_size=(1920, 1080),
         window_title="gui_do demo",
         fonts={
-            "default": {"file": "demo_features/data/fonts/Gimbot.ttf", "size": 14},
-            "window": "demo_features/data/fonts/Ubuntu-B.ttf",
+            "default": {"file": "features/data/fonts/Gimbot.ttf", "size": 14},
+            "window": "features/data/fonts/Ubuntu-B.ttf",
         },
         initial_scene_name="main",
         scene_bundle_entries=(
@@ -47,7 +47,7 @@ DEMO_BOOTSTRAP_CONFIG = build_host_application_config(
                 transition_style=SceneTransitionStyle.SLIDE_RIGHT,
                 transition_duration=0.5,
                 tiling_enabled=True,
-                pristine_asset="demo_features/data/images/backdrop.jpg",
+                pristine_asset="features/data/images/backdrop.jpg",
                 emit_nav_action_spec=True,
                 nav_action_id="nav_main",
                 nav_label="Go to Main Scene",
@@ -57,7 +57,7 @@ DEMO_BOOTSTRAP_CONFIG = build_host_application_config(
                 pretty_name="Control Showcase",
                 transition_style=SceneTransitionStyle.SLIDE_LEFT,
                 transition_duration=0.5,
-                pristine_asset="demo_features/data/images/backdrop.jpg",
+                pristine_asset="features/data/images/backdrop.jpg",
                 emit_scene_root_spec=True,
                 scene_root_id="control_showcase_root",
                 scene_root_draw_background=False,
@@ -76,10 +76,10 @@ DEMO_BOOTSTRAP_CONFIG = build_host_application_config(
         ),
         feature_window_bundle_entries=(
             FeatureWindowBundleBindingSpec(
-                "_systems_feature",
-                SystemsFeature,
-                "systems",
-                task_panel_label="Systems",
+                "_controls_demo_feature",
+                ControlsDemoFeature,
+                "controls_demo",
+                task_panel_label="Controls Demo",
                 task_panel_style="round",
                 task_panel_slot_index=1,
                 window_effects={"hide_show_enabled": True},
@@ -118,8 +118,8 @@ DEMO_BOOTSTRAP_CONFIG = build_host_application_config(
             FontRoleBindingSpec("title", 14, "window"),
         ),
         cursor_entries=(
-            CursorBindingSpec("normal", "demo_features/data/cursors/cursor.png", (1, 1)),
-            CursorBindingSpec("hand", "demo_features/data/cursors/hand.png", (12, 12)),
+            CursorBindingSpec("normal", "features/data/cursors/cursor.png", (1, 1)),
+            CursorBindingSpec("hand", "features/data/cursors/hand.png", (12, 12)),
         ),
         telemetry=TelemetryConfig(enabled=False),
         target_fps=60,
@@ -134,6 +134,6 @@ DEMO_BOOTSTRAP_CONFIG = build_host_application_config(
     )
 )
 
-RUNTIME_SCENE_SPECS = DEMO_BOOTSTRAP_CONFIG.runtime_scene_specs
-ACTION_SPECS = DEMO_BOOTSTRAP_CONFIG.action_specs
-STATIC_ACCESSIBILITY_SPECS = DEMO_BOOTSTRAP_CONFIG.static_accessibility_specs
+RUNTIME_SCENE_SPECS = BOOTSTRAP.runtime_scene_specs
+ACTION_SPECS = BOOTSTRAP.action_specs
+STATIC_ACCESSIBILITY_SPECS = BOOTSTRAP.static_accessibility_specs

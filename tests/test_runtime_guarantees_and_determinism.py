@@ -35,6 +35,19 @@ class _StubSceneForActions:
         return object() if self._has_window else None
 
 
+class _StubAppForWindowFocus:
+    def __init__(self):
+        self.snaps = []
+        self.raises = []
+
+    def snap_window_to_top_center(self, window):
+        self.snaps.append(window)
+        return True
+
+    def raise_window(self, window, *, relayout=True):
+        self.raises.append((window, bool(relayout)))
+
+
 class _StubAppForActions:
     def __init__(self, *, scene_name: str, has_window: bool):
         self.active_scene_name = str(scene_name)
@@ -96,6 +109,21 @@ class TestRuntimeGuaranteesAndDeterminism(unittest.TestCase):
         candidates = manager._candidate_windows(scene)
 
         self.assertEqual(["window_a"], [node.control_id for node in candidates])
+
+    def test_window_focus_cycle_top_snaps_each_selected_window(self):
+        manager = WindowFocusManager()
+        a = _StubNode("window_a")
+        b = _StubNode("window_b")
+        scene = _StubSceneForFocus([a, b])
+        app = _StubAppForWindowFocus()
+
+        self.assertTrue(manager.cycle(scene, forward=True, app=app))
+        self.assertEqual([a], app.snaps)
+        self.assertEqual([(a, False)], app.raises)
+
+        self.assertTrue(manager.cycle(scene, forward=True, app=app))
+        self.assertEqual([a, b], app.snaps)
+        self.assertEqual([(a, False), (b, False)], app.raises)
 
     def test_action_precedence_prefers_scene_window_binding(self):
         manager = ActionManager()

@@ -2,7 +2,7 @@
 from unittest.mock import patch
 
 from gui_do import declare_host_actions
-from demo_features.demo_config import ACTION_SPECS, DEMO_BOOTSTRAP_CONFIG
+from features.config import ACTION_SPECS, BOOTSTRAP
 
 
 class _StubActionRegistry:
@@ -142,7 +142,7 @@ class TestDemoActionSpecs(unittest.TestCase):
         ensure_mock.assert_called_once_with(host, palette_requested=True)
 
     def test_demo_palette_has_no_layout_command_entries(self):
-        palette_spec = DEMO_BOOTSTRAP_CONFIG.palette_spec
+        palette_spec = BOOTSTRAP.palette_spec
         provider = palette_spec.custom_entries_provider
 
         class _AppStub:

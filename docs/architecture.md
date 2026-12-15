@@ -13,7 +13,7 @@
 - Tier 8: Overlays and transient UI (`overlays`)
 - Tier 9: Application and runtime (`app`, `features`)
 - Tier 10: Specialized subsystems (`persistence`, `accessibility`, `telemetry`, `text`, `introspection`, `state`, `audio`, `forms`)
-- Tier 11: Demo features (`demo_features` package outside `gui_do`)
+- Tier 11: Demo consumer features (repository-root features directory outside gui_do)
 
 ## Subsystem Purposes
 
@@ -42,7 +42,7 @@
 
 - Inside `gui_do`, imports should be package-relative (`from .`, `from ..`, etc.).
 - Imports from external dependencies remain absolute (`pygame`, standard library, etc.).
-- `demo_features` may import from `gui_do` using absolute imports.
+- The repository-root demo feature package may import from `gui_do` using absolute imports.
 
 ## Patterns
 

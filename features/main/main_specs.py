@@ -53,7 +53,7 @@ MAIN_RUNTIME_SPEC = RoutedRuntimeSpec(
                 "Open Command Palette",
                 "Exit",
                 "Go to main scene",
-                "Show System Window",
+                "Show Controls Demo Window",
                 "Show Life Window",
             ),
         ),
@@ -165,7 +165,7 @@ MAIN_TASK_PANEL_SCENE_NAV_SPECS = (
 MAIN_TASK_PANEL_WINDOW_TOGGLE_GROUP_SPEC = TaskPanelWindowToggleGroupSpec(
     flow_start_slot=MAIN_TASK_PANEL_WINDOW_TOGGLE_FIRST_FLOW_SLOT,
     panel_rect_overrides={
-        "systems": (
+        "controls_demo": (
             MAIN_TASK_PANEL_WINDOW_BUTTON_START_LEFT,
             MAIN_TASK_PANEL_WINDOW_BUTTON_TOP,
             MAIN_TASK_PANEL_WINDOW_BUTTON_WIDTH,

@@ -13,7 +13,7 @@
 The features system is the **composition system**: it lets consumers build GUIs as managed *feature*
 units that the host (`GuiApplication`) registers, builds, binds, runs, and shuts down. Each feature
 owns a slice of behaviour (a window, a panel, domain logic, a workflow) and composes with others
-through messages and declarative specs. This is how `demo_features/` and any consumer assembles the
+through messages and declarative specs. This is how `features/` and any consumer assembles the
 application — features are the unit of reuse.
 
 ## 2. Scope & Boundaries
@@ -33,7 +33,7 @@ application — features are the unit of reuse.
 **Out of scope (owned elsewhere):**
 
 - Host application → `app/` (`APP`). Concrete controls → `controls/` (`CTL`).
-- Event bus → `events/` (`EVT`). Feature implementations live in consumer code (`demo_features/`).
+- Event bus → `events/` (`EVT`). Feature implementations live in consumer code (`features/`).
 
 ## 3. Core Abstractions
 
@@ -124,10 +124,11 @@ application — features are the unit of reuse.
 ## 6. Relationships
 
 - **FEAT-050**: `features` SHALL depend on `app` (host), `controls`, `overlays`, `actions`, `theme`,
-  `state`, `persistence`, `telemetry`, and `accessibility`. It SHALL NOT import `demo_features`
-  (consumer code defines feature implementations; `features` is the framework side).
-- **FEAT-051**: Consumed by `demo_features` (consumer code) and `app` (`GuiApplication` registers
-  features).
+  `state`, `persistence`, `telemetry`, and `accessibility`. It SHALL NOT import the repository-root
+  consumer `features/` package (consumer code defines feature implementations; `gui_do/features` is
+  the framework side).
+- **FEAT-051**: Consumed by the repository-root `features/` package (consumer code) and `app`
+  (`GuiApplication` registers features).
 - **FEAT-052**: `features` is the composition system that lets consumers build GUIs as managed
   feature units.
 

@@ -81,7 +81,8 @@ or disabled focused node must not leave focus dangling).
   currently focused node; `draw_window_focus_hint(...)` SHALL draw the Ctrl+Tab window-focus
   hint.
 - **FOC-027**: `WindowFocusManager.cycle(scene, forward)` SHALL cycle window focus through
-  visible windows; `revalidate(...)` SHALL advance when the focused window is no longer valid.
+  visible windows and SHALL apply the top-centre snap action to each selected window;
+  `revalidate(...)` SHALL advance when the focused window is no longer valid.
 - **FOC-028**: `TaskPanelFocusManager.toggle/enter/exit(...)` SHALL enter/exit task-panel focus
   mode; `should_exit_for_pointer_event(event, app)` SHALL decide whether a pointer event exits
   the mode.

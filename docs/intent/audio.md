@@ -62,7 +62,7 @@ and play them.
 ## 6. Relationships
 
 - **AUD-050**: `audio` SHALL depend on `pygame.mixer` (audio backend). It SHALL NOT import `app/`,
-  `features/`, or `demo_features`.
+  `gui_do/features/`, or the repository-root consumer `features/` package.
 - **AUD-051**: Consumed by `app` (audio setup), `features` (emit sound cues), and `controls` (UI
   sounds).
 - **AUD-052**: `audio` provides semantic sound cues that features and controls emit.

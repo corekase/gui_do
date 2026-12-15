@@ -935,7 +935,7 @@ class PresenterButtonSpec:
 # Host application bootstrap
 # ---------------------------------------------------------------------------
 
-def bootstrap_host_application(host, config: HostApplicationConfig) -> None:
+def bootstrap(host, config: HostApplicationConfig) -> None:
     """Bootstrap a host application from a declarative HostApplicationConfig.
 
     Sets the following attributes on *host* as side-effects:

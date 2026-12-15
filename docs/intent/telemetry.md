@@ -64,8 +64,8 @@ imposing overhead when disabled.
 
 ## 6. Relationships
 
-- **TEL-050**: `telemetry` SHALL be lightweight and SHALL NOT import `app/`, `features/`, or
-  `demo_features`.
+- **TEL-050**: `telemetry` SHALL be lightweight and SHALL NOT import `app/`, `gui_do/features/`, or
+  the repository-root consumer `features/` package.
 - **TEL-051**: Consumed by `app` (`configure_telemetry`), `features` (`TelemetryConfig`), and
   instrumented subsystems (`controls`, `graphics`) that emit spans.
 - **TEL-052**: `telemetry` provides performance instrumentation for diagnosing frame times and

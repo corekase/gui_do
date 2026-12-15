@@ -14,7 +14,7 @@ Representative root-import contract (non-exhaustive):
 
 ```python
 from gui_do import (
-    bootstrap_host_application,
+    bootstrap,
     HostApplicationConfig,
     FeatureSpec,
     WindowSpec,
@@ -52,13 +52,13 @@ from gui_do import (
 )
 
 # Consumer-side contracts are intentionally outside the gui_do library boundary:
-from demo_features.mandelbrot.mandelbrot_status_event import MandelStatusEvent
+from features.mandelbrot.mandelbrot_status_event import MandelStatusEvent
 ```
 
 ## Demo/Package Boundary
 
 - `gui_do/` contains reusable framework/runtime functionality.
-- Consumer/demo code lives outside `gui_do/` (currently in `demo_features/` and `gui_do_demo.py`).
+- Consumer/demo code lives outside `gui_do/` (currently in `features/` and `gui_do_demo.py`).
 - Demo entrypoints should consume the framework through `from gui_do import ...`.
 - Demo feature code should follow the folder-package best practice described in `docs/demo_feature_layout.md`.
 

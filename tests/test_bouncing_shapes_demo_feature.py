@@ -3,10 +3,10 @@ import math
 
 import pygame
 
-from demo_features.moving_shapes.moving_shapes_backdrop_feature import MovingShapesBackdropFeature
-from demo_features.moving_shapes.moving_shapes_specs import MOVING_SHAPES_MIN_SPEED
-from demo_features.moving_shapes.moving_shapes_specs import MOVING_SHAPES_SPEED_BASE
-from demo_features.moving_shapes.shape_sprite_state import ShapeSpriteState
+from features.moving_shapes.moving_shapes_backdrop_feature import MovingShapesBackdropFeature
+from features.moving_shapes.moving_shapes_specs import MOVING_SHAPES_MIN_SPEED
+from features.moving_shapes.moving_shapes_specs import MOVING_SHAPES_SPEED_BASE
+from features.moving_shapes.shape_sprite_state import ShapeSpriteState
 
 
 class _StubHost:

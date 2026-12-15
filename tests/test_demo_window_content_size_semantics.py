@@ -2,10 +2,11 @@ import unittest
 
 import pygame
 
-from demo_features.life.life_specs import _LIFE_WINDOW_SIZE
-from demo_features.main.main_build_helpers import _add_opt_out_test_window
-from demo_features.main.main_specs import MAIN_OPT_OUT_TEST_WINDOW_VISIBLE
-from demo_features.mandelbrot.mandelbrot_specs import _WINDOW_SIZE as _MANDEL_WINDOW_SIZE
+from features.controls_demo.controls_demo_specs import CONTROLS_DEMO_WINDOW_SPEC
+from features.life.life_specs import _LIFE_WINDOW_SIZE
+from features.main.main_build_helpers import _add_opt_out_test_window
+from features.main.main_specs import MAIN_OPT_OUT_TEST_WINDOW_VISIBLE
+from features.mandelbrot.mandelbrot_specs import _WINDOW_SIZE as _MANDEL_WINDOW_SIZE
 
 
 class _RootStub:
@@ -40,6 +41,11 @@ class TestDemoWindowContentSizeSemantics(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         pygame.quit()
+
+    def test_controls_demo_window_keeps_the_old_systems_footprint(self):
+        self.assertEqual("Controls Demo", CONTROLS_DEMO_WINDOW_SPEC.title)
+        self.assertEqual((1536, 864), CONTROLS_DEMO_WINDOW_SPEC.size)
+        self.assertEqual("controls_demo_window", CONTROLS_DEMO_WINDOW_SPEC.control_id)
 
     def test_life_window_size_is_content_body_only(self):
         expected_width = 10 + 600 + 10

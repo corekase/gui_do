@@ -89,7 +89,7 @@ captured, stored, migrated across schema versions, and restored deterministicall
 
 - **PRS-050**: `persistence` SHALL depend on `data` (`ObservableValue`), `controls` (`NodeSnapshot`
   for `UiNode`), `layout` (`DockWorkspace`), and reference `app` (`GuiApplication` for
-  `SceneTransitionManager`). It SHALL NOT import `demo_features`.
+  `SceneTransitionManager`). It SHALL NOT import the repository-root consumer `features/` package.
 - **PRS-051**: Consumed by `app` (workspace save/restore, scene transitions), `features` (settings),
   and `controls` (node snapshots).
 - **PRS-052**: `persistence` provides snapshots, settings, schema migration, workspace persistence,

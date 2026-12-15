@@ -211,9 +211,14 @@ class WindowFocusManager:
             return
 
         parent = getattr(window, "parent", None)
+        snap = getattr(app, "snap_window_to_top_center", None)
+        snapped = bool(callable(snap) and snap(window))
         raise_window = getattr(app, "raise_window", None)
         if callable(raise_window):
-            raise_window(window)
+            try:
+                raise_window(window, relayout=not snapped)
+            except TypeError:
+                raise_window(window)
         else:
             raise_window = getattr(parent, "_raise_window", None)
             if callable(raise_window):

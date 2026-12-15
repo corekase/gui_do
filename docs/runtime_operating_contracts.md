@@ -76,7 +76,7 @@ Stable extension abstractions for demo composition include:
 - ActionSpec
 - TabBuilderSpec
 - AnchoredWindowSpec
-- bootstrap_host_application
+- bootstrap
 
 ## 6. Performance Budgets
 

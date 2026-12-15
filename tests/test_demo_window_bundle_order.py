@@ -1,17 +1,17 @@
 import unittest
 
-from demo_features.demo_config import DEMO_BOOTSTRAP_CONFIG
+from features.config import BOOTSTRAP
 
 
 class TestDemoWindowBundleOrder(unittest.TestCase):
-    def test_main_scene_window_bundle_order_lists_systems_first(self):
+    def test_main_scene_window_bundle_order_lists_controls_demo_first(self):
         self.assertEqual(
-            ["systems", "life", "mandel"],
-            [spec.key for spec in DEMO_BOOTSTRAP_CONFIG.window_specs],
+            ["controls_demo", "life", "mandel"],
+            [spec.key for spec in BOOTSTRAP.window_specs],
         )
 
     def test_all_demo_windows_use_the_same_fade_effect(self):
-        for spec in DEMO_BOOTSTRAP_CONFIG.window_specs:
+        for spec in BOOTSTRAP.window_specs:
             effects = getattr(spec, "window_effects", None) or {}
             if isinstance(effects, dict):
                 hide_show = bool(effects.get("hide_show_enabled", False))

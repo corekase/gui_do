@@ -62,4 +62,4 @@ Each layout handler must:
 
 ---
 
-This specification is to be implemented in gui_do/layout and adopted by all demo_features/.
+This specification is to be implemented in gui_do/layout and adopted by all features/.

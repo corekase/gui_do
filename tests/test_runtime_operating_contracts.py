@@ -39,7 +39,7 @@ class TestRuntimeOperatingContracts(unittest.TestCase):
             "ActionSpec",
             "TabBuilderSpec",
             "AnchoredWindowSpec",
-            "bootstrap_host_application",
+            "bootstrap",
         ]
 
         for name in stable_symbols:

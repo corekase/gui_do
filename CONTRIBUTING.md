@@ -32,7 +32,7 @@ Or via make (Linux/macOS): `make test`, `make test-contracts`, `make coverage`.
 
 ## Rules that will get your PR blocked
 
-1. **Boundary:** `gui_do/` must not import `demo_features/`; consumer code
+1. **Boundary:** `gui_do/` must not import `features/`; consumer code
    imports named exports from the `gui_do` root only (no star imports, no
    internal module imports).
 2. **Contract docs:** `docs/*.md` files are parsed by tests. If you change
@@ -42,7 +42,7 @@ Or via make (Linux/macOS): `make test`, `make test-contracts`, `make coverage`.
    hand-edit them; request regeneration instead.
 4. **Demo layout:** new demo features follow `docs/demo_feature_layout.md`
    (one folder per feature, `*_feature.py` + `*_specs.py` modules, bootstrap
-   wiring only in `demo_features/demo_config.py`).
+   wiring only in `features/config.py`).
 
 ## Version bumps
 

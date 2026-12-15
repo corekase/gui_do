@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 
-DEMO_FEATURES_ROOT = Path(__file__).resolve().parents[1] / "demo_features"
+DEMO_FEATURES_ROOT = Path(__file__).resolve().parents[1] / "features"
 
 
 def _iter_feature_scene_package_names() -> list[str]:
@@ -36,44 +36,44 @@ class TestDemoFeaturePackageContracts(unittest.TestCase):
             init_path = DEMO_FEATURES_ROOT / package_name / "__init__.py"
             self.assertTrue(
                 init_path.exists(),
-                msg=f"Missing package boundary file for demo_features.{package_name}",
+                msg=f"Missing package boundary file for features.{package_name}",
             )
 
     def test_feature_scene_packages_define_clean_canonical_exports(self):
         package_names = _iter_feature_scene_package_names()
 
         for package_name in package_names:
-            module = importlib.import_module(f"demo_features.{package_name}")
+            module = importlib.import_module(f"features.{package_name}")
 
             exports = getattr(module, "__all__", None)
             self.assertIsInstance(
                 exports,
                 list,
-                msg=f"demo_features.{package_name} should expose a list __all__",
+                msg=f"features.{package_name} should expose a list __all__",
             )
-            self.assertTrue(exports, msg=f"demo_features.{package_name} has empty __all__")
+            self.assertTrue(exports, msg=f"features.{package_name} has empty __all__")
 
             for exported_name in exports:
                 self.assertFalse(
                     str(exported_name).startswith("_"),
-                    msg=f"demo_features.{package_name} exports private symbol {exported_name!r}",
+                    msg=f"features.{package_name} exports private symbol {exported_name!r}",
                 )
                 self.assertTrue(
                     hasattr(module, exported_name),
-                    msg=f"demo_features.{package_name} missing exported attribute {exported_name!r}",
+                    msg=f"features.{package_name} missing exported attribute {exported_name!r}",
                 )
 
             self.assertIn(
                 "FEATURE_PACKAGE_INFO",
                 exports,
-                msg=f"demo_features.{package_name} should export FEATURE_PACKAGE_INFO metadata",
+                msg=f"features.{package_name} should export FEATURE_PACKAGE_INFO metadata",
             )
 
             feature_exports = [name for name in exports if str(name).endswith("Feature")]
             self.assertFalse(
                 feature_exports,
                 msg=(
-                    f"demo_features.{package_name} should not re-export *Feature symbols "
+                    f"features.{package_name} should not re-export *Feature symbols "
                     "from package __init__.py; import concrete modules directly"
                 ),
             )
@@ -82,7 +82,7 @@ class TestDemoFeaturePackageContracts(unittest.TestCase):
             feature_modules = [name for name in file_names if name.endswith("_feature.py")]
             self.assertTrue(
                 feature_modules,
-                msg=f"demo_features.{package_name} should define feature classes in *_feature.py modules",
+                msg=f"features.{package_name} should define feature classes in *_feature.py modules",
             )
 
     def test_feature_scene_packages_require_kind_files_by_default(self):
@@ -95,19 +95,19 @@ class TestDemoFeaturePackageContracts(unittest.TestCase):
             self.assertIn(
                 "__init__.py",
                 file_names,
-                msg=f"demo_features.{package_name} must include __init__.py",
+                msg=f"features.{package_name} must include __init__.py",
             )
 
             has_feature_file = any(name.endswith("_feature.py") for name in file_names)
             self.assertTrue(
                 has_feature_file,
-                msg=f"demo_features.{package_name} must include at least one *_feature.py module",
+                msg=f"features.{package_name} must include at least one *_feature.py module",
             )
 
             has_specs_file = any(name.endswith("_specs.py") for name in file_names)
             self.assertTrue(
                 has_specs_file,
-                msg=f"demo_features.{package_name} must include at least one *_specs.py module",
+                msg=f"features.{package_name} must include at least one *_specs.py module",
             )
 
     def test_feature_package_info_is_optional_and_non_runtime(self):
@@ -115,19 +115,19 @@ class TestDemoFeaturePackageContracts(unittest.TestCase):
         package_names = _iter_feature_scene_package_names()
 
         for package_name in package_names:
-            module = importlib.import_module(f"demo_features.{package_name}")
+            module = importlib.import_module(f"features.{package_name}")
             info = getattr(module, "FEATURE_PACKAGE_INFO", None)
             if info is None:
                 continue
             self.assertIsInstance(
                 info,
                 dict,
-                msg=f"demo_features.{package_name} FEATURE_PACKAGE_INFO must be a dict when present",
+                msg=f"features.{package_name} FEATURE_PACKAGE_INFO must be a dict when present",
             )
             feature_name = info.get("feature_name")
             if feature_name is not None:
                 self.assertEqual(
                     package_name,
                     str(feature_name),
-                    msg=f"demo_features.{package_name} FEATURE_PACKAGE_INFO.feature_name should match package name",
+                    msg=f"features.{package_name} FEATURE_PACKAGE_INFO.feature_name should match package name",
                 )

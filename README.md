@@ -18,7 +18,7 @@ If you want the shortest path from “I want to see it run” to “I want to un
 
 The public surface is organized around the root package exports in [gui_do/__init__.py](gui_do/__init__.py), so application code can stay on the supported API instead of reaching into private internals. The runtime also emphasizes scene isolation, deterministic routing, and explicit teardown for subscriptions, tasks, and feature-owned state.
 
-The demo layout mirrors the intended application structure: feature packages live under `demo_features/`, each package owns its own `__init__.py` boundary, and bootstrap wiring stays in `demo_features/demo_config.py` instead of being scattered across feature modules.
+The demo layout mirrors the intended application structure: feature packages live under `features/`, each package owns its own `__init__.py` boundary, and bootstrap wiring stays in `features/config.py` instead of being scattered across feature modules.
 
 ## Use Cases
 
@@ -31,20 +31,20 @@ It fits applications that need scene navigation, window/task-panel chrome, react
 Run the repository demo entrypoint to see the framework in action:
 
 ```python
-from gui_do import bootstrap_host_application
+from gui_do import bootstrap
 
-from demo_features.demo_config import DEMO_BOOTSTRAP_CONFIG
+from features.config import BOOTSTRAP
 
 
 class GuiDoDemo:
     """Interactive demo app showcasing gui_do controls and scene workflows."""
 
     def __init__(self) -> None:
-        bootstrap_host_application(self, DEMO_BOOTSTRAP_CONFIG)
+        bootstrap(self, BOOTSTRAP)
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run_entrypoint(target_fps=DEMO_BOOTSTRAP_CONFIG.target_fps)
+    GuiDoDemo().app.run_entrypoint(target_fps=BOOTSTRAP.target_fps)
 ```
 
 Expected result: the host is bootstrapped from the demo config, then the app enters the configured runtime loop at the demo target frame rate.
@@ -85,12 +85,12 @@ Manual dependency installation is required because building binary dependencies 
 The repository is split into a framework package, a runnable demo, docs, and tests:
 
 - `gui_do/` contains the tiered public API and internal subsystem packages.
-- `demo_features/` contains the demo application’s feature packages and bootstrap config.
+- `features/` contains the demo application’s feature packages and bootstrap config.
 - `gui_do_demo.py` is the runnable demo entrypoint.
 - `docs/` contains the runtime contracts and architectural reference material.
 - `tests/` contains public API, contract, and behavior tests.
 
-The `demo_features/` package is especially important because it shows the intended application-scale organization: one folder per feature package, public package roots in each feature directory, and shared bootstrap wiring in `demo_config.py`.
+The `features/` package is especially important because it shows the intended application-scale organization: one folder per feature package, public package roots in each feature directory, and shared bootstrap wiring in `config.py`.
 
 ## See Also
 

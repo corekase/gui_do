@@ -45,7 +45,7 @@ def make_windows():
         a = WindowControl("a", (400, 300), "A")
         b = WindowControl("b", (400, 300), "B")
         c = WindowControl("c", (400, 300), "C")
-        # Enable the real open animation (demo_config.py enables these effects).
+        # Enable the real open animation (features/config.py enables these effects).
         for w in (a, b, c):
             w.window_effects = {"hide_show_enabled": True}
         return a, b, c

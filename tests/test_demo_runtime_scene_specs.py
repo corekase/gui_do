@@ -3,7 +3,7 @@
 import pygame
 
 from gui_do import apply_runtime_scene_pristine_assets, bind_runtime_scene_exit_keys
-from demo_features.demo_config import RUNTIME_SCENE_SPECS
+from features.config import RUNTIME_SCENE_SPECS
 
 
 class _StubActions:
@@ -32,8 +32,8 @@ class TestDemoRuntimeSceneSpecs(unittest.TestCase):
 
         self.assertEqual(
             [
-                ("demo_features/data/images/backdrop.jpg", "main"),
-                ("demo_features/data/images/backdrop.jpg", "control_showcase"),
+                ("features/data/images/backdrop.jpg", "main"),
+                ("features/data/images/backdrop.jpg", "control_showcase"),
             ],
             app.pristine_calls,
         )

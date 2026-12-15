@@ -15,7 +15,7 @@ through their GitHub profile instead.
 
 - `gui_do/` — framework runtime: input handling, event routing, persistence,
   scheduling, and the public bootstrap APIs.
-- `demo_features/` — demo application code (consumer layer; lower severity).
+- `features/` — demo application code (consumer layer; lower severity).
 
 ## Supported versions
 

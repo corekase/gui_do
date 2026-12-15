@@ -3,13 +3,13 @@
 ## Title and Purpose
 [Back to Table of Contents](#table-of-contents)
 
-This manual documents the current `gui_do` repository as it exists today: the exported root-package API in `gui_do.__all__`, the runtime and public-surface contracts under `docs/`, the behavior asserted by `tests/`, and the real usage patterns in `demo_features/`. It is written for three audiences at once:
+This manual documents the current `gui_do` repository as it exists today: the exported root-package API in `gui_do.__all__`, the runtime and public-surface contracts under `docs/`, the behavior asserted by `tests/`, and the real usage patterns in `features/`. It is written for three audiences at once:
 
 - application authors choosing the supported public API surface;
 - maintainers extending `gui_do` without breaking runtime contracts;
 - reviewers validating that a feature, scene, or subsystem still conforms to the data-driven runtime model.
 
-The library is opinionated in two important ways. First, it prefers declarative runtime assembly over ad hoc widget construction: `bootstrap_host_application()`, `HostApplicationBindingSpec`, `FeatureSpec`, `RuntimeSceneSpec`, and the routed-runtime helpers are the recommended path for new applications. Second, it treats ownership, teardown, and deterministic routing as first-class concerns. Many APIs make more sense when read as lifecycle tools rather than as isolated utility functions.
+The library is opinionated in two important ways. First, it prefers declarative runtime assembly over ad hoc widget construction: `bootstrap()`, `HostApplicationBindingSpec`, `FeatureSpec`, `RuntimeSceneSpec`, and the routed-runtime helpers are the recommended path for new applications. Second, it treats ownership, teardown, and deterministic routing as first-class concerns. Many APIs make more sense when read as lifecycle tools rather than as isolated utility functions.
 
 The manual therefore does not only list APIs. Each chapter explains what the subsystem solves, where it sits in the runtime lifecycle, which public types matter first, when to choose one pattern over another, what typically goes wrong, and which tests or docs prove the described behavior.
 
@@ -78,33 +78,33 @@ When you need to decide between two APIs, prefer the higher-level tier unless yo
 ## Feature Organization Conventions
 [Back to Table of Contents](#table-of-contents)
 
-The `demo_features/` package is the repository's reference for application-scale organization. `docs/demo_feature_layout.md` defines the default structure and the actual demo follows it closely:
+The `features/` package is the repository's reference for application-scale organization. `docs/demo_feature_layout.md` defines the default structure and the actual demo follows it closely:
 
 - each feature or scene lives in its own package directory;
 - every feature package exposes a clean `__init__.py` boundary;
 - each package contains at least one `*_feature.py` module and one `*_specs.py` module;
 - companion logic features live in `*_logic_feature.py` when present;
-- `demo_features/demo_config.py` remains the explicit bootstrap entry rather than using filesystem scanning.
+- `features/config.py` remains the explicit bootstrap entry rather than using filesystem scanning.
 
 This matters because the data-driven runtime expects composition to be explicit. Scene bundles, feature bundles, task-panel configuration, palette entries, and scene transitions are all declared in bootstrap-facing config rather than discovered implicitly.
 
 Minimal layout pattern:
 
 ```python
-from gui_do import bootstrap_host_application
-from demo_features.demo_config import DEMO_BOOTSTRAP_CONFIG
+from gui_do import bootstrap
+from features.config import BOOTSTRAP
 
 
 class GuiDoDemo:
     def __init__(self) -> None:
-        bootstrap_host_application(self, DEMO_BOOTSTRAP_CONFIG)
+        bootstrap(self, BOOTSTRAP)
 ```
 
 Expected behavior: the host object receives an `app` and the full configured runtime during construction, and `run_entrypoint()` later drives the event/update/draw loop.
 
-Caution: keep bootstrap-facing concerns in `demo_config.py` or an equivalent host config module. Do not spread scene registration and runtime wiring across arbitrary feature modules; that weakens traceability and makes contract tests less meaningful.
+Caution: keep bootstrap-facing concerns in `config.py` or an equivalent host config module. Do not spread scene registration and runtime wiring across arbitrary feature modules; that weakens traceability and makes contract tests less meaningful.
 
-Evidence: direct, adapted from `gui_do_demo.py` and `demo_features/demo_config.py`.
+Evidence: direct, adapted from `gui_do_demo.py` and `features/config.py`.
 
 ## Conceptual Foundations
 [Back to Table of Contents](#table-of-contents)
@@ -197,7 +197,7 @@ The shortest reliable path to a first success is:
 
 1. define a `HostApplicationBindingSpec` and build it through `build_host_application_config()`;
 2. declare at least one scene bundle and one feature bundle;
-3. bootstrap through `bootstrap_host_application()`;
+3. bootstrap through `bootstrap()`;
 4. add a `SceneCommandPaletteSpec`, task panel, or scene menu strip only when the scene actually needs chrome;
 5. run the app and validate scene switching, focus, and layout before adding richer subsystems.
 
@@ -208,7 +208,7 @@ from gui_do import (
     HostApplicationBindingSpec,
     SceneBundleBindingSpec,
     build_host_application_config,
-    bootstrap_host_application,
+    bootstrap,
 )
 
 
@@ -226,7 +226,7 @@ config = build_host_application_config(
 
 class AppHost:
     def __init__(self) -> None:
-        bootstrap_host_application(self, config)
+        bootstrap(self, config)
 ```
 
 Expected behavior: this creates a host object with a configured `GuiApplication`, initialized scenes, and the runtime services required by the declared bindings.
@@ -239,7 +239,7 @@ Common failure modes:
 - calling `tile_windows()` while automatic layout is disabled and not passing `force=True` for a one-shot relayout;
 - expecting a window to appear in the task panel, command palette, or menu strip after opting it out with `window_management_opt_in=False`.
 
-Verification guidance: the demo bootstrap in `demo_features/demo_config.py` is the reference baseline, and the public/runtime contract tests under `tests/test_public_api_exports.py`, `tests/test_public_api_docs_contracts.py`, and `tests/test_runtime_operating_contracts.py` define the minimum release gate.
+Verification guidance: the demo bootstrap in `features/config.py` is the reference baseline, and the public/runtime contract tests under `tests/test_public_api_exports.py`, `tests/test_public_api_docs_contracts.py`, and `tests/test_runtime_operating_contracts.py` define the minimum release gate.
 
 ## Architecture and Runtime Model
 [Back to Table of Contents](#table-of-contents)
@@ -262,7 +262,7 @@ The public runtime model is centered on these guarantees from `docs/runtime_oper
 Boundary model:
 
 - `gui_do` is the library surface and stable import root.
-- `demo_features` is an application that proves how to use the library.
+- `features` is an application that proves how to use the library.
 - `docs/` defines contracts, specs, and layout/architecture decisions.
 - `tests/` enforce behavior, public-surface parity, and cross-system guarantees.
 
@@ -275,7 +275,7 @@ from gui_do import AssetRegistry, GuiApplication
 
 
 registry = AssetRegistry()
-image = registry.image("demo_features/data/images/backdrop.jpg")
+image = registry.image("features/data/images/backdrop.jpg")
 
 # In GuiApplication cursor registration, relative paths are also resolved
 # from Path.cwd() when not already absolute.
@@ -306,7 +306,7 @@ Mermaid sequence view:
 
 ```mermaid
 flowchart TD
-    A[build_host_application_config] --> B[bootstrap_host_application]
+    A[build_host_application_config] --> B[bootstrap]
     B --> C[instantiate features and scenes]
     C --> D[setup_routed_runtime and bindings]
     D --> E[GuiEvent normalization and routing]
@@ -329,7 +329,7 @@ Decision guidance:
 ### Application Bootstrap and Host Configuration
 [Back to Table of Contents](#table-of-contents)
 
-This subsystem turns declarative application intent into a running host. The primary public surface is `HostApplicationConfig`, `HostApplicationBindingSpec`, `SceneBundleBindingSpec`, `FeatureWindowBundleBindingSpec`, `ActionBindingSpec`, `PaletteBindingSpec`, `TelemetryConfig`, `bootstrap_host_application()`, and `build_host_application_config()`.
+This subsystem turns declarative application intent into a running host. The primary public surface is `HostApplicationConfig`, `HostApplicationBindingSpec`, `SceneBundleBindingSpec`, `FeatureWindowBundleBindingSpec`, `ActionBindingSpec`, `PaletteBindingSpec`, `TelemetryConfig`, `bootstrap()`, and `build_host_application_config()`.
 
 Why it exists: application authors need one place to declare display size, scene registration, features, runtime scene specs, action catalog, palette behavior, font roles, cursor assets, telemetry, and scene transitions. The bootstrap layer exists to keep that assembly centralized and testable.
 
@@ -337,7 +337,7 @@ Typical flow:
 
 1. Build `HostApplicationBindingSpec`.
 2. Convert it to `HostApplicationConfig` through `build_host_application_config()`.
-3. Pass the config to `bootstrap_host_application()`.
+3. Pass the config to `bootstrap()`.
 4. Let the bootstrap create `GuiApplication`, scenes, features, bindings, and optional facilities.
 
 Direct example adapted from the demo:
@@ -368,10 +368,10 @@ config = build_host_application_config(
         ),
         feature_window_bundle_entries=(
             FeatureWindowBundleBindingSpec(
-                "_systems_feature",
+                "_controls_demo_feature",
                 object,
-                "systems",
-                task_panel_label="Systems",
+                "controls_demo",
+                task_panel_label="Controls Demo",
                 task_panel_slot_index=1,
             ),
         ),
@@ -391,7 +391,7 @@ Expected behavior: scene bundles provide scene metadata and transition policy; f
 
 Caution: `HostApplicationBindingSpec` is the highest-level composition surface. Do not bypass it for normal apps unless you have a concrete extension reason, because the surrounding helpers assume the host config is the canonical source of runtime truth.
 
-Evidence: direct, adapted from `demo_features/demo_config.py`.
+Evidence: direct, adapted from `features/config.py`.
 
 ### Feature Lifecycle and Feature Types
 [Back to Table of Contents](#table-of-contents)
@@ -422,7 +422,7 @@ Common mistakes:
 - publishing services outside the feature runtime scope;
 - confusing presentational windows with logic ownership and causing teardown asymmetry.
 
-Verification touchpoints: `tests/test_demo_feature_abstractions.py`, `tests/test_feature_lifecycle_classes.py`, `demo_features/life/`, `demo_features/mandelbrot/`, and `demo_features/main/` cover the main patterns.
+Verification touchpoints: `tests/test_demo_feature_abstractions.py`, `tests/test_feature_lifecycle_classes.py`, `features/life/`, `features/mandelbrot/`, and `features/main/` cover the main patterns.
 
 ### Events, Actions, Input Mapping, and Routing
 [Back to Table of Contents](#table-of-contents)
@@ -461,7 +461,7 @@ Expected behavior: `setup_scene_command_palette_bindings()` binds the toggle and
 
 Caution: if you collapse these binds into one mental model, you will misread palette behavior. The palette toggle key and the palette action trigger solve different routing problems.
 
-Evidence: direct, adapted from `demo_features/main/main_specs.py`, `gui_do/features/data_driven_runtime.py`, `gui_do/actions/action_manager.py`, and `tests/test_command_palette_grouped_entries.py`.
+Evidence: direct, adapted from `features/main/main_specs.py`, `gui_do/features/data_driven_runtime.py`, `gui_do/actions/action_manager.py`, and `tests/test_command_palette_grouped_entries.py`.
 
 Advanced routing guidance:
 
@@ -504,7 +504,7 @@ Decision guidance:
 - `AppStateStore` for cross-feature state, transactional updates, and selector subscriptions.
 - `CommandHistory` and `UndoContextManager` when state changes need reversible semantics.
 
-Verification touchpoints: `tests/test_app_state_store.py`, `tests/test_collection_view.py`, `tests/test_command_history.py`, `tests/test_command_history_and_object_pool.py`, and `demo_features/systems/systems_state_helpers.py`.
+Verification touchpoints: `tests/test_app_state_store.py`, `tests/test_collection_view.py`, `tests/test_command_history.py`, and `tests/test_command_history_and_object_pool.py`.
 
 ### Controls and Control Composition
 [Back to Table of Contents](#table-of-contents)
@@ -564,7 +564,7 @@ Expected behavior: toggling layout changes scene-level automatic behavior; the e
 
 Caution: `tile_windows()` without `force=True` is a no-op when automatic layout is disabled.
 
-Evidence: direct, from `gui_do/app/gui_application.py`, `gui_do/layout/window_layout_handler.py`, `demo_features/main/main_feature.py`, and `tests/test_gui_application_wheel_pointer_sync.py`.
+Evidence: direct, from `gui_do/app/gui_application.py`, `gui_do/layout/window_layout_handler.py`, `features/main/main_feature.py`, and `tests/test_gui_application_wheel_pointer_sync.py`.
 
 #### Window tiling model
 
@@ -666,7 +666,7 @@ Expected behavior: the palette includes builtin scene/window entries and can mer
 
 Caution: palette entry grouping and window ordering are easy places to create subtle UX drift. If task-panel ordering matters, keep `connect_window_presentation=True` and validate the order with tests.
 
-Evidence: direct, from `demo_features/demo_config.py` and `tests/test_command_palette_grouped_entries.py`.
+Evidence: direct, from `features/config.py` and `tests/test_command_palette_grouped_entries.py`.
 
 ### Scene, Window, and Task-Panel Presentation Models
 [Back to Table of Contents](#table-of-contents)
@@ -697,7 +697,7 @@ from gui_do import TaskPanelWindowToggleGroupSpec
 window_toggle_group = TaskPanelWindowToggleGroupSpec(
     flow_start_slot=2,
     panel_rect_overrides={
-        "systems": (284, 10, 124, 30),
+        "controls_demo": (284, 10, 124, 30),
         "life": (418, 10, 124, 30),
         "mandel": (552, 10, 124, 30),
     },
@@ -708,7 +708,7 @@ Expected behavior: placement is explicit-first. Any managed window with a `panel
 
 Caution: the returned `TaskPanelWindowTogglePlacement.panel_rect` values are panel-relative rects that ignore task-panel auto-hide offsets. Use them for stable identity/geometry reporting inside the panel, not for absolute screen positioning.
 
-Evidence: direct, from `demo_features/main/main_specs.py`, `gui_do/features/data_driven_runtime.py`, and `tests/test_demo_feature_abstractions.py`.
+Evidence: direct, from `features/main/main_specs.py`, `gui_do/features/data_driven_runtime.py`, and `tests/test_demo_feature_abstractions.py`.
 
 Direct geometry reporting example from tests:
 
@@ -746,7 +746,7 @@ Automatic layout and z-order interactions:
 
 This operating contract is important because window z-order and layout are intentionally unified when automatic layout is active. You are not merely changing stacking order; you are potentially asking the handler to recompute the scene's window arrangement.
 
-Verification touchpoints: `docs/public_api_spec.md`, `docs/runtime_operating_contracts.md`, `tests/test_scene_chrome_contracts.py`, `tests/test_window_visibility_transition_and_window_list_routing.py`, `tests/test_gui_application_wheel_pointer_sync.py`, and the `demo_features/main/` scene specs and feature methods.
+Verification touchpoints: `docs/public_api_spec.md`, `docs/runtime_operating_contracts.md`, `tests/test_scene_chrome_contracts.py`, `tests/test_window_visibility_transition_and_window_list_routing.py`, `tests/test_gui_application_wheel_pointer_sync.py`, and the `features/main/` scene specs and feature methods.
 
 ### Scheduling, Timing, Animation, and Transitions
 [Back to Table of Contents](#table-of-contents)
@@ -913,7 +913,7 @@ Expected behavior: the proxy projects a sorted view of the upstream source witho
 
 Caution: when the displayed item count is large, combine source-level projection with virtualization rather than relying on naive full materialization and repaint.
 
-Evidence: inferred from exported APIs and patterns in `demo_features/systems/systems_data_helpers.py`; direct tests cover `CollectionView` rather than every advanced source type.
+Evidence: inferred from exported APIs and patterns in the demo features; direct tests cover `CollectionView` rather than every advanced source type.
 
 ### Graphics and Audio Integration Points
 [Back to Table of Contents](#table-of-contents)
@@ -932,7 +932,7 @@ assets = AssetRegistry()
 sounds = SoundBankRegistry()
 bus = SoundEventBus()
 
-click = SoundCue(name="click", path="demo_features/data/audio/click.wav")
+click = SoundCue(name="click", path="features/data/audio/click.wav")
 sounds.register(click)
 bus.emit("ui.click", cue_name="click")
 ```
@@ -967,7 +967,7 @@ inspector = PropertyInspectorModel()
 
 Expected behavior: decorated properties can be discovered and surfaced through the property-inspection workflow.
 
-Caution: `UiEngine` is exported but belongs in the infrastructure/internal caution bucket. It is not the recommended entry point for normal application code; use `bootstrap_host_application()` and `GuiApplication` instead.
+Caution: `UiEngine` is exported but belongs in the infrastructure/internal caution bucket. It is not the recommended entry point for normal application code; use `bootstrap()` and `GuiApplication` instead.
 
 Evidence: direct on exported introspection types from `gui_do/introspection/property_registry.py` and related modules; example assembly inferred from the inspection workflow surface.
 
@@ -1007,16 +1007,16 @@ Recipe 5: large list/data UI.
 ## End-to-End Reference Application
 [Back to Table of Contents](#table-of-contents)
 
-The repository's end-to-end reference application is the demo launched by `gui_do_demo.py` and configured in `demo_features/demo_config.py`.
+The repository's end-to-end reference application is the demo launched by `gui_do_demo.py` and configured in `features/config.py`.
 
 What it proves:
 
-- bootstrap through `build_host_application_config()` and `bootstrap_host_application()`;
+- bootstrap through `build_host_application_config()` and `bootstrap()`;
 - multi-scene setup with transitions;
 - scene task panel, scene menu strip, command palette, and unified window visibility;
-- feature-window bundle composition for Systems, Life, and Mandelbrot windows;
+- feature-window bundle order for Controls Demo, Life, and Mandelbrot windows;
 - showcase scene for control inventory and layout patterns;
-- systems scene for advanced subsystem demos;
+- Controls Demo window placeholder for future controls;
 - scene-scoped keyboard shortcuts including F1, F5, and F9 behavior in the main scene.
 
 Validation checklist for the reference app:
@@ -1028,9 +1028,11 @@ Validation checklist for the reference app:
 5. Toggle several windows from the task panel in sequence and confirm every reopened window returns to its solved slot.
 6. Press `F1` to raise or lower task-panel focus.
 7. Switch scenes and confirm transitions, scene-specific facilities, and bounded-area behavior remain stable.
-8. Open systems demos that exercise state, validation, scheduling, and graphics subsystems.
+8. Open the Controls Demo window placeholder and confirm the task-bar slot and window footprint.
 
-The main demo scene is the best operational reference for scene/window/task-panel behavior. The systems scene is the best reference for advanced subsystem APIs. The showcase scene is the best control composition catalog.
+
+
+The main demo scene is the best operational reference for scene/window/task-panel behavior. The showcase scene is the best control composition catalog; the Controls Demo window is reserved for future control examples.
 
 ## Testing, Diagnostics, and Reliability
 [Back to Table of Contents](#table-of-contents)
@@ -1152,7 +1154,7 @@ Inferred example: an example synthesized from the current public API and nearby 
 ```mermaid
 flowchart TD
     A[HostApplicationBindingSpec] --> B[HostApplicationConfig]
-    B --> C[bootstrap_host_application]
+    B --> C[bootstrap]
     C --> D[GuiApplication and scenes]
     D --> E[Feature instantiation and registration]
     E --> F[setup_routed_runtime]
@@ -1199,7 +1201,7 @@ This appendix is driven by the current `gui_do.__all__` surface and groups symbo
 
 Tier 1: Primary entry points and data-driven APIs
 
-`Feature`, `DirectFeature`, `LogicFeature`, `RoutedFeature`, `FeatureMessage`, `FeatureManager`, `ScenePresentationModel`, `SceneSetupSpec`, `setup_standard_font_roles`, `FeatureSpec`, `WindowSpec`, `WindowEffectsSpec`, `RuntimeSceneSpec`, `ActionSpec`, `StaticAccessibilitySpec`, `CursorSpec`, `SceneRootSpec`, `AnchoredWindowSpec`, `LogicBindingSpec`, `TaskPanelButtonSpec`, `TaskPanelWindowToggleGroupSpec`, `TaskPanelWindowTogglePlacement`, `PaletteInputBindSpec`, `SceneCommandPaletteSpec`, `ActionHotkeySpec`, `ControlKeyBindingSpec`, `SceneTaskPanelSpec`, `TaskPanelSlotLayoutSpec`, `TaskPanelSceneNavButtonSpec`, `EventSubscriptionSpec`, `ServiceBindingSpec`, `ServiceConsumerSpec`, `StoreSubscriptionSpec`, `StoreSelectorSpec`, `ObservableEffectSpec`, `SignalEffectSpec`, `FailurePolicySpec`, `FeatureOperationSpec`, `ShortcutOverlaySpec`, `TaskPanelFocusToggleSpec`, `GlobalPointerActionSpec`, `FeatureDependencySpec`, `ExecutionContextSpec`, `WorkloadBudgetClassSpec`, `WorkloadBudgetSpec`, `CheckpointDomainSpec`, `CheckpointSpec`, `SagaStepSpec`, `SagaSpec`, `ReactiveSourceSpec`, `ReactiveNodeSpec`, `ReactiveGraphSpec`, `MigrationStepSpec`, `MigrationTargetSpec`, `ContractMigrationSpec`, `RuntimePolicySpec`, `EffectBindingSpec`, `EventPipelineStageSpec`, `EventPipelineSpec`, `DurableOperationBindingSpec`, `DurableOperationQueueSpec`, `DurableQueueRecord`, `CapabilityProviderSpec`, `CapabilityRequirementSpec`, `ProjectionNodeSpec`, `ProjectionSpec`, `PolicyDecision`, `WorkflowStepSpec`, `WorkflowSpec`, `RecomputeNodeSpec`, `QoSPolicySpec`, `HealthProbeSpec`, `ReplaySpec`, `ReplacePolicySpec`, `WorkflowCoordinator`, `RuntimePolicyEngine`, `EffectLifetimeOrchestrator`, `EventPipelineRuntime`, `DurableOperationQueueRuntime`, `CapabilityContractRuntime`, `ProjectionRuntime`, `RecomputeOrchestrator`, `QoSPolicyRuntime`, `FeatureHealthRuntime`, `RuntimeReplayHarness`, `FeatureHotSwapManager`, `ExecutionContextRuntime`, `WorkloadBudgetBrokerRuntime`, `CheckpointRecoveryRuntime`, `SagaCompensationRuntime`, `ReactiveDependencyGraphRuntime`, `ContractMigrationRuntime`, `RoutedRuntimeSpec`, `RoutedFeatureLifecycleSpec`, `FeatureWindowBundleBindingSpec`, `WindowToggleBindingSpec`, `SceneSetupBindingSpec`, `RuntimeSceneBindingSpec`, `SceneRootBindingSpec`, `CursorBindingSpec`, `FontRoleBindingSpec`, `ActionBindingSpec`, `PaletteBindingSpec`, `SceneBundleBindingSpec`, `HostApplicationBindingSpec`, `TabbedPresenterSpec`, `AccessibilitySequenceSpec`, `TabBuilderSpec`, `NotificationSpec`, `HostApplicationConfig`, `TelemetryConfig`, `bootstrap_host_application`, `build_notification_center`, `make_window_toggle_spec`, `make_scene_nav_action`, `make_exit_action`, `make_palette_toggle_action`, `make_static_accessibility_spec`, `build_feature_specs`, `build_feature_window_bundle_specs`, `build_window_toggle_specs`, `build_scene_setup_specs`, `build_runtime_scene_specs`, `build_scene_root_specs`, `build_cursor_specs`, `build_font_role_specs`, `build_scene_nav_actions`, `build_action_specs`, `build_scene_bundle_specs`, `build_static_accessibility_specs`, `build_host_application_config`
+`Feature`, `DirectFeature`, `LogicFeature`, `RoutedFeature`, `FeatureMessage`, `FeatureManager`, `ScenePresentationModel`, `SceneSetupSpec`, `setup_standard_font_roles`, `FeatureSpec`, `WindowSpec`, `WindowEffectsSpec`, `RuntimeSceneSpec`, `ActionSpec`, `StaticAccessibilitySpec`, `CursorSpec`, `SceneRootSpec`, `AnchoredWindowSpec`, `LogicBindingSpec`, `TaskPanelButtonSpec`, `TaskPanelWindowToggleGroupSpec`, `TaskPanelWindowTogglePlacement`, `PaletteInputBindSpec`, `SceneCommandPaletteSpec`, `ActionHotkeySpec`, `ControlKeyBindingSpec`, `SceneTaskPanelSpec`, `TaskPanelSlotLayoutSpec`, `TaskPanelSceneNavButtonSpec`, `EventSubscriptionSpec`, `ServiceBindingSpec`, `ServiceConsumerSpec`, `StoreSubscriptionSpec`, `StoreSelectorSpec`, `ObservableEffectSpec`, `SignalEffectSpec`, `FailurePolicySpec`, `FeatureOperationSpec`, `ShortcutOverlaySpec`, `TaskPanelFocusToggleSpec`, `GlobalPointerActionSpec`, `FeatureDependencySpec`, `ExecutionContextSpec`, `WorkloadBudgetClassSpec`, `WorkloadBudgetSpec`, `CheckpointDomainSpec`, `CheckpointSpec`, `SagaStepSpec`, `SagaSpec`, `ReactiveSourceSpec`, `ReactiveNodeSpec`, `ReactiveGraphSpec`, `MigrationStepSpec`, `MigrationTargetSpec`, `ContractMigrationSpec`, `RuntimePolicySpec`, `EffectBindingSpec`, `EventPipelineStageSpec`, `EventPipelineSpec`, `DurableOperationBindingSpec`, `DurableOperationQueueSpec`, `DurableQueueRecord`, `CapabilityProviderSpec`, `CapabilityRequirementSpec`, `ProjectionNodeSpec`, `ProjectionSpec`, `PolicyDecision`, `WorkflowStepSpec`, `WorkflowSpec`, `RecomputeNodeSpec`, `QoSPolicySpec`, `HealthProbeSpec`, `ReplaySpec`, `ReplacePolicySpec`, `WorkflowCoordinator`, `RuntimePolicyEngine`, `EffectLifetimeOrchestrator`, `EventPipelineRuntime`, `DurableOperationQueueRuntime`, `CapabilityContractRuntime`, `ProjectionRuntime`, `RecomputeOrchestrator`, `QoSPolicyRuntime`, `FeatureHealthRuntime`, `RuntimeReplayHarness`, `FeatureHotSwapManager`, `ExecutionContextRuntime`, `WorkloadBudgetBrokerRuntime`, `CheckpointRecoveryRuntime`, `SagaCompensationRuntime`, `ReactiveDependencyGraphRuntime`, `ContractMigrationRuntime`, `RoutedRuntimeSpec`, `RoutedFeatureLifecycleSpec`, `FeatureWindowBundleBindingSpec`, `WindowToggleBindingSpec`, `SceneSetupBindingSpec`, `RuntimeSceneBindingSpec`, `SceneRootBindingSpec`, `CursorBindingSpec`, `FontRoleBindingSpec`, `ActionBindingSpec`, `PaletteBindingSpec`, `SceneBundleBindingSpec`, `HostApplicationBindingSpec`, `TabbedPresenterSpec`, `AccessibilitySequenceSpec`, `TabBuilderSpec`, `NotificationSpec`, `HostApplicationConfig`, `TelemetryConfig`, `bootstrap`, `build_notification_center`, `make_window_toggle_spec`, `make_scene_nav_action`, `make_exit_action`, `make_palette_toggle_action`, `make_static_accessibility_spec`, `build_feature_specs`, `build_feature_window_bundle_specs`, `build_window_toggle_specs`, `build_scene_setup_specs`, `build_runtime_scene_specs`, `build_scene_root_specs`, `build_cursor_specs`, `build_font_role_specs`, `build_scene_nav_actions`, `build_action_specs`, `build_scene_bundle_specs`, `build_static_accessibility_specs`, `build_host_application_config`
 
 Tier 2: Core application
 
@@ -1339,7 +1341,7 @@ Tier 32: Portable snapshot and migration layer
 ### Appendix D.2: Public API Selection Heuristics
 [Back to Table of Contents](#table-of-contents)
 
-Choose `bootstrap_host_application()` over direct `GuiApplication` assembly for new applications unless you are extending framework internals.
+Choose `bootstrap()` over direct `GuiApplication` assembly for new applications unless you are extending framework internals.
 
 Choose `SceneCommandPaletteSpec`, `SceneTaskPanelSpec`, and menu-strip specs over ad hoc command-surface creation when the surface is scene chrome.
 
@@ -1357,7 +1359,7 @@ Choose `UiEngine` only when working on framework internals.
 Template 1: minimal single-scene host
 
 ```python
-from gui_do import HostApplicationBindingSpec, SceneBundleBindingSpec, build_host_application_config, bootstrap_host_application
+from gui_do import HostApplicationBindingSpec, SceneBundleBindingSpec, build_host_application_config, bootstrap
 
 
 config = build_host_application_config(
@@ -1372,7 +1374,7 @@ config = build_host_application_config(
 
 class Host:
     def __init__(self) -> None:
-        bootstrap_host_application(self, config)
+        bootstrap(self, config)
 ```
 
 Template 2: multi-scene host with scene chrome
@@ -1436,7 +1438,7 @@ This appendix lists the major discovered spec families and their key fields/opti
 
 | Spec name | Field or option | Purpose | Default or notable behavior | Cross-reference chapter | Validation notes |
 | --- | --- | --- | --- | --- | --- |
-| `HostApplicationBindingSpec` | `display_size`, `window_title`, `initial_scene_name` | Host-level bootstrap declaration | Central input to `build_host_application_config()` | Application Bootstrap and Host Configuration | Direct: `demo_features/demo_config.py` |
+| `HostApplicationBindingSpec` | `display_size`, `window_title`, `initial_scene_name` | Host-level bootstrap declaration | Central input to `build_host_application_config()` | Application Bootstrap and Host Configuration | Direct: `features/config.py` |
 | `HostApplicationBindingSpec` | `scene_bundle_entries`, `feature_entries`, `feature_window_bundle_entries` | Scene and feature registration | Explicit, no package scanning | Application Bootstrap and Host Configuration | Direct: `docs/demo_feature_layout.md` and demo config |
 | `HostApplicationBindingSpec` | `action_entries`, `palette_spec`, `cursor_entries`, `font_role_entries`, `telemetry` | Bind command surfaces, assets, and diagnostics | Optional families; only applied when declared | Application Bootstrap and Host Configuration | Direct: demo config |
 | `SceneBundleBindingSpec` | `scene_name`, `pretty_name`, `transition_style`, `prewarm` | Scene bundle metadata | May emit related nav/root specs in richer setups | Application Bootstrap and Host Configuration | Direct: demo config |

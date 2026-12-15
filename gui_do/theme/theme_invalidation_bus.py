@@ -20,7 +20,7 @@ Usage::
 
     from gui_do import ThemeInvalidationBus
 
-    # Created once per application (wired by bootstrap_host_application):
+    # Created once per application (wired by bootstrap):
     bus = ThemeInvalidationBus(
         theme_manager=app.theme,
         dirty_tracker=app.dirty_tracker,

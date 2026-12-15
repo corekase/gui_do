@@ -5,7 +5,7 @@ from gui_do import (
     apply_host_main_accessibility,
     collect_window_toggle_controls,
 )
-from demo_features.demo_config import STATIC_ACCESSIBILITY_SPECS
+from features.config import STATIC_ACCESSIBILITY_SPECS
 
 
 class _StubControl:

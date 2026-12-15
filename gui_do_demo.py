@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-from gui_do import bootstrap_host_application
+from gui_do import bootstrap
 
-from demo_features.demo_config import DEMO_BOOTSTRAP_CONFIG
+from features.config import BOOTSTRAP
 
 
 class GuiDoDemo:
     """Interactive demo app showcasing gui_do controls and scene workflows."""
 
     def __init__(self) -> None:
-        bootstrap_host_application(self, DEMO_BOOTSTRAP_CONFIG)
+        bootstrap(self, BOOTSTRAP)
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run_entrypoint(target_fps=DEMO_BOOTSTRAP_CONFIG.target_fps)
+    GuiDoDemo().app.run_entrypoint(target_fps=BOOTSTRAP.target_fps)

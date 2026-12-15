@@ -388,7 +388,7 @@ class TestRegisterActionHotkeys(unittest.TestCase):
         app_actions.bind_key.assert_not_called()
 
     def test_main_runtime_declares_no_tiling_hotkeys(self):
-        from demo_features.main.main_specs import MAIN_RUNTIME_SPEC
+        from features.main.main_specs import MAIN_RUNTIME_SPEC
 
         names = {
             str(getattr(spec, "action_name", "")) for spec in MAIN_RUNTIME_SPEC.action_hotkeys

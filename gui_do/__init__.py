@@ -22,7 +22,7 @@ _enable_windows_dpi_awareness()
 # TIER 1: PRIMARY ENTRY POINTS & DATA-DRIVEN APIs
 # ============================================================================
 # These are the recommended way to build applications with gui_do.
-# Use bootstrap_host_application with declarative specs for all new apps.
+# Use bootstrap with declarative specs for all new apps.
 
 from .features.feature_lifecycle import (
     Feature,
@@ -138,7 +138,7 @@ from .features.data_driven_runtime import (
     NotificationSpec,
     HostApplicationConfig,
     TelemetryConfig,
-    bootstrap_host_application,
+    bootstrap,
     make_window_toggle_spec,
     make_scene_nav_action,
     make_exit_action,
@@ -484,7 +484,7 @@ from .introspection.property_inspector import PropertyInspectorModel, InspectedP
 # TIER 18: ADVANCED RUNTIME & BOOTSTRAPPING
 # ============================================================================
 # Advanced feature wiring, presentation setup, and internal bootstrap helpers.
-# RECOMMENDATION: Use these only for extending bootstrap_host_application behavior.
+# RECOMMENDATION: Use these only for extending bootstrap behavior.
 
 from .features.feature_lifecycle import (
     FrameTimer,
@@ -839,7 +839,7 @@ __all__ = [
         "NotificationSpec",
     "HostApplicationConfig",
     "TelemetryConfig",
-    "bootstrap_host_application",
+    "bootstrap",
         "build_notification_center",
     "make_window_toggle_spec",
     "make_scene_nav_action",

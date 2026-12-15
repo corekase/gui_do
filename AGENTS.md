@@ -11,7 +11,7 @@ Orientation for coding agents working in this repository. Read this before chang
 | Path | Role |
 | --- | --- |
 | `gui_do/` | Framework runtime (pygame). Tiered subsystem packages; the root `__init__.py` is the public API surface. |
-| `demo_features/` | Demo application — consumer code, outside the package boundary. |
+| `features/` | Demo application — consumer code, outside the package boundary. |
 | `gui_do_demo.py` | Runnable demo entrypoint. |
 | `docs/` | Contract documents; several are machine-validated by tests. |
 | `tests/` | ~180 test modules, ~4.7k tests, `unittest.TestCase` style. |
@@ -20,9 +20,9 @@ Orientation for coding agents working in this repository. Read this before chang
 
 ## Hard boundaries (test-enforced)
 
-1. **Framework never imports the demo.** `gui_do/` must not import `demo_features/` — enforced by `tests/test_boundary_contracts.py`.
+1. **Framework never imports the demo.** `gui_do/` must not import `features/` — enforced by `tests/test_boundary_contracts.py`.
 2. **Public API is root-only named imports.** Consumer code imports from the `gui_do` root (`from gui_do import ...`); no star imports, no reaching into `gui_do.*` internals. Contract: `docs/public_api_spec.md`.
-3. **Demo layout standard.** One folder per feature/scene with a clean `__init__.py` export surface, `*_feature.py` + `*_specs.py` modules, and bootstrap wiring only in `demo_features/demo_config.py`. Contract: `docs/demo_feature_layout.md`.
+3. **Demo layout standard.** One folder per feature/scene with a clean `__init__.py` export surface, `*_feature.py` + `*_specs.py` modules, and bootstrap wiring only in `features/config.py`. Contract: `docs/demo_feature_layout.md`.
 4. **Tier structure.** Subsystem packages are tiered (root → events/data/scheduling → graphics → layout → theme → focus → actions → controls → overlays → app/features → specialized). See `docs/architecture.md` before placing a new module.
 
 ## Contract-first docs

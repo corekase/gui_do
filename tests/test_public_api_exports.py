@@ -14,14 +14,14 @@ class TestPublicAPIExports(unittest.TestCase):
             "RuntimeSceneSpec",
             "ActionSpec",
             "TabLayoutContext",
-            "bootstrap_host_application",
+            "bootstrap",
         ]
         for name in expected:
             self.assertTrue(hasattr(gui_do, name), msg=f"Missing public symbol: {name}")
 
     def test_selected_functional_exports_are_callable(self):
         expected_callables = [
-            "bootstrap_host_application",
+            "bootstrap",
             "build_tab_builder_specs",
             "create_feature_presented_window",
         ]

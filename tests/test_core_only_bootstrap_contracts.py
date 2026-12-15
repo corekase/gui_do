@@ -6,7 +6,7 @@ import gui_do
 class TestCoreOnlyBootstrapContracts(unittest.TestCase):
     def test_core_bootstrap_surface_exists_on_gui_root(self):
         expected = [
-            "bootstrap_host_application",
+            "bootstrap",
             "FeatureSpec",
             "WindowSpec",
             "RuntimeSceneSpec",

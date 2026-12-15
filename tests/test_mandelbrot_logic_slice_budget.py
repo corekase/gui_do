@@ -2,8 +2,8 @@ import unittest
 
 from pygame import Rect
 
-from demo_features.mandelbrot.mandelbrot_logic_feature import MandelbrotLogicFeature
-from demo_features.mandelbrot.mandelbrot_specs import MANDEL_TASK_ID_ITERATIVE, MANDEL_TASK_ID_RECURSIVE
+from features.mandelbrot.mandelbrot_logic_feature import MandelbrotLogicFeature
+from features.mandelbrot.mandelbrot_specs import MANDEL_TASK_ID_ITERATIVE, MANDEL_TASK_ID_RECURSIVE
 
 
 class _StubScheduler:

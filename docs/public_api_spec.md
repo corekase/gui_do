@@ -15,7 +15,7 @@ Exports are organized in tiers in `gui_do/__init__.py` from high-level bootstrap
 
 Recommended for new applications:
 
-- `bootstrap_host_application`
+- `bootstrap`
 - `HostApplicationConfig`
 - Data-driven specs such as `FeatureSpec`, `WindowSpec`, `RuntimeSceneSpec`, `ActionSpec`, `TabBuilderSpec`
 - Feature lifecycle abstractions: `Feature`, `DirectFeature`, `LogicFeature`, `RoutedFeature`, `FeatureManager`
