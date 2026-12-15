@@ -8,13 +8,13 @@ Layout model
   does not.
 * **Focus zoom.** The currently focused window is the *main* window: it keeps
   its natural (100%) size. Every other window is packed at a smaller scale --
-  the largest scale that still fits, comparing a row packing with a
-  main-window-plus-stacked-column packing and taking whichever leaves the peers
-  larger (ties keep the row layout). When the set already fits at natural sizes
-  nothing shrinks. If peers would have to drop below ``min_zoom`` the solver
-  falls back to the uniform fit / workspace model below. Edge drops first retry
-  at ``drop_min_zoom`` before any automatic drain, because a forced top/bottom
-  row is more constrained than a normal raise.
+  the largest scale that still fits. Rows/shelves are preferred whenever they
+  can fit; a main-window-plus-stacked-column arrangement is only a fallback for
+  sets whose rows would force peers below ``min_zoom``. When the set already
+  fits at natural sizes nothing shrinks. If peers would have to drop below
+  ``min_zoom`` the solver falls back to the uniform fit / workspace model below.
+  Edge drops first retry at ``drop_min_zoom`` before any automatic drain,
+  because a forced top/bottom row is more constrained than a normal raise.
 * **Zoom to fit (fallback).** When a focused solution cannot fit, windows keep
   their *natural* sizes for packing and the whole grid is uniformly scaled by
   one factor (``last_zoom``). The scale is applied through the graphics

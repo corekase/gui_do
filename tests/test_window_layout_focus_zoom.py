@@ -142,6 +142,18 @@ class TestFocusedWindowLayout(unittest.TestCase):
             "a plain re-tile must reproduce the focused layout",
         )
 
+    def test_rows_are_preferred_when_both_arrangements_fit(self):
+        app, windows = _build("systems", "life", "mandel", "nonmenu")
+        life = windows["life"]
+        app.raise_window(life)
+        app.tweens.update(1.0)
+
+        peers = [window for window in windows.values() if window is not life]
+        self.assertTrue(
+            any(peer.display_rect.left < life.display_rect.left for peer in peers),
+            "row packing should place a peer on the main window's row, not all in a right column",
+        )
+
     def test_wide_focused_window_keeps_full_width_with_peers_in_a_column(self):
         app, windows = _build("systems", "life", "mandel", "nonmenu")
         systems = windows["systems"]

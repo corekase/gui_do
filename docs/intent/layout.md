@@ -90,9 +90,9 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
 - **LAY-016**: `LayoutAnimator` SHALL animate layout transitions via `TweenManager`.
 - **LAY-017**: `AnchorLayout` SHALL be an anchor-only placement helper used by
   application/runtime window placement.
-- **LAY-018**: A focused window-layout solve SHALL compare a shelf arrangement with a
-  main-window-plus-stacked-column arrangement and SHALL select the candidate that lets
-  the peers stay larger; ties SHALL prefer the shelf arrangement.
+- **LAY-018**: A focused window-layout solve SHALL prefer the shelf/row arrangement
+  whenever it fits its peers at or above `min_zoom`; the main-window-plus-stacked-column
+  arrangement SHALL be used only as a fallback when rows cannot fit.
 - **LAY-019**: A focused window-layout solve SHALL place the focused window at 100% of
   its natural size and SHALL reject candidates whose peers would fall below
   `min_zoom`.

@@ -620,14 +620,10 @@ def solve_focus(
 ) -> Layout | None:
     """Pack with the focused window at 100% and its peers scaled to fit.
 
-    Two arrangements are solved and the one that lets the peers stay largest
-    wins (ties prefer the shelf layout, so a set that already fits is unchanged):
-
-    * **shelves** -- the existing row packing, with only the peers scaled
-      (bisection, because scaling changes where rows wrap);
-    * **column** -- the main window beside a vertically stacked peer column,
-      which keeps a wide main window at its full width instead of forcing a
-      second, height-hungry row.
+    Rows are preferred whenever they fit at or above ``min_zoom``. The
+    main-plus-column arrangement is only a fallback for sets whose rows would
+    force peers below that floor (it keeps a wide main window beside a stacked
+    peer column).
 
     Returns ``None`` when neither arrangement can keep the focused window whole
     with peers at or above ``min_zoom``; the caller then falls back to the
@@ -642,24 +638,19 @@ def solve_focus(
         for window in order
     }
 
-    candidates: list[Layout] = []
     shelves = _solve_focus_shelves(
         order, natural, work, gap, focused_window, force_row_before, min_zoom, scale_iterations
     )
     if shelves is not None:
-        candidates.append(shelves)
+        # Rows are the preferred focused arrangement whenever they can fit.
+        # The main-plus-column candidate exists only as a fallback for sets that
+        # cannot be packed into rows at or above ``min_zoom``.
+        return shelves
     if allow_column:
         column = _solve_focus_column(order, natural, work, gap, focused_window, min_zoom)
         if column is not None:
-            candidates.append(column)
-
-    if not candidates:
-        return None
-    best = candidates[0]
-    for candidate in candidates[1:]:
-        if float(candidate.zoom) > float(best.zoom) + 1e-9:
-            best = candidate
-    return best
+            return column
+    return None
 
 
 

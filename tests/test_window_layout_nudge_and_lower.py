@@ -118,13 +118,13 @@ class TestNudgeIsNoOp(unittest.TestCase):
             for w in windows.values()
             if w.visible and tiling.workspace_of(w) == tiling.workspace_of(life)
         ]
-        # The dropped window becomes the focused main window: it takes the
-        # primary (left) slot while the other windows stack beside it.
+        # Row-first focus packing puts the dropped main window in the upper
+        # row; the peers flow into the row below it.
         self.assertIs(tiling.focused_window, life)
         self.assertEqual(
-            life.rect.left,
-            min(w.rect.left for w in visible),
-            "the dropped window is the leftmost main window",
+            life.rect.top,
+            min(w.rect.top for w in visible),
+            "the dropped window is the main window in the upper row",
         )
 
 
