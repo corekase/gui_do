@@ -181,6 +181,10 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
 - **LAY-049**: A drag gesture SHALL resolve drop insertion against the committed
   drag-session rects, so preview reflow cannot reorder unaffected windows; their spatial
   reading order SHALL be preserved for the whole gesture.
+- **LAY-054**: When a solve contains more than one window and no explicit row break,
+  it SHALL use the smallest row count at or above the greedy split (and at least two for
+  multiple windows) that can keep row window counts within one of each other, provided
+  the balanced rows still fit the work area; otherwise the greedy split SHALL be kept.
 
 ## 6. Relationships
 

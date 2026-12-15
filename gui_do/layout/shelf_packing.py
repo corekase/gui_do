@@ -14,7 +14,11 @@ Two-Dimensional Packing") is:
 * each shelf is centered horizontally and takes the height of its tallest
   member;
 * a window wraps to a new shelf when it would exceed the work width, and opens
-  a new page when the shelf it would start cannot fit the work height.
+  a new page when the shelf it would start cannot fit the work height;
+* after greedy packing, rows with no explicit break are rebalanced. A set of
+  multiple windows uses the smallest row count at or above that greedy count
+  (and at least two) that keeps row counts within one of each other, when the
+  balanced split still fits.
 
 Packing consumes sizes only, so a solve is position independent: repeating it
 with the same order, sizes and work area reproduces the same layout.
@@ -99,17 +103,71 @@ def page_height(page: Page, rects: dict[object, Rect], work: Rect, gap: int) -> 
     return total + gap * (len(page) - 1)
 
 
+def balance_rows(
+    page: Page,
+    rects: dict[object, Rect],
+    work: Rect,
+    gap: int,
+    *,
+    target_rows: int | None = None,
+) -> Page:
+    """Redistribute a page's windows into rows with near-equal counts.
+
+    The greedy shelf pack decides how many rows are needed from widths. This
+    pass keeps the window order but may use more rows (up to ``target_rows``)
+    so counts differ by at most one, provided the balanced rows still fit the
+    work area. Otherwise the greedy rows are returned unchanged.
+    """
+    if not page:
+        return page
+    total = sum(len(row) for row in page)
+    if total < 1:
+        return page
+    flat = [window for row in page for window in row]
+    if any(max(1, int(rects[window].width)) > int(work.width) for window in flat):
+        return page
+
+    desired_rows = len(page)
+    if target_rows is not None:
+        desired_rows = max(len(page), min(int(target_rows), total))
+    for row_count in range(desired_rows, len(page) - 1, -1):
+        base, remainder = divmod(total, row_count)
+        target_counts = [
+            base + (1 if index < remainder else 0) for index in range(row_count)
+        ]
+        balanced: Page = []
+        index = 0
+        valid = True
+        for count in target_counts:
+            row = flat[index : index + count]
+            index += count
+            if not row or row_width(row, rects, gap) > int(work.width):
+                valid = False
+                break
+            balanced.append(row)
+        if not valid:
+            continue
+        if grid_height(balanced, rects, gap) > int(work.height):
+            continue
+        return balanced
+    return page
+
+
 def pack_pages(
     order: list[object],
     rects: dict[object, Rect],
     work: Rect,
     gap: int,
     force_row_before: set[object] | None = None,
+    *,
+    balance_counts: bool = True,
 ) -> tuple[list[Page], set[object]]:
     """Pack windows into pages of shelves (level-oriented, order preserving).
 
     Returns the pages and the set of windows too wide for the work area; each of
     those sits alone on its own shelf and is later clamped by the caller.
+    Rows are rebalanced by count only when no explicit row break was requested
+    and ``balance_counts`` is true.
     """
     break_before = set(force_row_before or ())
     pages: list[Page] = []
@@ -153,6 +211,20 @@ def pack_pages(
             close_shelf()
 
     close_page()
+    if balance_counts and not break_before:
+        pages = [
+            balance_rows(
+                page,
+                rects,
+                work,
+                gap,
+                target_rows=max(
+                    len(page),
+                    2 if sum(len(row) for row in page) >= 2 else 1,
+                ),
+            )
+            for page in pages
+        ]
     return pages, too_wide
 
 
@@ -334,6 +406,7 @@ def solve(
     workspace_index: int = 0,
     min_zoom: float = 0.5,
     membership: dict[object, int] | None = None,
+    balance_counts: bool = True,
 ) -> Layout:
     """Pack and position ``order`` -- the only entry point to the solver.
 
@@ -341,7 +414,14 @@ def solve(
     single grid would have to zoom below ``min_zoom``; the selected workspace is
     then placed and, if it still does not fit, uniformly scaled (never up).
     """
-    pages, too_wide = pack_pages(order, rects, work, gap, force_row_before)
+    pages, too_wide = pack_pages(
+        order,
+        rects,
+        work,
+        gap,
+        force_row_before,
+        balance_counts=balance_counts,
+    )
     rows = pages[0] if pages else []
     workspaces = group_rows_by_membership(
         rows, membership, workspace_index, rects, work, gap, min_zoom
@@ -457,6 +537,7 @@ def _solve_focus_shelves(
     force_row_before: set[object] | None,
     min_zoom: float,
     scale_iterations: int,
+    balance_counts: bool = True,
 ) -> Layout | None:
     """Focused candidate A: peers packed in shelves (rows) around the main window."""
 
@@ -477,7 +558,14 @@ def _solve_focus_shelves(
 
     def pack(scale: float) -> tuple[dict[object, Rect], list[Shelf], set[object]]:
         sized = scaled_rects(scale)
-        pages, too_wide = pack_pages(order, sized, work, gap, force_row_before)
+        pages, too_wide = pack_pages(
+            order,
+            sized,
+            work,
+            gap,
+            force_row_before,
+            balance_counts=balance_counts,
+        )
         return sized, (pages[0] if pages else []), too_wide
 
     def fits(scale: float) -> bool:
@@ -617,6 +705,7 @@ def solve_focus(
     min_zoom: float = 0.5,
     scale_iterations: int = 16,
     allow_column: bool = True,
+    balance_counts: bool = True,
 ) -> Layout | None:
     """Pack with the focused window at 100% and its peers scaled to fit.
 
@@ -639,7 +728,15 @@ def solve_focus(
     }
 
     shelves = _solve_focus_shelves(
-        order, natural, work, gap, focused_window, force_row_before, min_zoom, scale_iterations
+        order,
+        natural,
+        work,
+        gap,
+        focused_window,
+        force_row_before,
+        min_zoom,
+        scale_iterations,
+        balance_counts=balance_counts,
     )
     if shelves is not None:
         # Rows are the preferred focused arrangement whenever they can fit.

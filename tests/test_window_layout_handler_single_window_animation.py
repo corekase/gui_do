@@ -285,18 +285,29 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
     # ------------------------------------------------------------------
     # Multi-window shelf packing
     # ------------------------------------------------------------------
-    def test_row_is_centered_with_aligned_titlebars_and_no_overlap(self):
+    def test_rows_are_balanced_and_centered_with_aligned_titlebars(self):
         windows = [_WindowNode(0, 0, 400, 300) for _ in range(3)]
         handler, _app, _scene = _make_handler(list(windows))
         handler.arrange_windows(immediate=True)
         self._assert_no_overlaps(windows)
-        tops = {w.rect.top for w in windows}
-        self.assertEqual(len(tops), 1, "row titlebars should align")
-        left = min(w.rect.left for w in windows)
-        right = max(w.rect.right for w in windows)
-        self.assertAlmostEqual((left + right) / 2.0, SCREEN_CENTER[0], delta=1)
-        row_center_y = (min(w.rect.top for w in windows) + max(w.rect.bottom for w in windows)) / 2.0
-        self.assertAlmostEqual(row_center_y, SCREEN_CENTER[1], delta=1)
+        rows: dict[int, list[_WindowNode]] = {}
+        for window in windows:
+            rows.setdefault(window.rect.top, []).append(window)
+        self.assertEqual(
+            [1, 2],
+            sorted(len(row) for row in rows.values()),
+            "three windows should balance into a 2+1 grid",
+        )
+        for top, row in rows.items():
+            self.assertTrue(all(window.rect.top == top for window in row))
+            left = min(window.rect.left for window in row)
+            right = max(window.rect.right for window in row)
+            self.assertAlmostEqual((left + right) / 2.0, SCREEN_CENTER[0], delta=1)
+        grid_center_y = (
+            min(window.rect.top for window in windows)
+            + max(window.rect.bottom for window in windows)
+        ) / 2.0
+        self.assertAlmostEqual(grid_center_y, SCREEN_CENTER[1], delta=1)
 
     def test_windows_wrap_to_new_row_by_width(self):
         # Three 700-wide windows: two fit a row, the third wraps below.
@@ -492,17 +503,21 @@ class TestWindowLayoutHandlerSingleWindowAnimation(unittest.TestCase):
         self.assertTrue(d.visible)
 
     def test_single_established_row_still_packs_cleanly(self):
-        # When everything fits one row, hiding one leaves the rest centered on
-        # the same row (nothing to preserve, clean pack keeps them together).
+        # A reduced set rebalances into the smallest balanced grid rather than
+        # leaving a stale single row.
         a = _WindowNode(0, 0, 300, 200)
         b = _WindowNode(0, 0, 300, 200)
         c = _WindowNode(0, 0, 300, 200)
         handler, _app, _scene = _make_handler([a, b, c])
         handler.arrange_windows(immediate=True, preserve_existing_rows=True)
-        self.assertEqual(len(self._row_tops([a, b, c])), 1)
+        self.assertEqual(
+            [1, 2], sorted(len(row) for row in self._row_tops([a, b, c]).values())
+        )
         c.visible = False
         handler.arrange_windows(force=True, immediate=True, preserve_existing_rows=True)
-        self.assertEqual(len(self._row_tops([a, b])), 1)
+        self.assertEqual(
+            [1, 1], sorted(len(row) for row in self._row_tops([a, b]).values())
+        )
         self._assert_no_overlaps([a, b])
 
     # ------------------------------------------------------------------

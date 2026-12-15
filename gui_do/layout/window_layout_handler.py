@@ -449,6 +449,7 @@ class WindowLayoutHandler:
                 forced,
                 min_zoom=min_zoom,
                 allow_column=False,
+                balance_counts=False,
             )
             is not None
         )
@@ -982,9 +983,18 @@ class WindowLayoutHandler:
         rects: dict[object, Rect],
         work: Rect,
         force_row_before: set[object] | None = None,
+        *,
+        balance_counts: bool = True,
     ) -> tuple[list[Page], set[object]]:
         """Pack into pages of shelves; returns the pages and the too-wide set."""
-        return pack_pages(order, rects, work, int(self.gap), force_row_before)
+        return pack_pages(
+            order,
+            rects,
+            work,
+            int(self.gap),
+            force_row_before,
+            balance_counts=balance_counts,
+        )
 
     def _solve(
         self,
@@ -996,6 +1006,7 @@ class WindowLayoutHandler:
         focused_window: object | None = None,
         allow_focus_column: bool = True,
         min_zoom: float | None = None,
+        balance_counts: bool = True,
     ) -> Layout:
         """Pack and position ``order``; the only entry point to the solver.
 
@@ -1017,6 +1028,7 @@ class WindowLayoutHandler:
                 force_row_before,
                 min_zoom=effective_min_zoom,
                 allow_column=bool(allow_focus_column),
+                balance_counts=balance_counts,
             )
             if focused_layout is not None:
                 return focused_layout
@@ -1029,6 +1041,7 @@ class WindowLayoutHandler:
             workspace_index=int(self.current_workspace),
             min_zoom=effective_min_zoom if self.zoom_to_fit else 1.0,
             membership=self._workspace_membership(order),
+            balance_counts=balance_counts,
         )
 
     # ------------------------------------------------------------------
@@ -1822,11 +1835,13 @@ class WindowLayoutHandler:
             forced,
             allow_focus_column=False,
             min_zoom=drop_min_zoom,
+            balance_counts=False,
         )
         if not self._is_acceptable(layout, window, work):
             clean = self._first_acceptable_clean(
                 windows, window, rects, work, allow_focus_column=False,
                 min_zoom=drop_min_zoom,
+                balance_counts=False,
             )
             if clean is not None:
                 layout = clean
@@ -1835,7 +1850,13 @@ class WindowLayoutHandler:
             # The forced row/edge packing could not keep the main window whole.
             # Prefer the standard focused solution (which may use the column)
             # over dropping to a uniform shrink or pagination.
-            standard = self._solve(windows, rects, work, min_zoom=drop_min_zoom)
+            standard = self._solve(
+                windows,
+                rects,
+                work,
+                min_zoom=drop_min_zoom,
+                balance_counts=False,
+            )
             if self._is_focus_layout(standard, window) and self._is_acceptable(
                 standard, window, work
             ):
@@ -1944,6 +1965,7 @@ class WindowLayoutHandler:
         *,
         allow_focus_column: bool = True,
         min_zoom: float | None = None,
+        balance_counts: bool = True,
     ) -> Layout | None:
         """First canonical packing that accepts the dragged window, if any."""
         for order in self._clean_candidate_orders(windows, dragged):
@@ -1953,6 +1975,7 @@ class WindowLayoutHandler:
                 work,
                 allow_focus_column=allow_focus_column,
                 min_zoom=min_zoom,
+                balance_counts=balance_counts,
             )
             if self._is_acceptable(layout, dragged, work):
                 return layout
@@ -2015,7 +2038,12 @@ class WindowLayoutHandler:
 
         rects = {item: self._natural_rect(item) for item in windows}
         layout = self._solve(
-            order, rects, work, forced, allow_focus_column=False
+            order,
+            rects,
+            work,
+            forced,
+            allow_focus_column=False,
+            balance_counts=False,
         )
         self._apply_placements(
             layout.placements,
