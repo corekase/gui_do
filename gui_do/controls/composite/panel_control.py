@@ -1065,9 +1065,10 @@ class PanelControl(UiNode):
                         event.prevent_default()
                         event.stop_propagation()
                         return True
-                    # No control consumed the press: the window consumes it, but it
-                    # no longer focuses or grows on a single click. Only an explicit
-                    # double-click performs the top-snap focus action.
+                    # No control consumed the press: the window consumes it and
+                    # gains focus, but does not grow on a single click. Only an
+                    # explicit double-click performs the top-snap focus action.
+                    self._set_active_window(clicked_window)
                     self._swallowed_click_button = 1
                     event.prevent_default()
                     event.stop_propagation()

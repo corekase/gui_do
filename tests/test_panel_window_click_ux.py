@@ -190,6 +190,7 @@ class TestWindowClickNavigation(unittest.TestCase):
 
         app.tweens.update(1.0)
         self.assertLess(life.zoom, 1.0, "single click must not scale the window up")
+        self.assertTrue(life.active, "any left-click on the window focuses it")
 
     def test_press_on_scaled_window_control_operates_without_growing(self):
         app, panel, windows = _build()
@@ -348,6 +349,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         app.tweens.update(1.0)
         self.assertLess(life.zoom, 1.0)
         self.assertIs(app.window_tiling.focused_window, original_focus)
+        self.assertTrue(life.active, "the swallowed press still focuses the window")
         panel.on_event_capture(_mouse_down(life.display_rect.center), app)
         app.tweens.update(1.0)
         self.assertEqual(probe.presses, 1)

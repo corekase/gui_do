@@ -184,11 +184,12 @@ important thing this subsystem pins down.
 - **CTL-166**: `PanelControl` SHALL route a left press on a scaled-down window to the window
   content controls first; when a control consumes it, the control operates, the window
   becomes active, and the window SHALL NOT grow; when no control consumes it, the window
-  SHALL consume the press without focusing or growing (a deliberate double-click performs
-  the top-snap action instead). A titlebar press SHALL fall through to the chrome drag path
-  so a scaled window remains draggable for reordering; a titlebar press SHALL focus/activate
-  the window immediately, but SHALL only raise and reorder once pointer movement passes the
-  drag threshold, so a titlebar click leaves the layout and z-order unchanged.
+  SHALL consume the press and become active without growing (a deliberate double-click
+  performs the top-snap action instead). A titlebar press SHALL fall through to the chrome
+  drag path so a scaled window remains draggable for reordering; a titlebar press SHALL
+  focus/activate the window immediately, but SHALL only raise and reorder once pointer
+  movement passes the drag threshold, so a titlebar click leaves the layout and z-order
+  unchanged.
 - **CTL-167**: `PanelControl` SHALL recognize a double left click on the same scaled-down
   window within `SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S` (0.4 s) and
   `SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX` (8 px); a first control-consuming click SHALL be
