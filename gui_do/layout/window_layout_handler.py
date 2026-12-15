@@ -432,12 +432,19 @@ class WindowLayoutHandler:
         z_rank: dict[object, int] | None,
         *,
         min_zoom: float,
+        pin_first_row: bool = False,
     ) -> bool:
         """True when the forced edge-drop arrangement fits at ``min_zoom``."""
         rects = self._drop_rects(windows, window)
         others = [other for other in windows if other is not window]
         order, forced = self._insertion_plan_for_drop(
-            window, point, others, rects, z_rank, work=work
+            window,
+            point,
+            others,
+            rects,
+            z_rank,
+            work=work,
+            pin_first_row=pin_first_row,
         )
         return (
             solve_focus(
@@ -463,6 +470,7 @@ class WindowLayoutHandler:
         z_rank: dict[object, int] | None,
         *,
         min_zoom: float | None = None,
+        pin_first_row: bool = False,
     ) -> list[object]:
         """Drain for an explicit drop using the drop's own forced-row layout.
 
@@ -487,7 +495,13 @@ class WindowLayoutHandler:
 
         def drop_fits() -> bool:
             return self._drop_layout_fits(
-                window, windows, point, work, z_rank, min_zoom=fit_zoom
+                window,
+                windows,
+                point,
+                work,
+                z_rank,
+                min_zoom=fit_zoom,
+                pin_first_row=pin_first_row,
             )
 
         candidates = self._drain_candidates(windows, window)
@@ -1553,6 +1567,7 @@ class WindowLayoutHandler:
         z_rank: dict[object, int] | None = None,
         *,
         work: Rect | None = None,
+        pin_first_row: bool = False,
     ) -> tuple[list[object], set[object]]:
         """Build a packing plan that inserts ``moving_window`` at the drop slot.
 
@@ -1581,6 +1596,18 @@ class WindowLayoutHandler:
             return [moving_window], set()
 
         reading_order = [w for row in rows for w in row]
+
+        if pin_first_row:
+            # Explicit top action: the moving window starts the first row alone
+            # (when a solution exists) and the next window is forced to break
+            # after it, so the remaining windows keep their relative order.
+            order = [moving_window] + [
+                window for window in other_windows if window is not moving_window
+            ]
+            force: set[object] = {moving_window}
+            if len(order) > 1:
+                force.add(order[1])
+            return order, force
 
         # Per-row geometry plus the reading-order index where the row begins.
         bands: list[RowBand] = []
@@ -1751,6 +1778,7 @@ class WindowLayoutHandler:
         force: bool = False,
         demoted_windows: Iterable[object] | None = None,
         promoted_windows: Iterable[object] | None = None,
+        pin_first_row: bool = False,
     ) -> None:
         snapshot = self._scene_snapshot()
         windows = self._ordered_windows(bool(include_hidden), snapshot)
@@ -1781,8 +1809,14 @@ class WindowLayoutHandler:
 
         # A drop on the window's own slot is a no-op: restore the committed
         # layout captured at drag start instead of re-inserting the window into
-        # a peer row (a tiny drag must not re-tile the scene).
-        if self._drag_session_rects is not None and self._drop_on_own_slot(window, drop_point):
+        # a peer row (a tiny drag must not re-tile the scene). Explicit top
+        # actions bypass this so a scaled window already at the top-centre still
+        # gets promoted and re-solved.
+        if (
+            not pin_first_row
+            and self._drag_session_rects is not None
+            and self._drop_on_own_slot(window, drop_point)
+        ):
             self._restore_drag_session(window, snapshot, immediate, demote=demoted, promote=promoted)
             return
 
@@ -1800,11 +1834,13 @@ class WindowLayoutHandler:
             if not self._drop_layout_fits(
                 window, windows, point, work, snapshot.z_rank,
                 min_zoom=float(self.min_zoom),
+                pin_first_row=pin_first_row,
             ):
                 floor = self._drop_zoom_floor()
                 if self._drop_layout_fits(
                     window, windows, point, work, snapshot.z_rank,
                     min_zoom=floor,
+                    pin_first_row=pin_first_row,
                 ):
                     drop_min_zoom = floor
                 else:
@@ -1812,6 +1848,7 @@ class WindowLayoutHandler:
                     drained = self._drain_for_drop(
                         window, windows, point, work, snapshot.z_rank,
                         min_zoom=floor,
+                        pin_first_row=pin_first_row,
                     )
         if drained:
             removed = set(drained)
@@ -1823,7 +1860,13 @@ class WindowLayoutHandler:
             others = [other for other in windows if other is not window]
 
         order, forced = self._insertion_plan_for_drop(
-            window, point, others, rects, snapshot.z_rank, work=work
+            window,
+            point,
+            others,
+            rects,
+            snapshot.z_rank,
+            work=work,
+            pin_first_row=pin_first_row,
         )
         # A pinned (lowered) window owns page 0. A drop that starts a new row
         # after it must start a new page, or it would land on a lower shelf of

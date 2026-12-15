@@ -185,6 +185,10 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
   it SHALL use the smallest row count at or above the greedy split (and at least two for
   multiple windows) that can keep row window counts within one of each other, provided
   the balanced rows still fit the work area; otherwise the greedy split SHALL be kept.
+- **LAY-055**: An explicit top-centre snap SHALL bypass the own-slot no-op and SHALL
+  place the target window alone in the first row whenever a focused solution exists, even
+  when the target is already scaled down in that row; only the target's own row is forced,
+  and the remaining windows keep their relative order.
 
 ## 6. Relationships
 

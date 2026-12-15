@@ -107,6 +107,35 @@ class TestWindowTitlebarMiddleClick(unittest.TestCase):
         self.assertEqual([], calls, "titlebar shortcut no longer requires focus")
         self.assertIs(app.window_tiling.focused_window, other)
 
+    def test_scaled_window_already_at_top_center_still_promotes(self):
+        app, focused, _calls = _build()
+        scaled = next(window for window in app.scene.nodes if window is not focused)
+        scaled.zoom = 0.6
+        work = app.window_tiling._work_area_rect(
+            app.window_tiling._scene_layout_snapshot()
+        )
+        scaled.rect.topleft = (
+            int(work.centerx) - scaled.rect.width // 2,
+            int(work.top),
+        )
+        scaled._window_tiling_target_rect = pygame.Rect(scaled.rect)
+
+        self.assertTrue(app.snap_window_to_top_center(scaled))
+        app.tweens.update(1.0)
+
+        self.assertIs(app.window_tiling.focused_window, scaled)
+        self.assertEqual(scaled.zoom, 1.0)
+        first_row = [
+            window
+            for window in app.scene.nodes
+            if window.visible and window.display_rect.top == scaled.display_rect.top
+        ]
+        self.assertEqual(
+            [scaled],
+            first_row,
+            "an already-top window must still own the first row",
+        )
+
     def test_focused_body_middle_click_still_opens_the_palette(self):
         app, focused, calls = _build()
         display = focused.display_rect

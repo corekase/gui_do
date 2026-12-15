@@ -1393,15 +1393,27 @@ class GuiApplication:
         if not self._window_titlebar_contains_point(target, pos):
             return False
 
+        return self.snap_window_to_top_center(target)
+
+    def snap_window_to_top_center(self, window) -> bool:
+        """Snap one window to the top-centre row as if dragged there and released."""
+        tiling = getattr(self, "window_tiling", None)
+        if tiling is None or not bool(getattr(tiling, "enabled", False)):
+            return False
+        if window is None or not bool(getattr(window, "visible", True)) or not bool(
+            getattr(window, "enabled", True)
+        ):
+            return False
         work = tiling._work_area_rect(tiling._scene_layout_snapshot())
         if work.width <= 0 or work.height <= 0:
             return False
         point = (int(work.centerx), int(work.top) + 1)
-        tiling.arrange_windows_during_drag(target, point)
+        tiling.arrange_windows_during_drag(window, point)
         tiling.arrange_windows_for_drop(
-            target,
+            window,
             point,
-            promoted_windows=(target,),
+            promoted_windows=(window,),
+            pin_first_row=True,
         )
         return True
 

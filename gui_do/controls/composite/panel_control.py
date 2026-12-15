@@ -1014,11 +1014,16 @@ class PanelControl(UiNode):
             ):
                 if self._scaled_click_is_double(clicked_window, raw):
                     # The first click was held (it landed on a control); a
-                    # second click cancels that pending control click and grows.
+                    # second click cancels that pending control click and snaps
+                    # the scaled window to the top-centre row.
                     self._forget_scaled_click_sequence()
                     self._cancel_pending_scaled_click(app)
                     self._swallowed_click_button = 1
-                    self._consume_click_as_focus(clicked_window, app)
+                    snap = getattr(app, "snap_window_to_top_center", None)
+                    if callable(snap) and snap(clicked_window):
+                        self._set_active_window(clicked_window)
+                    else:
+                        self._consume_click_as_focus(clicked_window, app)
                     event.prevent_default()
                     event.stop_propagation()
                     return True

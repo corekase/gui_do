@@ -238,7 +238,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertIs(app.window_tiling.focused_window, original_focus)
         self.assertLess(life.zoom, 1.0)
 
-    def test_double_click_on_scaled_window_grows_and_cancels_control_click(self):
+    def test_double_click_on_scaled_window_snaps_to_top_and_cancels_control_click(self):
         app, panel, windows = _build()
         life = windows["life"]
         clicks: list[str] = []
@@ -267,6 +267,30 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertFalse(button.pressed)
         self.assertIs(app.window_tiling.focused_window, life)
         self.assertEqual(life.zoom, 1.0)
+        first_row = [
+            window
+            for window in windows.values()
+            if window.visible and window.display_rect.top == life.display_rect.top
+        ]
+        self.assertEqual([life], first_row, "the snapped window owns the first row")
+
+        # The double-click must produce the same layout as the titlebar
+        # middle-click snap action.
+        ref_app, _ref_panel, ref_windows = _build()
+        ref_life = ref_windows["life"]
+        ref_point = (ref_life.display_rect.left + 10, ref_life.display_rect.top + 4)
+        self.assertTrue(
+            ref_app.process_event(
+                pygame.event.Event(
+                    pygame.MOUSEBUTTONDOWN, {"pos": ref_point, "button": 2}
+                )
+            )
+        )
+        ref_app.tweens.update(1.0)
+        for control_id, window in windows.items():
+            reference = ref_windows[control_id]
+            self.assertEqual(tuple(window.display_rect), tuple(reference.display_rect), control_id)
+            self.assertAlmostEqual(window.zoom, reference.zoom, places=6)
 
     def test_navigation_focus_clears_hovered_controls(self):
         app, panel, windows = _build()

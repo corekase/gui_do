@@ -248,9 +248,26 @@ class TestRepro(unittest.TestCase):
         self._settle_with_target(d, 0, 900)
         captured = {}
         orig = h._insertion_plan_for_drop
-        def spy(moving, drop_point, others, rects, z_rank=None, *, work=None):
+        def spy(
+            moving,
+            drop_point,
+            others,
+            rects,
+            z_rank=None,
+            *,
+            work=None,
+            pin_first_row=False,
+        ):
             captured["rects"] = dict(rects)
-            return orig(moving, drop_point, others, rects, z_rank, work=work)
+            return orig(
+                moving,
+                drop_point,
+                others,
+                rects,
+                z_rank,
+                work=work,
+                pin_first_row=pin_first_row,
+            )
         h._insertion_plan_for_drop = spy
         e_drop_pos = e.rect.topleft  # live position where e is dropped
         h.arrange_windows_for_drop(e, (450, 150), immediate=True, promoted_windows=(e,))
@@ -277,9 +294,26 @@ class TestRepro(unittest.TestCase):
         self._settle_with_target(b, 320, 0)
         captured = {}
         orig = handler._insertion_plan_for_drop
-        def spy(moving, drop_point, others, rects, z_rank=None, *, work=None):
+        def spy(
+            moving,
+            drop_point,
+            others,
+            rects,
+            z_rank=None,
+            *,
+            work=None,
+            pin_first_row=False,
+        ):
             captured["rects"] = dict(rects)
-            return orig(moving, drop_point, others, rects, z_rank, work=work)
+            return orig(
+                moving,
+                drop_point,
+                others,
+                rects,
+                z_rank,
+                work=work,
+                pin_first_row=pin_first_row,
+            )
         handler._insertion_plan_for_drop = spy
         # Add a window to force a re-seed (set change), then preview again.
         d = _WindowNode(0, 0, 300, 200)
