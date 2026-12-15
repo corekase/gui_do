@@ -9,6 +9,7 @@ from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
 from ..base.abstract_text_input_control import AbstractTextInputControl
+from ...theme.design_metrics import resolve_design_size
 from ...overlays.clipboard import ClipboardManager
 
 if TYPE_CHECKING:
@@ -24,9 +25,13 @@ class TextAreaControl(AbstractTextInputControl):
     _FONT_SCALE: float = 1.0   # 16/16 — body-size multi-line text area
 
     def _resolve_fs(self, theme=None) -> int:
-        """Resolve the effective font size from explicit override or scaled default."""
+        """Resolve the effective font size for the theme in effect.
+
+        An explicit ``font_size`` is a design value and resolves through the
+        graphics factory of the draw; without a theme it stays at design size.
+        """
         if self._font_size is not None:
-            return self._font_size
+            return resolve_design_size(theme, self._font_size)
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.scaled_size(self._FONT_SCALE)
         return max(8, round(16 * float(self._FONT_SCALE)))

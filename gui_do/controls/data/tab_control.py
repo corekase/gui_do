@@ -11,12 +11,17 @@ from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
+from ...theme.design_metrics import measure_text_width, resolve_design_size
+from ...app.view_transform import transform_for
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
 
-_TAB_H = 32       # height of the tab bar strip
+# Design (natural) pixels: the tab strip resolves both through the theme's
+# graphics factory for the draw ratio, so a render-zoomed window shrinks the bar
+# with the rest of its subtree.
+_TAB_H = 32       # height of one tab bar row
 _TAB_PAD_H = 12   # horizontal padding per tab label
 _TEXT_CACHE_LIMIT = 128
 
@@ -92,10 +97,14 @@ class TabControl(UiNode):
                     self._selected_item = item
                     break
 
-        # Track tab button rects for hit testing
+        # Track tab rows so hit-testing and content geometry stay in the same
+        # rect space as the last draw.
         self._tab_rects: list[Rect] = []
-        # Number of tab bar rows (updated during draw/build_tab_rects)
         self._tab_rows: int = 1
+        self._tab_row_height_px: int = _TAB_H
+        # Space the last draw produced its rects in (see _hit_geometry).
+        self._tab_drawn_zoom: float = 1.0
+        self._tab_drawn_rect: Rect | None = None
         self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
 
         # Mount tracking
@@ -169,13 +178,32 @@ class TabControl(UiNode):
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size tab labels
 
-    def _tab_strip_h(self) -> int:
-        """Total pixel height of the tab strip, accounting for wrapping."""
-        return _TAB_H * self._tab_rows
+    def _tab_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int]:
+        """(row height, label padding) for the space ``self.rect`` is currently in.
 
-    def _content_rect(self) -> Rect:
-        strip_h = self._tab_strip_h()
-        return Rect(self.rect.left, self.rect.top + strip_h, self.rect.width, max(0, self.rect.height - strip_h))
+        ``theme=None`` means window (design) space: event dispatch hands this
+        control a point in window space, so no ratio may be applied. A theme
+        resolves the design constants through its graphics factory for the draw
+        that theme belongs to.
+        """
+        if theme is None:
+            return _TAB_H, _TAB_PAD_H
+        return resolve_design_size(theme, _TAB_H), resolve_design_size(theme, _TAB_PAD_H)
+
+    def _tab_strip_h(self) -> int:
+        """Height of the strip in **window space** — what hit-testing uses.
+
+        A render-zoomed draw temporarily scales this control's rect, so the drawn
+        strip height comes from :meth:`_tab_layout` for that draw instead; this
+        value always describes the rect space events arrive in.
+        """
+        row_h, _pad_h = self._tab_metrics()
+        _rects, rows = self._tab_layout()
+        return max(1, min(row_h * rows, int(self.rect.height)))
+
+    def _content_rect(self, strip_h: int | None = None) -> Rect:
+        height = self._tab_strip_h() if strip_h is None else int(strip_h)
+        return Rect(self.rect.left, self.rect.top + height, self.rect.width, max(0, self.rect.height - height))
 
     def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         surface = self._text_cache.get(cache_key)
@@ -188,36 +216,101 @@ class TabControl(UiNode):
             self._text_cache.popitem(last=False)
         return surface
 
-    def _build_tab_rects(self, theme: ColorTheme) -> list[Rect]:
+    def _tab_layout(self, theme: ColorTheme | None = None) -> tuple[list[Rect], int]:
+        """Tab rects and row count, laid out in the rect space of ``self.rect``.
+
+        The layout is derived on demand for the space at hand rather than cached
+        across draws: a render-zoomed window re-places this control's rect for the
+        duration of a draw and restores it afterwards, so rects produced during a
+        draw describe canvas space and must never be compared with an event point,
+        which the window maps into window space.
+        """
+        row_h, pad_h = self._tab_metrics(theme)
         rects: list[Rect] = []
-        x = self.rect.left + self._horizontal_padding
+        strip_left = self.rect.left + self._horizontal_padding
+        x = strip_left
         y = self.rect.top
         right_padding = max(0, self._horizontal_padding - 1) if self._horizontal_padding > 0 else 0
         max_x = self.rect.right - right_padding
-        font_size = self._font_size if self._font_size is not None else theme.fonts.scaled_size(self._FONT_SCALE)
-        font = theme.fonts.font_instance(self._font_role, size=font_size)
+        font = None
+        font_size = int(self._font_size) if self._font_size is not None else max(1, _TAB_H // 2)
+        if theme is not None:
+            font_size = (
+                resolve_design_size(theme, self._font_size)
+                if self._font_size is not None
+                else theme.fonts.scaled_size(self._FONT_SCALE)
+            )
+            font = theme.fonts.font_instance(self._font_role, size=font_size)
+        def _label_width(label: str) -> float:
+            return measure_text_width(font, label, font_size)
+
         for item in self._items:
-            try:
-                w, _ = font.text_size(item.label)
-            except Exception:
-                w = len(item.label) * (font_size // 2)
-            tab_w = w + _TAB_PAD_H * 2
+            tab_w = _label_width(item.label) + pad_h * 2
             # Wrap to next row if this tab would overflow the right edge
-            if x + tab_w > max_x and x > self.rect.left + self._horizontal_padding:
-                x = self.rect.left + self._horizontal_padding
-                y += _TAB_H
-            rects.append(Rect(x, y, tab_w, _TAB_H))
+            if x + tab_w > max_x and x > strip_left:
+                x = strip_left
+                y += row_h
+                if rects and y + row_h > self.rect.bottom:
+                    # No room for another row inside this control's own rect.
+                    break
+            rects.append(Rect(x, y, tab_w, row_h))
             x += tab_w
-        # Cache number of rows for _content_rect / hit-testing
+        rows = 1
         if rects:
-            self._tab_rows = (rects[-1].top - self.rect.top) // _TAB_H + 1
-        else:
-            self._tab_rows = 1
-        return rects
+            rows = max(1, (rects[-1].top - self.rect.top) // max(1, row_h) + 1)
+        return rects, rows
 
     # ------------------------------------------------------------------
     # Event handling
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _draw_ratio(theme) -> float:
+        """The ratio the given theme resolves draw geometry at."""
+        text_scale = getattr(theme, "text_scale", None)
+        if isinstance(text_scale, (int, float)):
+            return float(text_scale)
+        factory = getattr(theme, "graphics_factory", None)
+        scale = getattr(factory, "scale", 1.0)
+        return float(scale) if isinstance(scale, (int, float)) else 1.0
+
+    def _hit_geometry(self, pos) -> tuple[list[Rect], Rect, tuple[int, int]]:
+        """``(tab rects, strip rect, point)`` for hit-testing *pos*.
+
+        The layout the last draw produced is what the user sees, so that is the
+        geometry a click must match. A render-zoomed draw leaves it in the window's
+        canvas space, and the window transform converts the window-space event point
+        into that same space — the one conversion, through the one authority. When
+        nothing has been drawn at the zoom now in effect, the geometry is re-derived
+        in window space instead.
+        """
+        transform = transform_for(self)
+        drawn_rect = self._tab_drawn_rect
+        if self._tab_rects and drawn_rect is not None and abs(transform.zoom - self._tab_drawn_zoom) < 1e-6:
+            point = (int(pos[0]), int(pos[1]))
+            if not transform.is_identity:
+                screen_x, screen_y = transform.window_to_screen_point(point)
+                point = (screen_x - transform.origin[0], screen_y - transform.origin[1])
+            row_h = int(self._tab_row_height_px)
+            strip_h = max(1, min(row_h * max(1, int(self._tab_rows)), int(drawn_rect.height)))
+            strip_rect = Rect(
+                drawn_rect.left + self._horizontal_padding,
+                drawn_rect.top,
+                max(1, drawn_rect.width - self._horizontal_padding),
+                strip_h,
+            )
+            return list(self._tab_rects), strip_rect, point
+
+        tab_rects, rows = self._tab_layout()
+        row_h, _pad_h = self._tab_metrics()
+        right_padding = max(0, self._horizontal_padding - 1) if self._horizontal_padding > 0 else 0
+        strip_rect = Rect(
+            self.rect.left + self._horizontal_padding,
+            self.rect.top,
+            max(1, self.rect.width - self._horizontal_padding - right_padding),
+            max(1, min(row_h * rows, int(self.rect.height))),
+        )
+        return tab_rects, strip_rect, (int(pos[0]), int(pos[1]))
 
     def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
@@ -225,10 +318,12 @@ class TabControl(UiNode):
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             pos = event.pos
-            tab_strip_rect = Rect(self.rect.left + self._horizontal_padding, self.rect.top, self.rect.width - self._horizontal_padding - max(0, self._horizontal_padding - 1), self._tab_strip_h())
-            if tab_strip_rect.collidepoint(pos):
-                for i, tab_rect in enumerate(self._tab_rects):
-                    if tab_rect.collidepoint(pos) and i < len(self._items):
+            # Hit-test against the geometry that was actually drawn: the click must
+            # land on the tab the user sees, whatever ratio the draw used.
+            tab_rects, tab_strip_rect, point = self._hit_geometry(pos)
+            if tab_strip_rect.collidepoint(point):
+                for i, tab_rect in enumerate(tab_rects):
+                    if tab_rect.collidepoint(point) and i < len(self._items):
                         item = self._items[i]
                         if item.enabled and self._selected_key != item.key:
                             self._selected_key = item.key
@@ -279,16 +374,27 @@ class TabControl(UiNode):
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
-        tab_rects = self._build_tab_rects(theme)
-        self._tab_rects = tab_rects  # cache for hit testing
+        tab_rects, rows = self._tab_layout(theme)
+        # Rects for the draw space only; event hit-testing re-derives them in
+        # window space (see _tab_layout) and must never read these.
+        self._tab_rects = tab_rects
+        self._tab_drawn_zoom = self._draw_ratio(theme)
+        self._tab_drawn_rect = Rect(r)
+        self._tab_rows = rows
+        row_h, _pad_h = self._tab_metrics(theme)
+        self._tab_row_height_px = tab_rects[0].height if tab_rects else row_h
+        strip_h = max(1, min(self._tab_row_height_px * rows, r.height))
 
         # Draw tab strip background (all rows)
-        strip_rect = Rect(r.left + 1, r.top, max(1, r.width - 3), self._tab_strip_h())
-        bg_color = theme.dark
-        pygame.draw.rect(surface, bg_color, strip_rect)
+        strip_rect = Rect(r.left + 1, r.top, max(1, r.width - 3), strip_h)
+        pygame.draw.rect(surface, theme.dark, strip_rect)
 
         # Draw tab buttons
-        font_size = self._font_size if self._font_size is not None else theme.fonts.scaled_size(self._FONT_SCALE)
+        font_size = (
+            resolve_design_size(theme, self._font_size)
+            if self._font_size is not None
+            else theme.fonts.scaled_size(self._FONT_SCALE)
+        )
         font = theme.fonts.font_instance(self._font_role, size=font_size)
         for i, item in enumerate(self._items):
             tab_rect = tab_rects[i] if i < len(tab_rects) else None
@@ -313,7 +419,7 @@ class TabControl(UiNode):
                 pygame.draw.line(surface, theme.medium, (tab_rect.left, tab_rect.bottom - 1), (tab_rect.right - 1, tab_rect.bottom - 1), 1)
 
         # Draw content area
-        content_rect = self._content_rect()
+        content_rect = self._content_rect(strip_h)
         pygame.draw.rect(surface, theme.background, content_rect)
 
         # Draw active content node

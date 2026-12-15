@@ -5,6 +5,7 @@ from time import perf_counter
 from ...app.first_frame_profiler import first_frame_profiler
 from ..base.ui_node import UiNode
 from ...app.error_handling import logical_error
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     import pygame
@@ -98,7 +99,11 @@ class LabelControl(UiNode):
     def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
         colour = theme.text if self.enabled else theme.medium
         font_revision = theme.fonts.revision
-        fs = self._font_size if self._font_size is not None else theme.fonts.scaled_size(self._FONT_SCALE)
+        fs = (
+            resolve_design_size(theme, self._font_size)
+            if self._font_size is not None
+            else theme.fonts.scaled_size(self._FONT_SCALE)
+        )
         render_key = (self._text, self._font_role, fs, colour, font_revision)
         if self._render_key != render_key:
             start = perf_counter()

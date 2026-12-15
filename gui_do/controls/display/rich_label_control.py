@@ -8,6 +8,7 @@ import pygame
 from pygame import Rect
 
 from ..base.ui_node import UiNode
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
@@ -118,9 +119,16 @@ class RichLabelControl(UiNode):
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size rich label text
 
-    def _resolve_fs(self, theme: ColorTheme) -> int:
-        """Return the effective font size (explicit override or scaled default)."""
-        return self._font_size if self._font_size is not None else theme.fonts.scaled_size(self._FONT_SCALE)
+    def _resolve_fs(self, theme: ColorTheme | None) -> int:
+        """Return the effective font size for the theme in effect.
+
+        An explicit ``font_size`` is a design value, so it resolves through the
+        graphics factory of the draw; ``theme=None`` means no draw ratio is in
+        effect (geometry-only callers) and the design value stands.
+        """
+        if self._font_size is None:
+            return theme.fonts.scaled_size(self._FONT_SCALE)
+        return resolve_design_size(theme, self._font_size)
 
     # ------------------------------------------------------------------
     # Rendering

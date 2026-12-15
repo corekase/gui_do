@@ -10,6 +10,7 @@ from pygame import Rect
 
 from ..base.ui_node import UiNode
 from ...events.gui_event import GuiEvent
+from ...theme.design_metrics import measure_text_width
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -23,6 +24,8 @@ _PAD_X_RATIO: float = 0.5         # horizontal padding inside each button
 _PAD_Y_RATIO: float = 0.375       # vertical padding inside each button
 _SEP_MARGIN_RATIO: float = 0.25   # space on each side of a separator line
 _BTN_GAP: int = 2                  # fixed gap between buttons (px, not scaled)
+_EDGE_PAD: int = 4                 # left inset before the first item (design px)
+_FALLBACK_FONT_SIZE: int = 16      # design default used when no theme is supplied
 
 
 @dataclass
@@ -37,6 +40,14 @@ class ToolbarItem:
     tooltip: str = ""
     separator: bool = False
     enabled: bool = True
+
+
+@dataclass(frozen=True)
+class _ToolbarItemLayout:
+    """Geometry of one toolbar item, in the rect space it was laid out for."""
+
+    rect: Rect | None   # button hit/visual rect; ``None`` for a separator
+    sep_x: int | None   # separator line x; ``None`` for a button
 
 
 class ToolbarControl(UiNode):
@@ -144,13 +155,13 @@ class ToolbarControl(UiNode):
 
         if event.is_mouse_motion():
             prev = self._hovered_index
-            self._hovered_index = self._index_at(pos)
+            self._hovered_index = self._index_at(pos, theme)
             if prev != self._hovered_index:
                 self.invalidate()
             return self._hovered_index >= 0
 
         if event.is_mouse_down(1):
-            idx = self._index_at(pos)
+            idx = self._index_at(pos, theme)
             if idx >= 0:
                 self._pressed_index = idx
                 self.invalidate()
@@ -162,7 +173,7 @@ class ToolbarControl(UiNode):
             self._pressed_index = -1
             if prev_pressed >= 0:
                 self.invalidate()
-                idx = self._index_at(pos)
+                idx = self._index_at(pos, theme)
                 if idx == prev_pressed:
                     item = self._items[prev_pressed]
                     if item.enabled and item.on_click is not None:
@@ -175,9 +186,11 @@ class ToolbarControl(UiNode):
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
-        font_size = fonts.scaled_size(_FONT_SCALE)
-        pad_x = max(4, fonts.scaled_size(_PAD_X_RATIO))
-        sep_margin = max(2, fonts.scaled_size(_SEP_MARGIN_RATIO))
+        font_size, pad_x, _sep_pad = self._layout_metrics(theme)
+        items_layout = self._item_layout(theme)
+        # Draw-space copy for diagnostics only: hit-testing re-derives the layout
+        # in the space the event arrives in (see _item_layout).
+        self._hit_rects = [layout.rect for layout in items_layout]
 
         if self._background:
             bg = theme.medium if self.enabled else theme.dark
@@ -185,27 +198,18 @@ class ToolbarControl(UiNode):
         # Bottom border
         pygame.draw.line(surface, theme.dark, (r.left, r.bottom - 1), (r.right - 1, r.bottom - 1))
 
-        self._hit_rects = []
-        x = r.left + 4
-
-        for idx, item in enumerate(self._items):
-            if item.separator:
-                sep_x = x + sep_margin
+        for idx, (item, layout) in enumerate(zip(self._items, items_layout)):
+            if layout.sep_x is not None:
                 line_color = theme.dark if self.enabled else theme.medium
-                pygame.draw.line(surface, line_color, (sep_x, r.top + 3), (sep_x, r.bottom - 4))
-                self._hit_rects.append(None)
-                x = sep_x + sep_margin + 1
+                pygame.draw.line(surface, line_color, (layout.sep_x, r.top + 3), (layout.sep_x, r.bottom - 4))
                 continue
 
+            btn_rect = layout.rect
+            if btn_rect is None:
+                continue
             item_enabled = self.enabled and item.enabled
             is_hovered = idx == self._hovered_index and item_enabled
             is_pressed = idx == self._pressed_index and item_enabled
-
-            font = fonts.font_instance(self._font_role, size=font_size)
-            label_w, label_h = font.text_size(item.label)
-            btn_w = label_w + pad_x * 2
-            btn_rect = Rect(x, r.top, btn_w, r.height)
-            self._hit_rects.append(Rect(btn_rect))
 
             if is_pressed:
                 pygame.draw.rect(surface, theme.dark, btn_rect)
@@ -219,10 +223,10 @@ class ToolbarControl(UiNode):
             else:
                 text_color = theme.text
 
+            font = fonts.font_instance(self._font_role, size=font_size)
             label_surf = font.render(item.label, True, text_color)
             text_y = r.top + (r.height - label_surf.get_height()) // 2
-            surface.blit(label_surf, (x + pad_x, text_y))
-            x += btn_w + _BTN_GAP
+            surface.blit(label_surf, (btn_rect.left + pad_x, text_y))
 
         # Focus ring around the entire bar when keyboard-focused
         if self._focused:
@@ -232,10 +236,60 @@ class ToolbarControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _index_at(self, pos: tuple) -> int:
+    def _layout_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int, int]:
+        """(font size, button padding, separator padding) for ``self.rect``'s space.
+
+        ``theme=None`` means window (design) space: event dispatch maps the pointer
+        into window space, so no draw ratio may be applied.
+        """
+        if theme is None:
+            return (
+                max(8, round(_FALLBACK_FONT_SIZE * _FONT_SCALE)),
+                max(4, round(_FALLBACK_FONT_SIZE * _PAD_X_RATIO)),
+                max(2, round(_FALLBACK_FONT_SIZE * _SEP_MARGIN_RATIO)),
+            )
+        fonts = theme.fonts
+        return (
+            fonts.scaled_size(_FONT_SCALE),
+            max(4, fonts.scaled_size(_PAD_X_RATIO)),
+            max(2, fonts.scaled_size(_SEP_MARGIN_RATIO)),
+        )
+
+    def _item_layout(self, theme: ColorTheme | None = None) -> list[_ToolbarItemLayout]:
+        """Per-item geometry, laid out in the rect space of ``self.rect``.
+
+        The layout is derived on demand rather than cached across draws: a
+        render-zoomed window re-places this control's rect for the duration of a
+        draw, so rects built during that draw describe canvas space and must never
+        be compared with an event point, which the window maps into window space.
+        """
+        font_size, pad_x, sep_padding = self._layout_metrics(theme)
+        font = None
+        if theme is not None:
+            font = theme.fonts.font_instance(self._font_role, size=font_size)
+        layout: list[_ToolbarItemLayout] = []
+        x = self.rect.left + _EDGE_PAD
+        for item in self._items:
+            if item.separator:
+                sep_x = x + sep_padding
+                layout.append(_ToolbarItemLayout(rect=None, sep_x=sep_x))
+                x = sep_x + sep_padding + 1
+                continue
+            label_w = measure_text_width(font, item.label, font_size)
+            btn_w = label_w + pad_x * 2
+            layout.append(
+                _ToolbarItemLayout(
+                    rect=Rect(x, self.rect.top, btn_w, self.rect.height), sep_x=None
+                )
+            )
+            x += btn_w + _BTN_GAP
+        return layout
+
+    def _index_at(self, pos: tuple, theme: ColorTheme | None = None) -> int:
         if not self.rect.collidepoint(pos):
             return -1
-        for idx, hit in enumerate(self._hit_rects):
+        for idx, layout in enumerate(self._item_layout(theme)):
+            hit = layout.rect
             if hit is not None and hit.collidepoint(pos):
                 item = self._items[idx]
                 if not item.separator:

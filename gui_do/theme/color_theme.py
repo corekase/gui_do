@@ -22,7 +22,14 @@ class _ScaledFonts:
         return getattr(self._fonts, name)
 
     def _scaled_size(self, role_name: str, size: int | None) -> int:
-        base = self._fonts.font_instance(role_name, size=size).point_size
+        # A size the caller passes in already came from `scaled_size()` or
+        # `resolve_design_size()`, which applied this view's ratio. Scaling it
+        # again here applied the ratio twice: at zoom 0.5 controls asked for the
+        # resolved 8 px and got 4 px, so labels rendered at a quarter of their
+        # design size and every layout derived from them drifted.
+        if size is not None:
+            return max(1, int(size))
+        base = self._fonts.font_instance(role_name).point_size
         return max(1, round(base * self._zoom))
 
     def font_instance(self, role_name: str, *, size: int | None = None):
@@ -42,7 +49,15 @@ class _ScaledFonts:
         )
 
     def scaled_size(self, ratio: float) -> int:
-        return max(8, round(self._fonts.default_size * float(ratio) * self._zoom))
+        """Pixel size for *ratio*, scaled by this view's render ratio.
+
+        The design floor (8 px) is applied *before* the zoom, so a shrunk window
+        shrinks its text with it; floored afterwards it kept labels at 8 px while
+        the bar around them halved, which made every width derived from the text
+        non-proportional in x.
+        """
+        design = max(8, round(self._fonts.default_size * float(ratio)))
+        return max(1, round(design * self._zoom))
 
 
 class ScaledThemeView:
@@ -102,11 +117,16 @@ class ColorTheme:
         self._scaled_fonts: dict[float, object] = {}
 
     def fonts_for(self, scale: float = 1.0):
-        """Font facade for a render ratio (cached per ratio)."""
+        """Font facade for a render ratio (cached per ratio).
+
+        The cache key is rounded so near-identical ratios share one facade; the
+        facade itself carries the *requested* ratio, because callers compare it
+        against a live zoom (a rounded key would read as a different ratio).
+        """
         key = round(max(0.05, float(scale)), 4)
         fonts = self._scaled_fonts.get(key)
         if fonts is None:
-            fonts = _ScaledFonts(self.fonts, key)
+            fonts = _ScaledFonts(self.fonts, float(scale))
             self._scaled_fonts[key] = fonts
         return fonts
 
@@ -115,7 +135,7 @@ class ColorTheme:
         key = round(max(0.05, float(scale)), 4)
         view = self._scaled_views.get(key)
         if view is None:
-            view = ScaledThemeView(self, key)
+            view = ScaledThemeView(self, float(scale))
             self._scaled_views[key] = view
         return view
 

@@ -10,6 +10,7 @@ from pygame import Rect
 
 from ..base.ui_node import UiNode
 from ...events.gui_event import GuiEvent
+from ...theme.design_metrics import measure_text_width
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 # Ratios relative to the default font size.
 _FONT_SCALE: float = 1.0           # breadcrumb label text size ratio
 _PAD_X_RATIO: float = 0.375       # horizontal padding before first item
+_FALLBACK_FONT_SIZE: int = 16      # design default used when no theme is supplied
+_SEP_TEXT: str = " › "
 
 
 @dataclass
@@ -26,6 +29,15 @@ class BreadcrumbItem:
     label: str
     value: object = None
     on_click: Callable[[BreadcrumbItem], None] | None = None
+
+
+@dataclass(frozen=True)
+class _BreadcrumbSegmentLayout:
+    """Geometry of one segment, in the rect space it was laid out for."""
+
+    label_rect: Rect
+    sep_x: int | None   # separator glyph x; ``None`` for the last segment
+    clickable: bool
 
 
 class BreadcrumbControl(UiNode):
@@ -137,13 +149,13 @@ class BreadcrumbControl(UiNode):
 
         if event.is_mouse_motion():
             prev = self._hovered_index
-            self._hovered_index = self._index_at(pos)
+            self._hovered_index = self._index_at(pos, theme)
             if prev != self._hovered_index:
                 self.invalidate()
             return False
 
         if event.is_mouse_down(1):
-            idx = self._index_at(pos)
+            idx = self._index_at(pos, theme)
             if idx >= 0:
                 self.navigate_to(idx)
                 return True
@@ -152,15 +164,14 @@ class BreadcrumbControl(UiNode):
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
-        fonts = theme.fonts
-        font_size = fonts.scaled_size(_FONT_SCALE)
-        pad_x = max(3, fonts.scaled_size(_PAD_X_RATIO))
-
-        self._hit_rects = []
-        x = r.left + pad_x
+        font_size, _pad_x = self._segment_metrics(theme)
+        segments = self._segment_layout(theme)
+        # Draw-space copy for diagnostics only: hit-testing re-derives the layout
+        # in the space the event arrives in (see _segment_layout).
+        self._hit_rects = [seg.label_rect if seg.clickable else None for seg in segments]
         last_idx = len(self._items) - 1
 
-        for idx, item in enumerate(self._items):
+        for idx, (item, seg) in enumerate(zip(self._items, segments)):
             is_last = idx == last_idx
             is_hovered = idx == self._hovered_index and not is_last
 
@@ -177,33 +188,71 @@ class BreadcrumbControl(UiNode):
                 item.label, role=self._font_role,
                 size=font_size, color=color,
             )
-            lw, lh = label_surf.get_size()
+            ty = r.top + (r.height - label_surf.get_height()) // 2
+            surface.blit(label_surf, (seg.label_rect.left, ty))
 
-            item_rect = Rect(x, r.top, lw, r.height)
-            self._hit_rects.append(None if is_last else Rect(item_rect))
-
-            ty = r.top + (r.height - lh) // 2
-            surface.blit(label_surf, (x, ty))
-            x += lw
-
-            if not is_last:
+            if seg.sep_x is not None:
                 sep_color = theme.dark if not self.enabled else theme.medium
                 sep_surf = theme.render_text(
-                    " › ", role=self._font_role,
+                    _SEP_TEXT, role=self._font_role,
                     size=font_size, color=sep_color,
                 )
-                surface.blit(sep_surf, (x, ty))
-                x += sep_surf.get_width()
+                surface.blit(sep_surf, (seg.sep_x, ty))
 
         # Focus ring
         if self._focused:
             pygame.draw.rect(surface, theme.highlight, r, 2)
 
-    def _index_at(self, pos: tuple) -> int:
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _segment_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int]:
+        """(font size, leading padding) for the space ``self.rect`` is currently in.
+
+        ``theme=None`` means window (design) space: event dispatch maps the pointer
+        into window space, so no draw ratio may be applied.
+        """
+        if theme is None:
+            return (
+                max(8, round(_FALLBACK_FONT_SIZE * _FONT_SCALE)),
+                max(3, round(_FALLBACK_FONT_SIZE * _PAD_X_RATIO)),
+            )
+        fonts = theme.fonts
+        return fonts.scaled_size(_FONT_SCALE), max(3, fonts.scaled_size(_PAD_X_RATIO))
+
+    def _segment_layout(self, theme: ColorTheme | None = None) -> list[_BreadcrumbSegmentLayout]:
+        """Per-segment geometry, laid out in the rect space of ``self.rect``.
+
+        Derived on demand rather than cached across draws: a render-zoomed window
+        re-places this control's rect for the duration of a draw, so rects built
+        during that draw describe canvas space and must never be compared with an
+        event point, which the window maps into window space.
+        """
+        font_size, pad_x = self._segment_metrics(theme)
+        font = theme.fonts.font_instance(self._font_role, size=font_size) if theme is not None else None
+
+        def _width(text: str) -> int:
+            return measure_text_width(font, text, font_size)
+
+        segments: list[_BreadcrumbSegmentLayout] = []
+        x = self.rect.left + pad_x
+        last_idx = len(self._items) - 1
+        for idx, item in enumerate(self._items):
+            label_w = _width(item.label)
+            label_rect = Rect(x, self.rect.top, label_w, self.rect.height)
+            if idx == last_idx:
+                segments.append(_BreadcrumbSegmentLayout(label_rect, None, False))
+                x += label_w
+            else:
+                segments.append(_BreadcrumbSegmentLayout(label_rect, x + label_w, True))
+                x += label_w + _width(_SEP_TEXT)
+        return segments
+
+    def _index_at(self, pos: tuple, theme: ColorTheme | None = None) -> int:
         if not self.rect.collidepoint(pos):
             return -1
-        last_idx = len(self._items) - 1
-        for idx, hit in enumerate(self._hit_rects):
-            if hit is not None and hit.collidepoint(pos) and idx != last_idx:
+        for idx, seg in enumerate(self._segment_layout(theme)):
+            if seg.clickable and seg.label_rect.collidepoint(pos):
                 return idx
         return -1

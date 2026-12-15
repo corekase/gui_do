@@ -9,6 +9,7 @@ from pygame import Rect
 
 from ..base.ui_node import UiNode
 from ...events.gui_event import EventType, GuiEvent
+from ...theme.design_metrics import measure_text_width
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -23,6 +24,8 @@ _CHIP_CLOSE_RATIO: float = 0.875    # close-button width ratio (relative to font
 _CHIP_CORNER: int = 4               # border-radius for chip rect (px, not scaled)
 _INPUT_MIN_W_RATIO: float = 3.75   # minimum input field width ratio
 _INPUT_FONT_SCALE: float = _FONT_SCALE  # keep typed text size aligned with chip labels
+_FALLBACK_FONT_SIZE: int = 16      # design default used when no theme is supplied
+_CHIP_EDGE_PAD: int = 4            # left inset before the first chip (design px)
 
 _CHIP_BG: tuple[int, int, int] = (58, 82, 118)
 _CHIP_BG_DISABLED: tuple[int, int, int] = (72, 78, 88)
@@ -170,7 +173,7 @@ class ChipInputControl(UiNode):
 
         # Click on chip close button
         if event.is_mouse_down(1) and pos is not None:
-            for idx, close_rect in enumerate(self._chip_close_rects):
+            for idx, close_rect in enumerate(self._close_layout(theme)):
                 if close_rect and close_rect.collidepoint(pos):
                     self._values.pop(idx)
                     self._chip_close_rects = []
@@ -232,11 +235,11 @@ class ChipInputControl(UiNode):
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
-        fonts = theme.fonts
-        chip_font_size = fonts.scaled_size(_FONT_SCALE)
-        input_font_size = fonts.scaled_size(_INPUT_FONT_SCALE)
-        pad_x = max(3, fonts.scaled_size(_CHIP_PAD_X_RATIO))
-        close_w = max(10, fonts.scaled_size(_CHIP_CLOSE_RATIO))
+        chip_font_size, input_font_size, pad_x, close_w, _chip_h = self._chip_metrics(theme)
+        chip_rects = self._chip_layout(theme)
+        # Draw-space copy for diagnostics only: hit-testing re-derives the layout
+        # in the space the event arrives in (see _chip_layout).
+        self._chip_close_rects = self._close_layout(theme)
 
         # Background
         if not self.enabled:
@@ -249,17 +252,9 @@ class ChipInputControl(UiNode):
         border_color = theme.highlight if self._focused else theme.dark
         pygame.draw.rect(surface, border_color, r, 1)
 
-        self._chip_close_rects = []
-        x = r.left + 4
-        chip_h = self._chip_h(fonts)
-        y = r.top + (r.height - chip_h) // 2
-
-        for val in self._values:
+        for val, chip_rect in zip(self._values, chip_rects):
             chip_color = _CHIP_TEXT if self.enabled else _CHIP_TEXT_DISABLED
             chip_surf = theme.render_text(val, role=self._font_role, size=chip_font_size, color=chip_color)
-            cw = chip_surf.get_width() + pad_x * 2 + close_w
-            ch = chip_h
-            chip_rect = Rect(x, y, cw, ch)
 
             chip_bg = _CHIP_BG_DISABLED if not self.enabled else _CHIP_BG
             pygame.draw.rect(surface, chip_bg, chip_rect, border_radius=_CHIP_CORNER)
@@ -269,7 +264,6 @@ class ChipInputControl(UiNode):
 
             # Close button (only when enabled)
             close_rect = Rect(chip_rect.right - close_w, chip_rect.top, close_w, chip_rect.height)
-            self._chip_close_rects.append(Rect(close_rect) if self.enabled else None)
             if self.enabled:
                 cx_mid = close_rect.left + close_rect.width // 2
                 cy_mid = close_rect.top + close_rect.height // 2
@@ -277,7 +271,7 @@ class ChipInputControl(UiNode):
                 pygame.draw.line(surface, _CHIP_TEXT, (cx_mid - d, cy_mid - d), (cx_mid + d, cy_mid + d), 2)
                 pygame.draw.line(surface, _CHIP_TEXT, (cx_mid + d, cy_mid - d), (cx_mid - d, cy_mid + d), 2)
 
-            x += cw + _CHIP_GAP
+        x = chip_rects[-1].right + _CHIP_GAP if chip_rects else r.left + _CHIP_EDGE_PAD
 
         # Input field area
         if self._edit_text:
@@ -297,8 +291,69 @@ class ChipInputControl(UiNode):
             cursor_bottom = min(r.bottom - 3, cursor_top + input_font_size)
             pygame.draw.line(surface, _INPUT_TEXT, (cursor_x, cursor_top), (cursor_x, cursor_bottom), 1)
 
-    def _chip_h(self, fonts) -> int:
-        """Compute chip height from font metrics."""
-        font_size = fonts.scaled_size(_FONT_SCALE)
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _chip_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int, int, int, int]:
+        """(chip font, input font, chip padding, close width, chip height).
+
+        Measured for the space ``self.rect`` is currently in: ``theme=None`` means
+        window (design) space, where event dispatch delivers the pointer, so no
+        draw ratio may be applied.
+        """
+        if theme is None:
+            chip_font = max(8, round(_FALLBACK_FONT_SIZE * _FONT_SCALE))
+            input_font = max(8, round(_FALLBACK_FONT_SIZE * _INPUT_FONT_SCALE))
+            return (
+                chip_font,
+                input_font,
+                max(3, round(_FALLBACK_FONT_SIZE * _CHIP_PAD_X_RATIO)),
+                max(10, round(_FALLBACK_FONT_SIZE * _CHIP_CLOSE_RATIO)),
+                self._chip_height(chip_font, max(2, round(_FALLBACK_FONT_SIZE * _CHIP_PAD_Y_RATIO))),
+            )
+        fonts = theme.fonts
+        chip_font = fonts.scaled_size(_FONT_SCALE)
         pad_y = max(2, fonts.scaled_size(_CHIP_PAD_Y_RATIO))
+        return (
+            chip_font,
+            fonts.scaled_size(_INPUT_FONT_SCALE),
+            max(3, fonts.scaled_size(_CHIP_PAD_X_RATIO)),
+            max(10, fonts.scaled_size(_CHIP_CLOSE_RATIO)),
+            self._chip_height(chip_font, pad_y),
+        )
+
+    @staticmethod
+    def _chip_height(font_size: int, pad_y: int) -> int:
         return font_size + pad_y * 2
+
+    def _chip_layout(self, theme: ColorTheme | None = None) -> list[Rect]:
+        """Chip rects, laid out in the rect space of ``self.rect``.
+
+        Derived on demand rather than cached across draws: a render-zoomed window
+        re-places this control's rect for the duration of a draw, so rects built
+        during that draw describe canvas space and must never be compared with an
+        event point, which the window maps into window space.
+        """
+        chip_font, _input_font, pad_x, close_w, chip_h = self._chip_metrics(theme)
+        font = theme.fonts.font_instance(self._font_role, size=chip_font) if theme is not None else None
+        y = self.rect.top + (self.rect.height - chip_h) // 2
+        x = self.rect.left + _CHIP_EDGE_PAD
+        chips: list[Rect] = []
+        for val in self._values:
+            label_w = measure_text_width(font, val, chip_font)
+            chip_w = label_w + pad_x * 2 + close_w
+            chips.append(Rect(x, y, chip_w, chip_h))
+            x += chip_w + _CHIP_GAP
+        return chips
+
+    def _close_layout(self, theme: ColorTheme | None = None) -> list[Rect | None]:
+        """Per-chip close-button rects (``None`` when the control is disabled)."""
+        _chip_font, _input_font, _pad_x, close_w, _chip_h = self._chip_metrics(theme)
+        close_rects: list[Rect | None] = []
+        for chip_rect in self._chip_layout(theme):
+            if self.enabled:
+                close_rects.append(Rect(chip_rect.right - close_w, chip_rect.top, close_w, chip_rect.height))
+            else:
+                close_rects.append(None)
+        return close_rects
