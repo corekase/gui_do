@@ -193,6 +193,8 @@ important thing this subsystem pins down.
   window within `SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S` (0.4 s) and
   `SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX` (8 px); a first control-consuming click SHALL be
   held for that interval so a second click can cancel it and focus/grow over the control.
+  A double-click on a window's titlebar SHALL run the same top-snap action for any window,
+  regardless of whether it is scaled.
 
 ### 3.6 Data controls & virtualization (`controls/data`)
 

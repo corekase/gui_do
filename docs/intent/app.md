@@ -113,11 +113,9 @@ telemetry together. It is the integration point where every other subsystem meet
 - **APP-034**: `GuiApplication.configure_window_tiling(...)` SHALL configure tiling gap,
   padding, task-panel avoidance, and automatic-drain behavior; it SHALL delegate to the
   active scene's `WindowLayoutHandler`.
-- **APP-035**: A middle-button press SHALL be consumed as a window snap only when the
-  pointer is on a window's free titlebar area, excluding titlebar controls; the snap
-  SHALL simulate a drop of that window at the top-centre of the work area. Focus or
-  active state SHALL NOT be required for the shortcut. Otherwise the press SHALL remain
-  available to the configured global pointer action, such as the command palette.
+- **APP-035**: RETIRED — window titlebar middle-click snapping was removed. Middle-button
+  presses are reserved for the command-palette action (see `FEAT-028`); the top-snap action
+  is reached through double-click on a window or its titlebar.
 
 ## 5. Invariants
 

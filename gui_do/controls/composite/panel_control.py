@@ -1197,6 +1197,21 @@ class PanelControl(UiNode):
                     continue
                 if self._window_hit_rect(window).collidepoint(raw):
                     if self._is_titlebar_press(window, raw):
+                        if self._scaled_click_is_double(window, raw):
+                            # Double-click on the titlebar runs the same top-snap
+                            # action as a double-click on a scaled window body.
+                            self._forget_scaled_click_sequence()
+                            self._cancel_pending_scaled_click(app)
+                            self._swallowed_click_button = 1
+                            snap = getattr(app, "snap_window_to_top_center", None)
+                            if callable(snap) and snap(window):
+                                self._set_active_window(window)
+                            else:
+                                self._consume_click_as_focus(window, app)
+                            event.prevent_default()
+                            event.stop_propagation()
+                            return True
+                        self._remember_scaled_click(window, raw)
                         # Start a potential drag without raising or reordering.
                         # Focus/activate immediately (a titlebar click is a focus
                         # gesture); only raise/reorder once movement starts.

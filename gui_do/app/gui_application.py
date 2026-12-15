@@ -753,17 +753,6 @@ class GuiApplication:
         is_pointer_event = logical_event.kind in POINTER_EVENT_KINDS
 
         if is_pointer_event:
-            # A middle press on the focused window's titlebar is a window-snap
-            # gesture, not the command-palette binding. Handle it before global
-            # pointer actions so the palette only opens for ordinary middle
-            # clicks. When the palette is already open, skip the snap and let
-            # the pointer action decide between palette activation and closing.
-            if not self.has_open_command_palette() and self.handle_window_middle_click(logical_event):
-                logical_event.prevent_default()
-                logical_event.stop_propagation()
-                self.invalidation.invalidate_all()
-                return True
-
             trigger_global_pointer = getattr(self.actions, "trigger_global_pointer_from_event", None)
             if callable(trigger_global_pointer) and trigger_global_pointer(logical_event, self):
                 logical_event.prevent_default()
@@ -1371,42 +1360,6 @@ class GuiApplication:
             relayout=relayout,
         )
 
-    def has_open_command_palette(self) -> bool:
-        """True when the standard command-palette overlay is open."""
-        overlay = getattr(self, "overlay", None)
-        checker = getattr(overlay, "has_overlay", None)
-        if not callable(checker):
-            return False
-        try:
-            return bool(checker("__command_palette__"))
-        except Exception:  # noqa: BLE001 - a failing probe means no open palette
-            return False
-
-    def handle_window_middle_click(self, event) -> bool:
-        """Snap the focused window to the top-centre row on a titlebar middle click.
-
-        This deliberately runs before global pointer actions: middle-click in
-        the focused window's free titlebar area is a snap gesture, while a
-        middle click anywhere else still reaches the command-palette binding.
-        """
-        if not event.is_mouse_down(2) or not isinstance(event.pos, tuple):
-            return False
-        pos = (int(event.pos[0]), int(event.pos[1]))
-        tiling = getattr(self, "window_tiling", None)
-        if tiling is None or not bool(getattr(tiling, "enabled", False)):
-            return False
-        # Any window under the pointer uses the titlebar shortcut; focus/active
-        # state is deliberately not required.
-        target = self.scene.top_window_at(pos)
-        if target is None or not bool(getattr(target, "visible", True)) or not bool(
-            getattr(target, "enabled", True)
-        ):
-            return False
-        if not self._window_titlebar_contains_point(target, pos):
-            return False
-
-        return self.snap_window_to_top_center(target)
-
     def snap_window_to_top_center(self, window) -> bool:
         """Snap one window to the top-centre row as if dragged there and released."""
         tiling = getattr(self, "window_tiling", None)
@@ -1428,26 +1381,6 @@ class GuiApplication:
             pin_first_row=True,
         )
         return True
-
-    @staticmethod
-    def _window_titlebar_contains_point(window, pos: tuple[int, int]) -> bool:
-        """Hit-test the free titlebar area, excluding titlebar controls."""
-        titlebar_getter = getattr(window, "title_bar_rect", None)
-        if not callable(titlebar_getter):
-            return False
-        titlebar = titlebar_getter()
-        rect = getattr(window, "rect", None)
-        display = getattr(window, "display_rect", None)
-        if titlebar is None or rect is None or display is None:
-            return False
-        zoom = float(getattr(window, "zoom", 1.0) or 1.0)
-        screen_titlebar = Rect(
-            int(display.left) + int(round((titlebar.x - rect.x) * zoom)),
-            int(display.top) + int(round((titlebar.y - rect.y) * zoom)),
-            max(0, int(round(titlebar.width * zoom))),
-            max(0, int(round(titlebar.height * zoom))),
-        )
-        return screen_titlebar.collidepoint(pos)
 
     def _mutate_window_z_order(self, window, *, to_front: bool, scene_name: str | None = None) -> tuple[object, bool]:
         parent = getattr(window, "parent", None)
