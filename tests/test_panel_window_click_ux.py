@@ -353,6 +353,23 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertIs(app.window_tiling.focused_window, original_focus)
         self.assertLess(life.zoom, 1.0)
 
+    def test_titlebar_click_without_movement_does_not_reorder(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        self.assertLess(life.zoom, 1.0)
+        before_layout = _layout_state(windows)
+        before_order = [id(window) for window in panel.children]
+        titlebar = life.display_rect
+        point = (titlebar.left + 4, titlebar.top + 2)
+
+        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+
+        self.assertEqual(before_layout, _layout_state(windows))
+        self.assertEqual(before_order, [id(window) for window in panel.children])
+        self.assertLess(life.zoom, 1.0)
+        self.assertTrue(life.active, "a titlebar click focuses the window")
+
     def test_press_on_full_scale_window_body_passes_through_without_relayout(self):
         app, panel, windows = _build()
         systems = windows["systems"]

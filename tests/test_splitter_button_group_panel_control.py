@@ -525,7 +525,12 @@ class TestPanelControlWindowDrag(unittest.TestCase):
         down = GuiEvent(kind=EventType.MOUSE_BUTTON_DOWN, type=0, pos=(150, 90), button=1)
         self.assertTrue(panel.on_event_capture(down, app))
 
-        up = GuiEvent(kind=EventType.MOUSE_BUTTON_UP, type=0, pos=(150, 90), button=1)
+        motion = GuiEvent(
+            kind=EventType.MOUSE_MOTION, type=0, pos=(190, 130), rel=(40, 40)
+        )
+        self.assertTrue(panel.on_event_capture(motion, app))
+
+        up = GuiEvent(kind=EventType.MOUSE_BUTTON_UP, type=0, pos=(190, 130), button=1)
         self.assertTrue(panel.on_event_capture(up, app))
         self.assertEqual(1, app.tile_windows_calls)
 
@@ -554,7 +559,12 @@ class TestPanelControlWindowDrag(unittest.TestCase):
         down = GuiEvent(kind=EventType.MOUSE_BUTTON_DOWN, type=0, pos=(150, 90), button=1)
         self.assertTrue(panel.on_event_capture(down, app))
 
-        up = GuiEvent(kind=EventType.MOUSE_BUTTON_UP, type=0, pos=(150, 90), button=1)
+        motion = GuiEvent(
+            kind=EventType.MOUSE_MOTION, type=0, pos=(190, 130), rel=(40, 40)
+        )
+        self.assertTrue(panel.on_event_capture(motion, app))
+
+        up = GuiEvent(kind=EventType.MOUSE_BUTTON_UP, type=0, pos=(190, 130), button=1)
         self.assertTrue(panel.on_event_capture(up, app))
 
         self.assertEqual(1, len(app.window_tiling.calls))

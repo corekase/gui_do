@@ -30,6 +30,8 @@ class PanelControl(UiNode):
         self._drag_window = None
         self._drag_last_pos = None
         self._drag_offset = None
+        self._drag_moved: bool | None = None
+        self._drag_raised = False
         # Button of a navigation press that was consumed with its window, so the
         # matching release is swallowed too (no orphan up reaches a control).
         self._swallowed_click_button: int | None = None
@@ -59,6 +61,7 @@ class PanelControl(UiNode):
             return False
         dragged_window = self._drag_window
         drag_end_pos = release_pos if release_pos is not None else self._drag_last_pos
+        drag_moved = self._drag_moved is not False
         if hasattr(self._drag_window, "on_titlebar_drag_end"):
             self._drag_window.on_titlebar_drag_end(drag_end_pos, blocked=self._drag_blocked_last)
         if app is not None and hasattr(app, "pointer_capture"):
@@ -69,10 +72,16 @@ class PanelControl(UiNode):
         self._drag_offset = None
         self._drag_pointer_sync_pending = False
         self._drag_blocked_last = False
+        self._drag_moved = None
+        self._drag_raised = False
 
         # Re-apply window layout from post-drag positions.
         if app is not None:
             self._reset_window_tiling_drag_preview(app)
+            if not drag_moved:
+                # A titlebar click without movement is not a reorder gesture;
+                # leave the committed layout/z-order exactly as it was.
+                return True
             tile_windows = getattr(app, "tile_windows", None)
             is_window_layout_enabled = getattr(app, "is_window_layout_enabled", None)
             if not callable(is_window_layout_enabled):
@@ -1127,6 +1136,19 @@ class PanelControl(UiNode):
                 if (int(drag_pointer[0]), int(drag_pointer[1])) != (int(raw[0]), int(raw[1])):
                     self._set_drag_logical_pointer(app, (int(drag_pointer[0]), int(drag_pointer[1])))
 
+            if not self._drag_moved and (abs(int(attempted_dx)) + abs(int(attempted_dy))) >= 3:
+                # The press became a real drag: only now activate and raise the
+                # window so a plain titlebar click has no reorder side effects.
+                self._drag_moved = True
+                if not self._drag_raised:
+                    self._set_active_window(self._drag_window)
+                    raise_window = getattr(app, "raise_window", None)
+                    if callable(raise_window):
+                        raise_window(self._drag_window, relayout=False)
+                    else:
+                        self._raise_window(self._drag_window)
+                    self._drag_raised = True
+
             shear_suppressed = self._should_suppress_drag_shear(
                 self._drag_window,
                 app,
@@ -1174,21 +1196,11 @@ class PanelControl(UiNode):
                 if not self._is_window_like(window) or not window.visible or not window.enabled:
                     continue
                 if self._window_hit_rect(window).collidepoint(raw):
-                    self._set_active_window(window)
-                    # Titlebar drag detection (assume y < titlebar_height is titlebar, or use a method if available)
-                    titlebar_height = getattr(window, "titlebar_height", 32)
-                    in_titlebar = False
-                    if hasattr(window, "is_in_titlebar"):
-                        in_titlebar = window.is_in_titlebar(raw)
-                    else:
-                        in_titlebar = (raw[1] - window.rect.top) < titlebar_height
-                    if in_titlebar:
-                        # Raise window on drag start WITHOUT layout solve
-                        raise_window = getattr(app, "raise_window", None)
-                        if callable(raise_window):
-                            raise_window(window, relayout=False)
-                        else:
-                            self._raise_window(window)
+                    if self._is_titlebar_press(window, raw):
+                        # Start a potential drag without raising or reordering.
+                        # Focus/activate immediately (a titlebar click is a focus
+                        # gesture); only raise/reorder once movement starts.
+                        self._set_active_window(window)
                         self._drag_window = window
                         self._drag_last_pos = raw
                         self._drag_offset = (
@@ -1196,6 +1208,8 @@ class PanelControl(UiNode):
                             int(raw[1] - window.rect.top),
                         )
                         self._drag_blocked_last = False
+                        self._drag_moved = False
+                        self._drag_raised = False
                         self._cancel_window_tiling_motion(window, app)
                         self._reset_window_tiling_drag_preview(app)
                         if getattr(window, "window_effects", {}).get("shear_enabled", True):
@@ -1209,17 +1223,14 @@ class PanelControl(UiNode):
                         event.prevent_default()
                         event.stop_propagation()
                         return True
+                    # Body press: activate and pass through to the contents.
+                    self._set_active_window(window)
+                    raise_window = getattr(app, "raise_window", None)
+                    if callable(raise_window):
+                        raise_window(window, relayout=False)
                     else:
-                        # Full-scale (100%) windows keep their normal click
-                        # behaviour: the press is passed to the contents and no
-                        # re-tile happens. Shrunken windows were consumed as
-                        # navigation presses before this loop.
-                        raise_window = getattr(app, "raise_window", None)
-                        if callable(raise_window):
-                            raise_window(window, relayout=False)
-                        else:
-                            self._raise_window(window)
-                        return self._dispatch_children(event, app, reverse=False, theme=theme)
+                        self._raise_window(window)
+                    return self._dispatch_children(event, app, reverse=False, theme=theme)
                     break
 
         # --- End window chrome handling ---
