@@ -1381,28 +1381,27 @@ class GuiApplication:
             return False
         pos = (int(event.pos[0]), int(event.pos[1]))
         tiling = getattr(self, "window_tiling", None)
-        focused = getattr(tiling, "focused_window", None)
-        if tiling is None or not bool(getattr(tiling, "enabled", False)) or focused is None:
+        if tiling is None or not bool(getattr(tiling, "enabled", False)):
             return False
-        if not bool(getattr(focused, "visible", True)) or not bool(
-            getattr(focused, "enabled", True)
+        # Any window under the pointer uses the titlebar shortcut; focus/active
+        # state is deliberately not required.
+        target = self.scene.top_window_at(pos)
+        if target is None or not bool(getattr(target, "visible", True)) or not bool(
+            getattr(target, "enabled", True)
         ):
             return False
-        # The focused window must be the one actually under the pointer.
-        if self.scene.top_window_at(pos) is not focused:
-            return False
-        if not self._window_titlebar_contains_point(focused, pos):
+        if not self._window_titlebar_contains_point(target, pos):
             return False
 
         work = tiling._work_area_rect(tiling._scene_layout_snapshot())
         if work.width <= 0 or work.height <= 0:
             return False
         point = (int(work.centerx), int(work.top) + 1)
-        tiling.arrange_windows_during_drag(focused, point)
+        tiling.arrange_windows_during_drag(target, point)
         tiling.arrange_windows_for_drop(
-            focused,
+            target,
             point,
-            promoted_windows=(focused,),
+            promoted_windows=(target,),
         )
         return True
 

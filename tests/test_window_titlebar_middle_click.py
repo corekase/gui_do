@@ -60,6 +60,53 @@ class TestWindowTitlebarMiddleClick(unittest.TestCase):
         )
         self.assertLessEqual(focused.display_rect.top, work.top + 2)
 
+    def test_scaled_active_window_titlebar_middle_click_also_snaps(self):
+        app, focused, calls = _build()
+        scaled = next(
+            window for window in app.scene.nodes if window is not focused
+        )
+        scaled.zoom = 0.6
+        self.assertLess(scaled.zoom, 1.0, "the active peer is scaled down")
+        scaled._active = True
+        focused._active = False
+        display = scaled.display_rect
+        titlebar = scaled.title_bar_rect()
+        zoom = display.width / max(1, scaled.rect.width)
+        point = (
+            display.left + 10,
+            display.top + max(1, int(titlebar.height * zoom / 2)),
+        )
+
+        consumed = app.process_event(_mouse_down(point))
+        app.tweens.update(1.0)
+
+        self.assertTrue(consumed)
+        self.assertEqual([], calls, "an active scaled window uses the titlebar shortcut")
+        self.assertIs(app.window_tiling.focused_window, scaled)
+        work = app.window_tiling._work_area_rect(
+            app.window_tiling._scene_layout_snapshot()
+        )
+        self.assertLessEqual(scaled.display_rect.top, work.top + 2)
+
+    def test_unfocused_window_titlebar_middle_click_also_snaps(self):
+        app, focused, calls = _build()
+        other = next(window for window in app.scene.nodes if window is not focused)
+        self.assertFalse(bool(getattr(other, "active", False)))
+        display = other.display_rect
+        titlebar = other.title_bar_rect()
+        zoom = display.width / max(1, other.rect.width)
+        point = (
+            display.left + 10,
+            display.top + max(1, int(titlebar.height * zoom / 2)),
+        )
+
+        consumed = app.process_event(_mouse_down(point))
+        app.tweens.update(1.0)
+
+        self.assertTrue(consumed)
+        self.assertEqual([], calls, "titlebar shortcut no longer requires focus")
+        self.assertIs(app.window_tiling.focused_window, other)
+
     def test_focused_body_middle_click_still_opens_the_palette(self):
         app, focused, calls = _build()
         display = focused.display_rect
