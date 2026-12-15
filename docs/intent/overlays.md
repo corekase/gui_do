@@ -95,6 +95,8 @@ do not pollute the persistent scene graph.
   `copy_drag_to_clipboard` SHALL copy the drag to the clipboard.
 - **OVL-028**: `PopupPlacement.compute(anchor_rect, popup_size, screen_bounds)` SHALL compute the best
   popup rect given the anchor and screen bounds (flip/clamp to stay on-screen).
+- **OVL-029**: `CommandPaletteManager.contains_point(pos)` SHALL report whether *pos* lies
+  within the open palette panel; it SHALL return false while the palette is closed.
 
 ## 5. Invariants
 

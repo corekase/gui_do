@@ -183,8 +183,10 @@ important thing this subsystem pins down.
   (`has_error`, `error`, `recover`) so a failing child does not crash the scene.
 - **CTL-166**: `PanelControl` SHALL route a left press on a scaled-down window to the window
   content controls first; when a control consumes it, the control operates, the window
-  becomes active, and the window SHALL NOT grow; when no control consumes it, the press
-  SHALL focus and grow the window.
+  becomes active, and the window SHALL NOT grow; when no control consumes it, the window
+  SHALL consume the press without focusing or growing (a deliberate double-click performs
+  the top-snap action instead). A titlebar press SHALL fall through to the chrome drag path
+  so a scaled window remains draggable for reordering.
 - **CTL-167**: `PanelControl` SHALL recognize a double left click on the same scaled-down
   window within `SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S` (0.4 s) and
   `SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX` (8 px); a first control-consuming click SHALL be

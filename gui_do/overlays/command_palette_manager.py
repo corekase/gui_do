@@ -556,6 +556,14 @@ class CommandPaletteManager:
     def is_open(self) -> bool:
         return self._overlays.has_overlay(self._OWNER_ID)
 
+    def contains_point(self, pos) -> bool:
+        """True when *pos* is inside the open palette panel."""
+        if not self.is_open or self._open_rect is None:
+            return False
+        if not (isinstance(pos, tuple) and len(pos) == 2):
+            return False
+        return bool(self._open_rect.collidepoint((int(pos[0]), int(pos[1]))))
+
     def show(
         self,
         app: GuiApplication,

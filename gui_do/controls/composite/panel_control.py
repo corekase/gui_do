@@ -375,6 +375,14 @@ class PanelControl(UiNode):
         return cls._window_zoom(window) >= 1.0 - 1e-3
 
     @staticmethod
+    def _is_titlebar_press(window, pos) -> bool:
+        """True when the press is in the window's free titlebar area."""
+        checker = getattr(window, "is_in_titlebar", None)
+        if not callable(checker):
+            return False
+        return bool(checker(pos))
+
+    @staticmethod
     def _window_layout_enabled(app: "GuiApplication") -> bool:
         checker = getattr(app, "is_window_layout_enabled", None)
         if callable(checker):
@@ -1012,46 +1020,51 @@ class PanelControl(UiNode):
                 clicked_window is not None
                 and not self._is_window_full_scale(clicked_window)
             ):
-                if self._scaled_click_is_double(clicked_window, raw):
-                    # The first click was held (it landed on a control); a
-                    # second click cancels that pending control click and snaps
-                    # the scaled window to the top-centre row.
-                    self._forget_scaled_click_sequence()
-                    self._cancel_pending_scaled_click(app)
-                    self._swallowed_click_button = 1
-                    snap = getattr(app, "snap_window_to_top_center", None)
-                    if callable(snap) and snap(clicked_window):
-                        self._set_active_window(clicked_window)
-                    else:
-                        self._consume_click_as_focus(clicked_window, app)
-                    event.prevent_default()
-                    event.stop_propagation()
-                    return True
-
-                if self._scaled_click_pending_window is not None:
-                    # A new press elsewhere resolves the held click immediately.
-                    if self._scaled_click_pending_release is None:
+                if not self._is_titlebar_press(clicked_window, raw):
+                    if self._scaled_click_is_double(clicked_window, raw):
+                        # The first click was held (it landed on a control); a
+                        # second click cancels that pending control click and snaps
+                        # the scaled window to the top-centre row.
+                        self._forget_scaled_click_sequence()
                         self._cancel_pending_scaled_click(app)
-                    else:
-                        self._flush_scaled_click(app)
+                        self._swallowed_click_button = 1
+                        snap = getattr(app, "snap_window_to_top_center", None)
+                        if callable(snap) and snap(clicked_window):
+                            self._set_active_window(clicked_window)
+                        else:
+                            self._consume_click_as_focus(clicked_window, app)
+                        event.prevent_default()
+                        event.stop_propagation()
+                        return True
 
-                self._remember_scaled_click(clicked_window, raw)
-                dispatch_content = getattr(
-                    clicked_window, "dispatch_content_mouse_event", None
-                )
-                if callable(dispatch_content) and dispatch_content(
-                    event, app, theme
-                ):
-                    self._set_active_window(clicked_window)
-                    self._start_pending_scaled_click(clicked_window, app, theme)
+                    if self._scaled_click_pending_window is not None:
+                        # A new press elsewhere resolves the held click immediately.
+                        if self._scaled_click_pending_release is None:
+                            self._cancel_pending_scaled_click(app)
+                        else:
+                            self._flush_scaled_click(app)
+
+                    self._remember_scaled_click(clicked_window, raw)
+                    dispatch_content = getattr(
+                        clicked_window, "dispatch_content_mouse_event", None
+                    )
+                    if callable(dispatch_content) and dispatch_content(
+                        event, app, theme
+                    ):
+                        self._set_active_window(clicked_window)
+                        self._start_pending_scaled_click(clicked_window, app, theme)
+                        event.prevent_default()
+                        event.stop_propagation()
+                        return True
+                    # No control consumed the press: the window consumes it, but it
+                    # no longer focuses or grows on a single click. Only an explicit
+                    # double-click performs the top-snap focus action.
+                    self._swallowed_click_button = 1
                     event.prevent_default()
                     event.stop_propagation()
                     return True
-                self._swallowed_click_button = 1
-                self._consume_click_as_focus(clicked_window, app)
-                event.prevent_default()
-                event.stop_propagation()
-                return True
+                # A titlebar press falls through to the chrome drag path below so
+                # a scaled window can still be dragged for reordering.
 
         # --- Handle window chrome events before children ---
         # Mouse motion: dragging window

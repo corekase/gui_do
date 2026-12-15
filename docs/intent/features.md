@@ -102,6 +102,9 @@ application — features are the unit of reuse.
 - **FEAT-027**: `FeatureWindowPresentationModel.close_for_layout_drain(window)` SHALL hide
   only a task-bar window, sync its toggle state, suppress the normal visibility re-tile,
   and return `True`; it SHALL return `False` for non-task-bar windows.
+- **FEAT-028**: The command-palette action bind SHALL show the palette when it is closed;
+  when it is open, a middle-button press outside the palette panel SHALL hide it, while a
+  press inside the panel SHALL activate the entry under the pointer.
 
 ## 5. Invariants
 

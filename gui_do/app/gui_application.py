@@ -756,8 +756,9 @@ class GuiApplication:
             # A middle press on the focused window's titlebar is a window-snap
             # gesture, not the command-palette binding. Handle it before global
             # pointer actions so the palette only opens for ordinary middle
-            # clicks.
-            if self.handle_window_middle_click(logical_event):
+            # clicks. When the palette is already open, skip the snap and let
+            # the pointer action decide between palette activation and closing.
+            if not self.has_open_command_palette() and self.handle_window_middle_click(logical_event):
                 logical_event.prevent_default()
                 logical_event.stop_propagation()
                 self.invalidation.invalidate_all()
@@ -1369,6 +1370,17 @@ class GuiApplication:
             auto_drain_enabled=auto_drain_enabled,
             relayout=relayout,
         )
+
+    def has_open_command_palette(self) -> bool:
+        """True when the standard command-palette overlay is open."""
+        overlay = getattr(self, "overlay", None)
+        checker = getattr(overlay, "has_overlay", None)
+        if not callable(checker):
+            return False
+        try:
+            return bool(checker("__command_palette__"))
+        except Exception:  # noqa: BLE001 - a failing probe means no open palette
+            return False
 
     def handle_window_middle_click(self, event) -> bool:
         """Snap the focused window to the top-centre row on a titlebar middle click.

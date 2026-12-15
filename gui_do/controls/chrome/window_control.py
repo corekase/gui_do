@@ -435,6 +435,21 @@ class WindowControl(UiNode):
         width = max(0, self.rect.width - reserved_width)
         return Rect(self.rect.left, self.rect.top, width, self.titlebar_height)
 
+    def is_in_titlebar(self, pos) -> bool:
+        """True when *pos* is in the free titlebar area after render zoom."""
+        if not (isinstance(pos, tuple) and len(pos) == 2):
+            return False
+        titlebar = self.title_bar_rect()
+        display = self.display_rect
+        zoom = float(getattr(self, "zoom", 1.0) or 1.0)
+        screen_titlebar = Rect(
+            int(display.left) + int(round((titlebar.x - self.rect.x) * zoom)),
+            int(display.top) + int(round((titlebar.y - self.rect.y) * zoom)),
+            max(0, int(round(titlebar.width * zoom))),
+            max(0, int(round(titlebar.height * zoom))),
+        )
+        return bool(screen_titlebar.collidepoint((int(pos[0]), int(pos[1]))))
+
     @staticmethod
     def _normalize_titlebar_controls(spec) -> dict:
         if spec is None:

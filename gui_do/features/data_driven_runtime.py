@@ -1323,6 +1323,25 @@ def _resolve_pointer_activation_pos(event, app):
     return None
 
 
+def _palette_middle_click_closes(event, palette_manager, app) -> bool:
+    """True when a middle-click outside the open palette should close it."""
+    if not bool(getattr(palette_manager, "is_open", False)):
+        return False
+    middle_check = getattr(event, "is_mouse_down", None)
+    if not callable(middle_check):
+        return False
+    try:
+        if not bool(middle_check(2)):
+            return False
+    except Exception:  # noqa: BLE001 - an odd event is not a close gesture
+        return False
+    pos = _resolve_pointer_activation_pos(event, app)
+    if pos is None:
+        return False
+    contains = getattr(palette_manager, "contains_point", None)
+    return not (callable(contains) and bool(contains(pos)))
+
+
 def setup_scene_command_palette_bindings(app, palette_manager, spec: SceneCommandPaletteSpec) -> None:
     """Register command palette toggle/action binds from one scene-level spec.
 
@@ -1356,6 +1375,11 @@ def setup_scene_command_palette_bindings(app, palette_manager, spec: SceneComman
             # Show palette if not already open, and stop—next action will activate entry
             if not palette_manager.is_open:
                 palette_manager.show(app)
+                return True
+            # A middle-click outside the palette closes it; a click inside keeps
+            # the existing pointer-entry activation behavior.
+            if _palette_middle_click_closes(event, palette_manager, app):
+                palette_manager.hide()
                 return True
             # Activate the pointer-targeted entry while preserving open palette state.
             pos = _resolve_pointer_activation_pos(event, app)
@@ -1531,6 +1555,9 @@ def bind_palette_window_action_bind(host, app_actions, *, action_name: str = "co
 
     def _handler(event):
         if not palette_manager.is_open:
+            return True
+        if _palette_middle_click_closes(event, palette_manager, app):
+            palette_manager.hide()
             return True
         pos = _resolve_pointer_activation_pos(event, app)
         if pos is not None:

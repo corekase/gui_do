@@ -171,10 +171,11 @@ def _layout_state(windows: dict[str, WindowControl]) -> dict[str, tuple[tuple[in
 
 
 class TestWindowClickNavigation(unittest.TestCase):
-    def test_press_on_scaled_window_body_focuses_when_no_control_consumes(self):
+    def test_press_on_scaled_window_body_consumes_without_scaling(self):
         app, panel, windows = _build()
         life = windows["life"]
         probe = _attach_probe(life, consume=False)
+        original_focus = app.window_tiling.focused_window
         self.assertLess(life.zoom, 1.0, "life starts as a shrunken peer")
 
         event = _mouse_down(life.display_rect.center)
@@ -183,13 +184,12 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertTrue(consumed)
         self.assertTrue(event.default_prevented)
         self.assertTrue(event.propagation_stopped)
-        self.assertIs(app.window_tiling.focused_window, life)
-        self.assertIsNone(panel._drag_window, "a focus press must not start a drag")
+        self.assertIs(app.window_tiling.focused_window, original_focus)
+        self.assertIsNone(panel._drag_window, "a pass-through press must not start a drag")
         self.assertEqual(probe.presses, 1, "the press is offered to the contents first")
 
         app.tweens.update(1.0)
-        self.assertEqual(life.zoom, 1.0)
-        self.assertLess(windows["systems"].zoom, 1.0, "the previous main shrinks to a peer")
+        self.assertLess(life.zoom, 1.0, "single click must not scale the window up")
 
     def test_press_on_scaled_window_control_operates_without_growing(self):
         app, panel, windows = _build()
@@ -318,6 +318,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         app, panel, windows = _build()
         life = windows["life"]
         probe = _attach_probe(life, consume=False)
+        original_focus = app.window_tiling.focused_window
         self.assertLess(life.zoom, 1.0)
         point = life.display_rect.center
 
@@ -326,16 +327,21 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertEqual(probe.presses, 1)
         self.assertEqual(probe.releases, 0, "no orphan release may reach the window")
 
-        # The swallowed gesture does not poison the next click: once life is the
-        # focused 100% window, pressing its body reaches the contents.
+        # The swallowed gesture does not poison or scale the window; the next
+        # press is still recognized as the second click of a double-click and
+        # runs the top-snap action instead of reaching the content again.
         app.tweens.update(1.0)
-        self.assertEqual(life.zoom, 1.0)
+        self.assertLess(life.zoom, 1.0)
+        self.assertIs(app.window_tiling.focused_window, original_focus)
         panel.on_event_capture(_mouse_down(life.display_rect.center), app)
-        self.assertEqual(probe.presses, 2)
+        app.tweens.update(1.0)
+        self.assertEqual(probe.presses, 1)
+        self.assertIs(app.window_tiling.focused_window, life)
 
-    def test_press_on_scaled_window_titlebar_focuses_without_dragging(self):
+    def test_press_on_scaled_window_titlebar_starts_drag(self):
         app, panel, windows = _build()
         life = windows["life"]
+        original_focus = app.window_tiling.focused_window
         self.assertLess(life.zoom, 1.0)
         titlebar = life.display_rect
         event = _mouse_down((titlebar.left + 4, titlebar.top + 2))
@@ -343,8 +349,9 @@ class TestWindowClickNavigation(unittest.TestCase):
         consumed = panel.on_event_capture(event, app)
 
         self.assertTrue(consumed)
-        self.assertIs(app.window_tiling.focused_window, life)
-        self.assertIsNone(panel._drag_window)
+        self.assertIs(panel._drag_window, life, "a scaled window must be draggable")
+        self.assertIs(app.window_tiling.focused_window, original_focus)
+        self.assertLess(life.zoom, 1.0)
 
     def test_press_on_full_scale_window_body_passes_through_without_relayout(self):
         app, panel, windows = _build()
