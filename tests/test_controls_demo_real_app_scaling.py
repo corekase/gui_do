@@ -23,6 +23,12 @@ from gui_do import bootstrap
 
 SETTLE_FRAMES = 4
 
+#: The probe drives the window itself at this ratio instead of trusting the tiler to
+#: produce one: the fit decision depends on the host's display size and window manager,
+#: so on CI (1920x1080 dummy) it could leave the window at 1.0 and draw nothing — the
+#: tests then failed for an environment reason rather than a product one.
+PROBE_ZOOM = 0.35
+
 
 def _settle(app: Any, frames: int = SETTLE_FRAMES) -> None:
     for _ in range(frames):
@@ -31,7 +37,7 @@ def _settle(app: Any, frames: int = SETTLE_FRAMES) -> None:
 
 
 def _boot() -> tuple[Any, Any]:
-    """Bootstrap the demo with the Controls Demo window plus one peer (forces zoom < 1)."""
+    """Bootstrap the demo with the Controls Demo window, then drive it at ``PROBE_ZOOM``."""
 
     class Host:
         pass
@@ -41,12 +47,22 @@ def _boot() -> tuple[Any, Any]:
     app = host.app
     demo = app.control_by_id("controls_demo_window")
     peer = app.control_by_id("life_window")
-    demo.visible = True
-    peer.visible = True
+    for window in (demo, peer):
+        window.visible = True
+        # The tiler marks windows it hides for a workspace; the probe needs them shown.
+        if hasattr(window, "_workspace_hidden"):
+            window._workspace_hidden = False
     app.window_tiling.arrange_windows(
         newly_visible=(demo, peer), raised_windows=(peer,), force=True
     )
     for _ in range(120):
+        app.update(1 / 60)
+        app.draw()
+    # Drive the render zoom explicitly. The tiler's fit is host-dependent (display size,
+    # window manager, taskbar) and a fit at 1.0 makes every probe below meaningless, so
+    # the ratio the probe tests against is set here rather than hoped for.
+    demo.zoom = PROBE_ZOOM
+    for _ in range(3):
         app.update(1 / 60)
         app.draw()
     return app, demo
@@ -63,6 +79,16 @@ def _pages(demo: Any) -> list:
 
     presenter = demo.presenter
     return [presenter.page(key) for key, _label in CONTROLS_DEMO_TABS]
+
+
+def _drawn_geometry(box: dict, control: Any) -> None:
+    """Fail with a readable message when a control never painted."""
+
+    if "rect" not in box:
+        raise AssertionError(
+            f"{type(control).__name__} was never drawn — the probe's windows are not "
+            "being painted, so the measurement below would be meaningless"
+        )
 
 
 def _thumb_screen_point(app: Any, demo: Any, control: Any) -> tuple[int, int] | None:
@@ -156,6 +182,7 @@ class ClosedExpanderPaintsItsOwnSurface(unittest.TestCase):
             self.app.draw()
         finally:
             control.draw = original
+        _drawn_geometry(box, control)
         return box["rect"], int(box["header"])
 
     def test_band_under_the_header_is_the_expander_surface(self):
@@ -221,6 +248,7 @@ class DropdownPopupClicksAtSmallScale(unittest.TestCase):
                 self.app.draw()
             finally:
                 list_ctrl.draw = original
+            _drawn_geometry(box, list_ctrl)
 
             rect = box["rect"]
             row_h = int(box["row_h"])
@@ -270,6 +298,7 @@ class DockWorkspaceAtSmallScale(unittest.TestCase):
             self.app.draw()
         finally:
             dock.draw = original
+        _drawn_geometry(box, dock)
 
         rect = box["rect"]
         drawn_tabs = box["tabs"]
@@ -334,8 +363,15 @@ class ControlsDemoRealAppProbe(unittest.TestCase):
         cls.app, cls.demo = _boot()
 
     def test_the_demo_window_is_render_zoomed(self) -> None:
-        zoom = float(self.demo.zoom)
-        self.assertLess(zoom, 1.0, f"probe is not zoomed (zoom={zoom}); it would prove nothing")
+        self.assertAlmostEqual(float(self.demo.zoom), PROBE_ZOOM, places=4)
+        self.assertLess(float(self.demo.zoom), 1.0)
+        # A zoomed draw really happened: the painted rect is the ratio'd rect, so the
+        # probes below are measuring the scaled path rather than the native one.
+        self.assertLess(
+            self.demo.display_rect.width,
+            self.demo.rect.width,
+            "the window painted at its native size; the zoomed draw never ran",
+        )
 
     def test_every_tab_has_a_page_and_exactly_one_is_visible(self) -> None:
         pages = _pages(self.demo)

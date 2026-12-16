@@ -127,7 +127,7 @@ def create_display(
 
     for request_flags, request_vsync in attempts:
         surface = _attempt(request_flags, request_vsync)
-        if surface is not None:
+        if surface is not None and surface.get_size() == (int(size[0]), int(size[1])):
             if (request_flags, request_vsync) != attempts[0]:
                 warnings.warn(
                     f"display: degraded to flags={request_flags} vsync={request_vsync} "
@@ -137,10 +137,24 @@ def create_display(
                 )
             return surface
 
-    # No video driver at all: hand back an offscreen surface so the application can
-    # still be constructed and driven headlessly.
+    # The driver accepted the call but handed back a different size. Classic pygame does
+    # this for the SDL dummy driver once another ``set_mode`` already exists (it returns
+    # the driver's default 1024x768), and an application laid out for the requested size
+    # then cannot fit its windows at all. Ask once more, then fall back to a surface of
+    # the requested size so layout inputs stay truthful.
+    retry = _attempt(0, 0)
+    if retry is not None and retry.get_size() == (int(size[0]), int(size[1])):
+        warnings.warn(
+            "display: driver returned a different size; re-requested successfully",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return retry
+
     warnings.warn(
-        "display: no usable video driver; returning an offscreen surface",
+        f"display: driver would not provide {tuple(size)} "
+        f"(got {surface.get_size() if surface is not None else None}); "
+        "returning an offscreen surface at the requested size",
         RuntimeWarning,
         stacklevel=2,
     )
