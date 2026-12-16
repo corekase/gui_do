@@ -137,6 +137,144 @@ class TestDataPageAtZoom(unittest.TestCase):
         self.assertGreater(len(set(frames)), 1, "the canvas froze while the window was scaled")
 
 
+class TestLastRowIsRevealedAtEndOfScroll(unittest.TestCase):
+    """With the thumb at the end of its cage, the last row's text must be fully in view."""
+
+    def test_last_row_bottom_is_inside_the_viewport(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            _window, page = _windowed_page(zoom)
+            view = theme.scaled(zoom)
+            for attr in ("data_grid", "list_view", "tree"):
+                control = getattr(page, attr)
+                control._scroll_offset = 10 ** 6
+                control._clamp_scroll()
+                rows = len(getattr(control, "_rows", getattr(control, "_items", [])))
+                if not rows:
+                    continue
+                row_h = control._draw_row_height(view)
+                viewport = max(1, round(control.rect.height * zoom))
+                scrolled = control._scroll_draw_offset(view, rows, row_h, viewport)
+                self.assertGreaterEqual(
+                    scrolled + viewport,
+                    rows * row_h,
+                    f"{attr}: last row clipped at end-of-scroll, zoom {zoom}",
+                )
+
+
+class TestScrollbarThumbStaysInItsTrack(unittest.TestCase):
+    """At either end the thumb must be flush with its track, at any ratio."""
+
+    def test_thumb_is_flush_at_both_ends(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            _window, page = _windowed_page(zoom)
+            view = theme.scaled(zoom)
+            for attr in ("data_grid", "list_view", "tree"):
+                control = getattr(page, attr)
+                for offset, edge in ((0, "top"), (10 ** 6, "bottom")):
+                    control._scroll_offset = offset
+                    control._clamp_scroll()
+                    track = control._scrollbar_rect(view)
+                    handle = control._scrollbar_handle_rect(view)
+                    if track is None or handle is None:
+                        continue  # the bar is not shown at this size
+                    if edge == "top":
+                        self.assertEqual(track.top, handle.top, f"{attr} thumb not flush at the top, zoom {zoom}")
+                    else:
+                        self.assertEqual(track.bottom, handle.bottom, f"{attr} thumb not flush at the bottom, zoom {zoom}")
+
+
+class TestDataScrollDoesNotOvershoot(unittest.TestCase):
+    """A scrolled-to-the-end list must stop at the content it drew, not past it."""
+
+    def test_projected_offset_stops_at_the_drawn_content(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            _window, page = _windowed_page(zoom)
+            view = theme.scaled(zoom)
+            for attr in ("data_grid", "list_view", "tree"):
+                control = getattr(page, attr)
+                control._scroll_offset = 10 ** 6
+                control._clamp_scroll()
+                rows = len(getattr(control, "_rows", getattr(control, "_items", [])))
+                row_h = control._draw_row_height(view)
+                viewport = max(1, control._viewport_height(view))
+                scrolled = control._scroll_draw_offset(view, rows, row_h, viewport)
+                self.assertLessEqual(
+                    scrolled,
+                    max(0, rows * row_h - viewport),
+                    f"{attr} scrolled past its drawn content at zoom {zoom}",
+                )
+                self.assertEqual(
+                    max(0, rows * row_h - viewport),
+                    scrolled,
+                    f"{attr} stopped short of its drawn end at zoom {zoom}",
+                )
+
+
+class TestDataRowMetrics(unittest.TestCase):
+    """Rows and text must scale together, or glyphs read as a different size per zoom."""
+
+    def test_row_height_and_text_ratio_are_stable(self):
+        ratios: dict[float, dict[str, float]] = {}
+        for zoom in (1.0, 0.75, 0.5, 0.35):
+            window, page = _windowed_page(zoom)
+            view = probe.theme().scaled(zoom)
+            probe.draw(window, probe.theme())
+            bucket: dict[str, float] = {}
+            for attr in ("data_grid", "list_view", "tree"):
+                control = getattr(page, attr)
+                row_h = control._draw_row_height(view)
+                self.assertLessEqual(
+                    abs(row_h - control._row_height * zoom), 2,
+                    f"{attr} row height {row_h} is not {control._row_height}x{zoom}",
+                )
+                cache = getattr(control, "_text_surface_cache", {})
+                sizes = sorted({key[0] for key in cache if key[0] is not None})
+                self.assertTrue(sizes, f"{attr} rendered no text at zoom {zoom}")
+                bucket[attr] = sizes[0] / row_h
+            ratios[zoom] = bucket
+        for attr in ("data_grid", "list_view", "tree"):
+            base = ratios[1.0][attr]
+            for zoom, bucket in ratios.items():
+                self.assertAlmostEqual(
+                    base, bucket[attr], delta=0.12,
+                    msg=f"{attr} text/row ratio moved from {base:.2f} to {bucket[attr]:.2f} at zoom {zoom}",
+                )
+
+
+class TestDataTextScales(unittest.TestCase):
+    """Row text must be rendered at the draw ratio, not reused at design size.
+
+    The shared text cache was keyed on ``(text, colour)``, so the first design-size
+    surface was reused at every zoom — the lists' text never shrank with the window.
+    """
+
+    def test_text_point_size_follows_the_zoom(self):
+        sizes: dict[float, dict[str, list[int]]] = {}
+        for zoom in (1.0, 0.5, 0.35):
+            window, page = _windowed_page(zoom)
+            probe.draw(window, probe.theme())
+            bucket: dict[str, list[int]] = {}
+            for attr in ("data_grid", "list_view", "tree"):
+                control = getattr(page, attr)
+                cache = getattr(control, "_text_surface_cache", {})
+                bucket[attr] = sorted({key[0] for key in cache if key[0] is not None})
+            sizes[zoom] = bucket
+
+        for attr in ("data_grid", "list_view", "tree"):
+            self.assertTrue(sizes[0.5][attr], f"{attr} rendered no text at 0.5")
+            self.assertLess(
+                sizes[0.5][attr][0], sizes[1.0][attr][0],
+                f"{attr} text did not shrink at 0.5: {sizes}",
+            )
+            self.assertLess(
+                sizes[0.35][attr][0], sizes[0.5][attr][0],
+                f"{attr} text did not shrink at 0.35: {sizes}",
+            )
+
+
 class TestDataPressBeforeFirstDraw(unittest.TestCase):
     """A press that arrives before the control ever drew must not raise.
 
@@ -175,6 +313,30 @@ class TestDataInteractionsAtZoom(unittest.TestCase):
             )
             self.assertTrue(_press(window, tabs, screen, zoom, theme), f"zoom {zoom}")
             self.assertIn("tab details", page.status.text, f"zoom {zoom}")
+
+    def test_data_grid_thumb_drags_at_zoom(self):
+        for zoom in (0.5, 0.35):
+            theme = probe.theme()
+            window, page = _windowed_page(zoom)
+            grid = page.data_grid
+            _draw_and_locate(window, grid, theme)
+            thumb = grid._drawn_handle
+            self.assertIsNotNone(thumb, f"the grid painted no thumb at zoom {zoom}")
+            screen = (
+                window.display_rect.left + thumb.centerx,
+                window.display_rect.top + thumb.centery,
+            )
+            app = probe.StubApp()
+            app.logical_pointer_pos = screen
+            self.assertTrue(_press(window, grid, screen, zoom, theme, app=app), f"zoom {zoom}")
+            before = grid._scroll_offset
+            app.logical_pointer_pos = (screen[0], screen[1] + 40)
+            grid.handle_event(
+                probe.event(EventType.MOUSE_MOTION, (0, 0), view_zoom=zoom, view_origin=(window.rect.x, window.rect.y)),
+                app,
+                theme,
+            )
+            self.assertGreater(grid._scroll_offset, before, f"the grid did not scroll at zoom {zoom}")
 
     def test_list_thumb_drags_at_zoom(self):
         for zoom in (0.5, 0.35):

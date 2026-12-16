@@ -47,12 +47,12 @@ def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_po
         anchor = int(pointer_pos[0]) - int(handle_rect.x)
 
     lock_rect = _anchor_adjusted_lock_rect(axis_name, track_rect, handle_rect, anchor, pointer_pos)
-    # The lock rect is authored in the owner's space; a render-zoomed window
-    # needs it in screen space or the capture clamp fights every motion event.
-    mapper = getattr(app, "screen_rect_for_id", None)
+    # The capture cage must be in SCREEN space: the host pointer it clamps is. Mapping
+    # it here (one call site, one conversion) keeps every consumer consistent.
     authored = (int(lock_rect.x), int(lock_rect.y), int(lock_rect.width), int(lock_rect.height))
-    if callable(mapper):
-        lock_rect = mapper(owner_id, lock_rect)
+    screen_mapper = getattr(app, "screen_rect_for_id", None)
+    if callable(screen_mapper):
+        lock_rect = screen_mapper(owner_id, lock_rect)
     try:
         from ...app.pointer_trace import pexlog
 
@@ -90,22 +90,20 @@ def captured_pointer_pos(app, owner_id: str, axis: str, control=None) -> tuple[i
         return None
     px, py = int(pointer_pos[0]), int(pointer_pos[1])
 
-    lock = app.pointer_capture.lock_rect
+    lock = app.pointer_capture.lock_rect  # already screen space
     if lock is None:
         return (px, py)
 
     axis_name = str(axis).lower()
     if axis_name == "y":
-        clamped_py = min(max(py, int(lock.top)), int(lock.bottom) - 1)
-        clamped = (int(lock.left), clamped_py)
+        clamped = (int(lock.left), min(max(py, int(lock.top)), int(lock.bottom) - 1))
     elif axis_name == "x":
-        clamped_px = min(max(px, int(lock.left)), int(lock.right) - 1)
-        clamped = (clamped_px, int(lock.top))
+        clamped = (min(max(px, int(lock.left)), int(lock.right) - 1), int(lock.top))
     else:
         raise ValueError("axis must be 'x' or 'y'")
 
-    # ``clamped`` is screen space. Publish it back unchanged (the host pointer is
-    # screen) and hand the caller control space, which is what its maths expects.
+    # ``clamped`` is screen space. Publish it (the host pointer is screen space) and
+    # hand the caller control space, which is what its own rects are in.
     owner = control
     if owner is None:
         reachable = getattr(app, "control_by_id", None)

@@ -13,6 +13,7 @@ from ...events.gui_event import EventType, GuiEvent
 from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
+from ..base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -292,37 +293,8 @@ class TreeControl(_VirtualizedScrollListBase):
         ay = row_rect.y + (row_rect.height - _ARROW_SIZE) // 2
         return Rect(ax, ay, _ARROW_SIZE, _ARROW_SIZE)
 
-    def _scrollbar_rect(self) -> Rect | None:
-        total = self._total_height()
-        if not (self._show_scrollbar and total > self.rect.height):
-            return None
-        sb_x = self.rect.right - _SCROLLBAR_WIDTH
-        return Rect(sb_x, self.rect.y, _SCROLLBAR_WIDTH, self.rect.height)
-
-    def _scrollbar_handle_rect(self) -> Rect | None:
-        sb_rect = self._scrollbar_rect()
-        if sb_rect is None:
-            return None
-        total = self._total_height()
-        handle_h = max(20, int(self.rect.height * self.rect.height / total))
-        max_scroll = max(1, total - self.rect.height)
-        handle_y = self.rect.y + int((self._scroll_offset / max_scroll) * (self.rect.height - handle_h))
-        return Rect(sb_rect.x + 2, handle_y, _SCROLLBAR_WIDTH - 4, handle_h)
-
     def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
-        surface = self._text_cache.get(cache_key)
-        if surface is not None:
-            self._text_cache.move_to_end(cache_key)
-            return surface
-        surface = font.render(label, True, color)
-        self._text_cache[cache_key] = surface
-        if len(self._text_cache) > _TEXT_CACHE_LIMIT:
-            self._text_cache.popitem(last=False)
-        return surface
-
-    # ------------------------------------------------------------------
-    # UiNode overrides
-    # ------------------------------------------------------------------
+        return self._cached_text(font, label, color)
 
     def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
@@ -455,6 +427,7 @@ class TreeControl(_VirtualizedScrollListBase):
         self._clamp_scroll()
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+        row_h = self._draw_row_height(theme)
         if not self.visible:
             return
 
@@ -475,13 +448,14 @@ class TreeControl(_VirtualizedScrollListBase):
         surface.set_clip(vr.clip(old_clip) if old_clip else vr)
 
         try:
+            scroll_draw = self._scroll_draw_offset(theme, len(self._rows), row_h, vr.height)
             for i, row in enumerate(self._rows):
-                row_y = vr.y + i * self._row_height - self._scroll_offset
-                if row_y + self._row_height < vr.y:
+                row_y = vr.y + i * row_h - scroll_draw
+                if row_y + row_h < vr.y:
                     continue
                 if row_y > vr.bottom:
                     break
-                rr = Rect(vr.x, row_y, vr.width, self._row_height)
+                rr = Rect(vr.x, row_y, vr.width, row_h)
                 node = row.node
                 depth = row.depth
                 # Row background
@@ -510,13 +484,16 @@ class TreeControl(_VirtualizedScrollListBase):
                 if font:
                     cache_key = (self._draw_font_role, font_size, node.label, col)
                     txt = self._get_cached_text_surface(font, cache_key, node.label, col)
-                    surface.blit(txt, (text_x, row_y + (self._row_height - txt.get_height()) // 2))
+                    surface.blit(txt, (text_x, row_y + (row_h - txt.get_height()) // 2))
         finally:
             surface.set_clip(old_clip)
 
         # Scrollbar
-        sb_rect = self._scrollbar_rect()
-        handle_rect = self._scrollbar_handle_rect()
+        # Paint the bar in the draw's own space: the design rect inside a canvas
+        # rect is taller than the control, so the visible bar was clipped and its
+        # thumb ended short of the visible bottom.
+        sb_rect = self._scrollbar_rect(theme)
+        handle_rect = self._scrollbar_handle_rect(theme)
         self._record_drawn_handle(handle_rect, theme)
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)

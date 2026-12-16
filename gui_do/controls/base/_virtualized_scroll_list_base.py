@@ -4,6 +4,7 @@ from typing import Optional
 
 from .ui_node import UiNode
 from ._hit_space import draw_ratio, hit_painted_rect
+from ...theme.design_metrics import resolve_design_size
 
 from pygame import Rect
 
@@ -26,13 +27,108 @@ class _VirtualizedScrollListBase(UiNode):
     # Abstract helpers (override in subclasses)
     # ------------------------------------------------------------------
 
+    # Design-pixel scrollbar metrics shared by every virtualized list.
+    _SCROLLBAR_WIDTH: int = 12
+    _MIN_HANDLE: int = 16
+
     def _content_height(self) -> int:
         """Total scrollable content height in pixels."""
         return 0
 
-    def _viewport_height(self) -> int:
-        """Visible viewport height in pixels."""
-        return max(1, self.rect.height)
+    def _scroll_draw_offset(self, theme, row_count: int, row_height: int, viewport_height: int) -> int:
+        """Scroll offset for a draw, clamped to the content as *drawn*.
+
+        The model keeps design pixels; the draw places rows at the ratio. Projecting
+        the offset and then clamping it against the drawn content prevents the
+        second rounding from scrolling past the last row (blank rows under it).
+        """
+        ratio = draw_ratio(theme)
+        limit = max(0, int(row_count) * int(row_height) - int(viewport_height))
+        if self._scroll_offset >= self._max_scroll() - 1e-9:
+            # At the end of the model's travel the drawn view must show the end of the
+            # content. Rounding the row height up (20 rows of 24 at 0.36 dwarf 8.6 -> 9)
+            # makes the drawn content taller than the projected offset can reveal, which
+            # clipped the last row's text even though the scrollbar was at its end.
+            return limit
+        return max(0, min(round(self._scroll_offset * ratio), limit))
+
+    def _row_area_top(self, theme=None) -> int:
+        """Y offset (from ``rect.top``) where rows start, in the caller's space."""
+        return 0
+
+    def _scroll_content_height(self) -> int:
+        """Content height used by the scrollbar, in design pixels."""
+        return self._content_height()
+
+    def _scrollbar_width_for(self, theme=None) -> int:
+        if theme is None:
+            return self._SCROLLBAR_WIDTH
+        return max(1, resolve_design_size(theme, self._SCROLLBAR_WIDTH))
+
+    def _viewport_height(self, theme=None) -> int:
+        """Viewport height for the scrollbar maths, in design pixels.
+
+        During a scaled draw ``rect`` is the canvas rect; the caller's visible band is
+        converted back so thumb length and travel are design values projected once.
+        """
+        available = max(1, self.rect.height - self._row_area_top(theme))
+        if theme is None:
+            return available
+        ratio = draw_ratio(theme)
+        return available if abs(ratio - 1.0) < 1e-6 else max(1, round(available / ratio))
+
+    def _scrollbar_track_rect(self, theme=None) -> Rect | None:
+        """Track rect in the caller's space, or None when the bar is not shown."""
+        if not getattr(self, "_show_scrollbar", True):
+            return None
+        # Compare design content against the design viewport: during a scaled draw
+        # ``rect`` is the canvas rect, so the theme-aware variant must be used.
+        if self._scroll_content_height() <= self._viewport_height(theme):
+            return None
+        top = self._row_area_top(theme)
+        bar_w = self._scrollbar_width_for(theme)
+        return Rect(
+            self.rect.right - bar_w,
+            self.rect.y + top,
+            bar_w,
+            max(1, self.rect.height - top),
+        )
+
+    def _draw_row_height(self, theme=None) -> int:
+        """Row height for the space at hand: design when no theme, resolved otherwise.
+
+        Rows drawn from the design constant inside a scaled rect left the text
+        shrinking while its row kept design height, so glyphs read as a different
+        size relative to their row at every zoom.
+        """
+        if theme is None:
+            return max(1, int(self._row_height))
+        return max(1, resolve_design_size(theme, self._row_height))
+
+    # ------------------------------------------------------------------
+    # Text cache (shared by every virtualized list)
+    # ------------------------------------------------------------------
+
+    def _cached_text(self, font, text, color):
+        """Rendered label, cached per drawn size.
+
+        The point size belongs in the key: with a key of ``(text, colour)`` the first
+        (design-size) surface was reused at every zoom, so a list's text never shrank
+        with the window.
+        """
+        cache = getattr(self, "_text_surface_cache", None)
+        if cache is None:
+            cache = {}
+            self._text_surface_cache = cache
+        key = (getattr(font, "point_size", None), str(text), tuple(color))
+        surface = cache.get(key)
+        if surface is not None:
+            return surface
+        if len(cache) >= 512:
+            cache.clear()
+        surface = font.render(str(text), True, color)
+        cache[key] = surface
+        return surface
 
     # ------------------------------------------------------------------
     # Painted-thumb hit-testing (shared by every virtualized list)
@@ -65,16 +161,45 @@ class _VirtualizedScrollListBase(UiNode):
         if sb_rect is None or handle_rect is None:
             return
         travel = max(1, sb_rect.height - handle_rect.height)
-        ratio = (int(top) - sb_rect.y) / float(travel)
-        ratio = min(max(ratio, 0.0), 1.0)
+        offset = int(top) - int(sb_rect.y)
+        # Snap within a hair of either end: a scaled drag rounds the pointer through
+        # the capture, so the thumb could otherwise stop 1/zoom px short of its end,
+        # leaving the last row's text clipped.
+        if offset <= 2:
+            ratio = 0.0
+        elif offset >= travel - 2:
+            ratio = 1.0
+        else:
+            ratio = min(max(offset / float(travel), 0.0), 1.0)
         self._scroll_offset = int(round(ratio * self._max_scroll()))
         self._clamp_scroll()
         self.invalidate()
 
-    def _scrollbar_rect(self) -> Rect | None:
+    def _scrollbar_rect(self, theme=None) -> Rect | None:
         """Return scrollbar track rect, or None if scrollbar is not shown."""
-        return None
+        return self._scrollbar_track_rect(theme)
 
-    def _scrollbar_handle_rect(self) -> Rect | None:
-        """Return scrollbar thumb rect, or None if scrollbar is not shown."""
-        return None
+    def _scrollbar_handle_rect(self, theme=None) -> Rect | None:
+        """Thumb rect: length/travel in design units, projected once for a draw."""
+        track = self._scrollbar_track_rect(theme)
+        if track is None:
+            return None
+        ratio = 1.0 if theme is None else draw_ratio(theme)
+        viewport = max(1, self._viewport_height(theme))
+        content = max(1, self._scroll_content_height())
+        thumb = min(max(self._MIN_HANDLE, int(viewport * viewport / content)), viewport)
+        travel = max(1, viewport - thumb)
+        offset_ratio = min(max(self._scroll_offset / max(1, content - viewport), 0.0), 1.0)
+        bar_w = self._scrollbar_width_for(theme)
+        inset = max(1, round(2 * ratio))
+        height = max(1, round(thumb * ratio))
+        # At either end the thumb is flush with the track: projecting travel and
+        # length with two independent roundings can otherwise leave a pixel gap at
+        # the bottom when the window is scaled.
+        if offset_ratio >= 1.0 - 1e-9:
+            top = track.bottom - height
+        elif offset_ratio <= 1e-9:
+            top = track.y
+        else:
+            top = track.y + round(travel * offset_ratio * ratio)
+        return Rect(track.x + inset, top, max(1, bar_w - inset * 2), height)

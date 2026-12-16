@@ -13,6 +13,7 @@ from ...events.gui_event import EventType, GuiEvent
 from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
+from ..base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -268,15 +269,15 @@ class ListViewControl(_VirtualizedScrollListBase):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _viewport_height(self) -> int:
+    def _viewport_height(self, theme=None) -> int:
+        """Viewport height, clamped to an enclosing scroll view when present."""
+        base_height = super()._viewport_height(theme)
         parent_scroll = self._parent_scroll_view()
         if parent_scroll is not None:
-            try:
-                parent_vh = int(parent_scroll._viewport_h())
-                return max(1, min(int(self.rect.height), parent_vh))
-            except Exception:
-                pass
-        return max(1, self.rect.height)
+            parent_vh = getattr(parent_scroll, "_viewport_h", None)
+            if callable(parent_vh):
+                return max(1, min(base_height, int(parent_vh())))
+        return base_height
 
     def _parent_scroll_view(self):
         parent = self.parent
@@ -349,42 +350,12 @@ class ListViewControl(_VirtualizedScrollListBase):
             width -= _SCROLLBAR_WIDTH
         return Rect(self.rect.x, self.rect.y, max(1, width), self.rect.height)
 
-    def _scrollbar_rect(self) -> Rect | None:
-        if not self._show_scrollbar:
-            return None
-        if self._content_height() <= self._viewport_height():
-            return None
-        return Rect(self.rect.right - _SCROLLBAR_WIDTH, self.rect.y, _SCROLLBAR_WIDTH, self.rect.height)
-
-    def _scrollbar_handle_rect(self) -> Rect | None:
-        sb_rect = self._scrollbar_rect()
-        if sb_rect is None:
-            return None
-        content_h = self._content_height()
-        viewport_h = self._viewport_height()
-        handle_h = max(16, int(viewport_h * viewport_h / max(1, content_h)))
-        max_scroll = max(1, content_h - viewport_h)
-        handle_y = sb_rect.y + int((sb_rect.height - handle_h) * self._scroll_offset / max_scroll)
-        return Rect(sb_rect.x + 2, handle_y, _SCROLLBAR_WIDTH - 4, handle_h)
-
     def _row_at_y(self, y: int) -> int:
         """Return item index at pixel y (relative to control top)."""
         return (y + self._scroll_offset) // self._row_height
 
     def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
-        surface = self._text_cache.get(cache_key)
-        if surface is not None:
-            self._text_cache.move_to_end(cache_key)
-            return surface
-        surface = font.render(label, True, color)
-        self._text_cache[cache_key] = surface
-        if len(self._text_cache) > _TEXT_CACHE_LIMIT:
-            self._text_cache.popitem(last=False)
-        return surface
-
-    # ------------------------------------------------------------------
-    # UiNode overrides
-    # ------------------------------------------------------------------
+        return self._cached_text(font, label, color)
 
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled and self.tab_index >= 0
@@ -549,6 +520,7 @@ class ListViewControl(_VirtualizedScrollListBase):
         return False
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+        row_h = self._draw_row_height(theme)
         if not self.visible:
             return
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
@@ -568,8 +540,12 @@ class ListViewControl(_VirtualizedScrollListBase):
             first_row = 0
             last_row = len(self._items)
         else:
-            first_row = self._scroll_offset // self._row_height
-            last_row = min(len(self._items), first_row + vh // self._row_height + 2)
+            # The scroll offset is a design value; the rows are drawn at the ratio, so
+            # the index and the placement must use the projected offset or the list
+            # scrolls past its last item and paints blank rows.
+            scroll_draw = self._scroll_draw_offset(theme, len(self._items), row_h, vh)
+            first_row = scroll_draw // row_h
+            last_row = min(len(self._items), first_row + vh // row_h + 2)
 
         content_w = r.width
         if self._scrollbar_rect() is not None:
@@ -583,8 +559,8 @@ class ListViewControl(_VirtualizedScrollListBase):
             if i >= len(self._items):
                 break
             item = self._items[i]
-            row_y = r.y + i * self._row_height - self._scroll_offset
-            row_rect = Rect(content_rect.x, row_y, content_rect.width, self._row_height)
+            row_y = r.y + i * row_h - scroll_draw
+            row_rect = Rect(content_rect.x, row_y, content_rect.width, row_h)
 
             # Draw hover highlight if this row is hovered (only one row at a time)
             if i == self._hovered_index or i in self._selected_set:
@@ -595,12 +571,15 @@ class ListViewControl(_VirtualizedScrollListBase):
                 text_color = (text_color[0] >> 1, text_color[1] >> 1, text_color[2] >> 1)
             cache_key = (self._draw_font_role, font_size, item.label, text_color)
             text_surf = self._get_cached_text_surface(font, cache_key, item.label, text_color)
-            surface.blit(text_surf, (row_rect.x + 4, row_rect.y + (self._row_height - text_surf.get_height()) // 2))
+            surface.blit(text_surf, (row_rect.x + 4, row_rect.y + (row_h - text_surf.get_height()) // 2))
 
         surface.set_clip(clip)
 
-        sb_rect = self._scrollbar_rect()
-        handle_rect = self._scrollbar_handle_rect()
+        # Paint the bar in the draw's own space: the design rect inside a canvas
+        # rect is taller than the control, so the visible bar was clipped and its
+        # thumb ended short of the visible bottom.
+        sb_rect = self._scrollbar_rect(theme)
+        handle_rect = self._scrollbar_handle_rect(theme)
         self._record_drawn_handle(handle_rect, theme)
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)

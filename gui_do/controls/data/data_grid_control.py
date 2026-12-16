@@ -13,6 +13,8 @@ from ...events.gui_event import EventType, GuiEvent
 from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
+from ..base._hit_space import draw_ratio
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -257,39 +259,31 @@ class DataGridControl(_VirtualizedScrollListBase):
     # Geometry helpers
     # ------------------------------------------------------------------
 
-    def _header_rect(self) -> Rect:
-        return Rect(self.rect.x, self.rect.y, self.rect.width, _HEADER_HEIGHT)
+    def _header_height_for(self, theme=None) -> int:
+        """Header height for the space at hand (design when no theme)."""
+        if theme is None:
+            return _HEADER_HEIGHT
+        return max(1, resolve_design_size(theme, _HEADER_HEIGHT))
 
-    def _content_rect(self) -> Rect:
-        x = self.rect.x
-        y = self.rect.y + _HEADER_HEIGHT
-        sb = _SCROLLBAR_WIDTH if self._show_scrollbar else 0
-        w = self.rect.width - sb
-        h = self.rect.height - _HEADER_HEIGHT
-        return Rect(x, y, max(1, w), max(1, h))
+    def _row_area_top(self, theme=None) -> int:
+        """Rows (and the scrollbar) start below the header, resolved for a draw."""
+        return self._header_height_for(theme)
 
-    def _viewport_height(self) -> int:
-        return max(1, self.rect.height - _HEADER_HEIGHT)
+    def _header_rect(self, theme=None) -> Rect:
+        return Rect(self.rect.x, self.rect.y, self.rect.width, self._header_height_for(theme))
+
+    def _content_rect(self, theme=None) -> Rect:
+        header_h = self._header_height_for(theme)
+        bar_w = self._scrollbar_width_for(theme) if self._show_scrollbar else 0
+        return Rect(
+            self.rect.x,
+            self.rect.y + header_h,
+            max(1, self.rect.width - bar_w),
+            max(1, self.rect.height - header_h),
+        )
 
     def _content_height(self) -> int:
         return len(self._rows) * self._row_height
-
-    def _scrollbar_rect(self) -> Rect | None:
-        if not (self._show_scrollbar and self._content_height() > self._viewport_height()):
-            return None
-        cr = self._content_rect()
-        return Rect(cr.right, cr.y, _SCROLLBAR_WIDTH, cr.height)
-
-    def _scrollbar_handle_rect(self) -> Rect | None:
-        sb_rect = self._scrollbar_rect()
-        if sb_rect is None:
-            return None
-        ch = self._content_height()
-        vh = self._viewport_height()
-        ratio = vh / max(1, ch)
-        thumb_h = max(16, int(vh * ratio))
-        thumb_y = int(sb_rect.y + (self._scroll_offset / max(1, ch - vh)) * (sb_rect.height - thumb_h))
-        return Rect(sb_rect.x + 2, thumb_y, sb_rect.width - 4, thumb_h)
 
     def _col_x_offsets(self) -> list[int]:
         """Return list of x pixel offsets (from content_rect.x) for each column."""
@@ -306,16 +300,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         return (y + self._scroll_offset) // self._row_height
 
     def _get_cached_text_surface(self, font, text: str, color: tuple) -> pygame.Surface:
-        cache_key = (str(text), tuple(color))
-        cached = self._text_cache.get(cache_key)
-        if cached is not None:
-            self._text_cache.move_to_end(cache_key)
-            return cached
-        rendered = font.render(str(text), True, color)
-        self._text_cache[cache_key] = rendered
-        if len(self._text_cache) > _TEXT_CACHE_LIMIT:
-            self._text_cache.popitem(last=False)
-        return rendered
+        return self._cached_text(font, text, color)
 
     def _scroll_to_row(self, index: int) -> None:
         if not self._rows:
@@ -505,6 +490,7 @@ class DataGridControl(_VirtualizedScrollListBase):
     # ------------------------------------------------------------------
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+        row_h = self._draw_row_height(theme)
         if not self.visible:
             return
 
@@ -519,17 +505,31 @@ class DataGridControl(_VirtualizedScrollListBase):
         r = self.rect
         pygame.draw.rect(surface, bg, r)
 
-        header = self._header_rect()
-        cr = self._content_rect()
-        offsets = self._col_x_offsets()
+        # Everything the draw places is projected through the ratio: column widths,
+        # header height and the scroll offset are design values, and using them raw
+        # inside a canvas rect made columns a different size than at full size and
+        # let the scroll run past the last row.
+        ratio = draw_ratio(theme)
+        header_h = max(1, resolve_design_size(theme, _HEADER_HEIGHT))
+        header = Rect(r.x, r.y, r.width, header_h)
+        cr = Rect(r.x, r.y + header_h, r.width, max(1, r.height - header_h))
+        col_widths = [max(1, resolve_design_size(theme, col.width)) for col in self._columns]
+        offsets = []
+        _offset_x = 0
+        for _col_w in col_widths:
+            offsets.append(_offset_x)
+            _offset_x += _col_w
+        viewport_height = max(1, round(self.rect.height * ratio) - header_h)
+        scroll_draw = self._scroll_draw_offset(theme, len(self._rows), row_h, viewport_height)
 
         # --- Header ---
         pygame.draw.rect(surface, header_bg, header)
         for i, col in enumerate(self._columns):
+            col_w = col_widths[i]
             col_x = header.x + offsets[i]
-            col_rect = Rect(col_x, header.y, col.width, _HEADER_HEIGHT)
+            col_rect = Rect(col_x, header.y, col_w, header_h)
             # Border right
-            pygame.draw.line(surface, border_col, (col_x + col.width - 1, header.y), (col_x + col.width - 1, header.bottom - 1))
+            pygame.draw.line(surface, border_col, (col_x + col_w - 1, header.y), (col_x + col_w - 1, header.bottom - 1))
             title = col.title
             if col.sortable and self._sort_col == col.key:
                 title += " ▲" if self._sort_asc else " ▼"
@@ -543,17 +543,15 @@ class DataGridControl(_VirtualizedScrollListBase):
         old_clip = surface.get_clip()
         surface.set_clip(cr.clip(old_clip) if old_clip else cr)
 
-        row_height = self._row_height
-        content_height = len(self._rows) * row_height
-        viewport_height = max(1, self.rect.height - _HEADER_HEIGHT)
-        first_row = self._scroll_offset // row_height
+        row_height = row_h
+        first_row = scroll_draw // row_height
         last_row = min(len(self._rows), first_row + viewport_height // row_height + 2)
 
         for i in range(first_row, last_row):
             if i >= len(self._rows):
                 break
             row = self._rows[i]
-            row_y = cr.y + i * row_height - self._scroll_offset
+            row_y = cr.y + i * row_height - scroll_draw
             row_rect = Rect(cr.x, row_y, cr.width, row_height)
 
             if i == self._selected_row:
@@ -561,13 +559,14 @@ class DataGridControl(_VirtualizedScrollListBase):
 
             # Draw cells
             for j, col in enumerate(self._columns):
+                col_w = col_widths[j]
                 col_x = cr.x + offsets[j]
                 val = row.data.get(col.key, "")
                 val_str = str(val)
                 ts = self._get_cached_text_surface(font, val_str, text_col)
                 surface.blit(ts, (col_x + 4, row_y + (row_height - ts.get_height()) // 2))
                 # column separator
-                pygame.draw.line(surface, border_col, (col_x + col.width - 1, row_y), (col_x + col.width - 1, row_y + row_height - 1))
+                pygame.draw.line(surface, border_col, (col_x + col_w - 1, row_y), (col_x + col_w - 1, row_y + row_height - 1))
 
             # row bottom border
             pygame.draw.line(surface, border_col, (cr.x, row_y + row_height - 1), (cr.x + cr.width, row_y + row_height - 1))
@@ -575,13 +574,13 @@ class DataGridControl(_VirtualizedScrollListBase):
         surface.set_clip(old_clip)
 
         # --- Scrollbar (computed inline using already-derived cr/content/viewport) ---
-        if self._show_scrollbar and content_height > viewport_height:
-            sb_rect = Rect(cr.right, cr.y, _SCROLLBAR_WIDTH, cr.height)
-            ratio = viewport_height / content_height
-            thumb_h = max(16, int(viewport_height * ratio))
-            travel = max(1, sb_rect.height - thumb_h)
-            thumb_y = int(sb_rect.y + (self._scroll_offset / max(1, content_height - viewport_height)) * travel)
-            handle_rect = Rect(sb_rect.x + 2, thumb_y, sb_rect.width - 4, thumb_h)
+        # Paint the bar the same geometry the control hit-tests (one source), and
+        # record it so a press lands where the thumb is drawn once the window is
+        # scaled — the inline copy here built a different rect and recorded nothing.
+        sb_rect = self._scrollbar_rect(theme)
+        handle_rect = self._scrollbar_handle_rect(theme)
+        if sb_rect is not None and handle_rect is not None:
+            self._record_drawn_handle(handle_rect, theme)
             pygame.draw.rect(surface, theme.dark, sb_rect)
             pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
 
