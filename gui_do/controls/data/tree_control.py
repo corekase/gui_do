@@ -14,6 +14,7 @@ from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 from ..base._hit_space import draw_ratio
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -290,11 +291,29 @@ class TreeControl(_VirtualizedScrollListBase):
             return idx
         return -1
 
-    def _arrow_rect(self, row_rect: Rect, depth: int) -> Rect:
-        """Return the rect of the expand/collapse arrow for a row."""
-        ax = row_rect.x + depth * self._indent_width
-        ay = row_rect.y + (row_rect.height - _ARROW_SIZE) // 2
-        return Rect(ax, ay, _ARROW_SIZE, _ARROW_SIZE)
+    def _indent_for(self, theme=None) -> int:
+        """Indent per depth level in the caller's space (design when no theme)."""
+        if theme is None:
+            return max(4, int(self._indent_width))
+        return max(2, resolve_design_size(theme, max(4, int(self._indent_width))))
+
+    def _arrow_size_for(self, theme=None) -> int:
+        """Disclosure-triangle size in the caller's space (design when no theme)."""
+        if theme is None:
+            return int(_ARROW_SIZE)
+        return max(3, resolve_design_size(theme, _ARROW_SIZE))
+
+    def _arrow_rect(self, row_rect: Rect, depth: int, theme=None) -> Rect:
+        """Return the rect of the expand/collapse arrow for a row.
+
+        A draw hands the scaled theme in, so the triangle and the indent follow the
+        ratio instead of staying at their design size inside a scaled row.
+        """
+        indent = self._indent_for(theme)
+        size = self._arrow_size_for(theme)
+        ax = row_rect.x + depth * indent
+        ay = row_rect.y + (row_rect.height - size) // 2
+        return Rect(ax, ay, size, size)
 
     def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         return self._cached_text(font, label, color)
@@ -362,7 +381,7 @@ class TreeControl(_VirtualizedScrollListBase):
             # Check if click is on the arrow
             row_y = vr.y + row_idx * self._row_height - self._scroll_offset
             rr = Rect(vr.x, row_y, vr.width, self._row_height)
-            ar = self._arrow_rect(rr, row.depth)
+            ar = self._arrow_rect(rr, row.depth, theme)
             if not node.is_leaf and isinstance(pointer, tuple) and ar.collidepoint(pointer):
                 self.toggle(node)
             else:
@@ -466,7 +485,7 @@ class TreeControl(_VirtualizedScrollListBase):
                     pygame.draw.rect(surface, sel_col, rr)
                 # Arrow for non-leaf nodes
                 if not node.is_leaf:
-                    ar = self._arrow_rect(rr, depth)
+                    ar = self._arrow_rect(rr, depth, theme)
                     if node.expanded:
                         # Draw down-pointing arrow
                         pygame.draw.polygon(surface, arrow_col, [
@@ -482,7 +501,8 @@ class TreeControl(_VirtualizedScrollListBase):
                             (ar.left, ar.bottom),
                         ])
                 # Label
-                text_x = vr.x + depth * self._indent_width + self._indent_width + 2
+                indent = self._indent_for(theme)
+                text_x = vr.x + (depth + 1) * indent + 2
                 col = disabled_col if not node.enabled else text_col
                 if font:
                     cache_key = (self._draw_font_role, font_size, node.label, col)

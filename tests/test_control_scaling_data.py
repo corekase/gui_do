@@ -138,6 +138,44 @@ class TestDataPageAtZoom(unittest.TestCase):
         self.assertGreater(len(set(frames)), 1, "the canvas froze while the window was scaled")
 
 
+class TestTreeDisclosureScalesWithTheDraw(unittest.TestCase):
+    """The tree's fold/unfold triangles and its indents follow the ratio."""
+
+    def test_arrow_and_indent_scale_but_stay_design_in_event_space(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            window, page = _windowed_page(zoom)
+            tree = page.tree
+            box: dict[str, int] = {}
+            original = tree.draw
+
+            def recording(surface, theme_, tree=tree, box=box, original=original):
+                row = Rect(0, 0, 120, tree._draw_row_height(theme_))
+                box["drawn"] = tree._arrow_rect(row, 0, theme_).width
+                box["drawn_indent"] = tree._indent_for(theme_)
+                box["design"] = tree._arrow_rect(row, 0).width
+                box["design_indent"] = tree._indent_for(None)
+                original(surface, theme_)
+
+            tree.draw = recording
+            try:
+                probe.draw(window, theme)
+            finally:
+                tree.draw = original
+
+            self.assertEqual(box["design"], 8, "event-space arrow size must stay design")
+            self.assertEqual(box["design_indent"], tree._indent_width, "event indent must stay design")
+            self.assertLessEqual(
+                box["drawn"], box["design"], f"arrow not scaled at zoom {zoom}"
+            )
+            self.assertGreaterEqual(box["drawn"], 3, f"arrow vanished at zoom {zoom}")
+            if zoom < 1.0:
+                self.assertLess(box["drawn"], box["design"], f"arrow kept its design size at zoom {zoom}")
+                self.assertLess(box["drawn_indent"], box["design_indent"], f"indent unscaled at zoom {zoom}")
+            else:
+                self.assertEqual(box["drawn"], box["design"], "at 1.0 the draw must match design")
+
+
 class TestGridRowsFillTheScaledViewport(unittest.TestCase):
     """The grid draws the rows its canvas viewport can hold, not the design count."""
 
