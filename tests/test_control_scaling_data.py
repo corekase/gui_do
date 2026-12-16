@@ -14,6 +14,7 @@ import pygame
 from pygame import Rect
 
 from features.controls_demo.controls_demo_data_page import DataBoundPage
+from gui_do.theme.design_metrics import resolve_design_size
 from gui_do import CanvasControl, DataGridControl, ListViewControl, TabControl, TreeControl
 from gui_do.events.gui_event import EventType
 from tests import scaling_probe as probe
@@ -135,6 +136,96 @@ class TestDataPageAtZoom(unittest.TestCase):
             surface, band = _draw_and_locate(window, page.canvas, theme)
             frames.append(pygame.image.tobytes(surface.subsurface(band).copy(), "RGB"))
         self.assertGreater(len(set(frames)), 1, "the canvas froze while the window was scaled")
+
+
+class TestGridRowsFillTheScaledViewport(unittest.TestCase):
+    """The grid draws the rows its canvas viewport can hold, not the design count."""
+
+    def test_more_than_one_row_is_drawn_when_scaled(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            window, page = _windowed_page(zoom)
+            grid = page.data_grid
+            view = theme.scaled(zoom)
+            box: dict[str, object] = {}
+            original = grid.draw
+
+            def recording(surface, theme_, grid=grid, box=box, original=original):
+                box["rect"] = Rect(grid.rect)                      # canvas rect
+                box["header"] = max(1, resolve_design_size(theme_, 28))
+                box["rows"] = grid._visible_rows(
+                    theme_,
+                    len(grid._rows),
+                    grid._draw_row_height(theme_),
+                    max(1, grid.rect.height - max(1, resolve_design_size(theme_, 28))),
+                )
+                original(surface, theme_)
+
+            grid.draw = recording
+            try:
+                probe.draw(window, theme)
+            finally:
+                grid.draw = original
+
+            first, last = box["rows"]
+            fitted = max(1, box["rect"].height - box["header"]) // max(1, grid._draw_row_height(view)) + 1
+            self.assertGreaterEqual(
+                last - first,
+                min(len(grid._rows), fitted) - 1,
+                f"grid drew {last - first} rows where {fitted} fit at zoom {zoom}",
+            )
+
+
+class TestRowAreaMeetsTheScrollbar(unittest.TestCase):
+    """Rows and their highlights must reach the bar exactly, at every ratio."""
+
+    def test_row_width_ends_on_the_track(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            window, page = _windowed_page(zoom)
+            for attr in ("list_view", "tree", "data_grid"):
+                control = getattr(page, attr)
+                box: dict[str, object] = {}
+                original = control.draw
+
+                def recording(surface, theme_, control=control, box=box, original=original):
+                    box["rect"] = Rect(control.rect)
+                    box["track"] = control._scrollbar_rect(theme_)
+                    box["width"] = control._row_draw_width(theme_)   # in the draw's own space
+                    original(surface, theme_)
+
+                control.draw = recording
+                try:
+                    probe.draw(window, theme)
+                finally:
+                    control.draw = original
+                drawn = box["rect"]
+                track = box["track"]
+                width = box["width"]
+                expected = (track.left - drawn.left) if track is not None else drawn.width
+                self.assertEqual(
+                    width,
+                    expected,
+                    f"{attr}: row area is {width} px but the bar starts at {expected} at zoom {zoom}",
+                )
+
+
+class TestNoExtraRowBeyondTheViewport(unittest.TestCase):
+    """The drawn range covers exactly the rows that intersect the viewport."""
+
+    def test_range_is_exactly_the_intersection(self):
+        from gui_do.controls.base._virtualized_scroll_list_base import visible_row_range
+
+        for row_h in (3, 7, 9, 12, 24):
+            for viewport in (10, 35, 50, 100):
+                for scroll in (0, 1, row_h // 2 + 1, 17, 380):
+                    first, last = visible_row_range(scroll, row_h, viewport, 200)
+                    if last > first:
+                        self.assertLess(first * row_h, scroll + viewport, "first row is below the viewport")
+                        self.assertGreaterEqual(
+                            (last - 1) * row_h + row_h, scroll, "last row is above the viewport"
+                        )
+                    self.assertLessEqual(last * row_h - scroll, viewport + row_h, "range reaches past the viewport")
 
 
 class TestLastRowIsRevealedAtEndOfScroll(unittest.TestCase):

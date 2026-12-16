@@ -9,6 +9,31 @@ from ...theme.design_metrics import resolve_design_size
 from pygame import Rect
 
 
+
+def project_scroll_offset(
+    design_offset: int, content_height: int, viewport_height: int, ratio: float
+) -> int:
+    """Design scroll offset projected into a draw's space, clamped to its content.
+
+    The model is design pixels; the draw rounds row heights, so the drawn content can
+    be taller than the projected offset can reveal. Clamping here is what keeps the
+    last row inside the viewport (and keeps the offset from running past the end).
+    """
+    projected = round(int(design_offset) * float(ratio))
+    limit = max(0, int(content_height) - int(viewport_height))
+    return max(0, min(projected, limit))
+
+
+def visible_row_range(
+    scroll_draw: int, row_height: int, viewport_height: int, row_count: int
+) -> tuple[int, int]:
+    """Half-open range of rows that intersect the viewport — no extra rows beyond it."""
+    row_height = max(1, int(row_height))
+    first = max(0, int(scroll_draw) // row_height)
+    last = min(int(row_count), (int(scroll_draw) + int(viewport_height)) // row_height + 1)
+    return first, max(first, last)
+
+
 class _VirtualizedScrollListBase(UiNode):
     """Shared scroll state and geometry helpers for virtualized list-like controls."""
 
@@ -76,6 +101,20 @@ class _VirtualizedScrollListBase(UiNode):
             return available
         ratio = draw_ratio(theme)
         return available if abs(ratio - 1.0) < 1e-6 else max(1, round(available / ratio))
+
+    def _visible_rows(self, theme, row_count: int, row_height: int, viewport_height: int) -> tuple[int, int]:
+        """Rows that intersect the viewport for a draw, using the shared projection."""
+        scroll_draw = self._scroll_draw_offset(theme, row_count, row_height, viewport_height)
+        return visible_row_range(scroll_draw, row_height, viewport_height, row_count)
+
+    def _row_draw_width(self, theme=None) -> int:
+        """Width a row may paint: the caller's rect minus the bar **as drawn**.
+
+        Rows and their highlights must reach the bar exactly; subtracting the design
+        constant from a canvas width leaves a gap at small scale.
+        """
+        bar_w = self._scrollbar_width_for(theme) if self._scrollbar_track_rect(theme) is not None else 0
+        return max(1, int(self.rect.width) - bar_w)
 
     def _scrollbar_track_rect(self, theme=None) -> Rect | None:
         """Track rect in the caller's space, or None when the bar is not shown."""

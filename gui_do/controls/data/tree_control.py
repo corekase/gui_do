@@ -271,10 +271,13 @@ class TreeControl(_VirtualizedScrollListBase):
     def _total_height(self) -> int:
         return self._content_height()
 
-    def _visible_rect(self) -> Rect:
-        """Return the content area (excluding scrollbar if shown)."""
-        sb_w = _SCROLLBAR_WIDTH if self._show_scrollbar and self._total_height() > self.rect.height else 0
-        return Rect(self.rect.x, self.rect.y, self.rect.width - sb_w, self.rect.height)
+    def _visible_rect(self, theme=None) -> Rect:
+        """Content area (excluding the bar), resolved for the caller's space.
+
+        During a scaled draw ``self.rect`` is the canvas rect, so the bar width must be
+        the one being drawn — otherwise rows stop short of the bar on the right.
+        """
+        return Rect(self.rect.x, self.rect.y, self._row_draw_width(theme), self.rect.height)
 
     def _row_at(self, pos: tuple) -> int:
         """Return the flat row index at pixel position, or -1."""
@@ -440,7 +443,7 @@ class TreeControl(_VirtualizedScrollListBase):
         font_size = theme.fonts.scaled_size(self._FONT_SCALE)
         font = theme.fonts.font_instance(self._draw_font_role, size=font_size)
 
-        vr = self._visible_rect()
+        vr = self._visible_rect(theme)
         pygame.draw.rect(surface, bg, self.rect)
 
         # Clip rendering to visible area

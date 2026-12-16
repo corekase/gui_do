@@ -232,6 +232,12 @@ class ExpanderControl(UiNode):
         # inside a scaled control.
         body_h = round(self._current_body_height * draw_ratio(theme))
 
+        # Fill the whole rect before anything else. A closed expander draws no body,
+        # so the area under the header used to stay unpainted and the container's
+        # colour showed through as a stray band — most obvious at small scales, where
+        # the header is only a few pixels tall.
+        surface.fill(theme.background if self.enabled else theme.dark, r)
+
         # Header background
         header_rect = Rect(r.left, r.top, r.width, header_h)
         if not self.enabled:

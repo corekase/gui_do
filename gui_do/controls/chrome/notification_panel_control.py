@@ -13,6 +13,7 @@ from ...overlays.toast_manager import ToastSeverity
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 from ..base._hit_space import draw_ratio, to_drawn_space
 from ...theme.design_metrics import resolve_design_size
+from ..base._virtualized_scroll_list_base import project_scroll_offset
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -352,8 +353,14 @@ class NotificationPanelControl(OverlayPanelControl):
             except Exception:
                 body_font = title_font = ts_font = None
 
+            # The offset is design pixels and the rows are drawn at the ratio: project
+            # and clamp it, or at small scale the list renders past its last item.
+            rows_h = len(records) * row_height
+            scroll_draw = project_scroll_offset(
+                self._scroll_offset, rows_h, int(lr.height), draw_ratio(theme)
+            )
             for i, rec in enumerate(records):
-                row_y = lr.y + i * row_height - self._scroll_offset
+                row_y = lr.y + i * row_height - scroll_draw
                 if row_y + row_height < lr.y:
                     continue
                 if row_y > lr.bottom:

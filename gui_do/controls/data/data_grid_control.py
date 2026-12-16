@@ -10,7 +10,10 @@ import pygame
 from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
-from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase
+from ..base._virtualized_scroll_list_base import (
+    _VirtualizedScrollListBase,
+    visible_row_range,
+)
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 from ..base._hit_space import draw_ratio
@@ -509,7 +512,6 @@ class DataGridControl(_VirtualizedScrollListBase):
         # header height and the scroll offset are design values, and using them raw
         # inside a canvas rect made columns a different size than at full size and
         # let the scroll run past the last row.
-        ratio = draw_ratio(theme)
         header_h = max(1, resolve_design_size(theme, _HEADER_HEIGHT))
         header = Rect(r.x, r.y, r.width, header_h)
         cr = Rect(r.x, r.y + header_h, r.width, max(1, r.height - header_h))
@@ -519,7 +521,9 @@ class DataGridControl(_VirtualizedScrollListBase):
         for _col_w in col_widths:
             offsets.append(_offset_x)
             _offset_x += _col_w
-        viewport_height = max(1, round(self.rect.height * ratio) - header_h)
+        # self.rect is ALREADY the canvas rect inside a scaled draw: multiplying by the
+        # ratio again collapsed the viewport to one row at small zooms.
+        viewport_height = max(1, r.height - header_h)
         scroll_draw = self._scroll_draw_offset(theme, len(self._rows), row_h, viewport_height)
 
         # --- Header ---
@@ -541,11 +545,15 @@ class DataGridControl(_VirtualizedScrollListBase):
 
         # --- Rows (clipped to content rect) ---
         old_clip = surface.get_clip()
-        surface.set_clip(cr.clip(old_clip) if old_clip else cr)
+        content_clip = cr.clip(old_clip) if old_clip else cr
+        surface.set_clip(content_clip)
 
         row_height = row_h
-        first_row = scroll_draw // row_height
-        last_row = min(len(self._rows), first_row + viewport_height // row_height + 2)
+        # Exact range: a "+ 2" margin drew rows wholly below the viewport, which read
+        # as one extra (sliver) row at the bottom edge at small scale.
+        first_row, last_row = visible_row_range(
+            scroll_draw, row_height, viewport_height, len(self._rows)
+        )
 
         for i in range(first_row, last_row):
             if i >= len(self._rows):
@@ -557,14 +565,19 @@ class DataGridControl(_VirtualizedScrollListBase):
             if i == self._selected_row:
                 pygame.draw.rect(surface, sel_col, row_rect)
 
-            # Draw cells
+            # Draw cells. Each cell is clipped to its own rect: at very small scales
+            # the label is wider than its column, and an unclipped blit spilled the
+            # neighbouring cells' text into each other.
             for j, col in enumerate(self._columns):
                 col_w = col_widths[j]
                 col_x = cr.x + offsets[j]
+                cell = Rect(col_x, row_y, max(1, col_w), row_height)
+                surface.set_clip(cell.clip(content_clip))
                 val = row.data.get(col.key, "")
                 val_str = str(val)
                 ts = self._get_cached_text_surface(font, val_str, text_col)
                 surface.blit(ts, (col_x + 4, row_y + (row_height - ts.get_height()) // 2))
+                surface.set_clip(content_clip)
                 # column separator
                 pygame.draw.line(surface, border_col, (col_x + col_w - 1, row_y), (col_x + col_w - 1, row_y + row_height - 1))
 

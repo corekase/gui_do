@@ -10,7 +10,7 @@ import pygame
 from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
-from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase
+from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase, visible_row_range
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 from ..base._hit_space import draw_ratio
@@ -544,13 +544,9 @@ class ListViewControl(_VirtualizedScrollListBase):
             # the index and the placement must use the projected offset or the list
             # scrolls past its last item and paints blank rows.
             scroll_draw = self._scroll_draw_offset(theme, len(self._items), row_h, vh)
-            first_row = scroll_draw // row_h
-            last_row = min(len(self._items), first_row + vh // row_h + 2)
+            first_row, last_row = visible_row_range(scroll_draw, row_h, vh, len(self._items))
 
-        content_w = r.width
-        if self._scrollbar_rect() is not None:
-            content_w = max(1, content_w - _SCROLLBAR_WIDTH)
-        content_rect = Rect(r.x, r.y, content_w, r.height)
+        content_rect = Rect(r.x, r.y, self._row_draw_width(theme), r.height)
 
         clip = surface.get_clip()
         surface.set_clip(content_rect.clip(clip) if clip else content_rect)
@@ -571,7 +567,11 @@ class ListViewControl(_VirtualizedScrollListBase):
                 text_color = (text_color[0] >> 1, text_color[1] >> 1, text_color[2] >> 1)
             cache_key = (self._draw_font_role, font_size, item.label, text_color)
             text_surf = self._get_cached_text_surface(font, cache_key, item.label, text_color)
+            # Keep a row's label inside its own band: at very small scales the text is
+            # taller than the row and would otherwise bleed into its neighbours.
+            surface.set_clip(row_rect.clip(content_rect))
             surface.blit(text_surf, (row_rect.x + 4, row_rect.y + (row_h - text_surf.get_height()) // 2))
+            surface.set_clip(content_rect)
 
         surface.set_clip(clip)
 

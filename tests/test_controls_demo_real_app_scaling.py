@@ -14,6 +14,7 @@ import unittest
 from typing import Any
 
 import pygame
+from pygame import Rect
 
 from features.config import BOOTSTRAP
 from features.controls_demo.controls_demo_pages import ControlsDemoPage
@@ -129,6 +130,88 @@ class ControlsDemoInventoryProbe(unittest.TestCase):
             present = {type(node).__name__ for node in _walk(page.panel)}
             missing.extend(f"{key}:{name}" for name in names if name not in present)
         self.assertEqual(missing, [], f"controls without a host: {missing}")
+
+
+class ClosedExpanderPaintsItsOwnSurface(unittest.TestCase):
+    """A closed expander shows its own surface, not the container colour, under its header."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    def _canvas_geometry(self, control) -> tuple[object, int]:
+        """(canvas rect, header height) as the scaled draw produced them."""
+
+        box: dict[str, object] = {}
+        original = control.draw
+
+        def recording(surface, theme_, control=control, box=box, original=original):
+            box["rect"] = Rect(control.rect)
+            box["header"] = control._header_h(theme_.fonts)
+            original(surface, theme_)
+
+        control.draw = recording
+        try:
+            self.app.draw()
+        finally:
+            control.draw = original
+        return box["rect"], int(box["header"])
+
+    def test_band_under_the_header_is_the_expander_surface(self):
+        self.demo.presenter.show_page("composite")
+        _settle(self.app)
+        expander = self.demo.presenter.page("composite").expander
+        display = self.demo.display_rect
+        body_colour = tuple(self.app.theme.background[:3])
+
+        for expanded in (True, False):
+            expander.expanded = expanded
+            _settle(self.app, 30)
+            rect, header = self._canvas_geometry(expander)
+            sample_y = rect.top + header + 2
+            if sample_y >= rect.bottom:
+                continue  # the header fills the whole drawn control at this zoom
+            colour = self.app.surface.get_at(
+                (display.left + rect.left + rect.width // 2, display.top + sample_y)
+            )[:3]
+            self.assertEqual(
+                colour,
+                body_colour,
+                f"expanded={expanded}: container colour visible under the header: {colour}",
+            )
+
+
+class NotificationPanelAtSmallScale(unittest.TestCase):
+    """Scrolled to its end, the last notification row is fully inside the list."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    def test_last_notification_row_fits_when_scrolled_to_the_end(self) -> None:
+        from gui_do import NotificationRecord
+        from gui_do.controls.base._virtualized_scroll_list_base import project_scroll_offset
+
+        self.demo.presenter.show_page("chrome")
+        _settle(self.app)
+        panel = self.demo.presenter.page("chrome").notification_panel
+        for index in range(12):
+            panel._center.add(NotificationRecord(f"Probe message {index}", title=f"Item {index}"))
+        panel._scroll_offset = 10 ** 6
+        _settle(self.app)
+
+        ratio = float(self.demo.zoom)
+        row_h = panel._metrics(self.app.theme.scaled(ratio))[0]
+        list_rect = panel._list_rect(self.app.theme.scaled(ratio))
+        rows_h = len(panel._center.all_records) * row_h
+        scrolled = project_scroll_offset(panel._scroll_offset, rows_h, int(list_rect.height), ratio)
+        self.assertLessEqual(
+            rows_h - scrolled,
+            int(list_rect.height),
+            f"last notification row {rows_h - scrolled}px exceeds the {list_rect.height}px list",
+        )
 
 
 class ControlsDemoRealAppProbe(unittest.TestCase):
