@@ -12,6 +12,7 @@ from ...overlays.notification_center import NotificationCenter
 from ...overlays.toast_manager import ToastSeverity
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 from ..base._hit_space import draw_ratio, to_drawn_space
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -67,6 +68,8 @@ class NotificationPanelControl(OverlayPanelControl):
         # Thumb geometry of the last draw (canvas space) + its ratio, so a press is
         # hit-tested against what is painted rather than its design-space twin.
         self._drawn_handle: Rect | None = None
+        self._drawn_sb: Rect | None = None
+        self._drawn_list: Rect | None = None
         self._drawn_zoom: float = 1.0
         self._header_font_role: str = "notification_panel.header"
         self._title_font_role: str = "notification_panel.title"
@@ -163,23 +166,48 @@ class NotificationPanelControl(OverlayPanelControl):
 
         return False
 
-    def _scrollbar_rect(self) -> Rect | None:
-        lr = self._list_rect()
-        if self._total_height() <= lr.height:
-            return None
-        return Rect(self.rect.right - _SCROLLBAR_W, lr.y, _SCROLLBAR_W, lr.height)
+    @staticmethod
+    def _metrics(theme=None) -> tuple[int, int, int, int]:
+        """(row, header, padding, scrollbar) sizes for the space at hand.
 
-    def _scrollbar_handle_rect(self) -> Rect | None:
-        sb_rect = self._scrollbar_rect()
+        ``theme=None`` means the control/window space events arrive in (design
+        pixels); a theme resolves them for that draw, so the header, rows and the
+        scrollbar shrink with the window instead of staying design-sized inside a
+        canvas rect (which also made the thumb's travel end above the bar).
+        """
+        if theme is None:
+            return _ROW_H, _HEADER_H, _PAD, _SCROLLBAR_W
+        return (
+            max(1, resolve_design_size(theme, _ROW_H)),
+            max(1, resolve_design_size(theme, _HEADER_H)),
+            max(1, resolve_design_size(theme, _PAD)),
+            max(1, resolve_design_size(theme, _SCROLLBAR_W)),
+        )
+
+    def _scrollbar_rect(self, theme=None) -> Rect | None:
+        _row_h, _header_h, _pad, sb_w = self._metrics(theme)
+        lr = self._list_rect(theme)
+        if self._total_height(theme) <= lr.height:
+            return None
+        return Rect(self.rect.right - sb_w, lr.y, sb_w, lr.height)
+
+    def _scrollbar_handle_rect(self, theme=None) -> Rect | None:
+        sb_rect = self._scrollbar_rect(theme)
         if sb_rect is None:
             return None
-        lr = self._list_rect()
-        total_h = self._total_height()
-        handle_h = max(16, int(lr.height * lr.height / max(1, total_h)))
-        handle_y = lr.y + int(self._scroll_offset / max(1, total_h - lr.height) * (lr.height - handle_h))
-        return Rect(sb_rect.x + 2, handle_y, _SCROLLBAR_W - 4, handle_h)
+        _row_h, _header_h, _pad, sb_w = self._metrics(theme)
+        lr = self._list_rect(theme)
+        total_h = self._total_height(theme)
+        handle_h = max(sb_w, int(lr.height * lr.height / max(1, total_h)))
+        travel = max(1, lr.height - handle_h)
+        offset_ratio = self._scroll_offset / max(1, total_h - lr.height)
+        handle_y = lr.y + int(min(max(offset_ratio, 0.0), 1.0) * travel)
+        inset = max(1, sb_w // 4)
+        return Rect(sb_rect.x + inset, handle_y, max(1, sb_w - inset * 2), handle_h)
 
     def _set_scroll_from_handle_top(self, top: int) -> None:
+        # Event space is the control's own (design) space: no theme is in scope here
+        # and the model's units are design pixels.
         sb_rect = self._scrollbar_rect()
         handle_rect = self._scrollbar_handle_rect()
         if sb_rect is None or handle_rect is None:
@@ -190,29 +218,32 @@ class NotificationPanelControl(OverlayPanelControl):
         travel = max(1, sb_rect.height - handle_rect.height)
         ratio = (int(top) - sb_rect.y) / float(travel)
         ratio = min(max(ratio, 0.0), 1.0)
-        self._scroll_offset = int(round(ratio * max_scroll))
+        self._scroll_offset = round(ratio * max_scroll)
         self._clamp_scroll()
 
-    def _row_at(self, pos: tuple) -> int:
+    def _row_at(self, pos: tuple, theme=None) -> int:
         """Return the record index at *pos* within the list area, or -1."""
-        list_rect = self._list_rect()
+        row_h = self._metrics(theme)[0]
+        list_rect = self._list_rect(theme)
         if not list_rect.collidepoint(pos):
             return -1
         rel_y = pos[1] - list_rect.y + self._scroll_offset
-        idx = rel_y // _ROW_H
+        idx = rel_y // row_h
         return int(idx) if idx >= 0 else -1
 
-    def _list_rect(self) -> Rect:
-        """Content area below the header."""
+    def _list_rect(self, theme=None) -> Rect:
+        """Content area below the header, in the rect space of the caller."""
+        _row_h, header_h, _pad, sb_w = self._metrics(theme)
         return Rect(
             self.rect.x,
-            self.rect.y + _HEADER_H,
-            self.rect.width - _SCROLLBAR_W,
-            self.rect.height - _HEADER_H,
+            self.rect.y + header_h,
+            max(1, self.rect.width - sb_w),
+            max(1, self.rect.height - header_h),
         )
 
-    def _total_height(self) -> int:
-        return len(self._center.all_records) * _ROW_H
+    def _total_height(self, theme=None) -> int:
+        """Total content height for the space at hand (design by default)."""
+        return len(self._center.all_records) * self._metrics(theme)[0]
 
     def _clamp_scroll(self) -> None:
         lr = self._list_rect()
@@ -273,11 +304,13 @@ class NotificationPanelControl(OverlayPanelControl):
         unread_bg = _c(theme, "surface", (40, 40, 55))
         hover_bg = _c(theme, "surface", (50, 50, 65))
 
+        row_height, header_height, pad, _sb_w = self._metrics(theme)
+
         pygame.draw.rect(surface, bg, self.rect)
         pygame.draw.rect(surface, border_col, self.rect, 1)
 
         # Header bar
-        header_rect = Rect(self.rect.x, self.rect.y, self.rect.width, _HEADER_H)
+        header_rect = Rect(self.rect.x, self.rect.y, self.rect.width, header_height)
         pygame.draw.rect(surface, header_bg, header_rect)
 
         # ...debug code removed...
@@ -285,13 +318,13 @@ class NotificationPanelControl(OverlayPanelControl):
         try:
             hf = theme.fonts.font_instance(self._header_font_role, size=theme.fonts.scaled_size(self._HEADER_SCALE))
             ht = self._render_cached_text(hf, "Notifications", text_col)
-            surface.blit(ht, (header_rect.x + _PAD, header_rect.y + (header_rect.height - ht.get_height()) // 2))
+            surface.blit(ht, (header_rect.x + pad, header_rect.y + (header_rect.height - ht.get_height()) // 2))
 
             # "Mark all read" button text
             if self._center.unread_count.value > 0:
                 mf = theme.fonts.font_instance(self._title_font_role, size=theme.fonts.scaled_size(self._TITLE_SCALE))
                 mt = self._render_cached_text(mf, "Mark all read", (180, 210, 255))
-                mx = header_rect.right - mt.get_width() - _PAD
+                mx = header_rect.right - mt.get_width() - pad
                 my = header_rect.y + (header_rect.height - mt.get_height()) // 2
                 self._mark_all_rect = Rect(mx, my, mt.get_width(), mt.get_height())
                 surface.blit(mt, (mx, my))
@@ -303,7 +336,7 @@ class NotificationPanelControl(OverlayPanelControl):
         # Content list — intersect with the caller's clip so this control
         # renders correctly when hosted inside a ScrollViewControl or any
         # other clipped container.
-        lr = self._list_rect()
+        lr = self._list_rect(theme)
         old_clip = surface.get_clip()
         effective_clip = lr.clip(old_clip) if old_clip else lr
         surface.set_clip(effective_clip)
@@ -320,12 +353,12 @@ class NotificationPanelControl(OverlayPanelControl):
                 body_font = title_font = ts_font = None
 
             for i, rec in enumerate(records):
-                row_y = lr.y + i * _ROW_H - self._scroll_offset
-                if row_y + _ROW_H < lr.y:
+                row_y = lr.y + i * row_height - self._scroll_offset
+                if row_y + row_height < lr.y:
                     continue
                 if row_y > lr.bottom:
                     break
-                rr = Rect(lr.x, row_y, lr.width, _ROW_H)
+                rr = Rect(lr.x, row_y, lr.width, row_height)
                 # Row background
                 if not rec.read:
                     pygame.draw.rect(surface, unread_bg, rr)
@@ -333,32 +366,34 @@ class NotificationPanelControl(OverlayPanelControl):
                     pygame.draw.rect(surface, hover_bg, rr)
                 # Severity stripe
                 stripe_col = _SEVERITY_COLORS.get(rec.severity, (100, 150, 255))
-                pygame.draw.rect(surface, stripe_col, Rect(rr.x, rr.y, 4, rr.height))
+                pygame.draw.rect(surface, stripe_col, Rect(rr.x, rr.y, max(1, pad // 2), rr.height))
                 # Text
-                tx = rr.x + 4 + _PAD
+                tx = rr.x + pad + max(1, pad // 2)
                 if body_font:
                     if rec.title:
                         ttxt = self._render_cached_text(title_font, rec.title, text_col)
-                        surface.blit(ttxt, (tx, rr.y + _PAD))
-                        msg_y = rr.y + _PAD + ttxt.get_height() + 2
+                        surface.blit(ttxt, (tx, rr.y + pad))
+                        msg_y = rr.y + pad + ttxt.get_height() + 2
                     else:
-                        msg_y = rr.y + _PAD
-                    msg = self._fit_message(body_font, rec.message, rr.width - tx - _PAD * 2)
+                        msg_y = rr.y + pad
+                    msg = self._fit_message(body_font, rec.message, rr.width - tx - pad * 2)
                     mtxt = self._render_cached_text(body_font, msg, muted_col if rec.read else text_col)
                     surface.blit(mtxt, (tx, msg_y))
                     # Timestamp
                     ts_txt = self._render_cached_text(ts_font, rec.timestamp, muted_col)
-                    surface.blit(ts_txt, (rr.right - ts_txt.get_width() - _PAD, rr.y + _PAD))
+                    surface.blit(ts_txt, (rr.right - ts_txt.get_width() - pad, rr.y + pad))
                 # Separator
                 pygame.draw.line(surface, border_col, (rr.x, rr.bottom - 1), (rr.right, rr.bottom - 1))
         finally:
             surface.set_clip(old_clip)
 
         # Scrollbar
-        sb_rect = self._scrollbar_rect()
-        handle_rect = self._scrollbar_handle_rect()
+        sb_rect = self._scrollbar_rect(theme)
+        handle_rect = self._scrollbar_handle_rect(theme)
         self._drawn_handle = Rect(handle_rect) if handle_rect is not None else None
+        self._drawn_list = Rect(lr)
         self._drawn_zoom = draw_ratio(theme)
+        self._drawn_sb = Rect(sb_rect) if sb_rect is not None else None
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)
             pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)

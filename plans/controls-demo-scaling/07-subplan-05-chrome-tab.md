@@ -119,3 +119,20 @@ Verified by replaying the alt-tab surface (`WINDOWFOCUSLOST`, `WINDOWFOCUSGAINED
 events consumed, no exception, tab still active. Pinned by
 `TestThemeFallbackOnRoutedEvents` (routed key event without a theme; unregistered role
 resolves to a registered one).
+
+### Notification panel: text size and thumb travel (reported from the running demo)
+
+Its fonts already scaled (16 / 8 / 6 px at zoom 1.0 / 0.5 / 0.35) — what did not was the
+panel's **geometry**: `_ROW_H = 60`, `_HEADER_H = 32`, `_PAD = 8`, `_SCROLLBAR_W = 10` were
+used against the canvas rect, so a scaled panel showed tiny text in 60-px rows, and the
+thumb's travel (`lr.height - handle_h` with a `max(16, …)` floor) ended above the bar the
+user could see.
+
+`_metrics(theme)` now resolves all four for the draw ratio and the geometry helpers take an
+optional theme (design when absent, which is the event space). The drag maths stays in design
+units and the press still hits the painted thumb, so interaction is unchanged.
+
+Measured (`handle_bottom - list_bottom` at maximum scroll): **0** at zoom 1.0, 0.5 and 0.35;
+row height 60 / 30 / 21, scrollbar width 10 / 5 / 4. Pinned by
+`TestChromeScrollbarsAtZoom::test_notification_panel_geometry_scales_with_the_window` and
+`…test_notification_panel_thumb_reaches_the_end_of_the_bar`.

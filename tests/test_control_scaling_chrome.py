@@ -202,6 +202,45 @@ class TestChromeScrollbarsAtZoom(unittest.TestCase):
             self.assertTrue(pressed, f"press on the painted thumb missed at zoom {zoom}")
             self.assertNotEqual(0, moved, f"the thumb did not move at zoom {zoom}")
 
+    def test_notification_panel_geometry_scales_with_the_window(self):
+        for zoom in (1.0, 0.5, 0.35):
+            _window, page = _windowed_page(zoom)
+            view = probe.theme().scaled(zoom)
+            row_h, _header_h, _pad, bar_w = page.notification_panel._metrics(view)
+            self.assertLessEqual(abs(row_h - 60 * zoom), 2, f"row height off at zoom {zoom}")
+            self.assertLessEqual(abs(bar_w - 10 * zoom), 1, f"scrollbar width off at zoom {zoom}")
+
+    def test_notification_panel_thumb_reaches_the_end_of_the_bar(self):
+        for zoom in (1.0, 0.5, 0.35):
+            window, page = _windowed_page(zoom)
+            panel = page.notification_panel
+            _surface, _band = _draw_and_locate(window, panel, probe.theme())
+            handle = panel._drawn_handle
+            self.assertIsNotNone(handle, f"no scrollbar painted at zoom {zoom}")
+
+            app = probe.StubApp()
+            d = window.display_rect
+            screen = (d.left + handle.centerx, d.top + handle.centery) if zoom != 1.0 else handle.center
+            app.logical_pointer_pos = screen
+            stamp = {"view_zoom": zoom, "view_origin": (window.rect.x, window.rect.y)}
+            pressed = panel.handle_event(
+                probe.event(EventType.MOUSE_BUTTON_DOWN, probe.window_point_for(window, screen, zoom), **stamp),
+                app,
+                probe.theme(),
+            )
+            self.assertTrue(pressed, f"press on the painted thumb missed at zoom {zoom}")
+
+            # drag well past the bottom of the bar
+            app.logical_pointer_pos = (screen[0], screen[1] + 400)
+            panel.handle_event(probe.event(EventType.MOUSE_MOTION, (0, 0), **stamp), app, probe.theme())
+
+            _surface, _band = _draw_and_locate(window, panel, probe.theme())
+            self.assertEqual(
+                0,
+                panel._drawn_handle.bottom - panel._drawn_list.bottom,
+                f"the thumb stopped short of the bar's end at zoom {zoom}",
+            )
+
     def test_inspector_text_scales_with_the_window(self):
         sizes: dict[float, int] = {}
         for zoom in (1.0, 0.5, 0.35):
