@@ -44,7 +44,7 @@ design constant through the factory today. That is the systemic gap this program
 | ArrowBox | `display/arrow_box_control.py` | 97 | arrow polygon points — check whether they derive from the rect |
 | Frame | `display/frame_control.py` | 50 | frame bitmap drawn at the rect |
 
-### Chrome tab (`chrome`) — stage 5
+### Chrome tab (`chrome`) — stage 5 (done)
 
 The chrome-tier controls are written against a *scene* root (`host.control_showcase_root`,
 `SceneTaskPanelBuilder`, `app.scene`). Embedding them in a window degrades some behaviours; each

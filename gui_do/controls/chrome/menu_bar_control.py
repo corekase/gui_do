@@ -72,18 +72,23 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
         rect: Rect,
         items: list[ContextMenuItem],
         on_close: Callable[[], None],
+        *,
+        scale: float = 1.0,
     ) -> None:
+        # A flyout opened from a render-zoomed window belongs to that window: its
+        # rows, padding and text follow the same ratio it is drawn at.
+        scale = max(0.05, float(scale))
         super().__init__(
             control_id,
             rect,
             items,
             on_close,
-            item_height=self._ITEM_H,
-            separator_height=self._SEP_H,
-            padding=self._PAD,
-            text_padding=self._TEXT_PAD,
-            min_width=self._MIN_W,
-            font_size=self._FONT_SIZE,
+            item_height=max(1, round(self._ITEM_H * scale)),
+            separator_height=max(1, round(self._SEP_H * scale)),
+            padding=max(1, round(self._PAD * scale)),
+            text_padding=max(1, round(self._TEXT_PAD * scale)),
+            min_width=max(1, round(self._MIN_W * scale)),
+            font_size=max(1, round(self._FONT_SIZE * scale)),
         )
 
     @classmethod
@@ -93,14 +98,21 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
         *,
         theme=None,
         min_width: int | None = None,
+        scale: float = 1.0,
     ) -> tuple[int, int]:
-        resolved_min_width = cls._MIN_W if min_width is None else max(1, int(min_width))
+        # The metrics are design constants; a flyout that belongs to a zoomed
+        # window must be measured at that window's ratio, or the panel comes out
+        # design-sized around scaled rows.
+        ratio = max(0.05, float(scale))
+        resolved_min_width = max(
+            1, round((cls._MIN_W if min_width is None else max(1, int(min_width))) * ratio)
+        )
         return _MenuOverlayPanelBase.measure(
             items,
-            item_height=cls._ITEM_H,
-            separator_height=cls._SEP_H,
-            padding=cls._PAD,
-            text_padding=cls._TEXT_PAD,
+            item_height=max(1, round(cls._ITEM_H * ratio)),
+            separator_height=max(1, round(cls._SEP_H * ratio)),
+            padding=max(1, round(cls._PAD * ratio)),
+            text_padding=max(1, round(cls._TEXT_PAD * ratio)),
             min_width=resolved_min_width,
             font_size=cls._FONT_SIZE,
             theme=theme,
@@ -580,9 +592,21 @@ class MenuStripControl(UiNode):
         entry = self._entries[index]
         if not entry.items:
             return
+        from ..base._hit_space import display_rect, display_scale
+
         owner = f"_menubar_{self.control_id}_{index}"
-        er_rect = er[index]
-        w, h = _FlyoutPanel.measure(entry.items, theme=getattr(app, "theme", None), min_width=entry.flyout_min_width)
+        scale = display_scale(self)
+        # The entry rect is in this control's space; the flyout is a scene-level
+        # overlay, so it is anchored where the entry is *painted* and sized at the
+        # window's ratio (a design-space anchor opened it far below the bar).
+        er_rect = display_rect(self, er[index])
+        flyout_theme = app.theme.scaled(scale) if hasattr(getattr(app, "theme", None), "scaled") else getattr(app, "theme", None)
+        w, h = _FlyoutPanel.measure(
+            entry.items,
+            theme=flyout_theme,
+            min_width=entry.flyout_min_width,
+            scale=scale,
+        )
         # Ensure each dropdown is never narrower than its top-level menu entry.
         if w < er_rect.width:
             w = int(er_rect.width)
@@ -594,13 +618,18 @@ class MenuStripControl(UiNode):
         if fy + h > screen.bottom:
             fy = er_rect.y - h
 
-        panel = _FlyoutPanel(owner, Rect(fx, fy, w, h), entry.items, on_close=lambda: self._dismiss_flyout(app))
+        panel = _FlyoutPanel(
+            owner, Rect(fx, fy, w, h), entry.items,
+            on_close=lambda: self._dismiss_flyout(app),
+            scale=scale,
+        )
         app.overlay.show(
             owner,
             panel,
             dismiss_on_outside_click=True,
             dismiss_on_escape=True,
             on_dismiss=lambda: self._on_flyout_dismissed(index),
+            theme=flyout_theme,
         )
         self._open_index = index
         self._open_flyout_rect = Rect(fx, fy, w, h)
