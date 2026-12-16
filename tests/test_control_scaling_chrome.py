@@ -255,6 +255,50 @@ class TestChromeScrollbarsAtZoom(unittest.TestCase):
         self.assertGreater(sizes[0.5], sizes[0.35], "the inspector's text did not shrink at 0.35")
 
 
+class TestMenuStripHitboxesMatchTheScaledLabels(unittest.TestCase):
+    """Menu entry boxes are sized from the *scaled* label plus a scaled padding."""
+
+    def test_entry_widths_follow_the_ratio_and_fit_the_bar(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            window, page = _windowed_page(zoom)
+            strip = page.menu_strip
+            view = theme.scaled(zoom)
+            font = view.fonts.font_instance(
+                strip._draw_font_role, size=view.fonts.scaled_size(strip._FONT_SCALE)
+            )
+            box: dict[str, object] = {}
+            original = strip.draw
+
+            def recording(surface, theme_, strip=strip, box=box, original=original):
+                box["rect"] = Rect(strip.rect)                 # canvas rect
+                box["entries"] = strip._entry_rects(theme_)
+                box["pad"] = strip._entry_padding_x(theme_)
+                original(surface, theme_)
+
+            strip.draw = recording
+            try:
+                probe.draw(window, theme)
+            finally:
+                strip.draw = original
+
+            rect = box["rect"]
+            entries = box["entries"]
+            pad = box["pad"]
+            total = sum(entry.width for entry in entries)
+            self.assertLessEqual(
+                total, rect.width, f"menu entries ({total}px) overflow the bar ({rect.width}px) at zoom {zoom}"
+            )
+            for entry, entry_rect in zip(strip._entries, entries):
+                text_width = font.text_size(entry.label)[0] if hasattr(font, "text_size") else font.size(entry.label)[0]
+                self.assertEqual(
+                    entry_rect.width,
+                    text_width + pad * 2,
+                    f"entry '{entry.label}' box does not match its scaled label at zoom {zoom}",
+                )
+            self.assertLessEqual(pad, 12, f"padding not scaled at zoom {zoom}")
+
+
 class TestThemeFallbackOnRoutedEvents(unittest.TestCase):
     """A routed event without a theme must not crash a control that resolves its own role.
 

@@ -11,6 +11,7 @@ import pygame
 from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
+from ...theme.design_metrics import resolve_design_size
 from ...app.error_handling import logical_error
 from ...overlays.context_menu_manager import ContextMenuItem
 from ...overlays.menu_overlay_panel_base import _MenuOverlayPanelBase
@@ -276,6 +277,17 @@ class MenuStripControl(UiNode):
     # Geometry helpers
     # ------------------------------------------------------------------
 
+    def _entry_padding_x(self, theme=None) -> int:
+        """Horizontal padding inside a menu entry, in the caller's space.
+
+        The padding is a design value: used raw inside a scaled draw it made every
+        entry ~3x wider than its label at small zooms, so the hitboxes no longer
+        lined up with the text (and the strip overflowed the bar).
+        """
+        if theme is None:
+            return int(_ENTRY_PADDING_X)
+        return max(2, resolve_design_size(theme, _ENTRY_PADDING_X))
+
     def _entry_rects(self, theme) -> list[Rect]:
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
             raise RuntimeError("MenuStripControl requires a non-None theme with a valid 'fonts' attribute.")
@@ -289,6 +301,7 @@ class MenuStripControl(UiNode):
             labels,
             font_revision,
             scaled_size,
+            self._entry_padding_x(theme),
         )
         if self._entry_rects_cache_key == cache_key:
             return self._entry_rects_cache
@@ -297,6 +310,7 @@ class MenuStripControl(UiNode):
         x = self.rect.x
         y = self.rect.y
         h = self.rect.height
+        pad = self._entry_padding_x(theme)
         font = theme.fonts.font_instance(self._draw_font_role, size=scaled_size)
         for entry in self._entries:
             if font:
@@ -306,7 +320,7 @@ class MenuStripControl(UiNode):
                     tw = font.size(entry.label)[0]
             else:
                 tw = len(entry.label) * 8
-            w = tw + _ENTRY_PADDING_X * 2
+            w = tw + pad * 2
             rects.append(Rect(x, y, w, h))
             x += w
         self._entry_rects_cache_key = cache_key
@@ -485,7 +499,10 @@ class MenuStripControl(UiNode):
             if font:
                 cache_key = (self._draw_font_role, self._FONT_SCALE, entry.label, col)
                 txt = self._get_cached_text_surface(font, cache_key, entry.label, col)
-                surface.blit(txt, (r.x + _ENTRY_PADDING_X, r.y + (r.height - txt.get_height()) // 2))
+                surface.blit(
+                    txt,
+                    (r.x + self._entry_padding_x(theme), r.y + (r.height - txt.get_height()) // 2),
+                )
 
     # ------------------------------------------------------------------
     # Internals
