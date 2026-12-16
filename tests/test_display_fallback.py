@@ -21,9 +21,11 @@ class TestDisplayDegradesOnHeadlessDrivers(unittest.TestCase):
     def setUp(self) -> None:
         pygame.init()
         self._real_set_mode = pygame.display.set_mode
+        self._real_get_driver = pygame.display.get_driver
 
     def tearDown(self) -> None:
         pygame.display.set_mode = self._real_set_mode
+        pygame.display.get_driver = self._real_get_driver
 
     def _refuse(self, *, flags_only: bool = True, refuse_everything: bool = False) -> list[tuple[int, int]]:
         """Install a driver stub that records what was asked for and refuses it."""
@@ -81,6 +83,40 @@ class TestDisplayDegradesOnHeadlessDrivers(unittest.TestCase):
             any(issubclass(w.category, RuntimeWarning) for w in caught),
             "degrading silently hides a real driver problem",
         )
+
+    def test_real_driver_that_clamps_the_request_is_used_as_given(self) -> None:
+        """A small monitor hands back its own size: that is what the user sees."""
+
+        real = self._real_set_mode
+        pygame.display.set_mode = lambda size, flags=0, vsync=0, **kw: real((1024, 768))
+        pygame.display.get_driver = lambda: "x11"
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                surface = create_display((1920, 1080))
+        finally:
+            pygame.display.get_driver = self._real_get_driver
+        self.assertEqual(
+            surface.get_size(),
+            (1024, 768),
+            "a real device's size must be used, not replaced by an offscreen surface",
+        )
+        self.assertTrue(any(issubclass(w.category, RuntimeWarning) for w in caught))
+
+    def test_headless_driver_that_clamps_gets_the_requested_size(self) -> None:
+        """The dummy driver's default size would silently break every layout input."""
+
+        real = self._real_set_mode
+        pygame.display.set_mode = lambda size, flags=0, vsync=0, **kw: real((1024, 768))
+        pygame.display.get_driver = lambda: "dummy"
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                surface = create_display((1920, 1080))
+        finally:
+            pygame.display.get_driver = self._real_get_driver
+        self.assertEqual(surface.get_size(), (1920, 1080))
+        self.assertTrue(any(issubclass(w.category, RuntimeWarning) for w in caught))
 
     def test_no_video_driver_at_all_returns_an_offscreen_surface(self) -> None:
         self._refuse(refuse_everything=True)

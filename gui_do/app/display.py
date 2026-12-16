@@ -140,8 +140,7 @@ def create_display(
     # The driver accepted the call but handed back a different size. Classic pygame does
     # this for the SDL dummy driver once another ``set_mode`` already exists (it returns
     # the driver's default 1024x768), and an application laid out for the requested size
-    # then cannot fit its windows at all. Ask once more, then fall back to a surface of
-    # the requested size so layout inputs stay truthful.
+    # then cannot fit its windows at all. Ask once more first.
     retry = _attempt(0, 0)
     if retry is not None and retry.get_size() == (int(size[0]), int(size[1])):
         warnings.warn(
@@ -151,10 +150,28 @@ def create_display(
         )
         return retry
 
+    got = surface.get_size() if surface is not None else None
+    try:
+        driver = str(pygame.display.get_driver() or "").lower()
+    except pygame.error:
+        # No video system at all: treat it as headless.
+        driver = ""
+    if surface is not None and driver and driver not in {"dummy", "offscreen", "headless"}:
+        # A real device that clamps the request (e.g. a small monitor): what it gave is
+        # what the user sees, so keep it and say so rather than silently running offscreen.
+        warnings.warn(
+            f"display: driver provided {got} for a requested {tuple(size)}; using {got}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return surface
+
+    # Headless: there is nothing to present, so honour the requested geometry — a
+    # surface of the wrong size silently breaks every layout input built on it.
     warnings.warn(
-        f"display: driver would not provide {tuple(size)} "
-        f"(got {surface.get_size() if surface is not None else None}); "
-        "returning an offscreen surface at the requested size",
+        f"display: headless driver {'(' + driver + ') ' if driver else ''}would not "
+        f"provide {tuple(size)} (got {got}); returning an offscreen surface at the "
+        "requested size",
         RuntimeWarning,
         stacklevel=2,
     )
