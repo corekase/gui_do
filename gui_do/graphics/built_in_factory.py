@@ -185,7 +185,11 @@ class BuiltInGraphicsFactory:
             ("box", int(width), int(height), state), _build_background
         ).copy()
         text_bitmap = self.render_text(text, colour=self.theme.highlight if highlight else self.theme.text, role_name=font_role)
-        text_rect = text_bitmap.get_rect(center=(width // 2, height // 2 - 1))
+        # Centre in the bitmap, with no fixed nudge: a hard-coded 1 px lift is
+        # invisible in a 32 px button and reads as "off-centre" in a scaled-down
+        # one (a third of the height at zoom 0.35). The other button styles
+        # already centre this way.
+        text_rect = text_bitmap.get_rect(center=(width // 2, height // 2))
         surface.blit(text_bitmap, text_rect)
         return surface
 

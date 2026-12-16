@@ -164,3 +164,13 @@ surface plus the additions this stage needed: the window's `view_zoom`/`view_ori
 in `probe.event`, `screen_from_window_point`, `presses`/`releases`, and a pointer-capture
 stub that records `use_relative_motion`/`screen_rect_for`. It is worth committing soon so
 the next slip is recoverable.
+
+### Button label centring
+
+The box-style button built its bitmap with a hard-coded 1 px upward nudge
+(`get_rect(center=(w // 2, h // 2 - 1))`). Measured across scales, the label ink sat
+0.5–1.0 px above the bitmap centre at every ratio — invisible in the 32 px design button,
+a third of the height in the 11 px scaled one, so scaled buttons looked vertically
+off-centre while staying centred horizontally. The nudge is gone and the label is now
+centred exactly (measured ink centre 0.0 px off at 0.75/0.5/0.35, +0.5 at 1.0 from the
+shadow surface's extra pixel). Pinned by `TestButtonLabelCentring`.

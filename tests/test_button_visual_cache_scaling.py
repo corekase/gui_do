@@ -31,6 +31,46 @@ class _CountingFactory(BuiltInGraphicsFactory):
         return super().build_interactive_visuals(style, text, rect, font_role=font_role)
 
 
+def _label_ink_centre(visual, scale: float) -> tuple[float, float]:
+    """Vertical/horizontal centre of the label ink inside a button bitmap."""
+    surface = visual.idle
+    width, height = surface.get_size()
+    inset = max(1, round(3 * scale))
+    background = surface.get_at((inset, height // 2))[:3]
+    ys: list[int] = []
+    xs: list[int] = []
+    for x in range(inset, max(inset + 1, width - inset)):
+        for y in range(inset, max(inset + 1, height - inset)):
+            if tuple(surface.get_at((x, y))[:3]) != background:
+                ys.append(y)
+                xs.append(x)
+    if not ys:
+        return (float(height) / 2.0, float(width) / 2.0)
+    return ((min(ys) + max(ys)) / 2.0, (min(xs) + max(xs)) / 2.0)
+
+
+class TestButtonLabelCentring(unittest.TestCase):
+    """The label must stay centred at every scale, not carry a fixed pixel nudge."""
+
+    def test_label_is_centred_at_every_scale(self):
+        theme = probe.theme()
+        for zoom in (1.0, 0.75, 0.5, 0.35):
+            factory = theme.factory_for(zoom)
+            width = max(1, round(750 * zoom))
+            height = max(1, round(32 * zoom))
+            visual = factory.build_interactive_visuals(
+                "box", "Apply", pygame.Rect(0, 0, width, height), font_role="body"
+            )
+            ink_y, ink_x = _label_ink_centre(visual, zoom)
+            bitmap_y = (height - 1) / 2.0
+            bitmap_x = (width - 1) / 2.0
+            self.assertLessEqual(
+                abs(ink_y - bitmap_y), 1.0,
+                f"label is {ink_y - bitmap_y:+.1f}px off centre vertically at zoom {zoom}",
+            )
+            self.assertLessEqual(abs(ink_x - bitmap_x), 1.0, f"label off centre in x at zoom {zoom}")
+
+
 class TestButtonVisualCache(unittest.TestCase):
     def _button(self) -> ButtonControl:
         return ButtonControl("btn", Rect(0, 0, 120, 32), "Apply")
