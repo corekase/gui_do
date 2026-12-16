@@ -156,9 +156,15 @@ class OverlayManager:
         return bool(rec.control.rect.collidepoint(pos))
 
     def route_event(self, event: GuiEvent, app: GuiApplication) -> bool:
-        """Route an event to overlays. Returns True only if event was consumed."""
+        """Route an event to overlays. Returns True only if event was consumed.
+
+        Each control is dispatched with the SAME theme its draw used (``rec.theme``).
+        Hit-testing resolves its row metrics from that theme, so an overlay opened
+        from a render-zoomed window is clicked in the space it is painted in.
+        """
         if not self._records:
             return False
+        theme_default = getattr(app, "theme", None)
 
         # ESCAPE: dismiss topmost dismiss_on_escape overlay
         if event.kind == EventType.KEY_DOWN and event.key == pygame.K_ESCAPE:
@@ -194,16 +200,16 @@ class OverlayManager:
                     await_inside_hit = False
                     if deferred_records is not None:
                         for pending in deferred_records:
-                            if pending.control.handle_routed_event(event, app):
+                            if pending.control.handle_routed_event(event, app, theme=rec.theme):
                                 return True
                         deferred_records.clear()
-                    if rec.control.handle_routed_event(event, app):
+                    if rec.control.handle_routed_event(event, app, theme=rec.theme or theme_default):
                         return True
                 else:
                     if deferred_records is not None:
                         deferred_records.append(rec)
                 continue
-            if rec.control.handle_routed_event(event, app):
+            if rec.control.handle_routed_event(event, app, theme=rec.theme or theme_default):
                 return True
 
         if pointer_down and pointer_pos is not None and not inside_hit:

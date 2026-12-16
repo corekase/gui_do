@@ -298,9 +298,10 @@ class DataGridControl(_VirtualizedScrollListBase):
             self._col_offsets_dirty = False
         return self._col_offsets_cache
 
-    def _row_at_y(self, y: int) -> int:
-        """Return row index at pixel y relative to content area top."""
-        return (y + self._scroll_offset) // self._row_height
+    def _row_at_y(self, y: int, theme=None) -> int:
+        """Row index at pixel y, relative to the content area's top (see the list view)."""
+        row_h = self._row_height_for(theme)
+        return (y + self._scroll_offset) // max(1, row_h)
 
     def _get_cached_text_surface(self, font, text: str, color: tuple) -> pygame.Surface:
         return self._cached_text(font, text, color)
@@ -367,7 +368,7 @@ class DataGridControl(_VirtualizedScrollListBase):
                 return True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
-            return self._handle_mouse_down(event)
+            return self._handle_mouse_down(event, theme)
 
         if event.kind == EventType.MOUSE_MOTION:
             return self._handle_mouse_motion(event)
@@ -393,7 +394,7 @@ class DataGridControl(_VirtualizedScrollListBase):
 
         return False
 
-    def _handle_mouse_down(self, event: GuiEvent) -> bool:
+    def _handle_mouse_down(self, event: GuiEvent, theme=None) -> bool:
         pos = event.pos
         header = self._header_rect()
         cr = self._content_rect()
@@ -431,7 +432,7 @@ class DataGridControl(_VirtualizedScrollListBase):
         # --- Content area ---
         if cr.collidepoint(pos):
             rel_y = pos[1] - cr.y
-            idx = self._row_at_y(rel_y)
+            idx = self._row_at_y(rel_y, theme)
             if 0 <= idx < len(self._rows):
                 self._selected_row = idx
                 if self._on_select is not None:

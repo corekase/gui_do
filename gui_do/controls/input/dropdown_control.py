@@ -33,6 +33,7 @@ class DropdownOption:
 ChangeCallback = Optional[Callable[[Any, int], None]]
 
 _ARROW = "▼"
+_ITEM_ROW_HEIGHT = 28      # design px per popup row
 _OVERLAY_ID_PREFIX = "__dropdown_overlay__"
 
 
@@ -150,8 +151,12 @@ class DropdownControl(UiNode):
         # (the overlay draws with the scaled theme handed to ``show``) and anchored
         # where the control is actually painted.
         scale = display_scale(self)
-        row_height = max(1, round(28 * scale))
+        # The list is drawn by the overlay with an already-scaled theme, so it must be
+        # given the DESIGN row height: handing it the pre-scaled pixels made the draw
+        # project them a second time (6 px rows became 1 px) and left blank rows in the
+        # popup. The panel stays the size the rows occupy once drawn.
         n_visible = min(self._max_visible_items, len(self._options))
+        row_height = max(1, round(_ITEM_ROW_HEIGHT * scale))
         panel_height = max(1, n_visible * row_height)
         panel_width = max(1, round(self.rect.width * scale))
 
@@ -172,7 +177,7 @@ class DropdownControl(UiNode):
             self._overlay_id() + "_list",
             Rect(panel_rect.left, panel_rect.top, panel_width, panel_height),
             list_items,
-            row_height=row_height,
+            row_height=_ITEM_ROW_HEIGHT,
             selected_index=self._selected_index,
             on_select=lambda idx, item: self._on_list_select(idx, app),
         )

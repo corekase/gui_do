@@ -182,6 +182,65 @@ class ClosedExpanderPaintsItsOwnSurface(unittest.TestCase):
             )
 
 
+class DropdownPopupClicksAtSmallScale(unittest.TestCase):
+    """Clicks land on the row that is painted, not on the first row."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    def test_each_painted_row_selects_its_own_option(self) -> None:
+        self.demo.presenter.show_page("input")
+        _settle(self.app)
+        dropdown = self.demo.presenter.page("input").dropdown
+        options = dropdown._options
+        self.assertGreaterEqual(len(options), 2, "need at least two options to tell rows apart")
+
+        for index in range(len(options)):
+            dropdown._show_overlay(self.app)
+            _settle(self.app, 3)
+            record = self.app.overlay._record_by_owner.get(dropdown._overlay_id())
+            self.assertIsNotNone(record, "the popup was not shown")
+            panel = record.control
+            list_ctrl = next(
+                (child for child in panel.children if hasattr(child, "_draw_row_height")), None
+            )
+            self.assertIsNotNone(list_ctrl, "the popup has no list control")
+
+            box: dict[str, object] = {}
+            original = list_ctrl.draw
+
+            def recording(surface, theme_, list_ctrl=list_ctrl, box=box, original=original):
+                box["rect"] = Rect(list_ctrl.rect)
+                box["row_h"] = list_ctrl._draw_row_height(theme_)
+                original(surface, theme_)
+
+            list_ctrl.draw = recording
+            try:
+                self.app.draw()
+            finally:
+                list_ctrl.draw = original
+
+            rect = box["rect"]
+            row_h = int(box["row_h"])
+            self.assertEqual(
+                row_h * len(options),
+                rect.height,
+                "the popup rows do not cover the panel",
+            )
+            y = rect.top + index * row_h + max(1, row_h // 2)
+            self.app.process_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(rect.left + 5, y))
+            )
+            _settle(self.app, 2)
+            self.assertEqual(
+                dropdown._selected_index,
+                index,
+                f"clicking row {index} selected option {dropdown._selected_index}",
+            )
+
+
 class DockWorkspaceAtSmallScale(unittest.TestCase):
     """Dock tabs stay inside their control when scaled, and a click still switches panes."""
 

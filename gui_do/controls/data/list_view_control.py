@@ -350,9 +350,15 @@ class ListViewControl(_VirtualizedScrollListBase):
             width -= _SCROLLBAR_WIDTH
         return Rect(self.rect.x, self.rect.y, max(1, width), self.rect.height)
 
-    def _row_at_y(self, y: int) -> int:
-        """Return item index at pixel y (relative to control top)."""
-        return (y + self._scroll_offset) // self._row_height
+    def _row_at_y(self, y: int, theme=None) -> int:
+        """Item index at pixel y (relative to the control's top).
+
+        The rows are drawn at the ratio the theme carries, so hit-testing must divide
+        by the same row height the draw used — otherwise an overlay-hosted list (whose
+        events are in the painted space) maps every click to the first row.
+        """
+        row_h = self._row_height_for(theme)
+        return (y + self._scroll_offset) // max(1, row_h)
 
     def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         return self._cached_text(font, label, color)
@@ -385,7 +391,7 @@ class ListViewControl(_VirtualizedScrollListBase):
                 content_rect = self._content_rect()
                 if content_rect is not None and content_rect.collidepoint(pointer):
                     rel_y = pointer[1] - self.rect.y
-                    idx = self._row_at_y(rel_y)
+                    idx = self._row_at_y(rel_y, theme)
                     # Bounds-check the index: only valid if it's within the items list
                     if not (0 <= idx < len(self._items)):
                         idx = -1
@@ -445,7 +451,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             if not content_rect.collidepoint(pos):
                 return False
             rel_y = pos[1] - self.rect.y
-            idx = self._row_at_y(rel_y)
+            idx = self._row_at_y(rel_y, theme)
             if 0 <= idx < len(self._items) and self._items[idx].enabled:
                 self._toggle_or_select(idx)
                 return True

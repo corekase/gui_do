@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
 
 
+_ITEM_ROW_HEIGHT = 28      # design px per popup row
 _OVERLAY_ID_PREFIX = "__split_button_overlay__"
 
 # Ratios relative to the default font size.
@@ -279,8 +280,11 @@ class SplitButtonControl(UiNode):
         from ..base._hit_space import display_rect, display_scale
 
         scale = display_scale(self)
-        row_height = max(1, round(28 * scale))
+        # The overlay draws this list with an already-scaled theme, so the row height
+        # handed to the control stays a DESIGN value: passing the pre-scaled pixels in
+        # made the draw project them a second time and left blank rows in the popup.
         n_options = len(self._options)
+        row_height = max(1, round(_ITEM_ROW_HEIGHT * scale))
         panel_height = max(1, n_options * row_height)
         panel_width = max(1, round(self.rect.width * scale))
 
@@ -301,7 +305,7 @@ class SplitButtonControl(UiNode):
             self._overlay_id() + "_list",
             Rect(panel_rect.left, panel_rect.top, panel_width, panel_height),
             list_items,
-            row_height=row_height,
+            row_height=_ITEM_ROW_HEIGHT,
             selected_index=-1,
             on_select=lambda idx, item: self._on_list_select(idx, app),
         )

@@ -133,6 +133,10 @@ class _VirtualizedScrollListBase(UiNode):
             max(1, self.rect.height - top),
         )
 
+    def _row_height_for(self, theme=None) -> int:
+        """Row height in the caller's space: design with no theme, drawn with one."""
+        return self._draw_row_height(theme)
+
     def _draw_row_height(self, theme=None) -> int:
         """Row height for the space at hand: design when no theme, resolved otherwise.
 

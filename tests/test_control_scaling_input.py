@@ -266,6 +266,7 @@ class _RecordingOverlay:
         self.anchored: list[tuple[tuple[int, int], Rect, tuple[int, int]]] = []
         self.shown: list[str] = []
         self.themes: list[object] = []
+        self.controls: list[object] = []
 
     def anchor_position(self, control_size, target_rect, *, side="below", align="left", screen_rect=None):
         target = Rect(target_rect)
@@ -276,9 +277,45 @@ class _RecordingOverlay:
     def show(self, owner_id, control, **kwargs):
         self.shown.append(str(owner_id))
         self.themes.append(kwargs.get("theme"))
+        self.controls.append(control)
 
     def hide(self, owner_id) -> bool:
         return True
+
+
+class TestPopupRowsFillThePanel(unittest.TestCase):
+    """The popup's list gets DESIGN row metrics; the draw projects them once."""
+
+    def test_rows_cover_the_panel_with_no_blank_band(self):
+        for zoom in (1.0, 0.5, 0.35):
+            theme = probe.theme()
+            window, page = _windowed_page(zoom)
+            dropdown = page.dropdown
+            overlay = _RecordingOverlay()
+            app = probe.StubApp()
+            app.overlay = overlay
+
+            self.assertTrue(_press_at(window, _drawn_rect(dropdown, window, theme), zoom, dropdown, theme, app=app))
+            self.assertTrue(dropdown._is_open, "the popup never opened")
+
+            panel = overlay.controls[-1]
+            list_ctrl = next(
+                (child for child in panel.children if hasattr(child, "_draw_row_height")), None
+            )
+            self.assertIsNotNone(list_ctrl, "the popup has no list control")
+            view = theme.scaled(zoom)
+            row_h = list_ctrl._draw_row_height(view)
+            rows_h = len(list_ctrl._items) * row_h
+            self.assertEqual(
+                rows_h,
+                list_ctrl.rect.height,
+                f"popup rows {rows_h}px vs panel {list_ctrl.rect.height}px at zoom {zoom}",
+            )
+            self.assertEqual(
+                list_ctrl._row_height,
+                28,
+                f"the popup list was handed pre-scaled row metrics at zoom {zoom}",
+            )
 
 
 class TestPopupAnchoringAtZoom(unittest.TestCase):
