@@ -25,15 +25,23 @@ def _hit_rect(node: object) -> Rect:
 
 
 def _shown(node: object) -> bool:
-    """Visibility as rendered: user visibility minus tiler workspace suppression.
+    """Visibility as rendered: the node's flag **and every ancestor's**, minus workspace suppression.
 
-    ``window.visible`` stays user intent (task panel, transitions); the tiler
-    marks windows of non-current workspaces with ``_workspace_hidden`` so they
-    are neither drawn nor hit-tested.
+    Checking only the node's own flag let a control of a hidden window keep receiving (and
+    consuming) events: task-bar windows that start hidden still have their pages' widgets at
+    design coordinates, so a click meant for a visible window could be swallowed by a hidden
+    window's control that happens to overlap the point — "the buttons sometimes do nothing".
+    ``window.visible`` stays user intent (task panel, transitions); the tiler marks windows of
+    non-current workspaces with ``_workspace_hidden`` so they are neither drawn nor hit-tested.
     """
-    return bool(getattr(node, "visible", False)) and not bool(
-        getattr(node, "_workspace_hidden", False)
-    )
+    current = node
+    while current is not None:
+        if not bool(getattr(current, "visible", False)):
+            return False
+        if bool(getattr(current, "_workspace_hidden", False)):
+            return False
+        current = getattr(current, "parent", None)
+    return True
 
 
 class Scene:
@@ -195,7 +203,25 @@ class Scene:
         return None
 
     @staticmethod
-    def _task_panel_blocks_pointer(task_panel: UiNode, pos) -> bool:
+    def _has_window_ancestor(node: UiNode) -> bool:
+        """True when *node* lives inside a WindowControl (i.e. it is window content)."""
+        current = getattr(node, "parent", None)
+        while current is not None:
+            if type(current).__name__ == "WindowControl":
+                return True
+            current = getattr(current, "parent", None)
+        return False
+
+    def _task_panel_blocks_pointer(self, task_panel: UiNode, pos) -> bool:
+        """Whether *task_panel* should swallow the pointer at ``pos``.
+
+        Only a task panel that is effectively interactive (its own flag *and* every
+        ancestor's) and that is NOT window content may block: a hidden window's pages
+        still carry widgets at design coordinates, and a task panel used as ordinary
+        page content must not become a global pointer sink.
+        """
+        if self._has_window_ancestor(task_panel) or not self._is_effectively_interactive(task_panel):
+            return False
         blocks_pointer_at = getattr(task_panel, "blocks_pointer_at", None)
         if callable(blocks_pointer_at):
             return bool(blocks_pointer_at(pos))

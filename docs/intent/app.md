@@ -125,6 +125,10 @@ telemetry together. It is the integration point where every other subsystem meet
 - **APP-041**: `remove_scene(...)` SHALL shut down the scene's scheduler (no orphaned schedulers).
 - **APP-042**: `draw()` SHALL return dirty rects for partial redraw, or `None` for full-screen.
 - **APP-043**: `Scene.find`/`find_all` SHALL use BFS order (deterministic).
+- **APP-047**: Event dispatch SHALL respect **effective** visibility (the node's own flag and
+  every ancestor's), and only a task panel that is effectively interactive and is *not* window
+  content may block the pointer — a hidden window's widgets or a task panel used as page content
+  SHALL NOT consume events meant for a visible window.
 - **APP-044**: `ServiceScope.dispose` SHALL dispose owned instances in LIFO order.
 - **APP-045**: `chain_screen_fallthrough` handlers SHALL fire only when the full event pipeline
   returns unconsumed (last-resort handlers).

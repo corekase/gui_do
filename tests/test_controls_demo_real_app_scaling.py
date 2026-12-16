@@ -190,6 +190,70 @@ class ShowcaseCategoryTabsDraw(unittest.TestCase):
         )
 
 
+class HiddenWindowsDoNotSwallowClicks(unittest.TestCase):
+    """A hidden window's widgets must not consume clicks aimed at a visible window.
+
+    Task-bar windows start hidden but keep their pages' widgets at design coordinates, so
+    a click could be swallowed by a hidden window's control overlapping the point — the
+    life window's start/stop toggle and reset button "sometimes did nothing".
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    def _nodes(self):
+        def walk(node):
+            yield node
+            for child in getattr(node, "children", ()):
+                yield from walk(child)
+
+        for root in getattr(self.app.scene, "nodes", []):
+            yield from walk(root)
+
+    def test_hidden_window_widgets_never_block_the_pointer(self) -> None:
+        hidden = self.app.control_by_id("controls_demo_window")
+        self.assertIsNotNone(hidden, "the controls demo window is missing")
+        hidden.visible = False
+        _settle(self.app, 4)
+        panel = self.app.control_by_id("demo_chrome_task_panel")
+        self.assertIsNotNone(panel, "the hidden window's page task panel is missing")
+        point = (panel.rect.centerx, panel.rect.centery)
+        self.assertFalse(
+            self.app.scene._task_panel_blocks_pointer(panel, point),
+            "a widget of a hidden window must never block the pointer",
+        )
+
+    def test_click_reaches_the_visible_windows_toggle(self) -> None:
+        window = self.app.control_by_id("life_window")
+        window.visible = True
+        hidden = self.app.control_by_id("controls_demo_window")
+        if hidden is not None:
+            hidden.visible = False
+        _settle(self.app, 20)
+
+        toggle = next(n for n in self._nodes() if getattr(n, "control_id", "") == "life_toggle")
+        design_point = (toggle.rect.centerx, toggle.rect.centery)
+        before = toggle.pushed
+
+        # Dispatch in design space (the space controls hit-test in) so the probe measures
+        # the dispatch rule itself, not the tiler's screen mapping.
+        from gui_do.events.gui_event import EventType, GuiEvent
+
+        def scene_event(kind):
+            return GuiEvent(kind=kind, type=0, pos=design_point, raw_pos=design_point, button=1)
+
+        self.app.scene.dispatch(scene_event(EventType.MOUSE_BUTTON_DOWN), self.app, theme=self.app.theme)
+        self.app.scene.dispatch(scene_event(EventType.MOUSE_BUTTON_UP), self.app, theme=self.app.theme)
+        _settle(self.app, 4)
+        self.assertNotEqual(
+            toggle.pushed,
+            before,
+            "the toggle did not react: the click was swallowed before it reached the control",
+        )
+
+
 class ClosedExpanderPaintsItsOwnSurface(unittest.TestCase):
     """A closed expander shows its own surface, not the container colour, under its header."""
 
