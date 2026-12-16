@@ -512,13 +512,6 @@ class PanelControl(UiNode):
                     pass
         return False
 
-    def _close_window_from_task_bar(self, window: UiNode, app: "GuiApplication") -> bool:
-        """Close *window* with the same effect its task bar button uses."""
-        if not self._window_in_task_bar(window, app):
-            return False
-        self._dispatch_window_titlebar_control_action(window, "hide", app)
-        return True
-
     @staticmethod
     def _iter_window_presentations(app: "GuiApplication"):
         app_presentation = getattr(app, "window_presentation", None)
@@ -959,27 +952,6 @@ class PanelControl(UiNode):
         # stale release latch from a press whose release never arrived.
         if event.is_mouse_down():
             self._swallowed_click_button = None
-
-        # Right-click a non-focused window that has a task bar entry: close it
-        # with its own close effect and consume the click. Quick window cleanup
-        # from anywhere on the window (titlebar or content). Middle-click is left
-        # alone for the command palette.
-        if (
-            self._drag_window is None
-            and event.is_mouse_down(3)
-            and isinstance(raw, tuple)
-            and len(raw) == 2
-        ):
-            clicked_window = self._top_window_at(raw)
-            if (
-                clicked_window is not None
-                and not bool(getattr(clicked_window, "active", False))
-                and self._close_window_from_task_bar(clicked_window, app)
-            ):
-                self._swallowed_click_button = 3
-                event.prevent_default()
-                event.stop_propagation()
-                return True
 
         if self._drag_window is None and (event.is_mouse_motion() or event.is_mouse_down(1) or event.is_mouse_up(1)):
             pressed_window = None

@@ -39,6 +39,8 @@ class _Probe(UiNode):
         self.consume = bool(consume)
         self.presses = 0
         self.releases = 0
+        self.right_presses = 0
+        self.right_releases = 0
 
     def handle_event(self, _event: GuiEvent, _app, theme=None) -> bool:
         if _event.is_mouse_down(1):
@@ -46,6 +48,12 @@ class _Probe(UiNode):
             return self.consume
         if _event.is_mouse_up(1):
             self.releases += 1
+            return self.consume
+        if _event.is_mouse_down(3):
+            self.right_presses += 1
+            return self.consume
+        if _event.is_mouse_up(3):
+            self.right_releases += 1
             return self.consume
         return False
 
@@ -440,24 +448,28 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertEqual(_layout_state(windows), before, "no re-tile may run")
         panel.end_window_drag(app, release_pos=event.pos)
 
-    def test_right_click_closes_non_focused_task_bar_window_body(self):
+    def test_right_click_on_body_is_handled_by_the_window(self):
         app, panel, windows = _build()
         life = windows["life"]
         presentation = _TaskBarPresentation([life])
         setattr(app, "window_presentation", presentation)
-        probe = _attach_probe(life)
+        probe = _attach_probe(life, consume=False)
         self.assertFalse(life.active)
         point = life.display_rect.center
 
-        self.assertTrue(panel.on_event_capture(_right_down(point), app))
-        self.assertFalse(life.visible)
-        self.assertEqual(presentation.toggles, [(life, False)])
-        self.assertEqual(probe.presses, 0)
-
+        self.assertTrue(
+            panel.on_event_capture(_right_down(point), app),
+            "the window must consume a right click inside it",
+        )
         self.assertTrue(panel.on_event_capture(_right_up(point), app))
-        self.assertEqual(probe.releases, 0)
 
-    def test_right_click_closes_from_titlebar_too(self):
+        self.assertTrue(life.visible, "a right click must not close the window")
+        self.assertEqual(presentation.toggles, [], "no visibility toggle may be emitted")
+        self.assertEqual((probe.presses, probe.releases), (0, 0))
+        self.assertEqual(probe.right_presses, 1, "the window content must receive the right press")
+        self.assertEqual(probe.right_releases, 1, "the window content must receive the right release")
+
+    def test_right_click_on_titlebar_does_not_close(self):
         app, panel, windows = _build()
         life = windows["life"]
         presentation = _TaskBarPresentation([life])
@@ -467,44 +479,22 @@ class TestWindowClickNavigation(unittest.TestCase):
         point = (titlebar.left + 4, titlebar.top + 2)
 
         self.assertTrue(panel.on_event_capture(_right_down(point), app))
-        self.assertFalse(life.visible)
-        self.assertEqual(presentation.toggles, [(life, False)])
 
-    def test_right_click_ignores_windows_without_a_task_bar_entry(self):
-        app, panel, windows = _build()
-        life = windows["life"]
-        presentation = _TaskBarPresentation([windows["systems"]])
-        setattr(app, "window_presentation", presentation)
-
-        panel.on_event_capture(_right_down(life.display_rect.center), app)
-
-        self.assertTrue(life.visible)
+        self.assertTrue(life.visible, "a right click on the title bar must not close the window")
         self.assertEqual(presentation.toggles, [])
 
-    def test_right_click_ignores_registered_window_without_task_bar_entry(self):
-        # The demo's non-menu window is registered for lifecycle management but
-        # has no task bar/menu toggle, so it must not be closable this way.
+    def test_right_click_does_not_close_any_window_regardless_of_task_bar_entry(self):
         app, panel, windows = _build()
         life = windows["life"]
-        presentation = _TaskBarPresentation([], registered=[life])
-        setattr(app, "window_presentation", presentation)
-        self.assertTrue(presentation.has_window(life))
-        self.assertFalse(presentation.has_task_bar_entry(life))
-
-        panel.on_event_capture(_right_down(life.display_rect.center), app)
-
-        self.assertTrue(life.visible)
-        self.assertEqual(presentation.toggles, [])
-
-    def test_right_click_ignores_the_focused_window(self):
-        app, panel, windows = _build()
         systems = windows["systems"]
-        presentation = _TaskBarPresentation([systems])
+        # life is registered but has no toggle; systems has one and is focused.
+        presentation = _TaskBarPresentation([systems], registered=[life, systems])
         setattr(app, "window_presentation", presentation)
-        self.assertTrue(systems.active)
 
+        panel.on_event_capture(_right_down(life.display_rect.center), app)
         panel.on_event_capture(_right_down(systems.display_rect.center), app)
 
+        self.assertTrue(life.visible)
         self.assertTrue(systems.visible)
         self.assertEqual(presentation.toggles, [])
 
