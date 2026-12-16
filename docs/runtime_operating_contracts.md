@@ -25,8 +25,8 @@ The runtime must preserve these system interactions:
 - Action routing honors scene scope and window-only scope precedence.
 - Workspace restore can switch scene, replay feature state, restore scene snapshots, and replay settings.
 - Application workspace facade methods return restore reports (GuiApplication.restore_workspace and GuiApplication.load_workspace).
-- GuiApplication.run_entrypoint tolerates workspace load/save failures without aborting shutdown sequencing.
-- GuiApplication.run_entrypoint reports runtime loop failures and exits with a non-zero code.
+- GuiApplication.run tolerates workspace load/save failures without aborting shutdown sequencing.
+- GuiApplication.run reports runtime loop failures and exits with a non-zero code.
 - Missing settings keys are skipped without aborting restore.
 - When a scene omits optional facilities (scene menu strip, task panel, command palette), runtime behavior falls back to baseline screen/window behavior without implicit creation.
 - When multiple optional facilities are present, window visibility entries stay synchronized across task panel, menu strip, and command palette.

@@ -100,7 +100,7 @@ class GuiDoDemo:
         bootstrap(self, BOOTSTRAP)
 ```
 
-Expected behavior: the host object receives an `app` and the full configured runtime during construction, and `run_entrypoint()` later drives the event/update/draw loop.
+Expected behavior: the host object receives an `app` and the full configured runtime during construction, and `run()` later drives the event/update/draw loop.
 
 Caution: keep bootstrap-facing concerns in `config.py` or an equivalent host config module. Do not spread scene registration and runtime wiring across arbitrary feature modules; that weakens traceability and makes contract tests less meaningful.
 

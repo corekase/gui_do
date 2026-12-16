@@ -94,7 +94,7 @@ class GuiDoDemo:
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run_entrypoint(target_fps=BOOTSTRAP.target_fps)
+    GuiDoDemo().app.run(target_fps=BOOTSTRAP.target_fps)
 ```
 
 The main feature itself is built as a normal `Feature` subclass. In the repo, [features/main/main_feature.py](features/main/main_feature.py) does two things that matter for this tutorial:

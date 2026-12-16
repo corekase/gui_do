@@ -39,9 +39,10 @@ telemetry together. It is the integration point where every other subsystem meet
 - **APP-002**: `GuiApplication` SHALL manage scenes: `create_scene(name, pretty_name)`,
   `switch_scene(name)`, `remove_scene(name)`, `has_scene(name)`, `scene_names()`,
   `active_scene_name()`.
-- **APP-003**: `GuiApplication` SHALL manage the run loop: `run(target_fps, max_frames)` via
-  `UiEngine`, `run_entrypoint(...)` (final-layer exception handling + pygame cleanup),
-  `update(dt_seconds)`, `shutdown()`, `quit()`.
+- **APP-003**: `GuiApplication` SHALL expose ONE public run entrypoint, `run(target_fps, ...)`,
+  which owns final-layer exception handling and pygame cleanup and delegates the frame loop to a
+  private `_run_loop(target_fps, max_frames)` over `UiEngine`; alongside it `update(dt_seconds)`,
+  `shutdown()`, `quit()`.
 - **APP-004**: `GuiApplication` SHALL process events: `process_event(event)` (normalize + scene
   dispatch) and `process_events(events)` (batch, returns consumed count); screen lifecycle via
   `set_screen_lifecycle`, `chain_screen_lifecycle`, `chain_screen_fallthrough`.
@@ -119,8 +120,8 @@ telemetry together. It is the integration point where every other subsystem meet
 
 ## 5. Invariants
 
-- **APP-040**: `run_entrypoint` SHALL have final-layer exception handling and pygame cleanup (the
-  app SHALL NOT leak pygame state on crash).
+- **APP-040**: `run` SHALL have final-layer exception handling and pygame cleanup (the app SHALL
+  NOT leak pygame state on crash), and SHALL return a non-zero exit code when the loop fails.
 - **APP-041**: `remove_scene(...)` SHALL shut down the scene's scheduler (no orphaned schedulers).
 - **APP-042**: `draw()` SHALL return dirty rects for partial redraw, or `None` for full-screen.
 - **APP-043**: `Scene.find`/`find_all` SHALL use BFS order (deterministic).
@@ -152,8 +153,8 @@ telemetry together. It is the integration point where every other subsystem meet
 - `FrameQualityGovernor` is process-wide animation-quality policy fed by `UiEngine` and
   consumed by window rendering; it deliberately changes quality only during animations,
   not the settled draw path.
-- `run` vs `run_entrypoint` are two loop entry points; clarify which is canonical and when each is
-  used.
+- Resolved: `run` is the only public loop entry point, and `_run_loop` is its private frame loop;
+  callers no longer choose between two entry names.
 - `FirstFrameProfiler` is performance instrumentation; confirm it is opt-in and not enabled by
   default.
 - `ErrorContext`, `_SceneRuntime`, `_ScreenLifecycleEntry`, `_FallthroughEntry` are internal

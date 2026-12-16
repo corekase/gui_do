@@ -12,4 +12,4 @@ class GuiDoDemo:
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run_entrypoint(target_fps=BOOTSTRAP.target_fps)
+    GuiDoDemo().app.run(target_fps=BOOTSTRAP.target_fps)

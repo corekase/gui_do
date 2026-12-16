@@ -44,7 +44,7 @@ class GuiDoDemo:
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run_entrypoint(target_fps=BOOTSTRAP.target_fps)
+    GuiDoDemo().app.run(target_fps=BOOTSTRAP.target_fps)
 ```
 
 Expected result: the host is bootstrapped from the demo config, then the app enters the configured runtime loop at the demo target frame rate.

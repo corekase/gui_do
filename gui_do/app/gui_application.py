@@ -1559,17 +1559,17 @@ class GuiApplication:
 
     # --- Convenience helpers ---
 
-    def run(self, target_fps: int = 60, max_frames: int | None = None) -> int:
+    def _run_loop(self, target_fps: int = 60, max_frames: int | None = None) -> int:
         """Run the managed GUI lifecycle loop via UiEngine.
 
-        This keeps lifecycle ownership at the application layer while still
-        reusing the engine implementation for frame processing.
+        Private: :meth:`run` is the entrypoint callers use, because only it owns the
+        final-layer exception reporting and pygame shutdown.
         """
         from .ui_engine import UiEngine
 
         return UiEngine(self, target_fps=target_fps).run(max_frames=max_frames)
 
-    def run_entrypoint(
+    def run(
         self,
         target_fps: int = 120,
         *,
@@ -1577,12 +1577,12 @@ class GuiApplication:
         workspace_manager: WorkspacePersistenceManager | None = None,
         workspace_path: str | Path = DEFAULT_WORKSPACE_STATE_PATH,
     ) -> int:
-        """Run app loop with final-layer exception handling and pygame shutdown.
+        """Run the application: the loop, its error reporting, and pygame shutdown.
 
-        This helper is intended for top-level script entrypoints. It ensures
-        that any unhandled runtime error is routed through gui_do's built-in
-        nonfatal error reporting before terminating the process with an OS
-        exit code.
+        The single entrypoint for top-level scripts. Any unhandled runtime error is
+        routed through gui_do's nonfatal error reporting and returned as a non-zero
+        exit code, and pygame is shut down on the way out. The frame loop itself is
+        :meth:`_run_loop`.
         """
         save_workspace = bool(WORKSPACE_SAVE)
         manager = workspace_manager if workspace_manager is not None else WorkspacePersistenceManager()
@@ -1594,13 +1594,13 @@ class GuiApplication:
                 except Exception:
                     # Missing/invalid workspace state should not block app startup.
                     pass
-            self.run(target_fps=target_fps)
+            self._run_loop(target_fps=target_fps)
         except Exception as exc:
             report_nonfatal_error(
                 "top-level application run failed",
                 kind="runtime",
                 subsystem="app",
-                operation="run_entrypoint",
+                operation="run",
                 cause=exc,
                 details={"target_fps": int(target_fps)},
             )

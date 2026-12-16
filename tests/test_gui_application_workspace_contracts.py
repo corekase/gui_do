@@ -62,7 +62,7 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
         self.assertIs(sentinel_state, app._captured_state)
         self.assertEqual(expected_report, report)
 
-    def test_run_entrypoint_ignores_workspace_load_errors_and_exits_zero(self):
+    def test_run_ignores_workspace_load_errors_and_exits_zero(self):
         app = GuiApplication.__new__(GuiApplication)
         manager = object()
         calls = {"load": 0, "run": 0, "save": 0}
@@ -85,13 +85,13 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
             calls["save"] += 1
 
         app.load_workspace = MethodType(_load_workspace, app)
-        app.run = MethodType(_run, app)
+        app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
         with patch("gui_do.app.gui_application.report_nonfatal_error") as report_mock:
             with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
                 with self.assertRaises(SystemExit) as ctx:
-                    app.run_entrypoint(
+                    app.run(
                         target_fps=144,
                         WORKSPACE_SAVE=True,
                         workspace_manager=manager,
@@ -105,7 +105,7 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
         report_mock.assert_not_called()
         quit_mock.assert_called_once_with()
 
-    def test_run_entrypoint_reports_runtime_error_and_exits_one(self):
+    def test_run_reports_runtime_error_and_exits_one(self):
         app = GuiApplication.__new__(GuiApplication)
         manager = object()
         calls = {"load": 0, "run": 0, "save": 0}
@@ -129,13 +129,13 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
             raise RuntimeError("save failed")
 
         app.load_workspace = MethodType(_load_workspace, app)
-        app.run = MethodType(_run, app)
+        app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
         with patch("gui_do.app.gui_application.report_nonfatal_error") as report_mock:
             with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
                 with self.assertRaises(SystemExit) as ctx:
-                    app.run_entrypoint(
+                    app.run(
                         target_fps=90,
                         WORKSPACE_SAVE=True,
                         workspace_manager=manager,
@@ -148,11 +148,11 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
         self.assertEqual(1, calls["save"])
         report_mock.assert_called_once()
         report_kwargs = report_mock.call_args.kwargs
-        self.assertEqual("run_entrypoint", report_kwargs.get("operation"))
+        self.assertEqual("run", report_kwargs.get("operation"))
         self.assertEqual({"target_fps": 90}, report_kwargs.get("details"))
         quit_mock.assert_called_once_with()
 
-    def test_run_entrypoint_without_workspace_save_skips_workspace_io(self):
+    def test_run_without_workspace_save_skips_workspace_io(self):
         app = GuiApplication.__new__(GuiApplication)
         calls = {"run": 0}
 
@@ -173,18 +173,18 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
             raise AssertionError("save_workspace should not be called when WORKSPACE_SAVE is False")
 
         app.load_workspace = MethodType(_load_workspace, app)
-        app.run = MethodType(_run, app)
+        app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
         with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
             with self.assertRaises(SystemExit) as ctx:
-                app.run_entrypoint(target_fps=120, WORKSPACE_SAVE=False)
+                app.run(target_fps=120, WORKSPACE_SAVE=False)
 
         self.assertEqual(0, ctx.exception.code)
         self.assertEqual(1, calls["run"])
         quit_mock.assert_called_once_with()
 
-    def test_run_entrypoint_constructs_default_workspace_manager(self):
+    def test_run_constructs_default_workspace_manager(self):
         app = GuiApplication.__new__(GuiApplication)
         calls = {"load": 0, "run": 0, "save": 0}
         constructed_manager = object()
@@ -206,13 +206,13 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
             self._saved_manager = workspace_manager
 
         app.load_workspace = MethodType(_load_workspace, app)
-        app.run = MethodType(_run, app)
+        app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
         with patch("gui_do.app.gui_application.WorkspacePersistenceManager", return_value=constructed_manager) as manager_ctor:
             with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
                 with self.assertRaises(SystemExit) as ctx:
-                    app.run_entrypoint(target_fps=60, WORKSPACE_SAVE=True)
+                    app.run(target_fps=60, WORKSPACE_SAVE=True)
 
         self.assertEqual(0, ctx.exception.code)
         self.assertEqual(1, calls["load"])
