@@ -72,12 +72,15 @@ def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_po
     return anchor
 
 
-def captured_pointer_pos(app, owner_id: str, axis: str) -> tuple[int, int] | None:
-    """Return the logical pointer clamped to the current capture lock rect.
+def captured_pointer_pos(app, owner_id: str, axis: str, control=None) -> tuple[int, int] | None:
+    """Return the captured pointer clamped to the lock rect, in *control* space.
 
-    Clamps on the drag axis only (matching ScrollbarControl motion handler) and calls
-    set_logical_pointer_position so the rendered cursor stays within bounds without
-    hardware warping.  Returns None when this owner does not hold capture.
+    The capture cage and the host pointer are **screen** space; every caller
+    compares the result against its own rects, which are control space. Converting
+    here is what makes a thumb drag work inside a render-zoomed window — without
+    it the screen pointer was compared with control rects, so the drag only worked
+    at zoom 1.0. ``control=None`` keeps the old screen-space behaviour for callers
+    that have none.
     """
     if not app.pointer_capture.is_owned_by(str(owner_id)):
         return None
@@ -101,15 +104,20 @@ def captured_pointer_pos(app, owner_id: str, axis: str) -> tuple[int, int] | Non
     else:
         raise ValueError("axis must be 'x' or 'y'")
 
-    # ``clamped`` is in the owner's space; publish it back into screen space so
-    # the drawn cursor and the capture clamp agree inside a zoomed window.
-    reachable = getattr(app, "control_by_id", None)
+    # ``clamped`` is screen space. Publish it back unchanged (the host pointer is
+    # screen) and hand the caller control space, which is what its maths expects.
+    owner = control
+    if owner is None:
+        reachable = getattr(app, "control_by_id", None)
+        owner = reachable(owner_id) if callable(reachable) else None
     publisher = getattr(app, "set_pointer_from_control", None)
-    control = reachable(owner_id) if callable(reachable) else None
-    if control is not None and callable(publisher):
-        publisher(control, clamped)
-    else:
-        app.set_logical_pointer_position(clamped, apply_constraints=False)
+    if owner is not None and callable(publisher):
+        from ...app.view_transform import transform_for
+
+        control_point = transform_for(owner).screen_to_window_point(clamped)
+        publisher(owner, control_point)
+        return (int(control_point[0]), int(control_point[1]))
+    app.set_logical_pointer_position(clamped, apply_constraints=False)
     return clamped
 
 

@@ -468,10 +468,14 @@ class UiNode:
 
     def handle_routed_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
         # --- Ensure theme is always valid and has fonts ---
-        # theme is None when called from overlay paths that pass no theme argument;
-        # use identity check (C-level fast path) rather than getattr.
+        # theme is None on paths that pass no theme (overlays, the keyboard route).
+        # A freshly built ColorTheme carries no font roles, so any control that
+        # resolves its own role raised "unknown font role" — an alt-tab (a key
+        # event routed without a theme) crashed the app. Prefer the application's
+        # configured theme whenever one is reachable.
         if theme is None:
-            theme = ColorTheme()
+            app_theme = getattr(app, "theme", None) if app is not None else None
+            theme = app_theme if getattr(app_theme, "fonts", None) is not None else ColorTheme()
         if event.phase is EventPhase.CAPTURE:
             return bool(self.on_event_capture(event, app, theme=theme))
         if event.phase is EventPhase.BUBBLE:

@@ -11,6 +11,7 @@ from ..composite.overlay_panel_control import OverlayPanelControl
 from ...overlays.notification_center import NotificationCenter
 from ...overlays.toast_manager import ToastSeverity
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
+from ..base._hit_space import draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -63,6 +64,10 @@ class NotificationPanelControl(OverlayPanelControl):
         self._mark_all_rect: Rect | None = None
         self._scrollbar_dragging: bool = False
         self._scrollbar_drag_anchor: int = 0
+        # Thumb geometry of the last draw (canvas space) + its ratio, so a press is
+        # hit-tested against what is painted rather than its design-space twin.
+        self._drawn_handle: Rect | None = None
+        self._drawn_zoom: float = 1.0
         self._header_font_role: str = "notification_panel.header"
         self._title_font_role: str = "notification_panel.title"
         self._body_font_role: str = "notification_panel.body"
@@ -90,7 +95,7 @@ class NotificationPanelControl(OverlayPanelControl):
         pointer = event_pointer if event_pointer is not None else app.logical_pointer_pos
 
         if event.kind == EventType.MOUSE_MOTION and self._scrollbar_dragging:
-            pointer_pos = captured_pointer_pos(app, self.control_id, "y")
+            pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
                 handle_rect = self._scrollbar_handle_rect()
                 sb_rect = self._scrollbar_rect()
@@ -109,7 +114,12 @@ class NotificationPanelControl(OverlayPanelControl):
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
             handle_rect = self._scrollbar_handle_rect()
             sb_rect = self._scrollbar_rect()
-            if handle_rect is not None and sb_rect is not None and handle_rect.collidepoint(pointer):
+            drawn_point = to_drawn_space(self, pointer, self._drawn_zoom)
+            if drawn_point is not None and self._drawn_handle is not None:
+                hit_handle = self._drawn_handle.collidepoint(drawn_point)
+            else:
+                hit_handle = handle_rect is not None and handle_rect.collidepoint(pointer)
+            if handle_rect is not None and sb_rect is not None and hit_handle:
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
                     app,
@@ -347,6 +357,8 @@ class NotificationPanelControl(OverlayPanelControl):
         # Scrollbar
         sb_rect = self._scrollbar_rect()
         handle_rect = self._scrollbar_handle_rect()
+        self._drawn_handle = Rect(handle_rect) if handle_rect is not None else None
+        self._drawn_zoom = draw_ratio(theme)
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)
             pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)

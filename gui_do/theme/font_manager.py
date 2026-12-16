@@ -284,7 +284,14 @@ class FontManager:
         requested_name = str(role_name)
         role = self._roles.get(requested_name)
         if role is None:
-            role = self._roles.get("default")
+            # Fall back through the conventional roles, then to any registered role:
+            # a missing role is a presentation gap, not a reason to fail an event.
+            for candidate in ("default", "body", "title"):
+                role = self._roles.get(candidate)
+                if role is not None:
+                    break
+            if role is None and self._roles:
+                role = next(iter(self._roles.values()))
         if role is None:
             raise logical_error(
                 f"unknown font role: {role_name!r}",

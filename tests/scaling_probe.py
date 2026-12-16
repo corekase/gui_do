@@ -224,6 +224,27 @@ class StubTimers:
         return str(timer_id) in self.timers
 
 
+class StubOverlay:
+    """Minimal overlay manager: records what was shown, dismisses on request."""
+
+    def __init__(self) -> None:
+        self.shown: list[str] = []
+        self.themes: dict[str, object] = {}
+
+    def show(self, owner_id, control, **kwargs) -> None:
+        self.shown.append(str(owner_id))
+        self.themes[str(owner_id)] = kwargs.get("theme")
+
+    def hide(self, owner_id) -> bool:
+        return True
+
+    def hide_all(self) -> int:
+        return 0
+
+    def has_overlay(self, owner_id) -> bool:
+        return str(owner_id) in self.shown
+
+
 class StubApp:
     """Minimal host for controls that drag: pointer capture, lock area, pointer."""
 
@@ -238,6 +259,11 @@ class StubApp:
         self.synced_positions: list[tuple[int, int]] = []
         self.timers = StubTimers()
         self.theme = theme()
+        # Some chrome controls clamp menus/flyouts against the host surface.
+        ensure_display()
+        self.surface = pygame.Surface((1280, 720), pygame.SRCALPHA)
+        self.screen_rect = self.surface.get_rect()
+        self.overlay = StubOverlay()
 
     # pointer services the controls call
     def set_logical_pointer_position(self, pos, *, apply_constraints: bool = True) -> None:

@@ -336,7 +336,7 @@ class TreeControl(_VirtualizedScrollListBase):
         pointer = event_pointer if event_pointer is not None else app.logical_pointer_pos
 
         if event.kind == EventType.MOUSE_MOTION and self._scrollbar_dragging:
-            pointer_pos = captured_pointer_pos(app, self.control_id, "y")
+            pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
                 handle_rect = self._scrollbar_handle_rect()
                 sb_rect = self._scrollbar_rect()

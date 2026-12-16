@@ -159,5 +159,90 @@ class TestChromeInteractionsAtZoom(unittest.TestCase):
         self.assertTrue(page.task_panel.rect.contains(child.rect))
 
 
+class TestChromeScrollbarsAtZoom(unittest.TestCase):
+    """Scrollbars inside the panel controls must latch and drag at every ratio."""
+
+    def _press_and_drag(self, control, window, zoom: float, handle: Rect) -> tuple[bool, int]:
+        app = probe.StubApp()
+        d = window.display_rect
+        screen = (d.left + handle.centerx, d.top + handle.centery) if zoom != 1.0 else handle.center
+        app.logical_pointer_pos = screen
+        point = probe.window_point_for(window, screen, zoom)
+        stamp = {"view_zoom": zoom, "view_origin": (window.rect.x, window.rect.y)}
+        pressed = bool(control.handle_event(probe.event(EventType.MOUSE_BUTTON_DOWN, point, **stamp), app, probe.theme()))
+        before = self._scroll_value(control)
+        app.logical_pointer_pos = (screen[0], screen[1] + 25)
+        control.handle_event(probe.event(EventType.MOUSE_MOTION, (0, 0), **stamp), app, probe.theme())
+        return pressed, self._scroll_value(control) - before
+
+    @staticmethod
+    def _scroll_value(control) -> int:
+        return int(getattr(control, "_scroll_offset", 0))
+
+    def test_notification_panel_scrollbar_drags_at_zoom(self):
+        for zoom in (1.0, 0.5, 0.35):
+            window, page = _windowed_page(zoom)
+            panel = page.notification_panel
+            _surface, _band = _draw_and_locate(window, panel, probe.theme())
+            handle = panel._drawn_handle
+            self.assertIsNotNone(handle, f"no scrollbar painted at zoom {zoom}")
+            pressed, moved = self._press_and_drag(panel, window, zoom, Rect(handle))
+            self.assertTrue(pressed, f"press on the painted thumb missed at zoom {zoom}")
+            self.assertNotEqual(0, moved, f"the thumb did not move at zoom {zoom}")
+
+    def test_inspector_scrollbar_drags_at_zoom(self):
+        for zoom in (1.0, 0.5, 0.35):
+            window, page = _windowed_page(zoom)
+            panel = page.inspector
+            panel.set_rect(Rect(230, 300, 400, 60))  # short viewport: the bar shows
+            _surface, _band = _draw_and_locate(window, panel, probe.theme())
+            handle = panel._drawn_handle
+            self.assertIsNotNone(handle, f"no scrollbar painted at zoom {zoom}")
+            pressed, moved = self._press_and_drag(panel, window, zoom, Rect(handle))
+            self.assertTrue(pressed, f"press on the painted thumb missed at zoom {zoom}")
+            self.assertNotEqual(0, moved, f"the thumb did not move at zoom {zoom}")
+
+    def test_inspector_text_scales_with_the_window(self):
+        sizes: dict[float, int] = {}
+        for zoom in (1.0, 0.5, 0.35):
+            window, page = _windowed_page(zoom)
+            panel = page.inspector
+            panel.set_rect(Rect(230, 300, 400, 60))
+            _draw_and_locate(window, panel, probe.theme())
+            cached = sorted({key[1] for key in panel._text_cache if key[1] is not None})
+            self.assertTrue(cached, f"nothing rendered at zoom {zoom}")
+            sizes[zoom] = cached[0]
+        self.assertGreater(sizes[1.0], sizes[0.5], "the inspector's text did not shrink at 0.5")
+        self.assertGreater(sizes[0.5], sizes[0.35], "the inspector's text did not shrink at 0.35")
+
+
+class TestThemeFallbackOnRoutedEvents(unittest.TestCase):
+    """A routed event without a theme must not crash a control that resolves its own role.
+
+    The keyboard route (and overlay paths) dispatch with ``theme=None``. A bare
+    ``ColorTheme`` carries no font roles, so the menu strip raised "unknown font
+    role: 'menu_bar.entry'" — an alt-tab crashed the application.
+    """
+
+    def test_routed_key_event_without_theme_uses_the_app_theme(self):
+        from gui_do import GuiEvent
+
+        app = probe.StubApp()          # exposes .theme with default/body/title registered
+        _window, page = _windowed_page(0.5)
+        strip = page.menu_strip
+        event = GuiEvent(kind=EventType.KEY_DOWN, type=0, key=pygame.K_RIGHT)
+        handled = strip.handle_routed_event(event, app, None)
+        self.assertIsInstance(handled, bool)
+
+    def test_missing_role_falls_back_to_a_registered_one(self):
+        theme = probe.theme()
+        # a role nobody registered still resolves (presentation gap, not a failure)
+        font = app_font = theme.fonts.font_instance("menu_bar.entry")
+        self.assertIsNotNone(font)
+        self.assertEqual(
+            theme.fonts.font_instance("body").point_size, app_font.point_size
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

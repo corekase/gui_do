@@ -12,6 +12,8 @@ from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
 from ...introspection.property_inspector import InspectedProperty, PropertyInspectorModel
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
+from ..base._hit_space import draw_ratio, to_drawn_space
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -87,6 +89,10 @@ class PropertyInspectorPanel(UiNode):
 
         self._rows: list[_InspectorRow] = []
         self._scroll_offset: int = 0
+        # Thumb geometry of the last draw (canvas space) + its ratio: a press has
+        # to be hit-tested against the painted thumb, not its design twin.
+        self._drawn_handle: Rect | None = None
+        self._drawn_zoom: float = 1.0
         self._selected_prop: InspectedProperty | None = None
         self._scrollbar_dragging: bool = False
         self._scrollbar_drag_anchor: int = 0
@@ -204,7 +210,7 @@ class PropertyInspectorPanel(UiNode):
             return True
 
         if self._scrollbar_dragging and event.kind == EventType.MOUSE_MOTION:
-            pointer_pos = captured_pointer_pos(app, self.control_id, "y")
+            pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple):
                 sb = self._scrollbar_rect()
                 handle = self._scrollbar_handle_rect()
@@ -223,7 +229,12 @@ class PropertyInspectorPanel(UiNode):
             sb = self._scrollbar_rect()
             handle = self._scrollbar_handle_rect()
             pos = event.pos
-            if handle is not None and sb is not None and handle.collidepoint(pos):
+            drawn_point = to_drawn_space(self, pos, self._drawn_zoom)
+            if drawn_point is not None and self._drawn_handle is not None:
+                hit_handle = self._drawn_handle.collidepoint(drawn_point)
+            else:
+                hit_handle = handle is not None and handle.collidepoint(pos)
+            if handle is not None and sb is not None and hit_handle:
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
                     app, self.control_id, "y", sb, (int(pos[0]), int(pos[1])), handle
@@ -275,27 +286,40 @@ class PropertyInspectorPanel(UiNode):
         sel_color = theme.highlight
         val_color = getattr(theme, "text_secondary", (160, 165, 175))
 
-        sb_rect = self._scrollbar_rect()
-        content_w = r.width - ((_SCROLLBAR_WIDTH) if sb_rect is not None else 0)
+        ratio = draw_ratio(theme)
+        row_height = resolve_design_size(theme, self._row_height)
+        header_height = resolve_design_size(theme, self._header_height)
+        pad = max(1, resolve_design_size(theme, 4))
+        sb_width = resolve_design_size(theme, _SCROLLBAR_WIDTH)
+
+        # The scroll model is design-space: during a scaled draw ``self.rect`` is the
+        # canvas rect, so the design viewport is derived back from the ratio.
+        # Comparing a design total against a canvas height showed a bar at one zoom
+        # and hid it at another.
+        design_viewport = max(1, round(r.height / ratio)) if ratio > 0 else max(1, int(r.height))
+        sb_shown = bool(self._show_scrollbar and self._total_height() > design_viewport)
+        content_w = r.width - (sb_width if sb_shown else 0)
         content_rect = Rect(r.x, r.y, max(1, content_w), r.height)
 
         clip = surface.get_clip()
         surface.set_clip(content_rect.clip(clip) if clip else content_rect)
 
-        y = r.y - self._scroll_offset
+        # Offsets stay in design pixels (that is the model's unit); the draw maps
+        # them through the ratio so rows and text scale together.
+        y = r.y - round(self._scroll_offset * ratio)
         alt = False
         label_w = int(content_w * _LABEL_FRACTION)
         val_x = r.x + label_w
 
         for row in self._rows:
-            h = self._header_height if row.is_header else self._row_height
+            h = header_height if row.is_header else row_height
             row_rect = Rect(r.x, y, content_w, h)
 
             if y + h >= r.y and y <= r.bottom:
                 if row.is_header:
                     pygame.draw.rect(surface, header_bg, row_rect)
                     surf = self._get_cached_text_surface(font, row.group_name, header_text)
-                    surface.blit(surf, (row_rect.x + 6, row_rect.y + (h - surf.get_height()) // 2))
+                    surface.blit(surf, (row_rect.x + pad, row_rect.y + (h - surf.get_height()) // 2))
                 else:
                     if row.prop is not None:
                         is_selected = (self._selected_prop is not None and row.prop is self._selected_prop)
@@ -304,7 +328,7 @@ class PropertyInspectorPanel(UiNode):
                         # Label (left side)
                         lbl = row.prop.descriptor.label or row.prop.descriptor.name
                         lbl_surf = self._get_cached_text_surface(font, lbl, text_color)
-                        surface.blit(lbl_surf, (row_rect.x + 4, row_rect.y + (h - lbl_surf.get_height()) // 2))
+                        surface.blit(lbl_surf, (row_rect.x + pad, row_rect.y + (h - lbl_surf.get_height()) // 2))
                         # Value (right side)
                         try:
                             val_str = str(row.prop.value)
@@ -312,22 +336,39 @@ class PropertyInspectorPanel(UiNode):
                             val_str = "—"
                         vc = text_color if is_selected else val_color
                         val_surf = self._get_cached_text_surface(font, val_str, vc)
-                        surface.blit(val_surf, (val_x + 4, row_rect.y + (h - val_surf.get_height()) // 2))
+                        surface.blit(val_surf, (val_x + pad, row_rect.y + (h - val_surf.get_height()) // 2))
                         alt = not alt
 
             y += h
 
         surface.set_clip(clip)
 
-        # Scrollbar
-        if sb_rect is not None:
-            pygame.draw.rect(surface, theme.dark, sb_rect)
-            handle = self._scrollbar_handle_rect()
-            if handle is not None:
-                pygame.draw.rect(surface, theme.medium, handle, border_radius=2)
+        # Scrollbar, drawn at this ratio (a design-space bar inside a canvas rect is
+        # in the wrong place once the window is zoomed) and remembered for presses.
+        self._drawn_handle = None
+        self._drawn_zoom = ratio
+        if sb_shown:
+            sb_canvas = Rect(r.right - sb_width, r.y, sb_width, r.height)
+            pygame.draw.rect(surface, theme.dark, sb_canvas)
+            total = max(1, self._total_height())
+            viewport = design_viewport
+            handle_h = max(resolve_design_size(theme, 16), round(sb_canvas.height * viewport / total))
+            handle_h = min(handle_h, sb_canvas.height)
+            travel = max(1, sb_canvas.height - handle_h)
+            offset_ratio = self._scroll_offset / max(1, total - viewport)
+            handle_canvas = Rect(
+                sb_canvas.x + max(1, pad // 2),
+                r.y + round(min(1.0, offset_ratio) * travel),
+                max(1, sb_width - pad),
+                handle_h,
+            )
+            pygame.draw.rect(surface, theme.medium, handle_canvas, border_radius=max(1, pad // 2))
+            self._drawn_handle = Rect(handle_canvas)
 
     def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
-        cache_key = (self._draw_font_role, text, color)
+        # The size belongs in the key: without it the first (design-size) surface was
+        # reused at every zoom, so the inspector's text never shrank with the window.
+        cache_key = (self._draw_font_role, getattr(font, "point_size", None), text, color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:
             self._text_cache.move_to_end(cache_key)

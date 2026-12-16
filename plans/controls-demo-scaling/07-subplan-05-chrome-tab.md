@@ -81,3 +81,41 @@ menu click opens a flyout flush under the painted bar at the window's ratio.
 - The inspector's real model needs a registry-registered target; the stand-in is demo-only.
 - Scene/Window menu entries stay out until the strip is given an `app` (scene-level test
   already covers them via `test_scene_menu_strip_control`).
+
+## Post-close fixes (reported from the running demo)
+
+- **Notification-panel scrollbar worked full size only.** `captured_pointer_pos` clamped the
+  pointer in *screen* space and returned it, while every caller compares it against its own
+  control-space rects — so a drag only behaved at zoom 1.0. It now converts once and returns
+  control space (`BC-24`), which fixes the notification panel and the five other consumers of
+  the shared helper. Its press additionally hit-tests the *painted* thumb (`BC-26`), because
+  the panel's bar geometry is built from design constants.
+- **Inspector font sizes inconsistent between full size and scaled.** Its text cache was keyed
+  on `(role, text, colour)` — no size — so the first design-size surface was reused at every
+  zoom; and its rows/scrollbar were drawn with design metrics inside a canvas rect. The cache
+  key now includes the rendered size, rows/paddings/scrollbar resolve per draw, and the scroll
+  model is derived back to design pixels so the bar shows/hides consistently (`BC-25`).
+
+Measured at zoom 1.0 / 0.5 / 0.35: inspector text 16 / 8 / 6 px, handle 8×38 / 4×19 / 3×13;
+both scrollbars latch and drag at every ratio (offset moves 0 → 30–34 on a 25 px motion).
+
+### Alt-tab crash (reported from the running demo)
+
+Alt-tabbing out of the application raised
+`ValueError: unknown font role: 'menu_bar.entry'` out of `run_entrypoint`.
+
+Route: the OS focus change delivers a **key** event → `keyboard_manager.route_key_event` →
+`active_window.handle_event(event, app)` **with no theme** → `UiNode.handle_routed_event`
+fabricated a bare `ColorTheme()` (which carries no font roles) → the Chrome tab's
+`MenuStripControl` resolved `menu_bar.entry` in `_entry_rects` → `FontManager._resolve_role`
+raised, because not even `default` existed in that bare manager.
+
+Fixes (`BC-27`): routed dispatch prefers `app.theme` when a caller passes none, and a missing
+font role now falls back through `default` / `body` / `title` (then any registered role) rather
+than raising — a missing role is a presentation gap, not an event failure.
+
+Verified by replaying the alt-tab surface (`WINDOWFOCUSLOST`, `WINDOWFOCUSGAINED`,
+`ACTIVEEVENT`, `TAB` down/up) against the running app with the Chrome tab active: all five
+events consumed, no exception, tab still active. Pinned by
+`TestThemeFallbackOnRoutedEvents` (routed key event without a theme; unregistered role
+resolves to a registered one).

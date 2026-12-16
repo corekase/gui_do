@@ -191,7 +191,7 @@ class ScrollViewControl(UiNode):
         y_track, y_handle, x_track, x_handle = self._scrollbar_geometry()
 
         if event.kind == EventType.MOUSE_MOTION and self._drag_axis is not None:
-            pointer_pos = captured_pointer_pos(app, self.control_id, self._drag_axis)
+            pointer_pos = captured_pointer_pos(app, self.control_id, self._drag_axis, control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
                 if self._drag_axis == "y":
                     if y_track is not None and y_handle is not None:
