@@ -105,12 +105,43 @@ def create_display(
     if scaled:
         flags |= pygame.SCALED
 
-    if not vsync:
-        return pygame.display.set_mode(size, flags=flags, vsync=0)
+    def _attempt(request_flags: int, request_vsync: int) -> pygame.Surface | None:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="no fast renderer available")
+            try:
+                return pygame.display.set_mode(
+                    size, flags=request_flags, vsync=request_vsync
+                )
+            except Exception:
+                return None
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", message="no fast renderer available")
-        try:
-            return pygame.display.set_mode(size, flags=flags, vsync=1)
-        except Exception:
-            return pygame.display.set_mode(size, flags=flags, vsync=0)
+    # Degrade progressively instead of raising. A headless/CI driver (SDL_VIDEODRIVER=dummy)
+    # has no renderer, so the accelerated FULLSCREEN|SCALED request fails there *and* the
+    # no-vsync retry fails with it; the previous two-step fallback therefore crashed every
+    # bootstrap on such a host. Each step drops one presentation request:
+    # flags+vsync -> flags -> flags without SCALED -> no flags -> offscreen surface.
+    attempts = [(flags, 1 if vsync else 0), (flags, 0)]
+    if scaled:
+        attempts.append((flags & ~pygame.SCALED, 0))
+    attempts.append((0, 0))
+
+    for request_flags, request_vsync in attempts:
+        surface = _attempt(request_flags, request_vsync)
+        if surface is not None:
+            if (request_flags, request_vsync) != attempts[0]:
+                warnings.warn(
+                    f"display: degraded to flags={request_flags} vsync={request_vsync} "
+                    f"(requested flags={flags} vsync={int(vsync)})",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+            return surface
+
+    # No video driver at all: hand back an offscreen surface so the application can
+    # still be constructed and driven headlessly.
+    warnings.warn(
+        "display: no usable video driver; returning an offscreen surface",
+        RuntimeWarning,
+        stacklevel=2,
+    )
+    return pygame.Surface(size)
