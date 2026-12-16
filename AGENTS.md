@@ -101,3 +101,29 @@ Large operations have dedicated agent programs. All are `disable-model-invocatio
 - Relative imports within `gui_do/` (a few pre-existing absolute-import exceptions remain).
 - Tests: `unittest.TestCase`, `tests/test_*.py`, no pytest-specific features.
 - Ruff is configured in pyproject.toml (`[tool.ruff]` line-length 100, target py311; `[tool.ruff.lint]` ignores F401/I001/I002 — tier modules re-export imports and use comment-banded import groups). `make lint` runs it; no mypy/black config yet.
+
+### Fixes belong in the control, not in the feature
+
+A defect exposed by consumer code — demo or otherwise — is fixed **in `gui_do.controls`
+(or whichever package owns the responsibility) in the general case**, then consumed by the
+feature. Never compensate for a control's geometry, scale math or hit-testing in `features`.
+
+- The feature may choose **what** to lay out (which rows, their content, their slots) and may
+  call public APIs. It may not read a control's private state (`obj._bar_width`), hardcode an
+  offset that mirrors the control's internal layout (`rect.height - 26`), or pre-convert
+  coordinates the control should convert.
+- If a feature needs a capability the control lacks, add the smallest public API to the control
+  (`ScrollViewControl.viewport_rect()`, `set_child_content_rect()`, `ExpanderControl.body_rect()`
+  / `layout_children()`) rather than reaching around it.
+- Scaling and space conversion have exactly two authorities: `gui_do/app/view_transform.py` for
+  coordinates and the theme's graphics factory (`resolve_design_size`) for pixel metrics. A
+  control resolves both; a feature never applies a zoom factor by hand.
+- Verify the general fix at the control level first (its `tests/test_control_scaling_*` module +
+  the full suite), and grep `features` for control-internal access afterwards — it should
+  return nothing.
+
+Rationale: a workaround in a feature fixes one call site and silently leaves every other
+consumer broken, and the next consumer copies the workaround. This session produced several
+examples of the same defect class recurring one layer down (scrollbar width → clip rect →
+thumb proportion; dropdown popup → menu flyout → inspector scrollbar) — each time the durable
+fix was in the control.
