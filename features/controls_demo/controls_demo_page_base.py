@@ -66,6 +66,9 @@ class ControlsDemoPage:
         """
         self.layout(rect)
 
+    def update(self, dt_seconds: float) -> None:
+        """Advance anything on this page that animates (no-op by default)."""
+
     def layout(self, rect: Rect) -> None:
         """Position and size this page's children for *rect* (design pixels)."""
         page_rect = Rect(rect)

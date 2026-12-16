@@ -62,6 +62,11 @@ class ControlsDemoPresenter(WindowPresenter):
     def on_resize(self, new_rect: Rect) -> None:
         self._layout_shell()
 
+    def after_update(self, dt_seconds: float) -> None:
+        """Tick the pages that animate (animated image, indeterminate bar)."""
+        for page in self._pages.values():
+            page.update(dt_seconds)
+
     # ------------------------------------------------------------------
     # Shell construction / layout (design pixels)
     # ------------------------------------------------------------------

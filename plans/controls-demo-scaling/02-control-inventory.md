@@ -31,7 +31,7 @@ design constant through the factory today. That is the systemic gap this program
 | DatePicker | `input/date_picker_control.py` | 434 | 10 design literals, calendar cell metrics |
 | TimePicker | `input/time_picker_control.py` | 335 | 4 `render_text`, 2 literals |
 
-### Display tab (`display`) — stage 4
+### Display tab (`display`) — stage 4 (done)
 
 | Control | Module | Lines | Pre-stage evidence |
 | --- | --- | --- | --- |

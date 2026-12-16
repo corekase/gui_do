@@ -36,6 +36,35 @@ Frame.
 | AnimatedImage is updated by the feature, not the window; a zoomed draw could freeze it | probe two consecutive scaled frames and assert the presented pixels changed |
 | Caching the scaled copy per target size freezes the view (revision counter missing) | assert a buffer redraw invalidates the presentation cache |
 
-## Stage log
+## Stage log (closed)
 
-_(filled when the stage closes)_
+### What landed
+
+| Area | Change |
+| --- | --- |
+| display page | `features/controls_demo/controls_demo_display_page.py`: Label, RichLabel, Image, AnimatedImage, ProgressBar, an indeterminate ProgressBar, Breadcrumb, ArrowBox and Frame in labelled slots, two columns wide with a status line. Bitmaps are generated in-module (no asset on disk), so the page is self-contained. |
+| per-frame work | `ControlsDemoPage.update(dt)` hook + `ControlsDemoPresenter.after_update(dt)` ticks every page, so the animated image and the indeterminate bar advance while the window is scaled. |
+| image construction | `ImageControl._load_image` no longer calls `convert_alpha()` on a caller-supplied surface when no display exists (headless construction used to raise). |
+| harness | `probe.draw` now draws onto a surface big enough to contain the window at its display position. A display-sized surface clipped everything below/right of the window origin, which a probe then read as "control not painted". |
+| tests | `tests/test_control_scaling_display.py` (9 tests): hosting, containment at three page sizes, drawing at 1.0/0.5/0.35, label text ratio, image presented at the drawn rect, animated frames *change* while zoomed (compared by bytes, not pixel counts), progress bar/frame painting, breadcrumb and arrow-box clicks. |
+
+### Gate output
+
+```
+python -m unittest tests.test_control_scaling_display      Ran 9 tests ... OK
+python -m unittest discover -s tests                        Ran 4960 tests ... OK   (stage 3: 4950)
+python docs/intent/audit.py                                 ALL CHECKS PASSED
+ruff: new modules clean; image_control 0->0
+```
+
+Real application, headless, Display tab at zoom 0.3587: 9 controls hosted; the animated
+image's painted bytes change across ticks; breadcrumb click → `Display status: breadcrumb
+Home`; arrow box click → `Display status: arrow box activated`.
+
+### Notes
+
+- The animated image needed no new scaling code: it scales the current frame to its draw
+  rect and keys that cache on the frame *identity*, which changes per animation step.
+- Two probe bugs (not product bugs) were found and fixed while wiring this stage: measuring
+  a band captured from a *later* draw, and pressing with screen coordinates where the
+  control expects window space.

@@ -8,12 +8,9 @@ ordered registry and keeps the not-yet-filled tabs as placeholders.
 from __future__ import annotations
 
 from .controls_demo_page_base import ControlsDemoPage, PLACEHOLDER_NOTE
+from .controls_demo_display_page import DisplayPage
 from .controls_demo_input_page import InputPage
 from .controls_demo_specs import CONTROLS_DEMO_TABS
-
-
-class DisplayPage(ControlsDemoPage):
-    key = "display"
 
 
 class ChromePage(ControlsDemoPage):

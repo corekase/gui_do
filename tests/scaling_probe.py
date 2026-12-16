@@ -96,8 +96,18 @@ def windowed(control, zoom: float = 1.0, *, window_rect: Rect | None = None):
 # ---------------------------------------------------------------------------
 
 def draw(window: WindowControl, theme_: ColorTheme) -> pygame.Surface:
-    """Draw the window through its own draw entry point and return the surface."""
-    surface = pygame.Surface(window.display_rect.size, pygame.SRCALPHA)
+    """Draw the window through its own draw entry point onto a *screen-sized* surface.
+
+    The window blits its canvas at ``display_rect.topleft``, so a surface sized to
+    the window alone clips everything below/right of that origin — a probe then
+    reads black where the control is painted. Screen-space bands are therefore
+    valid against the returned surface.
+    """
+    ensure_display()
+    # Big enough to contain the window at its display position (zero-origin screen
+    # space), without allocating a full screen for every probe.
+    size = (max(1, int(window.display_rect.right)), max(1, int(window.display_rect.bottom)))
+    surface = pygame.Surface(size, pygame.SRCALPHA)
     window.draw(surface, theme_)
     return surface
 
@@ -198,6 +208,22 @@ class StubPointerCapture:
         self.screen_rect_for = None
 
 
+class StubTimers:
+    """Minimal timer service for controls that schedule repeat activations."""
+
+    def __init__(self) -> None:
+        self.timers: dict[str, tuple[float, object]] = {}
+
+    def add_timer(self, timer_id, interval, callback, *args, **kwargs) -> None:
+        self.timers[str(timer_id)] = (float(interval), callback)
+
+    def remove_timer(self, timer_id, *args, **kwargs) -> bool:
+        return self.timers.pop(str(timer_id), None) is not None
+
+    def has_timer(self, timer_id) -> bool:
+        return str(timer_id) in self.timers
+
+
 class StubApp:
     """Minimal host for controls that drag: pointer capture, lock area, pointer."""
 
@@ -210,6 +236,7 @@ class StubApp:
         self.lock_point_pos = None
         self.pointer_positions: list[tuple[int, int]] = []
         self.synced_positions: list[tuple[int, int]] = []
+        self.timers = StubTimers()
         self.theme = theme()
 
     # pointer services the controls call
@@ -313,6 +340,7 @@ __all__ = [
     "ZOOMS",
     "StubApp",
     "StubPointerCapture",
+    "StubTimers",
     "assert_draw_twice_identical",
     "assert_rects_restored",
     "assert_zoomed",

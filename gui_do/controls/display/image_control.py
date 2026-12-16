@@ -33,6 +33,11 @@ class ImageControl(UiNode):
     @classmethod
     def _load_image(cls, image_path: str | Path | pygame.Surface) -> pygame.Surface:
         if isinstance(image_path, pygame.Surface):
+            # `convert_alpha` needs a live display. A caller-supplied surface is
+            # already usable (and a copy keeps the caller's bitmap independent of
+            # the control), so headless construction works instead of raising.
+            if pygame.display.get_surface() is None:
+                return image_path.copy()
             return image_path.convert_alpha()
         resolved = cls._resolve_image_path(image_path)
         try:
