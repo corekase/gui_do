@@ -15,7 +15,15 @@ from pygame import Rect
 
 from features.controls_demo.controls_demo_data_page import DataBoundPage
 from gui_do.theme.design_metrics import resolve_design_size
-from gui_do import CanvasControl, DataGridControl, ListViewControl, TabControl, TreeControl
+from gui_do import (
+    CanvasControl,
+    DataGridControl,
+    ListItem,
+    ListViewControl,
+    ScrollViewControl,
+    TabControl,
+    TreeControl,
+)
 from gui_do.events.gui_event import EventType
 from tests import scaling_probe as probe
 
@@ -136,6 +144,26 @@ class TestDataPageAtZoom(unittest.TestCase):
             surface, band = _draw_and_locate(window, page.canvas, theme)
             frames.append(pygame.image.tobytes(surface.subsurface(band).copy(), "RGB"))
         self.assertGreater(len(set(frames)), 1, "the canvas froze while the window was scaled")
+
+
+class TestListInsideAScrollViewDraws(unittest.TestCase):
+    """A hosted list renders all rows and lets the parent move the clip (BC-46 crash)."""
+
+    def test_hosted_list_draws_at_every_ratio(self):
+        for zoom in ZOOMS:
+            theme = probe.theme()
+            view = ScrollViewControl("probe_scroll", Rect(0, 0, 200, 80), scroll_y=True)
+            items = [ListItem(label=f"Row {index:02d}") for index in range(12)]
+            hosted = ListViewControl(
+                "probe_hosted_list", Rect(0, 0, 180, 288), items, show_scrollbar=False
+            )
+            view.add(hosted, 0, 0)
+            surface = pygame.Surface((240, 120))
+            try:
+                hosted.draw(surface, theme.scaled(zoom))
+                view.draw(surface, theme.scaled(zoom))
+            except UnboundLocalError as exc:  # pragma: no cover - regression guard
+                self.fail(f"hosted list draw raised at zoom {zoom}: {exc}")
 
 
 class TestTreeDisclosureScalesWithTheDraw(unittest.TestCase):

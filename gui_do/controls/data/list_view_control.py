@@ -540,6 +540,9 @@ class ListViewControl(_VirtualizedScrollListBase):
         font_size = theme.fonts.scaled_size(self._FONT_SCALE)
         font = theme.fonts.font_instance(self._draw_font_role, size=font_size)
         vh = self._viewport_height()
+        # ``scroll_draw`` is consumed by the row loop below in every branch: with a parent
+        # ScrollView the parent moves the clip and the rows keep their natural offsets.
+        scroll_draw = 0
         if self._parent_scroll_view() is not None and not self._show_scrollbar:
             # Parent ScrollView movement determines visibility; render full list
             # so clip-based culling can show the correct rows at all offsets.

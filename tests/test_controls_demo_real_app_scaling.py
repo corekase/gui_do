@@ -29,6 +29,9 @@ SETTLE_FRAMES = 4
 #: tests then failed for an environment reason rather than a product one.
 PROBE_ZOOM = 0.35
 
+#: The bootstrapped host, for probes that drive scene navigation (``go_to_*`` helpers).
+PROBE_HOST: Any = None
+
 
 def _settle(app: Any, frames: int = SETTLE_FRAMES) -> None:
     for _ in range(frames):
@@ -42,8 +45,10 @@ def _boot() -> tuple[Any, Any]:
     class Host:
         pass
 
+    global PROBE_HOST
     host = Host()
     bootstrap(host, BOOTSTRAP)
+    PROBE_HOST = host
     app = host.app
     demo = app.control_by_id("controls_demo_window")
     peer = app.control_by_id("life_window")
@@ -156,6 +161,33 @@ class ControlsDemoInventoryProbe(unittest.TestCase):
             present = {type(node).__name__ for node in _walk(page.panel)}
             missing.extend(f"{key}:{name}" for name in names if name not in present)
         self.assertEqual(missing, [], f"controls without a host: {missing}")
+
+
+class ShowcaseCategoryTabsDraw(unittest.TestCase):
+    """Every showcase category paints — the Data-Bound tab used to raise on the draw."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    def test_every_category_draws(self) -> None:
+        PROBE_HOST.go_to_control_showcase()
+        _settle(self.app, 20)
+        strip = self.app.control_by_id("control_showcase_category_tabs")
+        self.assertIsNotNone(strip, "the showcase category strip was not found")
+        items = strip.items()
+        self.assertGreaterEqual(len(items), 2, "the showcase has no category tabs to select")
+        selected = set()
+        for item in items:
+            self.assertTrue(strip.select(item.key), f"category {item.key!r} did not select")
+            _settle(self.app, 6)
+            selected.add(strip.selected_key)
+        self.assertEqual(
+            selected,
+            {item.key for item in items},
+            "a showcase category did not become the selected one",
+        )
 
 
 class ClosedExpanderPaintsItsOwnSurface(unittest.TestCase):
