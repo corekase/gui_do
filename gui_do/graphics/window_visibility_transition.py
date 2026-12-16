@@ -391,15 +391,41 @@ class WindowVisibilityTransitionController:
             for control, original in reversed(shifted):
                 control.rect = original
 
-    def render(self, surface: pygame.Surface, theme, draw_window_standard) -> None:
+    def painted_rect(self) -> pygame.Rect | None:
+        """Rect the transition is currently compositing the window into, or None.
+
+        The window is drawn from a natural-size buffer and scaled by
+        ``progress * zoom`` around its animated centre, so anything that draws in
+        screen space *on top* of a transitioning window (focus hints, for one) has to
+        use this rect rather than the window's settled ``display_rect``.
+        """
+        if not self._active:
+            return None
         progress = self.progress()
         if progress <= 1e-3:
+            return None
+        render_w, render_h = self._render_size
+        if render_w <= 0 or render_h <= 0:
+            return None
+        render_zoom = float(getattr(self.window, "zoom", 1.0) or 1.0)
+        effective_scale = max(1e-3, float(progress) * render_zoom)
+        rect = pygame.Rect(
+            0,
+            0,
+            max(1, int(round(render_w * effective_scale))),
+            max(1, int(round(render_h * effective_scale))),
+        )
+        center_x, center_y = self._current_center()
+        rect.center = (int(round(center_x)), int(round(center_y)))
+        return rect
+
+    def render(self, surface: pygame.Surface, theme, draw_window_standard) -> None:
+        draw_rect = self.painted_rect()
+        if draw_rect is None:
             return
 
         render_w, render_h = self._render_size
-        if render_w <= 0 or render_h <= 0:
-            return
-
+        progress = self.progress()
         self._draw_window_local_buffer(theme, draw_window_standard)
         assert self.buffer is not None
 
@@ -407,10 +433,7 @@ class WindowVisibilityTransitionController:
         # render zoom is a separate per-window scale, so compose it with the
         # visibility progress; otherwise a fading peer paints at natural size
         # and overlaps the focused window during a quick relayout.
-        render_zoom = float(getattr(self.window, "zoom", 1.0) or 1.0)
-        effective_scale = max(1e-3, float(progress) * render_zoom)
-        scaled_w = max(1, int(round(render_w * effective_scale)))
-        scaled_h = max(1, int(round(render_h * effective_scale)))
+        scaled_w, scaled_h = draw_rect.width, draw_rect.height
         self._ensure_scaled_capacity((scaled_w, scaled_h))
         assert self.scaled_buffer is not None
 
@@ -425,10 +448,6 @@ class WindowVisibilityTransitionController:
             target,
         )
         target.set_alpha(max(0, min(255, int(round(255.0 * progress)))))
-
-        center_x, center_y = self._current_center()
-        draw_rect = pygame.Rect(0, 0, scaled_w, scaled_h)
-        draw_rect.center = (int(round(center_x)), int(round(center_y)))
         surface.blit(target, draw_rect.topleft)
 
     def dispose(self) -> None:

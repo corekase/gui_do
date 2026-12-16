@@ -403,6 +403,31 @@ class WindowControl(UiNode):
         )
 
     @property
+    def painted_rect(self) -> Rect:
+        """Screen rect the window is *actually* painted into this frame.
+
+        A visibility transition composites the window from a natural-size buffer
+        scaled by its progress, so during an open/close animation this is smaller than
+        ``display_rect``. Anything drawn in screen space over the window (focus hints)
+        must use this rect or it stays at the settled size while the window grows.
+        """
+        controller = self.visibility_transition_controller
+        if controller is not None:
+            rect = controller.painted_rect()
+            if rect is not None:
+                return Rect(rect)
+        return self.display_rect
+
+    @property
+    def painted_scale(self) -> float:
+        """Scale applied to this window's content in the current frame."""
+        base = self.rect
+        fallback = float(getattr(self, "zoom", 1.0) or 1.0)
+        if base.width <= 0:
+            return fallback
+        return float(self.painted_rect.width) / float(base.width)
+
+    @property
     def active(self) -> bool:
         return self._active
 

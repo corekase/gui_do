@@ -90,17 +90,7 @@ class FocusVisualizer:
         rect = self._resolve_focus_rect(node)
         if rect is None:
             return
-        # Render zoom: a hint must be drawn where the node is actually drawn, not at
-        # its natural (window-space) rect. Windows themselves use their display rect.
-        from ..app.view_transform import transform_for
-
-        transform = transform_for(node)
-        if not transform.is_identity:
-            rect = transform.window_to_screen_rect(rect)
-        elif getattr(node, "is_window", None) and callable(node.is_window) and node.is_window():
-            display = getattr(node, "display_rect", None)
-            if display is not None:
-                rect = display
+        rect = self._screen_rect_for(node, rect)
 
         controller = getattr(window_node, "shear_controller", None)
         window_rect = getattr(window_node, "rect", None)
@@ -179,6 +169,46 @@ class FocusVisualizer:
             current = current.parent
         return None
 
+    def _transition_active(self, window) -> bool:
+        controller = getattr(window, "visibility_transition_controller", None)
+        return bool(controller is not None and getattr(controller, "is_active", False))
+
+    def _screen_rect_for(self, node, rect: pygame.Rect) -> pygame.Rect:
+        """Map a node's window-space rect into the space it is *painted* in.
+
+        Three cases: a window mid open/close animation paints from a scaled buffer (so
+        the hint must follow that scale), a render-zoomed window paints at ``zoom``, and
+        a scene-root control paints at its own rect.
+        """
+        window = self._find_ancestor_window(node)
+        if window is None:
+            is_window = getattr(node, "is_window", None)
+            if not (callable(is_window) and is_window()):
+                return rect
+            window = node
+            if not self._transition_active(window):
+                display = getattr(window, "display_rect", None)
+                return pygame.Rect(display) if display is not None else rect
+            return pygame.Rect(window.painted_rect)
+
+        if self._transition_active(window):
+            painted = pygame.Rect(window.painted_rect)
+            scale = float(getattr(window, "painted_scale", 1.0) or 1.0)
+            origin = window.rect
+            return pygame.Rect(
+                painted.left + round((rect.left - origin.left) * scale),
+                painted.top + round((rect.top - origin.top) * scale),
+                max(1, round(rect.width * scale)),
+                max(1, round(rect.height * scale)),
+            )
+
+        from ..app.view_transform import transform_for
+
+        transform = transform_for(node)
+        if not transform.is_identity:
+            return transform.window_to_screen_rect(rect)
+        return rect
+
     def _draw_dashed_rect(
         self,
         surface: pygame.Surface,
@@ -194,17 +224,7 @@ class FocusVisualizer:
         rect = self._resolve_focus_rect(node)
         if rect is None:
             return
-        # Render zoom: a hint must be drawn where the node is actually drawn, not at
-        # its natural (window-space) rect. Windows themselves use their display rect.
-        from ..app.view_transform import transform_for
-
-        transform = transform_for(node)
-        if not transform.is_identity:
-            rect = transform.window_to_screen_rect(rect)
-        elif getattr(node, "is_window", None) and callable(node.is_window) and node.is_window():
-            display = getattr(node, "display_rect", None)
-            if display is not None:
-                rect = display
+        rect = self._screen_rect_for(node, rect)
         self._draw_dashed_rectangle(surface, rect, theme.highlight)
 
     def _resolve_focus_rect(self, node):
