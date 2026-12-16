@@ -252,7 +252,17 @@ important thing this subsystem pins down.
   cells.
 - **CTL-046**: Window chrome (`WindowControl`) SHALL route title-bar/lower/hide control requests
   through explicit consume methods (`consume_titlebar_control_requests`, etc.) rather than ad-hoc
-  event sniffing.
+  event dispatch.
+- **CTL-047**: A control's scroll state and margins must be authored in **design (natural) pixels**
+  and projected into a scaled draw through the shared scaling core; a control MUST NOT convert
+  coordinates or apply a zoom factor itself.
+- **CTL-048**: Scrollbar geometry (track, thumb length, travel) SHALL be computed in design units
+  and projected once per draw, so a thumb keeps the same fraction of its track at every ratio and
+  sits flush with the track's ends at end-of-scroll.
+- **CTL-049**: Virtualized lists SHALL reveal the end of their content when scrolled to the end:
+  the drawn offset is clamped to the content as drawn, never left short of the last row.
+- **CTL-060**: Pointer capture SHALL NOT outlive the visibility of its owner; capture whose owner
+  (or an ancestor) stops being shown is released before the next event is dispatched.
 
 ## 6. Relationships
 

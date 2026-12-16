@@ -1,6 +1,6 @@
 """Design-metric resolution, tab-strip scaling, and hit-testing space.
 
-Pins S-15 of ``plans/controls-demo-scaling/03-subplan-01-demo-tab-shell.md`` and the
+Pins claim S-15 of the tab-shell contract and the
 regression that made a zoomed tab bar unclickable: a render-zoomed draw re-places this
 control's rect, so the rects it leaves behind describe canvas space while events arrive in
 window space. Hit-testing must re-derive the layout for the space the event is in.

@@ -825,43 +825,7 @@ class WindowControl(UiNode):
         self._stamp_view_transform(event)
         saved = self._map_event_to_natural(event)
         try:
-            try:
-                from ...app.pointer_trace import pexlog
-
-                if event.is_mouse_down(1) and event.pos is not None:
-                    hits = [
-                        getattr(child, "control_id", "?")
-                        for child in self.children
-                        if getattr(child, "rect", None) is not None
-                        and child.rect.collidepoint(event.pos)
-                    ]
-                    pexlog(
-                        "window.down",
-                        self.control_id,
-                        "pos",
-                        event.pos,
-                        "children_hit",
-                        hits,
-                        "children",
-                        [(getattr(c, "control_id", "?"), tuple(c.rect)) for c in self.children][:6],
-                    )
-            except Exception:
-                pass
             result = self._handle_event_native(event, app, theme)
-            try:
-                from ...app.pointer_trace import pexlog
-
-                if event.is_mouse_down(1):
-                    pexlog(
-                        "window.down.result",
-                        self.control_id,
-                        "consumed",
-                        result,
-                        "stopped",
-                        event.propagation_stopped,
-                    )
-            except Exception:
-                pass
             return result
         finally:
             self._restore_event(event, saved)

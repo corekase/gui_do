@@ -6,7 +6,7 @@ Imported by ``test_*`` modules (this file is deliberately not named ``test_*``, 
 the window transform — so a probe measures what a user sees rather than a
 re-implementation of it.
 
-Rules encoded here, from ``plans/controls-demo-scaling/01-scaling-core-spec.md``:
+Rules encoded here, from the scaling-core contract:
 
 - a probe that fits at zoom 1.0 proves nothing, so :func:`assert_zoomed` fails a
   probe that did not actually shrink;

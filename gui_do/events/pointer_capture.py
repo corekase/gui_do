@@ -35,20 +35,6 @@ class PointerCapture:
         self.lock_rect = Rect(lock_rect)
         self.use_relative_motion = bool(use_relative_motion)
         self._screen_rect_for = screen_rect_for
-        try:
-            from ..app.pointer_trace import pexlog
-
-            pexlog(
-                "capture.begin",
-                owner_id,
-                "rect",
-                tuple(self.lock_rect),
-                "relative",
-                self.use_relative_motion,
-            )
-        except Exception:
-            pass
-
     def end(self, owner_id: str) -> None:
         """End pointer capture for owner if currently active."""
         if self.owner_id != owner_id:
@@ -93,10 +79,4 @@ class PointerCapture:
         max_y = max(rect.top, rect.bottom - 1)
         x = min(max(pos[0], rect.left), max_x)
         y = min(max(pos[1], rect.top), max_y)
-        try:
-            from ..app.pointer_trace import pexlog
-
-            pexlog("capture.clamp", "in", pos, "out", (x, y), "rect", tuple(rect))
-        except Exception:
-            pass
         return (x, y)

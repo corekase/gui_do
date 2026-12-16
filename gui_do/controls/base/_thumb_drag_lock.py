@@ -53,21 +53,6 @@ def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_po
     screen_mapper = getattr(app, "screen_rect_for_id", None)
     if callable(screen_mapper):
         lock_rect = screen_mapper(owner_id, lock_rect)
-    try:
-        from ...app.pointer_trace import pexlog
-
-        pexlog(
-            "thumb.begin",
-            owner_id,
-            "authored",
-            authored,
-            "mapped",
-            (int(lock_rect.x), int(lock_rect.y), int(lock_rect.width), int(lock_rect.height)),
-            "anchor",
-            anchor,
-        )
-    except Exception:
-        pass
     app.pointer_capture.begin(str(owner_id), lock_rect, use_relative_motion=True)
     return anchor
 

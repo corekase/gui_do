@@ -12,6 +12,10 @@ import pygame
 from pygame import Rect
 
 from gui_do import (
+    DockPane,
+    DockTabs,
+    DockWorkspace,
+    DockWorkspacePanel,
     ErrorBoundary,
     ExpanderControl,
     LabelControl,
@@ -43,6 +47,7 @@ _ROWS: tuple[tuple[str, str, int], ...] = (
     ("Expander", "expander", 80),
     ("Overlay panel", "overlay", 44),
     ("Error boundary", "boundary", 44),
+    ("Dock workspace", "dock_workspace", 60),
 )
 
 _LINE_COUNT = 24
@@ -121,6 +126,20 @@ class CompositePage(ControlsDemoPage):
             LabelControl("demo_composite_boundary_label", Rect(0, 0, 1, 18), "Guarded content", align="left"), 6, 6
         )
         self.boundary = ErrorBoundary(self.boundary_child, error_text="Guarded panel failed")
+
+        # A dock workspace with two panes: the last composite control without a home,
+        # and the only one whose text lives in a generated tab strip.
+        self.dock_workspace = DockWorkspacePanel(
+            "demo_composite_dock_workspace",
+            Rect(0, 0, 1, 60),
+            DockWorkspace(
+                DockTabs(
+                    "demo_dock_tabs",
+                    [DockPane("outline", "Outline"), DockPane("console", "Console")],
+                )
+            ),
+            on_change=lambda pane_id: self._set_status(f"dock pane {pane_id}"),
+        )
 
         for caption, attr, _height in _ROWS:
             control = getattr(self, attr)

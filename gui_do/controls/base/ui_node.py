@@ -351,22 +351,6 @@ class UiNode:
         return False
 
     def _log_consumed(self, child: "UiNode", event: GuiEvent) -> bool:
-        try:
-            from ...app.pointer_trace import pexlog
-
-            if event.is_mouse_down(1):
-                pexlog(
-                    "child.consumed",
-                    getattr(self, "control_id", "?"),
-                    "by",
-                    getattr(child, "control_id", "?"),
-                    "pos",
-                    event.pos,
-                    "child_rect",
-                    tuple(getattr(child, "rect", None) or (0, 0, 0, 0)),
-                )
-        except Exception:
-            pass
         return True
 
     def dispose(self) -> None:

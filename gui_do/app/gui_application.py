@@ -661,6 +661,30 @@ class GuiApplication:
             WindowEffectScratchPad.dispose_all()
         collector.shutdown()
 
+
+    def _release_capture_if_owner_hidden(self) -> None:
+        """Drop pointer capture whose owner is no longer shown.
+
+        A control can lose its ancestry between press and release (tab switch, page
+        swap, window hide). Without this the capture outlives the drag, the thumb's
+        motion handler never runs again, and the cursor stays pinned inside a cage
+        nothing is drawing any more.
+        """
+        owner_id = self.pointer_capture.owner_id
+        if not owner_id:
+            return
+        control = self.control_by_id(owner_id)
+        node = control
+        while node is not None:
+            if not bool(getattr(node, "visible", False)) or bool(
+                getattr(node, "_workspace_hidden", False)
+            ):
+                self.pointer_capture.end(owner_id)
+                return
+            node = getattr(node, "parent", None)
+        if control is None:
+            self.pointer_capture.end(owner_id)
+
     def process_event(self, event) -> bool:
         """Process one event through normalization and scene dispatch."""
         collector = telemetry_collector()
@@ -669,6 +693,7 @@ class GuiApplication:
             if gui_event.kind == EventType.QUIT:
                 self.running = False
                 return True
+            self._release_capture_if_owner_hidden()
             self.input_state.update_from_event(gui_event)
             if gui_event.kind == EventType.MOUSE_WHEEL:
                 can_sync_from_hardware = (
@@ -1082,21 +1107,7 @@ class GuiApplication:
         # compared against raw hardware positions and used to draw the cursor, so
         # it must live in screen space.
         if point is not None:
-            authored_point = point
             point = self._screen_point_for_control(locking_object, point)
-            try:
-                pexlog(
-                    "lock_point",
-                    getattr(locking_object, "control_id", locking_object),
-                    "authored",
-                    authored_point,
-                    "screen",
-                    point,
-                    "zoom",
-                    self._render_zoom_for(locking_object),
-                )
-            except Exception:
-                pass
         self._point_lock_recenter_rect = self._build_point_lock_recenter_rect()
         if point is None:
             point = self._point_lock_recenter_rect.center
@@ -1137,24 +1148,6 @@ class GuiApplication:
         rel = event.raw_rel
         if isinstance(rel, tuple) and len(rel) == 2 and (rel[0] or rel[1]):
             self._lock_point_last_raw_pos = event.raw_pos
-            try:
-                from .pointer_trace import pexlog
-
-                pexlog(
-                    "lock_delta.rel",
-                    "owner",
-                    getattr(self.locking_object, "control_id", self.locking_object),
-                    "rel",
-                    rel,
-                    "raw",
-                    event.raw_pos,
-                    "lock",
-                    self.lock_point_pos,
-                    "zoom",
-                    self._render_zoom_for(getattr(self, "locking_object", None)),
-                )
-            except Exception:
-                pass
             # ``rel``/``raw_rel`` were already mapped into the locking control's
             # space by the window; scaling again here double-applies the zoom.
             return (int(rel[0]), int(rel[1]))

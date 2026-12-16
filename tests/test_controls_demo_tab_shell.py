@@ -1,7 +1,7 @@
 """Controls Demo window: category tab bar, one page per tab, active-page switching.
 
 Pins the stage-1 requirements S-11..S-14 and S-16 of
-``plans/controls-demo-scaling/03-subplan-01-demo-tab-shell.md``:
+the tab-shell contract:
 the bar matches the showcase's category bar, every tab owns the full area below
 it, exactly one page is shown, and focus never stays on a hidden page.
 """

@@ -3,7 +3,7 @@
 Chrome-tier controls are the risky tab: several are written against a *scene* root
 rather than a window. Each one is hosted here and its behaviour recorded, so the
 disposition (embedded / degraded / not embeddable) is evidence, not a guess — see
-``plans/controls-demo-scaling/07-subplan-05-chrome-tab.md``.
+the chrome-tab integration record.
 
 The MenuStrip is built with both dynamic menus off (no ``app``/scene access) and the
 PropertyInspector is handed a stand-in model, because the demo has no inspected
