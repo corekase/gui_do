@@ -190,6 +190,147 @@ class ShowcaseCategoryTabsDraw(unittest.TestCase):
         )
 
 
+class WindowOpenAppliesTopSnap(unittest.TestCase):
+    """Every open path applies the top-snap focus action, and nothing else does."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    @staticmethod
+    def _settle(app, frames: int = 150) -> None:
+        for _ in range(frames):
+            app.update(1 / 60)
+            app.draw()
+
+    def _window_and_key(self):
+        presentation = PROBE_HOST.window_presentation
+        keys = [binding.key for binding in presentation.bindings()]
+        key = "life" if "life" in keys else keys[0]
+        return presentation, key, presentation.get_window(key)
+
+    def test_task_bar_menu_and_palette_opens_snap(self) -> None:
+        presentation, key, window = self._window_and_key()
+        self.assertIsNotNone(window, "the probe window is not registered")
+
+        snaps: list[str] = []
+        original = self.app.snap_window_to_top_center
+
+        def counting(target):
+            snaps.append(getattr(target, "control_id", ""))
+            return original(target)
+
+        self.app.snap_window_to_top_center = counting
+        try:
+            presentation.set_visible(key, False, from_toggle=True)
+            self._settle(self.app)
+            snaps.clear()
+            presentation.set_visible(key, True, from_toggle=True)
+            self._settle(self.app)
+            # One pin before the transition (born there) and one re-pin after its
+            # post-solve tile; either way the open must have applied the action.
+            self.assertGreaterEqual(len(snaps), 1, "task bar open did not apply the top snap")
+
+            presentation.set_visible(key, False, from_toggle=True)
+            self._settle(self.app)
+            snaps.clear()
+            presentation.toggle_window(window)
+            self._settle(self.app)
+            self.assertGreaterEqual(len(snaps), 1, "menu/palette open did not apply the top snap")
+        finally:
+            self.app.snap_window_to_top_center = original
+
+    def test_startup_sync_leaves_the_layout_alone(self) -> None:
+        presentation, _key, _window = self._window_and_key()
+        snaps: list[str] = []
+        original = self.app.snap_window_to_top_center
+
+        def counting(target):
+            snaps.append(getattr(target, "control_id", ""))
+            return original(target)
+
+        self.app.snap_window_to_top_center = counting
+        try:
+            presentation.sync_initial_visibility(visible=True)
+            self._settle(self.app)
+            self.assertEqual(snaps, [], "startup sync must not apply the top snap")
+        finally:
+            self.app.snap_window_to_top_center = original
+
+    def test_window_grows_in_place_at_the_snapped_position(self) -> None:
+        presentation, key, window = self._window_and_key()
+
+        # Start from a settled closed state so the measurement is self-contained.
+        presentation.set_visible(key, False, from_toggle=True)
+        self._settle(self.app, 160)
+        presentation.set_visible(key, True, from_toggle=True)
+
+        centres: list[int] = []
+        for _ in range(160):
+            self.app.update(1 / 60)
+            self.app.draw()
+            controller = window.visibility_transition_controller
+            if controller is not None and getattr(controller, "is_active", False):
+                centres.append(window.painted_rect.center[1])
+
+        self.assertGreater(len(centres), 5, "the probe never observed the open animation")
+        drift = max(centres) - min(centres)
+        self.assertLessEqual(
+            drift,
+            4,
+            f"the window moved {drift}px during open; it must grow in place at the snap position",
+        )
+        settled = Rect(window.rect)
+        self.assertLessEqual(
+            abs(centres[0] - settled.centery),
+            6,
+            "the animation did not start at the position it settled in (the snap row)",
+        )
+
+    def test_open_lands_where_a_double_click_snap_lands(self) -> None:
+        presentation, key, window = self._window_and_key()
+
+        # Open without the open-snap, then snap by double-clicking the title bar.
+        presentation.set_visible(key, False, from_toggle=True)
+        self._settle(self.app)
+        presentation.set_visible(key, True, from_toggle=True, focus_on_open=False)
+        self._settle(self.app)
+        before = Rect(window.rect)
+        title_point = (before.centerx, before.top + 12)
+        for _ in range(2):
+            self.app.process_event(
+                pygame.event.Event(
+                    pygame.MOUSEMOTION, pos=title_point, rel=(0, 0), buttons=(0, 0, 0)
+                )
+            )
+            self.app.process_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=title_point)
+            )
+            self.app.process_event(
+                pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=title_point)
+            )
+            self._settle(self.app, 8)
+        self._settle(self.app)
+        double_clicked = Rect(window.rect)
+
+        # Reopen through a user path, which applies the snap on open.
+        presentation.set_visible(key, False, from_toggle=True)
+        self._settle(self.app)
+        presentation.set_visible(key, True, from_toggle=True)
+        self._settle(self.app)
+        opened = Rect(window.rect)
+
+        self.assertNotEqual(
+            tuple(before), tuple(double_clicked), "the double-click snap did not move the window"
+        )
+        self.assertEqual(
+            tuple(opened),
+            tuple(double_clicked),
+            "opening must land exactly where the top-snap focus action lands",
+        )
+
+
 class HiddenWindowsDoNotSwallowClicks(unittest.TestCase):
     """A hidden window's widgets must not consume clicks aimed at a visible window.
 

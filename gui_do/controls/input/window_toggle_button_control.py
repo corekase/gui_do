@@ -119,6 +119,22 @@ class WindowToggleButtonControl(ToggleControl):
                 _notify_toggle(True)
             return True
 
+        if event.is_mouse_down(3) and inside:
+            # Right click performs the top-snap focus action for this window, showing
+            # it first when it is closed (showing already snaps through the shared
+            # window-presentation path).
+            if not is_visible:
+                self.pushed = True
+                if window_presentation is not None:
+                    window_presentation.set_visible(self.window_id, True, from_toggle=True)
+                elif callable(self.on_show):
+                    self.on_show()
+            elif window is not None:
+                snap = getattr(app, "snap_window_to_top_center", None)
+                if callable(snap):
+                    snap(window)
+            return True
+
         if event.is_key_down():
             if not is_visible:
                 self.pushed = True

@@ -657,8 +657,16 @@ def set_window_visible_state(
     host_setter_name: str = None,
     app=None,
     binding=None,
+    focus_on_open: bool = True,
 ) -> None:
-    """Apply canonical window/toggle visibility synchronization used by demo hosts. Calls host setter if provided."""
+    """Apply canonical window/toggle visibility synchronization used by demo hosts.
+
+    A user-driven open (task bar button, window menu, command palette) also applies the
+    top-snap focus action, so an opened window lands in the top-centre row. Startup
+    visibility syncs pass ``focus_on_open=False`` and are left where the layout puts them.
+
+    Calls the host setter if provided.
+    """
     is_visible = bool(visible)
     was_visible = bool(window is not None and getattr(window, "visible", False))
     becoming_visible = bool(window is not None and is_visible and not was_visible)
@@ -815,10 +823,28 @@ def set_window_visible_state(
     elif window is not None:
         window.visible = is_visible
 
+    snap_window_to_top = None
+    if becoming_visible and focus_on_open and window is not None and app is not None:
+        # One place for every open path: the task bar button, the window menu and the
+        # command palette all funnel through this helper.
+        candidate = getattr(app, "snap_window_to_top_center", None)
+        if callable(candidate):
+            snap_window_to_top = candidate
+            # Solve the layout with the window pinned to the top-centre row *before* the
+            # transition starts: the window is then born there and grows in place, instead
+            # of appearing in a generic slot and sliding to the snap position afterwards.
+            snap_window_to_top(window)
+
     if use_transition:
         window.begin_visibility_transition(is_visible, app=app, binding=binding)
     elif window is not None:
         window.visible = is_visible
+    if snap_window_to_top is not None:
+        controller = getattr(window, "visibility_transition_controller", None)
+        if use_transition and controller is not None:
+            # The transition's post-solve tile re-arranges the layout; re-pin after it has
+            # run so the settled window is still in the snapped row.
+            controller.on_transition_complete = lambda target=window: snap_window_to_top(target)
     # Call host setter if provided
     if host is not None and host_setter_name:
         setter = getattr(host, host_setter_name, None)
@@ -1082,7 +1108,9 @@ class FeatureWindowPresentationModel:
             return None
         return getattr(self.host, binding.toggle_attribute_name, None)
 
-    def set_visible(self, key: str, visible: bool, *, from_toggle: bool = False) -> None:
+    def set_visible(
+        self, key: str, visible: bool, *, from_toggle: bool = False, focus_on_open: bool = True
+    ) -> None:
         binding = self.get_binding(key)
         set_window_visible_state(
             self.get_window(key),
@@ -1093,6 +1121,7 @@ class FeatureWindowPresentationModel:
             host=self.host,
             app=getattr(self.host, "app", None),
             binding=binding,
+            focus_on_open=focus_on_open,
         )
 
     def show(self, key: str) -> None:
@@ -1115,7 +1144,13 @@ class FeatureWindowPresentationModel:
     def sync_initial_visibility(self, *, visible: bool | None = None) -> None:
         for key in self._bindings:
             binding = self.get_binding(key)
-            self.set_visible(key, binding.startup_visible if visible is None else bool(visible))
+            # Startup layout decides where a startup-visible window sits; only a user
+            # open applies the top-snap focus action.
+            self.set_visible(
+                key,
+                binding.startup_visible if visible is None else bool(visible),
+                focus_on_open=False,
+            )
 
     def _key_for_window(self, window) -> str | None:
         """Registered binding key for *window*, or None."""

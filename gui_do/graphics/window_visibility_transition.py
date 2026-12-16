@@ -39,6 +39,8 @@ class WindowVisibilityTransitionController:
         self._transition_mode = "hide_show"
         self._post_transition_tile_app = None
         self._post_transition_tile_pending = False
+        #: One-shot callback run after the post-transition tiling solve.
+        self.on_transition_complete = None
 
     @property
     def buffer(self) -> pygame.Surface | None:
@@ -347,6 +349,19 @@ class WindowVisibilityTransitionController:
         self._finalize_show_handoff_position()
         self._active = False
         self._issue_post_transition_tile()
+        self._run_completion_hook()
+
+    def _run_completion_hook(self) -> None:
+        """Run and clear the one-shot completion callback.
+
+        Anything that must happen *after* the post-transition tile registers here: the
+        tile re-solves the layout, so work applied mid-animation (a top snap, for one)
+        would be moved straight back.
+        """
+        callback = self.on_transition_complete
+        self.on_transition_complete = None
+        if callable(callback):
+            callback()
 
     def _ensure_buffer_capacity(self, size: tuple[int, int]) -> None:
         WindowEffectScratchPad.ensure_capacity(self._BUFFER_SLOT, size, growth_factor=1.5)

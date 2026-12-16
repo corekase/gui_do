@@ -120,6 +120,9 @@ application — features are the unit of reuse.
   roles via `use_font_roles`.
 - **FEAT-045**: `Feature` lifecycle hooks SHALL declare their required host fields via
   `host_requirements_for`, and the host SHALL be validated before the hook runs.
+- **FEAT-046**: A user-driven window open (task bar button, window menu, command palette) SHALL apply
+  the top-snap focus action once the window's visibility transition has completed; startup
+  visibility syncs and re-shows of an already-visible window SHALL NOT move it.
 
 ## 6. Relationships
 
