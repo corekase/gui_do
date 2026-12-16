@@ -95,7 +95,7 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class GuiDoDemo:
+class GuiDo:
     def __init__(self) -> None:
         bootstrap(self, BOOTSTRAP)
 ```

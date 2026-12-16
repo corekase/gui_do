@@ -4,7 +4,7 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class GuiDoDemo:
+class GuiDo:
     """Interactive demo app showcasing gui_do controls and scene workflows."""
 
     def __init__(self) -> None:
@@ -12,4 +12,4 @@ class GuiDoDemo:
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run(target_fps=BOOTSTRAP.target_fps)
+    GuiDo().app.run(target_fps=BOOTSTRAP.target_fps)

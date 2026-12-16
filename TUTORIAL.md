@@ -86,7 +86,7 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class GuiDoDemo:
+class GuiDo:
     """Interactive demo app showcasing gui_do controls and scene workflows."""
 
     def __init__(self) -> None:
@@ -94,7 +94,7 @@ class GuiDoDemo:
 
 
 if __name__ == "__main__":
-    GuiDoDemo().app.run(target_fps=BOOTSTRAP.target_fps)
+    GuiDo().app.run(target_fps=BOOTSTRAP.target_fps)
 ```
 
 The main feature itself is built as a normal `Feature` subclass. In the repo, [features/main/main_feature.py](features/main/main_feature.py) does two things that matter for this tutorial:
