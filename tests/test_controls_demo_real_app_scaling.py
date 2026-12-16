@@ -257,6 +257,72 @@ class TaskBarRightClickFocus(unittest.TestCase):
         self.assertTrue(target.visible)
 
 
+class ListDoubleClickInAScaledWindow(unittest.TestCase):
+    """A double-click on a control selects the row *and* still grows the window."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    @staticmethod
+    def _settle(app, frames: int = 8) -> None:
+        for _ in range(frames):
+            app.update(1 / 60)
+            app.draw()
+
+    def test_double_click_selects_the_row_and_grows(self) -> None:
+        demo = self.app.control_by_id("controls_demo_window")
+        demo.visible = True
+        demo.presenter.show_page("data_bound")
+        self._settle(self.app, 40)
+        list_view = demo.presenter.page("data_bound").list_view
+        self.assertIsNotNone(list_view)
+
+        zoom = float(demo.zoom)
+        base = Rect(demo.rect)                      # design rect of the window
+        design = Rect(list_view.rect)               # design rect of the list
+        row_h = int(list_view._row_height)
+        row_index = 3
+        natural = (design.left + 8, design.top + row_index * row_h + row_h // 2)
+        self.assertTrue(design.collidepoint(natural), "the probe point is not inside the list")
+        point = (
+            base.left + round((natural[0] - base.left) * zoom),
+            base.top + round((natural[1] - base.top) * zoom),
+        )
+
+        window_before = Rect(demo.rect)
+        zoom_before = zoom
+        for _ in range(2):
+            self.app.process_event(
+                pygame.event.Event(
+                    pygame.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 0, 0)
+                )
+            )
+            self.app.process_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point)
+            )
+            self.app.process_event(
+                pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=point)
+            )
+            self._settle(self.app)
+        self._settle(self.app, 60)
+
+        self.assertEqual(
+            list(list_view._selected_indices),
+            [row_index],
+            "the double click did not select the row it landed on",
+        )
+        self.assertNotEqual(
+            tuple(demo.rect),
+            tuple(window_before),
+            "the double click must still grow the window",
+        )
+        self.assertGreater(
+            float(demo.zoom), zoom_before, "the window did not grow to full scale"
+        )
+
+
 class WindowClosePreservesTopSnap(unittest.TestCase):
     """Closing a peer keeps the user's main window in the top row at full size."""
 

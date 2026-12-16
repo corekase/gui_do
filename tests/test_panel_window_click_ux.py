@@ -247,7 +247,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertIs(app.window_tiling.focused_window, original_focus)
         self.assertLess(life.zoom, 1.0)
 
-    def test_double_click_on_scaled_window_snaps_to_top_and_cancels_control_click(self):
+    def test_double_click_on_scaled_window_grows_and_operates_the_control(self):
         app, panel, windows = _build()
         life = windows["life"]
         clicks: list[str] = []
@@ -272,7 +272,11 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
         app.tweens.update(1.0)
 
-        self.assertEqual(clicks, [], "the double-click must not operate the control")
+        self.assertEqual(
+            clicks,
+            ["run"],
+            "the held click must be delivered before the window grows",
+        )
         self.assertFalse(button.pressed)
         self.assertIs(app.window_tiling.focused_window, life)
         self.assertEqual(life.zoom, 1.0)

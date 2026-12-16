@@ -48,6 +48,7 @@ class PanelControl(UiNode):
         self._scaled_click_pending_deadline_s = 0.0
         self._scaled_click_pending_app = None
         self._scaled_click_pending_theme = None
+        self._scaled_click_pending_from_control = False
         self._active_window: UiNode | None = None
         self._pending_capture_release_owner_id = None
         self._visual_size = None
@@ -854,6 +855,7 @@ class PanelControl(UiNode):
         self._scaled_click_pending_deadline_s = 0.0
         self._scaled_click_pending_app = None
         self._scaled_click_pending_theme = None
+        self._scaled_click_pending_from_control = False
         if window is None or release is None or app is None:
             return
         if not bool(getattr(window, "visible", True)):
@@ -870,6 +872,7 @@ class PanelControl(UiNode):
         self._scaled_click_pending_deadline_s = 0.0
         self._scaled_click_pending_app = None
         self._scaled_click_pending_theme = None
+        self._scaled_click_pending_from_control = False
         if window is None or app is None or not bool(getattr(window, "visible", True)):
             return
         dispatch = getattr(window, "dispatch_content_mouse_event", None)
@@ -1003,9 +1006,11 @@ class PanelControl(UiNode):
             ):
                 if not self._is_titlebar_press(clicked_window, raw):
                     if self._scaled_click_is_double(clicked_window, raw):
-                        # The first click was held (it landed on a control); a
-                        # second click cancels that pending control click and snaps
-                        # the scaled window to the top-centre row.
+                        # A second click inside the interval grows the scaled window. When
+                        # the held click landed on a control it is delivered first, so the
+                        # control still acts (the grow must not swallow the click).
+                        if self._scaled_click_pending_from_control:
+                            self._flush_scaled_click(app)
                         self._forget_scaled_click_sequence()
                         self._cancel_pending_scaled_click(app)
                         self._swallowed_click_button = 1
@@ -1040,6 +1045,9 @@ class PanelControl(UiNode):
                         # somewhere else — the "cursor jumps on release" report.
                         if not getattr(app.pointer_capture, "is_active", False):
                             self._start_pending_scaled_click(clicked_window, app, theme)
+                            # A control consumed the press: a second click is the
+                            # control's double click, not a window gesture.
+                            self._scaled_click_pending_from_control = True
                         event.prevent_default()
                         event.stop_propagation()
                         return True

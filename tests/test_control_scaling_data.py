@@ -166,6 +166,48 @@ class TestListInsideAScrollViewDraws(unittest.TestCase):
                 self.fail(f"hosted list draw raised at zoom {zoom}: {exc}")
 
 
+class TestHostedListDoesNotPaintBeyondItsViewport(unittest.TestCase):
+    """A list inside a scroll view must stay clipped to the viewport."""
+
+    def test_no_pixels_below_the_scroll_view(self):
+        pygame.init()
+        theme = probe.theme()
+        sentinel = (1, 2, 3)
+        for zoom in ZOOMS:
+            view = ScrollViewControl("probe_scroll", Rect(0, 0, 200, 80), scroll_y=True)
+            items = [ListItem(label=f"Row {index:02d}") for index in range(20)]
+            hosted = ListViewControl(
+                "probe_hosted_list", Rect(0, 0, 180, 480), items, show_scrollbar=False
+            )
+            # Selected rows below the viewport are painted as highlights outside the
+            # per-row text clip, so they are exactly what leaked past the viewport.
+            hosted._selected_set = {6, 12, 18}
+            view.add(hosted, 0, 0)
+            view.set_content_size(180, 480)
+            surface = pygame.Surface((260, 220))
+            surface.fill(sentinel)
+            view.draw(surface, theme.scaled(zoom))
+
+            viewport = view.viewport_rect()
+            inside = 0
+            below = 0
+            for y in range(surface.get_height()):
+                for x in range(max(0, viewport.left), min(surface.get_width(), viewport.right)):
+                    painted = surface.get_at((x, y))[:3] != sentinel
+                    if not painted:
+                        continue
+                    if y >= viewport.bottom:
+                        below += 1
+                    else:
+                        inside += 1
+            self.assertGreater(inside, 0, f"the scroll view painted nothing at zoom {zoom}")
+            self.assertEqual(
+                below,
+                0,
+                f"{below} pixels painted below the viewport at zoom {zoom}",
+            )
+
+
 class TestTreeDisclosureScalesWithTheDraw(unittest.TestCase):
     """The tree's fold/unfold triangles and its indents follow the ratio."""
 
@@ -316,6 +358,55 @@ class TestLastRowIsRevealedAtEndOfScroll(unittest.TestCase):
                     scrolled + viewport,
                     rows * row_h,
                     f"{attr}: last row clipped at end-of-scroll, zoom {zoom}",
+                )
+
+
+class TestEndOfScrollInsideADraw(unittest.TestCase):
+    """At the end of travel the *draw* must reveal the last row, not just the model.
+
+    ``self.rect`` is the canvas rect inside a draw, so the model's end has to be derived
+    from the drawn viewport; using a canvas viewport against a design content height made
+    the pin never fire and the last row stayed out of view at small scales.
+    """
+
+    def test_last_row_is_revealed_at_end_of_travel(self):
+        # 0.36 is the ratio where a 24px design row draws as 9px: the drawn content then
+        # grows faster than the projected offset, which is the case that leaked.
+        for zoom in (1.0, 0.5, 0.36, 0.35):
+            theme = probe.theme()
+            window, page = _windowed_page(zoom)
+            for attr in ("list_view", "data_grid"):
+                control = getattr(page, attr)
+                control._scroll_offset = 10 ** 6
+                control._clamp_scroll()
+                rows = len(getattr(control, "_rows", getattr(control, "_items", [])))
+                box: dict[str, int] = {}
+                original = control.draw
+
+                def recording(surface, theme_, control=control, box=box, rows=rows, original=original):
+                    drawn_row_h = control._draw_row_height(theme_)
+                    viewport = int(control.rect.height)
+                    box["row_h"] = drawn_row_h
+                    box["viewport"] = viewport
+                    box["scrolled"] = control._scroll_draw_offset(
+                        theme_, rows, drawn_row_h, viewport
+                    )
+                    original(surface, theme_)
+
+                control.draw = recording
+                try:
+                    probe.draw(window, theme)
+                finally:
+                    control.draw = original
+
+                content = rows * box["row_h"]
+                expected = max(0, content - box["viewport"])
+                self.assertEqual(
+                    box["scrolled"],
+                    expected,
+                    f"{attr} at zoom {zoom}: scrolled to {box['scrolled']}px of an "
+                    f"available {expected}px — the end of travel does not reveal the "
+                    "last row inside the draw",
                 )
 
 

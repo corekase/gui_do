@@ -61,19 +61,24 @@ class _VirtualizedScrollListBase(UiNode):
         return 0
 
     def _scroll_draw_offset(self, theme, row_count: int, row_height: int, viewport_height: int) -> int:
-        """Scroll offset for a draw, clamped to the content as *drawn*.
+        """Design scroll offset projected into a draw's space, clamped to its content.
 
-        The model keeps design pixels; the draw places rows at the ratio. Projecting
-        the offset and then clamping it against the drawn content prevents the
-        second rounding from scrolling past the last row (blank rows under it).
+        The model is design pixels; the draw rounds row heights, so the drawn content can
+        be taller than the projected offset can reveal. Clamping here is what keeps the
+        last row inside the viewport (and keeps the offset from running past the end).
         """
         ratio = draw_ratio(theme)
         limit = max(0, int(row_count) * int(row_height) - int(viewport_height))
-        if self._scroll_offset >= self._max_scroll() - 1e-9:
+        # The model's end, expressed against the viewport this draw actually has: inside a
+        # draw ``self.rect`` is the canvas rect, so ``_max_scroll()`` would subtract a
+        # canvas viewport from a design content height and never report "at the end".
+        design_viewport = max(1, round(int(viewport_height) / ratio)) if ratio else 1
+        model_max = max(0, self._scroll_content_height() - design_viewport)
+        if self._scroll_offset >= model_max - 1:
             # At the end of the model's travel the drawn view must show the end of the
-            # content. Rounding the row height up (20 rows of 24 at 0.36 dwarf 8.6 -> 9)
-            # makes the drawn content taller than the projected offset can reveal, which
-            # clipped the last row's text even though the scrollbar was at its end.
+            # content. Rounding the row height up (20 rows of 24 at 0.36 -> 9) makes the
+            # drawn content taller than the projected offset can reveal, which clipped
+            # the last row even though the scrollbar was at its end.
             return limit
         return max(0, min(round(self._scroll_offset * ratio), limit))
 

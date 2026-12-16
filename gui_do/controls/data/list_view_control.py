@@ -558,7 +558,11 @@ class ListViewControl(_VirtualizedScrollListBase):
         content_rect = Rect(r.x, r.y, self._row_draw_width(theme), r.height)
 
         clip = surface.get_clip()
-        surface.set_clip(content_rect.clip(clip) if clip else content_rect)
+        # Keep the *effective* clip: inside a parent scroll view the incoming clip is the
+        # viewport, and a per-row clip that restores to ``content_rect`` instead would
+        # discard it and let rows paint below the viewport.
+        content_clip = content_rect.clip(clip) if clip else content_rect
+        surface.set_clip(content_clip)
 
         for i in range(first_row, last_row):
             if i >= len(self._items):
@@ -578,9 +582,9 @@ class ListViewControl(_VirtualizedScrollListBase):
             text_surf = self._get_cached_text_surface(font, cache_key, item.label, text_color)
             # Keep a row's label inside its own band: at very small scales the text is
             # taller than the row and would otherwise bleed into its neighbours.
-            surface.set_clip(row_rect.clip(content_rect))
+            surface.set_clip(row_rect.clip(content_clip))
             surface.blit(text_surf, (row_rect.x + 4, row_rect.y + (row_h - text_surf.get_height()) // 2))
-            surface.set_clip(content_rect)
+            surface.set_clip(content_clip)
 
         surface.set_clip(clip)
 
