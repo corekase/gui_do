@@ -20,7 +20,7 @@ per-control findings are discovered by probes, not assumed here.
 
 | Gate | Baseline | Command |
 | --- | --- | --- |
-| Unit suite | **4851 tests, OK**, ~1.2 s (4984 after stage 6) | `PYTHONPATH=. /usr/bin/python3 -m unittest discover -s tests` |
+| Unit suite | **4851 tests, OK**, ~1.2 s (4994 after stage 7) | `PYTHONPATH=. /usr/bin/python3 -m unittest discover -s tests` |
 | Intent audit | **ALL CHECKS PASSED** (22 docs, 629 claims) | `/usr/bin/python3 docs/intent/audit.py` |
 | Ruff, repo-wide | **RED — 1072 findings** (pre-existing) | `ruff check .` |
 | Ruff, files in scope | **18 findings** — `features/controls_demo/controls_demo_feature.py:20 RUF012`; `gui_do/app/view_transform.py` 8× RUF046; `gui_do/controls/base/_thumb_drag_lock.py` UP035 + S110 + BLE001; `gui_do/controls/input/button_control.py:58 SIM102`; `gui_do/controls/input/scrollbar_control.py` 4× RUF046 | `ruff check --output-format=concise features/controls_demo/ gui_do/controls/input/scrollbar_control.py gui_do/controls/input/button_control.py gui_do/app/view_transform.py gui_do/controls/base/_thumb_drag_lock.py` |
@@ -122,5 +122,5 @@ callback), and finally the probe at `zoom ∈ {1.0, 0.75, 0.5, 0.35}`.
 - [x] Stage 4 — display tab (`06-subplan-04-display-tab.md` § Stage log)
 - [x] Stage 5 — chrome tab (`07-subplan-05-chrome-tab.md` § Stage log)
 - [x] Stage 6 — composite tab (`08-subplan-06-composite-tab.md` § Stage log)
-- [ ] Stage 7 — data-bound tab
+- [x] Stage 7 — data-bound tab (`09-subplan-07-data-tab.md` § Stage log)
 - [ ] Stage 8 — close out

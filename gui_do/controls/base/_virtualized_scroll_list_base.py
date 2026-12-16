@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING
+from typing import Optional
 
 from .ui_node import UiNode
+from ._hit_space import draw_ratio, hit_painted_rect
 
-if TYPE_CHECKING:
-    from pygame import Rect
+from pygame import Rect
 
 
 class _VirtualizedScrollListBase(UiNode):
@@ -16,6 +16,11 @@ class _VirtualizedScrollListBase(UiNode):
         self._scroll_offset: int = 0
         self._scrollbar_dragging: bool = False
         self._scrollbar_drag_anchor: int = 0
+        # Thumb geometry of the last draw (canvas space) + that draw's ratio. A
+        # press must be hit-tested against what is painted; initialised here so a
+        # press that arrives before the first draw cannot raise.
+        self._drawn_handle: Rect | None = None
+        self._drawn_zoom: float = 1.0
 
     # ------------------------------------------------------------------
     # Abstract helpers (override in subclasses)
@@ -28,6 +33,21 @@ class _VirtualizedScrollListBase(UiNode):
     def _viewport_height(self) -> int:
         """Visible viewport height in pixels."""
         return max(1, self.rect.height)
+
+    # ------------------------------------------------------------------
+    # Painted-thumb hit-testing (shared by every virtualized list)
+    # ------------------------------------------------------------------
+
+    def _record_drawn_handle(self, handle_rect, theme) -> None:
+        """Remember the thumb as painted, and the ratio it was painted at."""
+        self._drawn_handle = Rect(handle_rect) if handle_rect is not None else None
+        self._drawn_zoom = draw_ratio(theme)
+
+    def _thumb_pressed(self, pointer, handle_rect) -> bool:
+        """True when *pointer* lands on the thumb as painted (design as fallback)."""
+        return hit_painted_rect(
+            self, pointer, self._drawn_handle, self._drawn_zoom, handle_rect
+        )
 
     # ------------------------------------------------------------------
     # Shared scroll geometry

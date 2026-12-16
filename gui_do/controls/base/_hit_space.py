@@ -50,6 +50,20 @@ def to_drawn_space(control: object, pos: tuple, drawn_zoom: float) -> tuple[int,
     return (screen_x - transform.origin[0], screen_y - transform.origin[1])
 
 
+def hit_painted_rect(control: object, pos, drawn_rect, drawn_zoom: float, fallback_rect) -> bool:
+    """True when *pos* lands on the rect that was painted.
+
+    ``drawn_rect`` is the geometry recorded during the last draw (canvas space);
+    ``fallback_rect`` is the control-space rect for when the zoom changed since that
+    draw. Controls whose bars/thumbs are built from design constants use this so a
+    press lands where the user sees the element.
+    """
+    point = to_drawn_space(control, pos, drawn_zoom)
+    if point is not None and drawn_rect is not None:
+        return bool(Rect(drawn_rect).collidepoint(point))
+    return bool(fallback_rect is not None and fallback_rect.collidepoint(pos))
+
+
 def display_scale(control) -> float:
     """Render zoom of the window containing *control* (1.0 outside a zoomed window)."""
     return float(transform_for(control).zoom)
@@ -67,4 +81,4 @@ def display_rect(control, rect=None) -> Rect:
     return Rect(mapped.left, mapped.top, mapped.width, mapped.height)
 
 
-__all__ = ["display_rect", "display_scale", "draw_ratio", "to_drawn_space"]
+__all__ = ["display_rect", "display_scale", "draw_ratio", "hit_painted_rect", "to_drawn_space"]

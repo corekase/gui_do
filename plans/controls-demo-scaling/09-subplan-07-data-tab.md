@@ -35,6 +35,29 @@ DataGrid, ListView, Tree, TabControl, Canvas.
 | Virtualization caches row heights from the live rect, so a scaled draw changes the model | measure from `natural_*` design values; assert item count per page unchanged after a scaled draw |
 | Canvas presentation cache keyed only on target size freezes after the first frame | revision-counter assertion (two frames differ) |
 
-## Stage log
+## Stage log (closed)
 
-_(filled when the stage closes)_
+### What landed
+
+| Area | Change |
+| --- | --- |
+| data page | `features/controls_demo/controls_demo_data_page.py`: DataGrid (14 rows, 3 columns), ListView (20 items), Tree (nested, expanded), TabControl (3 tabs) and Canvas, in labelled slots with a status line. The canvas draws in its own logical pixels each frame; the canvas canvas-size is set from the page via `set_control_size`-style public API (`set_logical_size`). |
+| thumb press (grid / list / tree) | All three recorded their painted scrollbar thumb and now hit-test a press against it through one shared helper, `gui_do.controls.base._hit_space.to_drawn_space` + the drawn rect, falling back to the design rect when the zoom changed since the draw (`BC-33`). |
+| tests | `tests/test_control_scaling_data.py` (8 tests): hosting by type, containment at three page sizes, drawing at 1.0/0.5/0.35, per-control painting, canvas presented at the drawn rect while keeping its logical size, canvas frames changing while zoomed, tab-strip click, list thumb drag (press latches + offset advances). |
+
+### Gate output
+
+```
+python -m unittest tests.test_control_scaling_data          Ran 8 tests ... OK
+python -m unittest discover -s tests                         Ran 4994 tests ... OK   (stage 6: 4986)
+python docs/intent/audit.py                                  ALL CHECKS PASSED
+ruff: list_view 10->10, data_grid 10->10, tree 13->13 (pre-existing), new modules 0
+```
+
+### Notes
+
+- The virtualized controls still size their rows from design constants (they were not
+  rescaled like the notification panel); interaction is correct, and rescaling their row
+  metrics is recorded as a follow-up (same shape as `BC-28`).
+- The data-grid/list/tree scrollbar geometry is duplicated per control; a shared base would
+  remove the triplication and is listed for the cruft pass.

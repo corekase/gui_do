@@ -355,7 +355,7 @@ class TreeControl(_VirtualizedScrollListBase):
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
             handle_rect = self._scrollbar_handle_rect()
             sb_rect = self._scrollbar_rect()
-            if handle_rect is not None and sb_rect is not None and handle_rect.collidepoint(pointer):
+            if handle_rect is not None and sb_rect is not None and self._thumb_pressed(pointer, handle_rect):
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
                     app,
@@ -517,6 +517,7 @@ class TreeControl(_VirtualizedScrollListBase):
         # Scrollbar
         sb_rect = self._scrollbar_rect()
         handle_rect = self._scrollbar_handle_rect()
+        self._record_drawn_handle(handle_rect, theme)
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)
             pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)

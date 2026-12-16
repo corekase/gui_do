@@ -71,7 +71,7 @@ gets an explicit disposition in its stage.
 | DockWorkspacePanel | `composite/dock_workspace_panel.py` | 220 | 4 font reads |
 | ErrorBoundary | `composite/error_boundary.py` | 269 | 2 font reads |
 
-### Data-bound tab (`data_bound`) — stage 7
+### Data-bound tab (`data_bound`) — stage 7 (done)
 
 | Control | Module | Lines | Risk channels |
 | --- | --- | --- | --- |
