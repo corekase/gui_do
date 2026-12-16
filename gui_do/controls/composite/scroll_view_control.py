@@ -9,6 +9,8 @@ from pygame import Rect
 from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
+from ..base._hit_space import draw_ratio, to_drawn_space
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -35,6 +37,8 @@ class ScrollViewControl(UiNode):
     """
 
     _SCROLLBAR_W: int = 12
+    # Design-pixel bases the per-draw metrics resolve from.
+    _HANDLE_MIN: int = 16
 
     def __init__(
         self,
@@ -56,6 +60,11 @@ class ScrollViewControl(UiNode):
         # Parallel lists: children (also in self.children) + their content-space rects
         self._child_content_rects: list[Rect] = []
         self._drag_axis: str | None = None
+        # Thumbs of the last draw (canvas space) + its ratio: a press is hit-tested
+        # against what is painted, not its design twin.
+        self._drawn_y_handle: Rect | None = None
+        self._drawn_x_handle: Rect | None = None
+        self._drawn_zoom: float = 1.0
         self._drag_anchor: int = 0
 
     # ------------------------------------------------------------------
@@ -129,6 +138,47 @@ class ScrollViewControl(UiNode):
             x=self._scroll_x_pos + int(dx) if dx else None,
             y=self._scroll_y_pos + int(dy) if dy else None,
         )
+
+    @property
+    def scrollbar_width(self) -> int:
+        """Width of the vertical scrollbar, in design pixels."""
+        return int(self._SCROLLBAR_W)
+
+    def viewport_rect(self) -> Rect:
+        """The visible content viewport in this control's own space.
+
+        Content laid out by a consumer should span this rect: sizing rows against
+        the control's full rect leaves a blank band where the scrollbar sits.
+        """
+        return Rect(
+            self.rect.x,
+            self.rect.y,
+            self._viewport_w(),
+            self._viewport_h(),
+        )
+
+    def set_child_content_rect(self, child: UiNode, rect: Rect) -> None:
+        """Re-place/resize one child's content rect and refresh the content extent.
+
+        Content rects are captured when a child is added, so a container that
+        reflows (a resize, or rows that must reach the scrollbar) had no way to
+        update them; children kept their creation width and a blank band appeared
+        between the content and the bar.
+        """
+        try:
+            index = self.children.index(child)
+        except ValueError:
+            return
+        self._child_content_rects[index] = Rect(rect)
+        self._content_width = max(
+            (c.width + int(c.x) for c in self._child_content_rects), default=0
+        )
+        self._content_height = max(
+            (c.height + int(c.y) for c in self._child_content_rects), default=0
+        )
+        self._clamp_scroll()
+        self._sync_child_screen_rects()
+        self.invalidate()
 
     def set_content_size(self, width: int, height: int) -> None:
         """Explicitly set the scrollable content area dimensions in pixels."""
@@ -212,7 +262,12 @@ class ScrollViewControl(UiNode):
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
-            if y_track is not None and y_handle is not None and y_handle.collidepoint(pointer):
+            drawn_point = to_drawn_space(self, pointer, self._drawn_zoom)
+            if drawn_point is not None and self._drawn_y_handle is not None:
+                y_hit = self._drawn_y_handle.collidepoint(drawn_point)
+            else:
+                y_hit = y_handle is not None and y_handle.collidepoint(pointer)
+            if y_track is not None and y_handle is not None and y_hit:
                 self._drag_axis = "y"
                 self._drag_anchor = begin_thumb_drag(
                     app,
@@ -223,7 +278,11 @@ class ScrollViewControl(UiNode):
                     y_handle,
                 )
                 return True
-            if x_track is not None and x_handle is not None and x_handle.collidepoint(pointer):
+            if drawn_point is not None and self._drawn_x_handle is not None:
+                x_hit = self._drawn_x_handle.collidepoint(drawn_point)
+            else:
+                x_hit = x_handle is not None and x_handle.collidepoint(pointer)
+            if x_track is not None and x_handle is not None and x_hit:
                 self._drag_axis = "x"
                 self._drag_anchor = begin_thumb_drag(
                     app,
@@ -268,8 +327,11 @@ class ScrollViewControl(UiNode):
         if not self.visible:
             return
 
-        vw = self._viewport_w()
-        vh = self._viewport_h()
+        # Resolve the viewport for THIS draw: subtracting the design bar width from a
+        # canvas rect makes the clip narrower than the space left of the bar, which
+        # reads as a gap between the rows and the scrollbar once the window is scaled.
+        vw = self._viewport_w(theme)
+        vh = self._viewport_h(theme)
         viewport_rect = Rect(self.rect.x, self.rect.y, vw, vh)
 
         old_clip = surface.get_clip()
@@ -298,16 +360,32 @@ class ScrollViewControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _viewport_w(self) -> int:
+    def _scroll_metrics(self, theme=None) -> tuple[int, int]:
+        """(scrollbar width, handle minimum) for the space at hand.
+
+        ``theme=None`` is the control/window space events use (design pixels); a
+        theme resolves them for that draw so the bar keeps its proportions instead
+        of staying design-wide inside a scaled rect.
+        """
+        if theme is None:
+            return self._SCROLLBAR_W, self._HANDLE_MIN
+        return (
+            max(1, resolve_design_size(theme, self._SCROLLBAR_W)),
+            max(1, resolve_design_size(theme, 16)),
+        )
+
+    def _viewport_w(self, theme=None) -> int:
+        bar_w, _handle_min = self._scroll_metrics(theme)
         w = self.rect.width
         if self._scroll_y_enabled and self._content_height > self.rect.height:
-            w -= self._SCROLLBAR_W
+            w -= bar_w
         return max(1, w)
 
-    def _viewport_h(self) -> int:
+    def _viewport_h(self, theme=None) -> int:
+        bar_w, _handle_min = self._scroll_metrics(theme)
         h = self.rect.height
         if self._scroll_x_enabled and self._content_width > self.rect.width:
-            h -= self._SCROLLBAR_W
+            h -= bar_w
         return max(1, h)
 
     def _clamp_scroll(self) -> None:
@@ -329,62 +407,90 @@ class ScrollViewControl(UiNode):
             )
 
     def _draw_scrollbar_y(self, surface: pygame.Surface, theme: ColorTheme) -> None:
-        track_rect = self._scrollbar_y_track_rect()
-        handle_rect = self._scrollbar_y_handle_rect()
+        track_rect = self._scrollbar_y_track_rect(theme)
+        handle_rect = self._scrollbar_y_handle_rect(theme)
         if track_rect is None or handle_rect is None:
             return
         pygame.draw.rect(surface, theme.dark, track_rect)
         pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+        self._drawn_y_handle = Rect(handle_rect)
+        self._drawn_zoom = draw_ratio(theme)
 
     def _draw_scrollbar_x(self, surface: pygame.Surface, theme: ColorTheme) -> None:
-        track_rect = self._scrollbar_x_track_rect()
-        handle_rect = self._scrollbar_x_handle_rect()
+        track_rect = self._scrollbar_x_track_rect(theme)
+        handle_rect = self._scrollbar_x_handle_rect(theme)
         if track_rect is None or handle_rect is None:
             return
         pygame.draw.rect(surface, theme.dark, track_rect)
         pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+        self._drawn_x_handle = Rect(handle_rect)
+        self._drawn_zoom = draw_ratio(theme)
 
-    def _scrollbar_y_track_rect(self) -> Rect | None:
+    def _scrollbar_y_track_rect(self, theme=None) -> Rect | None:
         if not self._scroll_y_enabled:
             return None
+        bar_w, _handle_min = self._scroll_metrics(theme)
         content_h = self._content_height
-        vh = self._viewport_h()
+        vh = self._viewport_h(theme)
         if content_h <= vh:
             return None
-        w = self._SCROLLBAR_W
-        return Rect(self.rect.right - w, self.rect.y, w, vh)
+        return Rect(self.rect.right - bar_w, self.rect.y, bar_w, vh)
 
-    def _scrollbar_y_handle_rect(self) -> Rect | None:
-        track_rect = self._scrollbar_y_track_rect()
+    def _scrollbar_y_handle_rect(self, theme=None) -> Rect | None:
+        """Thumb rect for the vertical bar, in the space of the caller.
+
+        Length and travel are computed in **design** units (content height and the
+        design viewport) and projected once through the draw ratio. Mixing a canvas
+        viewport with design content made the handle a different fraction of the
+        track at each zoom — the thumb looked unlike its full-size self.
+        """
+        track_rect = self._scrollbar_y_track_rect(theme)
         if track_rect is None:
             return None
-        content_h = self._content_height
-        vh = self._viewport_h()
-        handle_h = max(16, int(vh * vh / max(1, content_h)))
-        max_scroll = max(1, content_h - vh)
-        handle_y = track_rect.y + int((vh - handle_h) * self._scroll_y_pos / max_scroll)
-        return Rect(track_rect.x + 2, handle_y, track_rect.width - 4, handle_h)
+        bar_w, _handle_min = self._scroll_metrics(theme)
+        ratio = 1.0 if theme is None else draw_ratio(theme)
+        viewport_h = self._viewport_h(theme)
+        design_vh = viewport_h if abs(ratio - 1.0) < 1e-6 else max(1, round(viewport_h / ratio))
+        content_h = max(1, self._content_height)
+        handle_h_design = max(self._HANDLE_MIN, int(design_vh * design_vh / content_h))
+        handle_h_design = min(handle_h_design, design_vh)
+        max_scroll = max(1, content_h - design_vh)
+        travel_design = max(1, design_vh - handle_h_design)
+        offset_design = travel_design * min(max(self._scroll_y_pos / max_scroll, 0.0), 1.0)
+        handle_h = max(1, round(handle_h_design * ratio))
+        handle_y = track_rect.y + round(offset_design * ratio)
+        inset = max(1, bar_w // 6)
+        return Rect(track_rect.x + inset, handle_y, max(1, bar_w - inset * 2), handle_h)
 
-    def _scrollbar_x_track_rect(self) -> Rect | None:
+    def _scrollbar_x_track_rect(self, theme=None) -> Rect | None:
         if not self._scroll_x_enabled:
             return None
+        bar_w, _handle_min = self._scroll_metrics(theme)
         content_w = self._content_width
-        vw = self._viewport_w()
+        vw = self._viewport_w(theme)
         if content_w <= vw:
             return None
-        h = self._SCROLLBAR_W
-        return Rect(self.rect.x, self.rect.bottom - h, vw, h)
+        return Rect(self.rect.x, self.rect.bottom - bar_w, vw, bar_w)
 
-    def _scrollbar_x_handle_rect(self) -> Rect | None:
-        track_rect = self._scrollbar_x_track_rect()
+    def _scrollbar_x_handle_rect(self, theme=None) -> Rect | None:
+        """Thumb rect for the horizontal bar (design units, projected once)."""
+        track_rect = self._scrollbar_x_track_rect(theme)
         if track_rect is None:
             return None
-        content_w = self._content_width
-        vw = self._viewport_w()
-        handle_w = max(16, int(vw * vw / max(1, content_w)))
-        max_scroll = max(1, content_w - vw)
-        handle_x = track_rect.x + int((vw - handle_w) * self._scroll_x_pos / max_scroll)
-        return Rect(handle_x, track_rect.y + 2, handle_w, track_rect.height - 4)
+        bar_w, _handle_min = self._scroll_metrics(theme)
+        ratio = 1.0 if theme is None else draw_ratio(theme)
+        viewport_w = self._viewport_w(theme)
+        design_vw = viewport_w if abs(ratio - 1.0) < 1e-6 else max(1, round(viewport_w / ratio))
+        content_w = max(1, self._content_width)
+        handle_w_design = max(self._HANDLE_MIN, int(design_vw * design_vw / content_w))
+        handle_w_design = min(handle_w_design, design_vw)
+        max_scroll = max(1, content_w - design_vw)
+        travel_design = max(1, design_vw - handle_w_design)
+        offset_design = travel_design * min(max(self._scroll_x_pos / max_scroll, 0.0), 1.0)
+        handle_w = max(1, round(handle_w_design * ratio))
+        handle_x = track_rect.x + round(offset_design * ratio)
+        inset = max(1, bar_w // 6)
+        return Rect(handle_x, track_rect.y + inset, handle_w, max(1, track_rect.height - inset * 2))
 
     def _set_scroll_from_y_handle_top(self, top: int) -> None:
         track_rect = self._scrollbar_y_track_rect()

@@ -8,6 +8,7 @@ import pygame
 from pygame import Rect
 
 from ..base.ui_node import UiNode
+from ..base._hit_space import draw_ratio
 from ...events.gui_event import GuiEvent
 
 if TYPE_CHECKING:
@@ -104,9 +105,38 @@ class ExpanderControl(UiNode):
         """Current rendered height including header and animated body."""
         return self._header_h(None) + int(self._current_body_height)
 
+    def body_rect(self) -> Rect:
+        """The expanded body area, in this control's own space."""
+        header_h = self._header_h(self._fonts_for_layout())
+        return Rect(
+            self.rect.left,
+            self.rect.top + header_h,
+            max(1, self.rect.width),
+            max(0, int(self._current_body_height)),
+        )
+
+    def _fonts_for_layout(self):
+        """Fonts for header/body metrics.
+
+        The expander lays out its own children, so it needs metrics without a draw:
+        the caller's theme when one is supplied, otherwise the last theme that drew
+        this control.
+        """
+        return getattr(self, "_last_draw_fonts", None)
+
+    def layout_children(self) -> None:
+        """Place body children inside :meth:`body_rect` (a single left-aligned column)."""
+        body = self.body_rect()
+        y = body.top + 4
+        for child in self._children:
+            height = max(1, int(child.rect.height))
+            child.set_rect(Rect(body.left + 6, y, max(1, body.width - 12), height))
+            y += height + 2
+
     def add_child(self, control: UiNode) -> UiNode:
         """Add a child control to the expander body."""
         self._children.append(control)
+        self.layout_children()
         control.parent = self
         self.invalidate()
         return control
@@ -144,6 +174,7 @@ class ExpanderControl(UiNode):
 
     def update(self, dt_seconds: float) -> None:
         target = float(self._target_body_height) if self._expanded else 0.0
+        self.layout_children()
         if self._current_body_height == target:
             return
         delta = _EXPAND_SPEED * dt_seconds * 1000.0
@@ -190,11 +221,16 @@ class ExpanderControl(UiNode):
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
         fonts = theme.fonts
+        self._last_draw_fonts = fonts
+        self.layout_children()
         font_size = fonts.scaled_size(_FONT_SCALE)
         header_h = self._header_h(fonts)
         pad_x = max(4, fonts.scaled_size(_HEADER_PAD_X_RATIO))
         arrow_size = max(6, fonts.scaled_size(_ARROW_RATIO))
-        body_h = int(self._current_body_height)
+        # The body extent is a design-pixel model value (it animates in px); the draw
+        # projects it through the ratio, or the expanded area keeps its design height
+        # inside a scaled control.
+        body_h = round(self._current_body_height * draw_ratio(theme))
 
         # Header background
         header_rect = Rect(r.left, r.top, r.width, header_h)

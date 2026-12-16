@@ -59,7 +59,7 @@ gets an explicit disposition in its stage.
 | TaskPanel | `chrome/task_panel_control.py` | 341 | no font/blit: geometry only |
 | WindowToggleButton | `input/window_toggle_button_control.py` | 130 | own font role |
 
-### Composite tab (`composite`) — stage 6
+### Composite tab (`composite`) — stage 6 (done)
 
 | Control | Module | Lines | Risk channels |
 | --- | --- | --- | --- |
