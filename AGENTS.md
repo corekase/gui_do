@@ -94,6 +94,7 @@ Large operations have dedicated agent programs. All are `disable-model-invocatio
 | `demodeploy` | Discover controls/systems and integrate them into the demo showcase |
 | `optimize` | Performance + resource-efficiency pass |
 | `oracle` | Roadmap analysis of next systems to build |
+| `gui-coordinate-spaces` | Diagnose geometry that breaks under render zoom or window animation (design vs painted frame); frame checklist + symptom lookup |
 
 ## Code conventions
 
