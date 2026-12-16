@@ -299,6 +299,36 @@ class TestMenuStripHitboxesMatchTheScaledLabels(unittest.TestCase):
             self.assertLessEqual(pad, 12, f"padding not scaled at zoom {zoom}")
 
 
+class TestMenuStripTextCacheIsPerSize(unittest.TestCase):
+    """A native draw must not leave design-size glyphs to be reused at small scales."""
+
+    def test_scaled_draw_uses_its_own_bitmap(self):
+        theme = probe.theme()
+        page = _page()
+        strip = page.menu_strip
+        surface = pygame.Surface((1600, 900))
+
+        strip.draw(surface, theme)
+        native = {key[1]: surf.get_height() for key, surf in strip._text_cache.items()}
+
+        strip.draw(surface, theme.scaled(0.35))
+        sizes = {key[1] for key in strip._text_cache}
+        self.assertEqual(len(sizes), 2, f"one cache entry per rendered size expected, got {sizes}")
+
+        scaled = {
+            key[1]: surf.get_height()
+            for key, surf in strip._text_cache.items()
+            if key[1] not in native
+        }
+        self.assertTrue(scaled, "the scaled draw added no cache entry of its own")
+        for size, height in scaled.items():
+            self.assertLess(
+                height,
+                max(native.values()),
+                f"size {size} reused the native bitmap height",
+            )
+
+
 class TestThemeFallbackOnRoutedEvents(unittest.TestCase):
     """A routed event without a theme must not crash a control that resolves its own role.
 

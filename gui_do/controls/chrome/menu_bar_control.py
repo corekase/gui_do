@@ -475,7 +475,8 @@ class MenuStripControl(UiNode):
         hover_col = theme.highlight
         border_col = getattr(theme, "border", (60, 60, 70))
 
-        font = theme.fonts.font_instance(self._draw_font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
+        font_size = theme.fonts.scaled_size(self._FONT_SCALE)
+        font = theme.fonts.font_instance(self._draw_font_role, size=font_size)
 
         pygame.draw.rect(surface, bar_bg, self.rect)
         pygame.draw.line(surface, border_col, (self.rect.left, self.rect.bottom - 1), (self.rect.right, self.rect.bottom - 1))
@@ -497,7 +498,11 @@ class MenuStripControl(UiNode):
                 pygame.draw.rect(surface, hover_col, r)
             col = disabled_col if not entry.enabled else text_col
             if font:
-                cache_key = (self._draw_font_role, self._FONT_SCALE, entry.label, col)
+                # The point size belongs in the key: without it the first draw's bitmap
+                # (often the design-size one taken while the window paints natively
+                # during a tab switch) was reused at every zoom, so the labels stayed at
+                # the wrong size until something cleared the cache.
+                cache_key = (self._draw_font_role, font_size, entry.label, col)
                 txt = self._get_cached_text_surface(font, cache_key, entry.label, col)
                 surface.blit(
                     txt,
