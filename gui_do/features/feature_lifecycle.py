@@ -670,6 +670,7 @@ def set_window_visible_state(
     is_visible = bool(visible)
     was_visible = bool(window is not None and getattr(window, "visible", False))
     becoming_visible = bool(window is not None and is_visible and not was_visible)
+    closing_window = window is not None and is_visible is False and was_visible
     if app is None and host is not None:
         app = getattr(host, "app", None)
     if tile_windows is None and app is not None:
@@ -835,6 +836,17 @@ def set_window_visible_state(
             # of appearing in a generic slot and sliding to the snap position afterwards.
             snap_window_to_top(window)
 
+    # A close must not cost the top row: the window that owns it (the user's main window,
+    # usually placed there by the top-snap action) stays pinned there at full size while
+    # the remaining windows re-solve below it.
+    re_pin_main = None
+    if closing_window and app is not None:
+        top_main = getattr(app, "top_snap_window", None)
+        if callable(top_main):
+            main_window = top_main()
+            if main_window is not None and main_window is not window:
+                re_pin_main = main_window
+
     if use_transition:
         window.begin_visibility_transition(is_visible, app=app, binding=binding)
     elif window is not None:
@@ -845,6 +857,15 @@ def set_window_visible_state(
             # The transition's post-solve tile re-arranges the layout; re-pin after it has
             # run so the settled window is still in the snapped row.
             controller.on_transition_complete = lambda target=window: snap_window_to_top(target)
+    if re_pin_main is not None and app is not None:
+        pin = getattr(app, "snap_window_to_top_center", None)
+        if callable(pin) and bool(getattr(re_pin_main, "visible", False)):
+            controller = getattr(window, "visibility_transition_controller", None)
+            if use_transition and controller is not None:
+                # Same reason as above: the close transition's post-solve tile runs last.
+                controller.on_transition_complete = lambda target=re_pin_main: pin(target)
+            else:
+                pin(re_pin_main)
     # Call host setter if provided
     if host is not None and host_setter_name:
         setter = getattr(host, host_setter_name, None)

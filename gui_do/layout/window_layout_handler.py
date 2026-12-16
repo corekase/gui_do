@@ -110,6 +110,8 @@ class WindowLayoutHandler:
         self.app = app
         self.scene = scene
         self.enabled = False
+        #: Window pinned to the top row by an explicit top-snap action.
+        self.pinned_first_row_window = None
         self._clock = monotonic
         self.animation_stagger_seconds: float = WINDOW_TILING_ANIMATION_STAGGER_SECONDS
         self.animation_stagger_max_seconds: float = (
@@ -1291,6 +1293,15 @@ class WindowLayoutHandler:
         demoted = set(self._select(demoted_windows, windows))
         newly_shown = set(self._select(newly_visible, windows))
 
+        # A pin only holds while its window is still part of the visible set.
+        pinned_main = getattr(self, "pinned_first_row_window", None)
+        if pinned_main is not None and not (
+            pinned_main in windows and bool(getattr(pinned_main, "visible", False))
+        ):
+            self.pinned_first_row_window = None
+            promoted.discard(pinned_main)
+            pinned_main = None
+
         # A forced visibility relayout may not name the windows that became
         # visible, so always fold in the visibility delta: a window that opened
         # since the previous solve must take part, or it would be mistaken for a
@@ -1362,20 +1373,39 @@ class WindowLayoutHandler:
         # window after the set changes again (e.g. the old main is hidden), or it
         # stays at a stale slot until a manual drag re-tiles it.
         if preserve_existing_rows:
-            free_windows = set(newly_shown)
-            free_windows.update(
-                window for window in self._recently_shown if window in set(windows)
-            )
-            order, forced = self._row_preserving_plan(windows, free_windows)
+            if pinned_main is not None:
+                # An explicit pin outranks row preservation.
+                order, forced = self._pin_plan(pinned_main, windows)
+            else:
+                free_windows = set(newly_shown)
+                free_windows.update(
+                    window for window in self._recently_shown if window in set(windows)
+                )
+                order, forced = self._row_preserving_plan(windows, free_windows)
             preferred = self._solve(order, rects, work, forced)
             clean = self._solve(windows, rects, work)
             layout = self._prefer_clean(
                 preferred, clean, work, focused_window=self.focused_window
             )
+            if pinned_main is not None:
+                layout = self._prefer_pinned(preferred, clean, layout, work)
         else:
-            # Registration order with no forced rows *is* the clean layout, so
-            # there is nothing to compare against: one solve.
-            layout = self._solve(windows, rects, work)
+            if pinned_main is not None:
+                order, forced = self._pin_plan(pinned_main, windows)
+                preferred = self._solve(order, rects, work, forced)
+                clean = self._solve(windows, rects, work)
+                layout = self._prefer_pinned(
+                    preferred,
+                    clean,
+                    self._prefer_clean(
+                        preferred, clean, work, focused_window=self.focused_window
+                    ),
+                    work,
+                )
+            else:
+                # Registration order with no forced rows *is* the clean layout, so
+                # there is nothing to compare against: one solve.
+                layout = self._solve(windows, rects, work)
 
         self.last_overflow = int(layout.overflow)
         self.last_zoom = float(layout.zoom)
@@ -1538,6 +1568,29 @@ class WindowLayoutHandler:
         ) and self._is_focus_layout(clean, focused_window):
             if float(clean.zoom) > float(preferred.zoom) + 1e-9:
                 return clean
+        return preferred
+
+    @staticmethod
+    def _pin_plan(pinned_window, windows) -> tuple[list[object], set[object]]:
+        """Order/forced-row plan that keeps ``pinned_window`` alone in the first row."""
+        order = [pinned_window] + [window for window in windows if window is not pinned_window]
+        forced: set[object] = {pinned_window}
+        if len(order) > 1:
+            forced.add(order[1])
+        return order, forced
+
+    def _prefer_pinned(self, preferred: Layout, clean: Layout, chosen: Layout, work: Rect) -> Layout:
+        """Keep an explicit top-snap layout unless it costs a page or overlaps.
+
+        Ordinary re-tiles prefer the canonical packing; a pin is a user action, so it only
+        yields to the clean solve when that solve is genuinely safer.
+        """
+        if chosen is not clean:
+            return chosen
+        if len(preferred.pages) > len(clean.pages):
+            return chosen
+        if self._layout_has_illegal_overlap(preferred, work):
+            return chosen
         return preferred
 
     @staticmethod
@@ -1818,6 +1871,10 @@ class WindowLayoutHandler:
 
         demoted = set(self._select(demoted_windows, windows))
         promoted = set(self._select(promoted_windows, windows))
+        if pin_first_row and window is not None and bool(getattr(window, "visible", False)):
+            # Sticky: every later solve keeps this window in the first row, so closing a
+            # peer (or any other relayout) cannot push the user's main window down.
+            self.pinned_first_row_window = window
 
         # A drop on the window's own slot is a no-op: restore the committed
         # layout captured at drag start instead of re-inserting the window into

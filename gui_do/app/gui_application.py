@@ -1392,7 +1392,48 @@ class GuiApplication:
             promoted_windows=(window,),
             pin_first_row=True,
         )
+        # Remember the main window explicitly: closing a peer must keep this one in the
+        # top row at full size, and remembering the intent beats guessing from geometry.
+        self._top_snap_window_id = str(getattr(window, "control_id", ""))
         return True
+
+    def top_snap_window(self):
+        """The window holding the top row (the user's main window), if any.
+
+        Prefers the window the top-snap action last placed; falls back to a geometric
+        read so a window that reached the top row by another path is preserved too.
+        """
+        window_id = getattr(self, "_top_snap_window_id", "")
+        if window_id:
+            remembered = self.control_by_id(window_id)
+            if (
+                remembered is not None
+                and bool(getattr(remembered, "visible", False))
+                and bool(getattr(remembered, "enabled", True))
+            ):
+                return remembered
+        tiling = getattr(self, "window_tiling", None)
+        snapshot = getattr(tiling, "visible_windows_snapshot", None)
+        if not callable(snapshot):
+            return None
+        windows = [window for window in snapshot() if bool(getattr(window, "visible", False))]
+        if len(windows) < 2:
+            return None
+        full_scale = [
+            window
+            for window in windows
+            if abs(float(getattr(window, "zoom", 1.0) or 1.0) - 1.0) <= 1e-6
+        ]
+        if not full_scale:
+            return None
+        full_scale.sort(key=lambda w: (int(w.rect.top), -int(w.rect.width)))
+        candidate = full_scale[0]
+        top = int(candidate.rect.top)
+        if any(other is not candidate and abs(int(other.rect.top) - top) <= 2 for other in full_scale):
+            return None
+        if any(int(window.rect.top) <= top for window in windows if window is not candidate):
+            return None
+        return candidate
 
     def _mutate_window_z_order(self, window, *, to_front: bool, scene_name: str | None = None) -> tuple[object, bool]:
         parent = getattr(window, "parent", None)

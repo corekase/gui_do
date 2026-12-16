@@ -120,19 +120,24 @@ class WindowToggleButtonControl(ToggleControl):
             return True
 
         if event.is_mouse_down(3) and inside:
-            # Right click performs the top-snap focus action for this window, showing
-            # it first when it is closed (showing already snaps through the shared
-            # window-presentation path).
+            # Right click reveals the window when it is closed, applies the top-snap
+            # focus action, and gives the window focus (same result as clicking its
+            # task bar button on the focused workspace, plus the snap).
             if not is_visible:
                 self.pushed = True
                 if window_presentation is not None:
                     window_presentation.set_visible(self.window_id, True, from_toggle=True)
                 elif callable(self.on_show):
                     self.on_show()
-            elif window is not None:
+            if window is not None:
                 snap = getattr(app, "snap_window_to_top_center", None)
                 if callable(snap):
                     snap(window)
+                # Focus: raising names this window as the layout's focused window and
+                # marks it active; the snap's pin keeps it in the top row through it.
+                raise_window = getattr(app, "raise_window", None)
+                if callable(raise_window):
+                    raise_window(window)
             return True
 
         if event.is_key_down():

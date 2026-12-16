@@ -123,6 +123,9 @@ application — features are the unit of reuse.
 - **FEAT-046**: A user-driven window open (task bar button, window menu, command palette) SHALL apply
   the top-snap focus action once the window's visibility transition has completed; startup
   visibility syncs and re-shows of an already-visible window SHALL NOT move it.
+- **FEAT-047**: A user-driven window close SHALL preserve the top-snap row: the window that owns the
+  top row (the user's main window) SHALL stay there at full size while the remaining windows re-solve
+  below it.
 
 ## 6. Relationships
 

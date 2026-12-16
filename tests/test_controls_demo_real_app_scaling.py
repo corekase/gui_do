@@ -190,6 +190,190 @@ class ShowcaseCategoryTabsDraw(unittest.TestCase):
         )
 
 
+class TaskBarRightClickFocus(unittest.TestCase):
+    """Right-clicking a task bar window button snaps *and* focuses that window."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    @staticmethod
+    def _settle(app, frames: int = 160) -> None:
+        for _ in range(frames):
+            app.update(1 / 60)
+            app.draw()
+
+    def _button(self, key: str):
+        presentation = PROBE_HOST.window_presentation
+        binding = presentation.get_binding(key)
+        control_id = getattr(binding, "task_panel_toggle_button_id", None) or f"show_{key}"
+
+        def walk(node):
+            yield node
+            for child in getattr(node, "children", ()):
+                yield from walk(child)
+
+        for root in getattr(self.app.scene, "nodes", []):
+            for node in walk(root):
+                if getattr(node, "control_id", "") == control_id:
+                    return node
+        return None
+
+    def test_right_click_focuses_and_top_snaps(self) -> None:
+        presentation = PROBE_HOST.window_presentation
+        keys = [binding.key for binding in presentation.bindings()]
+        target_key = keys[1] if len(keys) > 1 else keys[0]
+        for key in keys[:3]:
+            presentation.set_visible(key, True, from_toggle=True)
+            self._settle(self.app, 40)
+        self._settle(self.app)
+
+        target = presentation.get_window(target_key)
+        self.assertIsNotNone(target)
+        button = self._button(target_key)
+        self.assertIsNotNone(button, "the task bar button is missing")
+        # Focus something else first, so the right click has to move focus.
+        other_keys = [key for key in keys if key != target_key]
+        if other_keys:
+            presentation.get_window(other_keys[0]).active = True
+            self._settle(self.app, 20)
+
+        point = (button.rect.centerx, button.rect.centery)
+        self.app.process_event(
+            pygame.event.Event(pygame.MOUSEMOTION, pos=point, rel=(0, 0), buttons=(0, 0, 0))
+        )
+        self.app.process_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=point))
+        self.app.process_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=3, pos=point))
+        self._settle(self.app)
+
+        self.assertIs(
+            self.app.window_tiling.focused_window,
+            target,
+            "the right click did not give the window focus",
+        )
+        self.assertTrue(target.active, "the window is not marked active")
+        self.assertAlmostEqual(float(target.zoom), 1.0, places=6)
+        self.assertTrue(target.visible)
+
+
+class WindowClosePreservesTopSnap(unittest.TestCase):
+    """Closing a peer keeps the user's main window in the top row at full size."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    @staticmethod
+    def _settle(app, frames: int = 180) -> None:
+        for _ in range(frames):
+            app.update(1 / 60)
+            app.draw()
+
+    def _open(self, keys) -> dict:
+        presentation = PROBE_HOST.window_presentation
+        windows = {key: presentation.get_window(key) for key in keys}
+        for key in keys:
+            presentation.set_visible(key, True, from_toggle=True)
+        self._settle(self.app)
+        return windows
+
+    def test_closing_a_peer_keeps_the_main_window_pinned(self) -> None:
+        presentation = PROBE_HOST.window_presentation
+        keys = [
+            binding.key
+            for binding in presentation.bindings()
+            if binding.key != "controls_demo"
+        ][:3]
+        self.assertGreaterEqual(len(keys), 3, "the demo must expose three task-bar windows")
+        windows = self._open(keys)
+        main = windows[keys[0]]
+        peer = windows[keys[1]]
+        other = windows[keys[2]]
+
+        self.assertTrue(self.app.snap_window_to_top_center(main), "the main window was not pinned")
+        self._settle(self.app)
+        pinned_rect = Rect(main.rect)
+        self.assertAlmostEqual(float(main.zoom), 1.0, places=6)
+        self.assertIs(self.app.top_snap_window(), main, "the main window was not remembered")
+
+        presentation.set_visible(keys[2], False, from_toggle=True)
+        self._settle(self.app)
+
+        self.assertFalse(other.visible)
+        self.assertTrue(main.visible)
+        self.assertTrue(peer.visible)
+        self.assertEqual(
+            tuple(main.rect), tuple(pinned_rect), "closing a peer moved the main window"
+        )
+        self.assertAlmostEqual(
+            float(main.zoom), 1.0, places=6, msg="the main window lost its full size"
+        )
+        self.assertLessEqual(
+            main.rect.top,
+            peer.rect.top,
+            "the main window must stay above the remaining windows",
+        )
+        self.assertIs(self.app.top_snap_window(), main)
+
+    def test_closing_a_peer_does_not_push_the_main_window_down(self) -> None:
+        """The reported sequence: three windows, main on top, close a peer below it.
+
+        A larger window in the lower row used to take the top row on the next solve,
+        because an ordinary re-tile prefers the canonical packing.
+        """
+        presentation = PROBE_HOST.window_presentation
+        keys = [binding.key for binding in presentation.bindings()]
+        big = "controls_demo" if "controls_demo" in keys else keys[0]
+        rest = [key for key in keys if key != big][:2]
+        self.assertEqual(len(rest), 2, "the demo must expose two more task-bar windows")
+        windows = self._open([big] + rest)
+        main = windows[rest[1]]
+        peer_to_close = windows[rest[0]]
+
+        self.assertTrue(self.app.snap_window_to_top_center(main), "the main window was not pinned")
+        self._settle(self.app)
+        pinned_rect = Rect(main.rect)
+        self.assertAlmostEqual(float(main.zoom), 1.0, places=6)
+        for other in (windows[big], peer_to_close):
+            self.assertGreater(
+                other.rect.top, main.rect.top, "a peer shares the top row before the close"
+            )
+
+        presentation.set_visible(rest[0], False, from_toggle=True)
+        self._settle(self.app)
+
+        self.assertFalse(peer_to_close.visible)
+        self.assertEqual(
+            tuple(main.rect),
+            tuple(pinned_rect),
+            "closing a lower-row peer pushed the main window out of the top row",
+        )
+        self.assertAlmostEqual(float(main.zoom), 1.0, places=6)
+        self.assertGreater(
+            windows[big].rect.top,
+            main.rect.top,
+            "the surviving large window took the top row from the main window",
+        )
+
+    def test_closing_the_main_window_leaves_the_peers_arranged(self) -> None:
+        presentation = PROBE_HOST.window_presentation
+        keys = [binding.key for binding in presentation.bindings() if binding.key != "controls_demo"][:2]
+        windows = self._open(keys)
+        main = windows[keys[0]]
+        peer = windows[keys[1]]
+        self.app.snap_window_to_top_center(main)
+        self._settle(self.app)
+
+        presentation.set_visible(keys[0], False, from_toggle=True)
+        self._settle(self.app)
+
+        self.assertFalse(main.visible)
+        self.assertTrue(peer.visible, "closing the main window must not hide its peers")
+        self.assertIsNot(self.app.top_snap_window(), main, "a closed window cannot stay the main one")
+
+
 class WindowOpenAppliesTopSnap(unittest.TestCase):
     """Every open path applies the top-snap focus action, and nothing else does."""
 
