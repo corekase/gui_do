@@ -22,6 +22,7 @@ from ...layout.dock_workspace import DockPane, DockSplit, DockTabs, DockWorkspac
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+from ...theme.design_metrics import resolve_design_size
 
 
 _TAB_H = 32
@@ -118,7 +119,7 @@ class DockWorkspacePanel(UiNode):
             self._draw_placeholder(surface, theme)
             return
 
-        tab_rects = self._tab_rects(tabs)
+        tab_rects = self._tab_rects(tabs, theme)
         for pane, tab_rect in zip(tabs.panes, tab_rects):
             is_active = pane.pane_id == tabs.active_pane_id
             self._draw_tab(surface, theme, tab_rect, pane.title or pane.pane_id, is_active)
@@ -205,16 +206,28 @@ class DockWorkspacePanel(UiNode):
             return self._workspace.root
         return None
 
-    def _tab_rects(self, tabs: DockTabs) -> list[Rect]:
+    def _tab_height_for(self, theme=None) -> int:
+        """Tab-strip height in the caller's space.
+
+        The strip is a design-pixel value; inside a scaled draw it must be resolved or
+        the tabs are drawn 32 px tall over a control that is only ~18 px high, spilling
+        past its own rect and hiding the pane area (and the clicks land on the spill).
+        """
+        if theme is None:
+            return max(8, int(self._tab_height))
+        return max(4, resolve_design_size(theme, max(8, int(self._tab_height))))
+
+    def _tab_rects(self, tabs: DockTabs, theme=None) -> list[Rect]:
         """Divide the panel rect evenly into one tab button per pane."""
         n = len(tabs.panes)
         if n == 0:
             return []
+        tab_h = self._tab_height_for(theme)
         tab_w = max(1, self.rect.width // n)
         rects: list[Rect] = []
         x = self.rect.x
         for i in range(n):
             w = tab_w if i < n - 1 else self.rect.right - x
-            rects.append(Rect(x, self.rect.y, w, self._tab_height))
+            rects.append(Rect(x, self.rect.y, w, tab_h))
             x += tab_w
         return rects

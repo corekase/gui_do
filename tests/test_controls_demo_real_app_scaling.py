@@ -182,6 +182,60 @@ class ClosedExpanderPaintsItsOwnSurface(unittest.TestCase):
             )
 
 
+class DockWorkspaceAtSmallScale(unittest.TestCase):
+    """Dock tabs stay inside their control when scaled, and a click still switches panes."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    def test_tabs_fit_the_control_and_a_click_switches_the_pane(self) -> None:
+        self.demo.presenter.show_page("composite")
+        _settle(self.app)
+        dock = self.demo.presenter.page("composite").dock_workspace
+        tabs = dock._active_tabs()
+        self.assertIsNotNone(tabs, "the demo dock has no tab set")
+        self.assertGreaterEqual(len(tabs.panes), 2, "need two panes to switch between")
+
+        box: dict[str, object] = {}
+        original = dock.draw
+
+        def recording(surface, theme_, dock=dock, box=box, original=original):
+            box["rect"] = Rect(dock.rect)                       # canvas rect
+            box["tabs"] = dock._tab_rects(dock._active_tabs(), theme_)
+            original(surface, theme_)
+
+        dock.draw = recording
+        try:
+            self.app.draw()
+        finally:
+            dock.draw = original
+
+        rect = box["rect"]
+        drawn_tabs = box["tabs"]
+        self.assertEqual(len(drawn_tabs), len(tabs.panes))
+        for tab_rect in drawn_tabs:
+            self.assertTrue(
+                rect.contains(tab_rect),
+                f"drawn tab {tuple(tab_rect)} spills outside the control {tuple(rect)}",
+            )
+
+        # A click where the second tab is drawn must select it.
+        display = self.demo.display_rect
+        target = drawn_tabs[1]
+        before = tabs.active_pane_id
+        self.app.process_event(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=(display.left + target.centerx, display.top + target.centery),
+            )
+        )
+        _settle(self.app)
+        self.assertNotEqual(tabs.active_pane_id, before, "clicking the drawn tab did not switch")
+
+
 class NotificationPanelAtSmallScale(unittest.TestCase):
     """Scrolled to its end, the last notification row is fully inside the list."""
 
