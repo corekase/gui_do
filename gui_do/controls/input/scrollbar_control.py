@@ -12,6 +12,7 @@ from ...events.value_change import validate_value_change_callback
 from ..base._axis_drag_control_base import _AxisDragControlBase
 from ...layout.layout_axis import LayoutAxis
 from ...theme.design_metrics import resolve_design_size
+from ..base._hit_space import draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -62,6 +63,9 @@ class ScrollbarControl(_AxisDragControlBase):
         self._handle_visuals = None
         self._track_visuals_size = None
         self._handle_visuals_size = None
+        # Thumb rect and ratio of the last draw (see handle_event's press path).
+        self._drawn_handle: Rect | None = None
+        self._drawn_zoom: float = 1.0
         self._clamp_offset()
 
     def set_on_change_callback(self, callback: ValueChangeCallback[int] | None) -> ValueChangeCallback[int] | None:
@@ -281,8 +285,8 @@ class ScrollbarControl(_AxisDragControlBase):
         # control's logical space, while the app pointer is screen-space.
         pointer = event_pointer if event_pointer is not None else app.pointer_position_for(self)
         if event.is_mouse_down(1) and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle = self.handle_rect(theme)
-            if handle.collidepoint(pointer):
+            handle = self.handle_rect()
+            if self._press_hits_handle(pointer):
                 if self.axis == LayoutAxis.HORIZONTAL:
                     self._drag_anchor_offset = pointer[0] - handle.x
                 else:
@@ -368,8 +372,28 @@ class ScrollbarControl(_AxisDragControlBase):
         if "offset" in state:
             self._set_offset(int(state["offset"]))
 
+    def _press_hits_handle(self, pointer) -> bool:
+        """True when *pointer* lands on the thumb as it was painted.
+
+        The press must match the paint (a zoomed draw puts the thumb somewhere the
+        design-space rect does not describe); the drag maths below still runs in
+        window space, so only the hit decision uses the drawn rect.
+        """
+        point = to_drawn_space(self, pointer, self._drawn_zoom)
+        if point is not None and self._drawn_handle is not None:
+            return self._drawn_handle.collidepoint(point)
+        return self.handle_rect().collidepoint(pointer)
+
+    def drawn_handle_rect(self, pos) -> Rect | None:
+        """The painted thumb, if the click space still matches the last draw."""
+        if to_drawn_space(self, pos, self._drawn_zoom) is None or self._drawn_handle is None:
+            return None
+        return Rect(self._drawn_handle)
+
     def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
         handle = self.handle_rect(theme)
+        self._drawn_handle = Rect(handle)
+        self._drawn_zoom = draw_ratio(theme)
         factory = theme.graphics_factory
         track_size = (self.rect.width, self.rect.height)
         handle_size = (handle.width, handle.height)

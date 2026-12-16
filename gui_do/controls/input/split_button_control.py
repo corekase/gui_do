@@ -9,6 +9,7 @@ import pygame
 from pygame import Rect
 
 from ..base.ui_node import UiNode
+from ...theme.design_metrics import resolve_design_size
 from ...events.gui_event import GuiEvent
 
 if TYPE_CHECKING:
@@ -205,7 +206,7 @@ class SplitButtonControl(UiNode):
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)
-        arrow_w = self._arrow_btn_w(fonts)
+        arrow_w = self._arrow_btn_w(fonts, theme)
         main_rect, arrow_rect = self._split_rects(arrow_w)
 
         # Main button
@@ -248,10 +249,16 @@ class SplitButtonControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _arrow_btn_w(self, fonts) -> int:
+    def _arrow_btn_w(self, fonts, theme=None) -> int:
+        """Arrow column width, in the rect space of the caller.
+
+        The 14 px minimum is a design constant: left raw it kept the arrow column
+        at design size while a zoomed draw shrank the button around it.
+        """
+        minimum = resolve_design_size(theme, 14) if theme is not None else 14
         if fonts is None:
-            return 18
-        return max(14, fonts.scaled_size(_ARROW_BTN_RATIO))
+            return max(minimum, 18)
+        return max(minimum, fonts.scaled_size(_ARROW_BTN_RATIO))
 
     def _split_rects(self, arrow_w: int):
         r = self.rect
@@ -267,14 +274,19 @@ class SplitButtonControl(UiNode):
         from ..composite.overlay_panel_control import OverlayPanelControl
         from ..data.list_view_control import ListViewControl, ListItem
 
-        row_height = 28
+        # Scene-level overlay: screen space, anchored where the control is painted
+        # and scaled with its window (see DropdownControl for the same rule).
+        from ..base._hit_space import display_rect, display_scale
+
+        scale = display_scale(self)
+        row_height = max(1, round(28 * scale))
         n_options = len(self._options)
-        panel_height = n_options * row_height
-        panel_width = self.rect.width
+        panel_height = max(1, n_options * row_height)
+        panel_width = max(1, round(self.rect.width * scale))
 
         pos = app.overlay.anchor_position(
             (panel_width, panel_height),
-            self.rect,
+            display_rect(self),
             side="below",
             align="left",
         )
@@ -302,6 +314,7 @@ class SplitButtonControl(UiNode):
         app.overlay.show(
             self._overlay_id(),
             panel,
+            theme=app.theme.scaled(scale) if hasattr(app.theme, "scaled") else None,
             dismiss_on_outside_click=True,
             dismiss_on_escape=True,
             dismiss_on_focus_lost=True,

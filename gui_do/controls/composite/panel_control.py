@@ -1061,7 +1061,13 @@ class PanelControl(UiNode):
                         event, app, theme
                     ):
                         self._set_active_window(clicked_window)
-                        self._start_pending_scaled_click(clicked_window, app, theme)
+                        # A press that started a pointer capture is a drag, not a
+                        # click: deferring its release for double-click detection
+                        # left the control dragging (and the cursor cage-clamped)
+                        # for the whole interval, then released it with the pointer
+                        # somewhere else — the "cursor jumps on release" report.
+                        if not getattr(app.pointer_capture, "is_active", False):
+                            self._start_pending_scaled_click(clicked_window, app, theme)
                         event.prevent_default()
                         event.stop_propagation()
                         return True

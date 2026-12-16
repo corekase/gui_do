@@ -9,6 +9,7 @@ from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
 from ..base._focus_activatable_control_base import _FocusActivatableControlBase
+from ...theme.design_metrics import resolve_design_size
 from ...events.value_change import ValueChangeReason
 
 if TYPE_CHECKING:
@@ -113,24 +114,47 @@ class RangeSliderControl(_FocusActivatableControlBase):
             else:
                 self._dragging = 2
             self._drag_to(px)
-            screen_rect = getattr(app, "screen_rect_for_control", None)
-            lock_rect = screen_rect(self, tuple(self.rect)) if callable(screen_rect) else self.rect
-            app.pointer_capture.begin(self.control_id, pygame.Rect(lock_rect) if isinstance(lock_rect, tuple) else lock_rect)
+            # Owner-space cage + a mapper: the capture converts once, in clamp, so
+            # the drawn cursor stays inside the band the control is painted in.
+            # The cage is the *track* on the drag axis (inset by the handle radius,
+            # one pixel tall on the cross axis), so the pointer stops where the
+            # handles stop instead of sliding to the control's edge.
+            self._drag_cage = self._axis_cage(pos)
+            from ...app.view_transform import ViewTransform
+
+            # Relative motion + a transform snapshot, exactly like the slider and
+            # scrollbar: the capture keeps a virtual cursor advanced by the hand's
+            # *deltas*, so overshooting an end is not debt the user has to pay back
+            # before the handle responds again.
+            self._drag_view_transform = ViewTransform(
+                zoom=float(getattr(event, "view_zoom", 1.0) or 1.0),
+                origin=tuple(getattr(event, "view_origin", (0, 0)) or (0, 0)),
+            )
+            app.pointer_capture.begin(
+                self.control_id,
+                self._drag_cage,
+                use_relative_motion=True,
+                screen_rect_for=self._screen_rect_mapper(app),
+            )
             return True
 
         if event.kind == EventType.MOUSE_MOTION and self._dragging:
-            pos = event.pos
-            if pos is not None:
-                self._drag_to(pos[0])
+            pointer_pos = self._drag_pointer_pos(app)
+            if pointer_pos is not None:
+                self._drag_to(self._clamped_drag_x(pointer_pos))
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._dragging:
-            pos = event.pos
+            pos = self._drag_pointer_pos(app)
             if pos is not None:
-                self._drag_to(pos[0])
+                self._drag_to(self._clamped_drag_x(pos))
             self._dragging = 0
             if app.pointer_capture.is_owned_by(self.control_id):
                 app.pointer_capture.end(self.control_id)
+            # The pointer was clamped into the track for the whole drag; warping
+            # the hardware cursor to where the drawn cursor is keeps it from
+            # jumping back to the (possibly far away) physical position.
+            self._sync_pointer(app)
             return True
 
         if event.kind == EventType.KEY_DOWN and self._focused:
@@ -164,37 +188,44 @@ class RangeSliderControl(_FocusActivatableControlBase):
         if hasattr(handle_color, "value"):
             handle_color = handle_color.value
 
+        # Handle radius and bar thickness are design constants: resolved for this
+        # draw, or they keep their design size inside a zoomed window (handles
+        # bigger than the track they sit on).
+        handle_r = resolve_design_size(theme, _HANDLE_R)
+        track_h = max(1, resolve_design_size(theme, _TRACK_H))
+        corner = max(1, resolve_design_size(theme, 2))
+
         cy = self.rect.centery
         track_rect = Rect(
-            self.rect.x + _HANDLE_R,
-            cy - _TRACK_H // 2,
-            self.rect.width - _HANDLE_R * 2,
-            _TRACK_H,
+            self.rect.x + handle_r,
+            cy - track_h // 2,
+            max(1, self.rect.width - handle_r * 2),
+            track_h,
         )
-        pygame.draw.rect(surface, track_color, track_rect, border_radius=2)
+        pygame.draw.rect(surface, track_color, track_rect, border_radius=corner)
 
         # Filled range between handles
-        lx = self._value_to_x(self._low)
-        hx = self._value_to_x(self._high)
+        lx = self._value_to_x(self._low, handle_r)
+        hx = self._value_to_x(self._high, handle_r)
         if hx > lx:
-            fill_rect = Rect(lx, cy - _TRACK_H // 2, hx - lx, _TRACK_H)
-            pygame.draw.rect(surface, fill_color, fill_rect, border_radius=2)
+            fill_rect = Rect(lx, cy - track_h // 2, hx - lx, track_h)
+            pygame.draw.rect(surface, fill_color, fill_rect, border_radius=corner)
 
         # Handles
-        pygame.draw.circle(surface, handle_color, (lx, cy), _HANDLE_R)
-        pygame.draw.circle(surface, handle_color, (hx, cy), _HANDLE_R)
+        pygame.draw.circle(surface, handle_color, (lx, cy), handle_r)
+        pygame.draw.circle(surface, handle_color, (hx, cy), handle_r)
         border = getattr(theme, "border", (120, 120, 120))
         if hasattr(border, "value"):
             border = border.value
-        pygame.draw.circle(surface, border, (lx, cy), _HANDLE_R, width=1)
-        pygame.draw.circle(surface, border, (hx, cy), _HANDLE_R, width=1)
+        pygame.draw.circle(surface, border, (lx, cy), handle_r, width=1)
+        pygame.draw.circle(surface, border, (hx, cy), handle_r, width=1)
 
         # Focus ring
         if self._focused:
             focus_color = getattr(theme, "focus_ring", (0, 150, 255))
             if hasattr(focus_color, "value"):
                 focus_color = focus_color.value
-            pygame.draw.rect(surface, focus_color, self.rect, width=1, border_radius=3)
+            pygame.draw.rect(surface, focus_color, self.rect, width=1, border_radius=corner + 1)
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -213,15 +244,81 @@ class RangeSliderControl(_FocusActivatableControlBase):
             snapped = v
         return max(self._min, min(snapped, self._max))
 
-    def _value_to_x(self, v: float) -> int:
-        track_w = max(1, self.rect.width - _HANDLE_R * 2)
-        frac = (v - self._min) / max(1e-9, self._max - self._min)
-        return self.rect.x + _HANDLE_R + int(frac * track_w)
+    def _value_to_x(self, v: float, handle_r: int | None = None) -> int:
+        """Handle centre for *v*, inset by the radius used in this rect space.
 
-    def _x_to_value(self, x: int) -> float:
-        track_w = max(1, self.rect.width - _HANDLE_R * 2)
-        frac = (x - self.rect.x - _HANDLE_R) / track_w
+        The inset must be the *same* radius the track is inset by: mixing the
+        resolved radius (track span) with the design radius (offset) shifted the
+        handles right by the difference, which pushed the right handle past the
+        control and left a strip of bar visible at the left end.
+        """
+        radius = _HANDLE_R if handle_r is None else int(handle_r)
+        track_w = max(1, self.rect.width - radius * 2)
+        frac = (v - self._min) / max(1e-9, self._max - self._min)
+        return self.rect.x + radius + round(frac * track_w)
+
+    def _x_to_value(self, x: int, handle_r: int | None = None) -> float:
+        radius = _HANDLE_R if handle_r is None else int(handle_r)
+        track_w = max(1, self.rect.width - radius * 2)
+        frac = (x - self.rect.x - radius) / track_w
         return self._snap(self._min + frac * (self._max - self._min))
+
+    def _drag_pointer_pos(self, app) -> tuple[int, int] | None:
+        """The captured pointer, in this control's rect space.
+
+        During relative-motion capture ``app.logical_pointer_pos`` is the virtual
+        cursor (the hardware pointer is warped into a cage, so its absolute
+        position is meaningless); it is converted once through the transform
+        snapshotted at press.
+        """
+        position = getattr(app, "logical_pointer_pos", None)
+        if not (isinstance(position, tuple) and len(position) == 2):
+            return None
+        transform = getattr(self, "_drag_view_transform", None)
+        if transform is None:
+            return (int(position[0]), int(position[1]))
+        mapped = transform.screen_to_window_point((int(position[0]), int(position[1])))
+        return (int(mapped[0]), int(mapped[1]))
+
+    def _clamped_drag_x(self, pointer_pos: tuple[int, int]) -> int:
+        """Drag axis position, clamped to the cage the pointer is confined to.
+
+        Driving the value from the *raw* pointer let it accumulate past the end:
+        the handle stopped at the limit (and the drawn cursor with it) while the
+        event position kept going, so the user had to move back the whole overshoot
+        before the value responded again.
+        """
+        cage = getattr(self, "_drag_cage", None)
+        x = int(pointer_pos[0])
+        if cage is None:
+            return x
+        return min(max(x, cage.left), cage.right - 1)
+
+    def _sync_pointer(self, app) -> None:
+        sync = getattr(app, "sync_pointer_to_logical_position", None)
+        position = getattr(app, "logical_pointer_pos", None)
+        if callable(sync) and isinstance(position, tuple) and len(position) == 2:
+            sync((int(position[0]), int(position[1])))
+
+    def _axis_cage(self, pointer_pos: tuple[int, int]) -> pygame.Rect:
+        """Pointer cage for a drag: the handle's travel along the axis.
+
+        One pixel tall (or wide) on the cross axis so the pointer is pinned to the
+        row it was grabbed on, exactly like the slider and scrollbar cages.
+        """
+        track_left = self.rect.left + _HANDLE_R
+        track_w = max(1, self.rect.width - _HANDLE_R * 2)
+        # +1 so the clamp's last pixel (right - 1) is the handle's end position:
+        # without it the drag stopped one pixel short of the endpoint value.
+        return pygame.Rect(int(track_left), int(pointer_pos[1]), track_w + 1, 1)
+
+    def _screen_rect_mapper(self, app):
+        """Map this control's owner-space rects into screen space for the capture."""
+        def _map(rect):
+            mapped = app.screen_rect_for_control(self, rect)
+            return pygame.Rect(mapped) if isinstance(mapped, tuple) else mapped
+
+        return _map
 
     def _drag_to(self, px: int) -> None:
         v = self._x_to_value(px)

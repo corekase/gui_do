@@ -10,6 +10,7 @@ from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
+from ...theme.design_metrics import resolve_design_size
 from ..data.list_view_control import ListItem
 
 if TYPE_CHECKING:
@@ -140,14 +141,23 @@ class DropdownControl(UiNode):
         from ..composite.overlay_panel_control import OverlayPanelControl
         from ..data.list_view_control import ListViewControl
 
-        row_height = 28
+        # The popup is a scene-level overlay: screen space, and at the size the
+        # control is *drawn*. Anchoring it to the design rect put it far below the
+        # button inside a render-zoomed window.
+        from ..base._hit_space import display_rect, display_scale
+
+        # A popup belongs to the window that opened it: scaled rows, scaled text
+        # (the overlay draws with the scaled theme handed to ``show``) and anchored
+        # where the control is actually painted.
+        scale = display_scale(self)
+        row_height = max(1, round(28 * scale))
         n_visible = min(self._max_visible_items, len(self._options))
-        panel_height = n_visible * row_height
-        panel_width = self.rect.width
+        panel_height = max(1, n_visible * row_height)
+        panel_width = max(1, round(self.rect.width * scale))
 
         pos = app.overlay.anchor_position(
             (panel_width, panel_height),
-            self.rect,
+            display_rect(self),
             side="below",
             align="left",
         )
@@ -172,6 +182,7 @@ class DropdownControl(UiNode):
         app.overlay.show(
             self._overlay_id(),
             panel,
+            theme=app.theme.scaled(scale) if hasattr(app.theme, "scaled") else None,
             dismiss_on_outside_click=True,
             dismiss_on_escape=True,
             dismiss_on_focus_lost=True,
@@ -254,8 +265,10 @@ class DropdownControl(UiNode):
         if not self.visible:
             return
         r = self.rect
-        pygame.draw.rect(surface, theme.medium, r, border_radius=3)
-        pygame.draw.rect(surface, theme.text, r, 1, border_radius=3)
+        corner = max(1, resolve_design_size(theme, 3))
+        pad = max(1, resolve_design_size(theme, 6))
+        pygame.draw.rect(surface, theme.medium, r, border_radius=corner)
+        pygame.draw.rect(surface, theme.text, r, 1, border_radius=corner)
 
         font_size = theme.fonts.scaled_size(self._FONT_SCALE)
         font = theme.fonts.font_instance(self._draw_font_role, size=font_size)
@@ -263,10 +276,10 @@ class DropdownControl(UiNode):
         label = opt.label if opt is not None else self._placeholder
         text_color = theme.text
         text_surf = font.render(label, True, text_color)
-        surface.blit(text_surf, (r.x + 6, r.y + (r.height - text_surf.get_height()) // 2))
+        surface.blit(text_surf, (r.x + pad, r.y + (r.height - text_surf.get_height()) // 2))
 
         arrow_surf = self._get_arrow_surface(font, font_size, text_color)
-        surface.blit(arrow_surf, (r.right - arrow_surf.get_width() - 6, r.y + (r.height - arrow_surf.get_height()) // 2))
+        surface.blit(arrow_surf, (r.right - arrow_surf.get_width() - pad, r.y + (r.height - arrow_surf.get_height()) // 2))
 
     def _get_arrow_surface(self, font, font_size: int, color) -> pygame.Surface:
         cache_key = (font_size, color)

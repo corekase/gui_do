@@ -33,31 +33,33 @@ ZOOMS = (1.0, 0.75, 0.5, 0.35)
 DEEP_ZOOMS = (0.25, 0.35)
 
 
+# ---------------------------------------------------------------------------
+# Theme / window
+# ---------------------------------------------------------------------------
+
 def ensure_display(width: int = 1920, height: int = 1080) -> None:
     """Make sure a pygame display exists.
 
     Chrome visuals and canvas controls rasterise onto real surfaces
-    (`Surface(...).smoothscale/convert()`), which raises "video system not
-    initialized" when another test module has quit the display earlier in the
-    suite run. Probes therefore re-arm it instead of assuming import order.
+    (``Surface(...).convert()``), which raises "video system not initialized" when
+    another test module has quit the display earlier in the suite run. Probes
+    therefore re-arm it instead of assuming import order.
     """
     if pygame.display.get_surface() is None:
         pygame.init()
         pygame.display.set_mode((int(width), int(height)))
 
 
-# ---------------------------------------------------------------------------
-# Theme / window
-# ---------------------------------------------------------------------------
-
 def theme() -> ColorTheme:
-    """A real theme with the font roles chrome and labels need.
+    """A real theme with the font roles chrome and controls need.
 
-    A bare ``ColorTheme`` raises ``unknown font role: 'title'`` while building
-    window chrome, which reads as a factory bug instead of a harness gap.
+    ``default`` is the fallback every unregistered role resolves to; without it a
+    control asking for its own role (spinner, dropdown, ...) raises
+    ``unknown font role``, which reads as a factory bug instead of a harness gap.
     """
     ensure_display()
     built = ColorTheme()
+    built.register_font_role("default", size=16)
     built.register_font_role("body", size=16)
     built.register_font_role("title", size=14)
     built.graphics_factory = BuiltInGraphicsFactory(built, scale=1.0)
@@ -79,11 +81,7 @@ def make_window(
 
 
 def windowed(control, zoom: float = 1.0, *, window_rect: Rect | None = None):
-    """Attach *control* to a window, draw once at *zoom*, and return the window.
-
-    The control keeps its authored (design) rect; the draw re-places and restores
-    the subtree exactly as the application does.
-    """
+    """Attach *control* to a window, draw once at *zoom*, and return the window."""
     if window_rect is None:
         authored = Rect(control.rect)
         window_rect = Rect(0, 0, max(authored.right + 40, 400), max(authored.bottom + 40, 300))
@@ -94,7 +92,7 @@ def windowed(control, zoom: float = 1.0, *, window_rect: Rect | None = None):
 
 
 # ---------------------------------------------------------------------------
-# Drawing
+# Drawing and assertions
 # ---------------------------------------------------------------------------
 
 def draw(window: WindowControl, theme_: ColorTheme) -> pygame.Surface:
@@ -150,9 +148,8 @@ def assert_draw_twice_identical(testcase, window, theme_: ColorTheme) -> None:
 
 def painted_pixels(surface: pygame.Surface, rect: Rect | None = None) -> int:
     """Count non-transparent pixels (optionally inside *rect*)."""
-    area = Rect(0, 0, surface.get_width(), surface.get_height()) if rect is None else Rect(rect).clip(
-        Rect(0, 0, surface.get_width(), surface.get_height())
-    )
+    bounds = Rect(0, 0, surface.get_width(), surface.get_height())
+    area = bounds if rect is None else Rect(rect).clip(bounds)
     count = 0
     for x in range(area.left, area.right):
         for y in range(area.top, area.bottom):
@@ -172,34 +169,48 @@ class StubPointerCapture:
         self.owner_id: str | None = None
         self.lock_rect: Rect | None = None
         self.use_relative_motion = False
-        self._screen_rect_for = None
+        self.screen_rect_for = None
 
     def is_owned_by(self, owner_id) -> bool:
         return self.owner_id is not None and str(owner_id) == self.owner_id
 
-    def begin(self, owner_id, rect, motion_threshold=None, hysteresis=0, *, block_pointer=None, **kwargs) -> None:
+    def begin(
+        self,
+        owner_id,
+        rect,
+        motion_threshold=None,
+        hysteresis=0,
+        *,
+        block_pointer=None,
+        use_relative_motion=False,
+        screen_rect_for=None,
+        **kwargs,
+    ) -> None:
         self.owner_id = str(owner_id)
-        self.rect_at_press = Rect(rect)
-        self._start = (int(rect.centerx), int(rect.centery)) if rect is not None else (0, 0)
-        self._ex = False
         self.lock_rect = Rect(rect) if rect is not None else None
+        self.use_relative_motion = bool(use_relative_motion)
+        self.screen_rect_for = screen_rect_for
 
     def end(self, owner_id=None) -> None:
         self.owner_id = None
         self.lock_rect = None
+        self.use_relative_motion = False
+        self.screen_rect_for = None
 
 
 class StubApp:
     """Minimal host for controls that drag: pointer capture, lock area, pointer."""
 
-    def __init__(self, logical_pointer_pos=(0, 0)) -> None:
+    def __init__(self) -> None:
         self.pointer_capture = StubPointerCapture()
         self.lock_area: Rect | None = None
-        self.logical_pointer_pos = tuple(logical_pointer_pos)
+        self.logical_pointer_pos = (0, 0)
         self.locking_object = None
         self.mouse_point_locked = False
         self.lock_point_pos = None
         self.pointer_positions: list[tuple[int, int]] = []
+        self.synced_positions: list[tuple[int, int]] = []
+        self.theme = theme()
 
     # pointer services the controls call
     def set_logical_pointer_position(self, pos, *, apply_constraints: bool = True) -> None:
@@ -213,7 +224,25 @@ class StubApp:
 
     def sync_pointer_to_logical_position(self, pos) -> None:
         self.logical_pointer_pos = (int(pos[0]), int(pos[1]))
+        self.synced_positions.append(self.logical_pointer_pos)
 
+    def screen_rect_for_control(self, control, rect):
+        """Owner-space rect -> screen space, exactly as the application does it."""
+        from gui_do.app.view_transform import transform_for
+
+        if rect is None:
+            return None
+        if isinstance(rect, pygame.Rect):
+            source = pygame.Rect(rect)
+        else:
+            source = pygame.Rect(int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]))
+        mapped = transform_for(control).window_to_screen_rect(source)
+        return (mapped.left, mapped.top, mapped.width, mapped.height)
+
+
+# ---------------------------------------------------------------------------
+# Space conversion (screen <-> window)
+# ---------------------------------------------------------------------------
 
 def screen_point_for(window: WindowControl, drawn_rect: Rect, zoom: float) -> tuple[int, int]:
     """Where a rect that was drawn in canvas space actually appears on screen."""
@@ -229,8 +258,28 @@ def window_point_for(window: WindowControl, screen_point: tuple[int, int], zoom:
     return transform.screen_to_window_point((int(screen_point[0]), int(screen_point[1])))
 
 
-def event(kind: EventType, pos, *, button: int = 1, rel=None, wheel_y: float = 0.0) -> GuiEvent:
-    """A pointer event at *pos* (window space) with no window stamp."""
+def screen_from_window_point(window: WindowControl, point: tuple[int, int], zoom: float) -> tuple[int, int]:
+    """Inverse of :func:`window_point_for`: a control-space point as screen space."""
+    transform = ViewTransform(zoom=float(zoom), origin=(window.rect.x, window.rect.y))
+    return transform.window_to_screen_point((int(point[0]), int(point[1])))
+
+
+def event(
+    kind: EventType,
+    pos,
+    *,
+    button: int = 1,
+    rel=None,
+    wheel_y: float = 0.0,
+    view_zoom: float = 1.0,
+    view_origin=(0, 0),
+) -> GuiEvent:
+    """A pointer event at *pos* (window space).
+
+    ``view_zoom``/``view_origin`` mirror the window's stamp: a render-zoomed window
+    stamps every event it dispatches, and drag controls snapshot that transform at
+    press to convert the captured pointer back into their own space.
+    """
     return GuiEvent(
         kind=kind,
         type=0,
@@ -239,8 +288,45 @@ def event(kind: EventType, pos, *, button: int = 1, rel=None, wheel_y: float = 0
         raw_rel=(int(rel[0]), int(rel[1])) if rel is not None else None,
         button=button,
         wheel_y=wheel_y,
+        view_zoom=float(view_zoom),
+        view_origin=(int(view_origin[0]), int(view_origin[1])),
     )
 
 
+def presses(control, window_point, app=None, theme_=None) -> bool:
+    """Deliver a press to *control* (window space)."""
+    return bool(control.handle_event(event(EventType.MOUSE_BUTTON_DOWN, window_point), app, theme_))
+
+
+def releases(control, window_point, app=None, theme_=None) -> bool:
+    """Deliver a release to *control* (window space)."""
+    return bool(control.handle_event(event(EventType.MOUSE_BUTTON_UP, window_point), app, theme_))
+
+
 def click(control, window_point, theme_=None, app_=None) -> bool:
-    return bool(control.handle_event(event(EventType.MOUSE_BUTTON_DOWN, window_point), app_, theme_))
+    """Press *control* at *window_point*."""
+    return presses(control, window_point, app_, theme_)
+
+
+__all__ = [
+    "DEEP_ZOOMS",
+    "ZOOMS",
+    "StubApp",
+    "StubPointerCapture",
+    "assert_draw_twice_identical",
+    "assert_rects_restored",
+    "assert_zoomed",
+    "click",
+    "draw",
+    "ensure_display",
+    "event",
+    "make_window",
+    "painted_pixels",
+    "presses",
+    "releases",
+    "screen_from_window_point",
+    "screen_point_for",
+    "snapshot_rects",
+    "theme",
+    "window_point_for",
+]

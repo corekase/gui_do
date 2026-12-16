@@ -54,6 +54,113 @@ For each control:
 | Text inputs capture keyboard focus and steal the demo's shortcuts | tab-index the page controls explicitly; assert F5/F1 still work with the page focused |
 | A control's fixed pixel sizing fights the page grid | sizes come from the page layout in design space; the control only reads `rect` |
 
-## Stage log
+## Stage log (closed)
 
-_(filled when the stage closes)_
+### What landed
+
+| Area | Result |
+| --- | --- |
+| page base | `ControlsDemoPage` moved to `controls_demo_page_base.py` (a filled page needs the base, the registry needs both — one module meant a cycle). New `layout(rect)`/`_layout(rect)` hook pair reported in the code as `_layout_rects`. |
+| page | `controls_demo_pages.py` rewritten as the tab registry; tab list read from specs. |
+| input page | `controls_demo_input_page.py` with all 17 input-tier controls wired live into a status label; 13 probe tests. |
+| root exports | `ImageButtonControl`, `WindowToggleButtonControl`, `UiNode` added to the root API (demo may import root only). |
+| thumb press | slider + scrollbar press against the *drawn* thumb (BC-12). |
+
+### Gate output
+
+```
+python -m unittest tests.test_control_scaling_input            Ran 13 tests ... OK
+python -m unittest discover -s tests                            Ran 4944 tests ... OK   (stage 2: 4931)
+python docs/intent/audit.py                                     ALL CHECKS PASSED
+ruff: new modules clean; slider 3->3, scrollbar 4->4, __init__ 1 (pre-existing RUF022)
+```
+
+Real app, headless, zoom 0.3587, 18 controls on the page (2230 painted samples): toggle
+press reached the control (`Input status: toggle on`); a painted-button press reached it
+(`pressed=True`).
+
+### Open finding (PD-12), not scaling-related
+
+Through `app.process_event` a **mouse-up never reaches a window-hosted control**: the press
+arrives (button `pressed=True`), the release does not, so press/release buttons never
+complete a click. Reproduced at zoom **1.0** and with real pygame events, so it is an
+application-level routing gap rather than a render-zoom defect. Toggle (down-based), drags
+and typing are unaffected, and the same control fires when dispatched through its own entry
+point (what the probes do). Recorded in the inventory as PD-12 for a dedicated pass.
+
+## Post-close fixes (reported from the running demo)
+
+**Range slider: the cursor drew lower than the handle while dragging.** The control passed
+its *design* rect to `pointer_capture.begin`, with no `screen_rect_for` mapper. The capture
+clamps the screen pointer, so inside a zoomed window the cage was larger than the painted
+band and extended below it — the virtual cursor was clamped there. Fixed by handing the
+capture an owner-space cage plus a mapper (`app.screen_rect_for_control`, which turned out
+to be **missing** from `GuiApplication` while `screen_rect_for_id` already called it; it is
+implemented now). Real app at zoom 0.3587: drag target 70 px below the band → logical
+pointer `(835, 182)` inside band `(725, 174, 269, 9)`.
+
+**Dropdown: the list opened far below the button, and only its top pixels responded.**
+`_show_overlay` anchored the scene-level overlay to the *design* rect and used unscaled row
+heights, so at zoom 0.36 the panel opened hundreds of pixels lower and covered the button,
+swallowing later presses. Now it anchors to `display_rect(self)` with `display_scale`-scaled
+row height and width (same fix applied to the split-button menu). Real app: clicks at 15 %,
+50 % and 90 % of the painted button all open it, popup gap below the button = 0.
+
+Both are pinned by `tests/test_control_scaling_input.py::TestPopupAnchoringAtZoom` and
+`TestRangeSliderCaptureCage`.
+
+### Graphics follow-up (reported from the running demo)
+
+Both controls worked; their *elements* were still drawn at design size:
+
+- **Range slider** — handle radius (8), track height (4) and corner radius were raw design
+  constants, so at zoom 0.36 the handles stayed full size on a shrunken bar. Resolved per
+  draw now. A second, independent slip: `_value_to_x` took the track span from the resolved
+  radius but offset the centre by the design radius, shifting every handle right — the right
+  handle ran past the control and a strip of bar stayed visible at the left end. One radius
+  now drives both span and inset; the handles sit flush with both edges at 1.0 / 0.5 / 0.35.
+- **Dropdown** — text/arrow inset (6 px) and corner radius (3) resolved. Its popup is
+  scaled like the window it belongs to: `OverlayManager.show(..., theme=...)` hands the
+  overlay the window's scaled theme, and row height / panel width follow `display_scale`.
+  Real app: popup 269×30 under a 269×11 button at zoom 0.3587 (previously full size).
+- **Split button** — same popup treatment, plus its 14 px arrow-column floor resolved.
+
+Pinned by `TestPopupAnchoringAtZoom` (anchor + design-sized popup) and the range-slider
+draw/containment probes.
+
+### Range-slider drag follow-up
+
+- **The release is deferred by the panel, not lost.** `PanelControl` holds a control's
+  release for the double-click interval and re-dispatches it via
+  `window.dispatch_content_mouse_event`. That is correct for a click (a button fires a few
+  frames later, confirmed in the app) and wrong for a drag: the control kept dragging with
+  the cursor cage-clamped for the whole interval, then released with the physical pointer
+  elsewhere — the reported jump. Presses that start a pointer capture now skip the
+  deferral (`BC-18`).
+- **Cage follows the axis.** The capture cage was the whole control rect, so the pointer
+  could slide to the control's edge after the handle had stopped. It is now the handle
+  travel: inset by the handle radius, one pixel tall on the cross axis (`BC-19`).
+- **No jump on release.** The widget warps the hardware pointer to the drawn position when
+  the drag ends, exactly as the slider and scrollbar do.
+
+Real app at zoom 0.3587: press captures → pointer pinned inside the band on every move →
+release ends capture immediately (`dragging 0`) with the logical pointer unchanged at the
+track end.
+
+**Overshoot debt.** Two rounds were needed. Clamping the *absolute* position removed the
+value-side drift but not the perceived debt: the drawn cursor is clamped too, so the hand
+still had to travel the overshoot back. The range slider now captures **relative** motion
+like the slider and scrollbar — the capture keeps a virtual cursor advanced by the hand's
+deltas, and the value follows it — which makes overshoot cost nothing. The cage spans one
+extra pixel so a drag reaches exactly 100 / 0.
+
+Real app at zoom 0.3587 — right end: `+120 → 100`, `+200 → 100`, `+300 → 100`, `-20 → 92`,
+`-20 → 84`. Left end: `-100 → 0`, `-250 → 0`, `+20 → 7`, `+20 → 15`. Release ends the
+capture immediately in both cases.
+
+**Harness note.** `tests/scaling_probe.py` was clobbered by an editing slip during this
+pass (it is untracked, so git could not restore it) and has been rewritten with the same
+surface plus the additions this stage needed: the window's `view_zoom`/`view_origin` stamp
+in `probe.event`, `screen_from_window_point`, `presses`/`releases`, and a pointer-capture
+stub that records `use_relative_motion`/`screen_rect_for`. It is worth committing soon so
+the next slip is recoverable.

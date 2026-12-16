@@ -16,6 +16,8 @@ layout is still the one on screen.
 
 from __future__ import annotations
 
+from pygame import Rect
+
 from ...app.view_transform import transform_for
 
 
@@ -48,4 +50,21 @@ def to_drawn_space(control: object, pos: tuple, drawn_zoom: float) -> tuple[int,
     return (screen_x - transform.origin[0], screen_y - transform.origin[1])
 
 
-__all__ = ["draw_ratio", "to_drawn_space"]
+def display_scale(control) -> float:
+    """Render zoom of the window containing *control* (1.0 outside a zoomed window)."""
+    return float(transform_for(control).zoom)
+
+
+def display_rect(control, rect=None) -> Rect:
+    """The on-screen rect for *control*'s geometry (or for *rect* in its space).
+
+    A scene-level popup, a pointer-capture cage and an overlay all live in screen
+    space; feeding them a design-space rect anchors them where the control is
+    *not* drawn once its window is render-zoomed.
+    """
+    source = Rect(control.rect) if rect is None else Rect(rect)
+    mapped = transform_for(control).window_to_screen_rect(source)
+    return Rect(mapped.left, mapped.top, mapped.width, mapped.height)
+
+
+__all__ = ["display_rect", "display_scale", "draw_ratio", "to_drawn_space"]

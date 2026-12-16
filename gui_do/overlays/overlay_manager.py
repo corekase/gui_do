@@ -26,6 +26,9 @@ class OverlayRecord:
     focus_owner_id: str | None = None
     consume_unhandled_keys: bool = False
     on_dismiss: Callable[[], None] | None = None
+    #: Theme to draw this overlay with (e.g. a scaled view when the control that
+    #: opened it lives inside a render-zoomed window). ``None`` = the scene theme.
+    theme: object | None = None
 
 
 @dataclass
@@ -60,6 +63,7 @@ class OverlayManager:
         focus_owner_id: str | None = None,
         consume_unhandled_keys: bool = False,
         on_dismiss: Callable[[], None] | None = None,
+        theme: object | None = None,
     ) -> OverlayHandle:
         """Register and show an overlay. Replaces any existing overlay with the same id."""
         self.hide(owner_id)
@@ -72,6 +76,7 @@ class OverlayManager:
             focus_owner_id=focus_owner_id,
             consume_unhandled_keys=consume_unhandled_keys,
             on_dismiss=on_dismiss,
+            theme=theme,
         )
         self._records.append(record)
         self._record_by_owner[owner_id] = record
@@ -213,10 +218,14 @@ class OverlayManager:
         return False
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
-        """Draw all overlay controls in registration order (bottom to top)."""
+        """Draw all overlay controls in registration order (bottom to top).
+
+        An overlay opened from inside a render-zoomed window carries that window's
+        scaled theme, so its content scales with the window it belongs to.
+        """
         for rec in self._records:
             if rec.control.visible:
-                rec.control.draw(surface, theme)
+                rec.control.draw(surface, rec.theme or theme)
 
     @staticmethod
     def anchor_position(

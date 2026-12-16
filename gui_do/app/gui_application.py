@@ -1030,6 +1030,25 @@ class GuiApplication:
             stack.extend(getattr(node, "children", ()))
         return None
 
+    def screen_rect_for_control(self, control, rect):
+        """Map an owner-space rect into screen space for *control*'s window.
+
+        The one conversion used by pointer-capture cages and by controls that
+        place a scene-level popup: both need the geometry's on-screen position,
+        and both were previously fed design-space rects (which put the capture
+        cage and the popup where the control is *not* drawn once the window is
+        render-zoomed).
+        """
+        if control is None or rect is None:
+            return rect
+        transform = view_transform.transform_for(control)
+        if isinstance(rect, pygame.Rect):
+            source = pygame.Rect(rect)
+        else:
+            source = pygame.Rect(int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]))
+        mapped = transform.window_to_screen_rect(source)
+        return (mapped.left, mapped.top, mapped.width, mapped.height)
+
     def screen_rect_for_id(self, control_id, rect):
         control = self.control_by_id(control_id)
         if control is None or rect is None:

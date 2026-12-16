@@ -364,6 +364,7 @@ from .persistence.scene_snapshot import SceneSnapshot, NodeSnapshot
 from .controls.composite.panel_control import PanelControl
 from .controls.display.label_control import LabelControl
 from .controls.input.button_control import ButtonControl
+from .controls.base.ui_node import UiNode
 from .controls.input.toggle_control import ToggleControl
 from .controls.input.slider_control import SliderControl
 from .controls.input.scrollbar_control import ScrollbarControl
@@ -416,6 +417,8 @@ from .controls.input.date_picker_control import DatePickerControl
 from .controls.input.time_picker_control import TimePickerControl
 from .controls.display.breadcrumb_control import BreadcrumbControl, BreadcrumbItem
 from .controls.input.split_button_control import SplitButtonControl, SplitButtonOption
+from .controls.input.image_button_control import ImageButtonControl
+from .controls.input.window_toggle_button_control import WindowToggleButtonControl
 from .controls.input.chip_input_control import ChipInputControl
 
 # ============================================================================
@@ -1056,6 +1059,7 @@ __all__ = [
     "LabelControl",
     "ButtonControl",
     "ToggleControl",
+    "UiNode",
     "SliderControl",
     "ScrollbarControl",
     "CanvasControl",
@@ -1109,6 +1113,8 @@ __all__ = [
     "BreadcrumbControl",
     "BreadcrumbItem",
     "SplitButtonControl",
+    "ImageButtonControl",
+    "WindowToggleButtonControl",
     "SplitButtonOption",
     "ChipInputControl",
     # Tier 14: TEXT
