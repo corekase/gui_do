@@ -178,10 +178,11 @@ class PanelControl(UiNode):
         is the signal: if the drag wanted to move down/right and the clamp refused, the user is
         pushing the window against that edge. The tiler reads this on release.
         """
-        blocked = getattr(window, "_drag_blocked_edges", None)
-        if not isinstance(blocked, set):
-            blocked = set()
-            window._drag_blocked_edges = blocked
+        # Replace, never accumulate: the record describes *this* motion. Accumulating made a drag
+        # that touched both ends report {'top', 'bottom'} for the rest of the gesture, which pinned
+        # the preview to an edge row and stopped it following the pointer (see the drag trace).
+        blocked: set[str] = set()
+        window._drag_blocked_edges = blocked
         if attempted_dy > 0 and applied_dy < attempted_dy:
             blocked.add("bottom")
         elif attempted_dy < 0 and applied_dy > attempted_dy:
