@@ -41,6 +41,8 @@ close re-solves use the shorter visibility duration.
 
 from __future__ import annotations
 
+import os
+
 import contextlib
 from collections import deque
 from collections.abc import Iterable
@@ -1129,7 +1131,16 @@ class WindowLayoutHandler:
         #      right/bottom signal, because the clamp keeps the pointer and window inside the
         #      bounds together so the pointer never reaches those edges;
         #   3. the aim sitting in the edge strip (short windows can push the pointer there).
-        blocked_edges = getattr(window, "_drag_blocked_edges", None) or set()
+        blocked_edges = {
+            edge
+            for edge in (getattr(window, "_drag_blocked_edges", None) or set())
+            # A blocked direction only means "the window is against that edge" if the clamp
+            # actually left it flush there; a stale or unrelated flag must not open a row.
+            if (edge == "top" and int(live.top) <= int(work.top) + band)
+            or (edge == "bottom" and int(live.bottom) >= int(work.bottom) - band)
+            or (edge == "left" and int(live.left) <= int(work.left) + band)
+            or (edge == "right" and int(live.right) >= int(work.right) - band)
+        }
         at_top = new_row == "top" or "top" in blocked_edges or (
             new_row is None and int(aim[1]) <= int(work.top) + band
         )
@@ -1179,6 +1190,9 @@ class WindowLayoutHandler:
                 )
                 if commit:
                     self._row_rows = surviving
+                    # Consumed here too: this early return used to leave the gesture's blocked
+                    # edges on the window, so the next drop inherited them and force-opened rows.
+                    window._drag_blocked_edges = set()
                 return rects, zooms, evicted, work
             # Not aimed at a row: measure the surviving rows *after* removing the dragged window,
             # so band indices and row indices line up. Then classify the aim:
@@ -1346,6 +1360,19 @@ class WindowLayoutHandler:
             return
         self._ensure_drag_session(windows)
         plan = self.row_plan(window, pointer_point, commit=False)
+        if os.environ.get("GUI_DO_DRAG_TRACE"):
+            # Opt-in trace: aim, the clamp-blocked edges, and the rows the preview resolved to.
+            # Enough to see *why* a preview stopped following the pointer in a real session.
+            print(
+                "[drag]",
+                "aim=", tuple(int(v) for v in pointer_point),
+                "blocked=", sorted(getattr(window, "_drag_blocked_edges", None) or ()),
+                "rows=", [[getattr(m, "control_id", "") for m in row] for row in (self._row_rows or [])],
+                "plan=", None if plan is None else {
+                    getattr(m, "control_id", ""): (tuple(r)[:2], round(float(plan[1].get(m, 1.0)), 3))
+                    for m, r in plan[0].items()
+                },
+            )
         if plan is None:
             return
         rects, zooms, _evicted, _work = plan

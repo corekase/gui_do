@@ -109,6 +109,12 @@ class PanelControl(UiNode):
             dragged_window._drag_grab_pointer = None
         self._drag_last_pos = None
         self._drag_offset = None
+        tiling = getattr(app, "window_tiling", None) if app is not None else None
+        reset_preview = getattr(tiling, "reset_drag_preview", None)
+        if callable(reset_preview):
+            # Nothing about a drag may outlive it: a stale session or latched preview is exactly
+            # the state that makes the next drag stop following the pointer.
+            reset_preview()
         self._drag_pointer_sync_pending = False
         self._drag_blocked_last = False
         self._drag_moved = None
