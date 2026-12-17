@@ -234,14 +234,13 @@ class ListDoubleClickInAScaledWindow(unittest.TestCase):
             app.update(1 / 60)
             app.draw()
 
-class WindowClosePreservesTopSnap(unittest.TestCase):
-    """Closing a peer keeps the user's main window in the top row at full size."""
+class WindowCloseKeepsTheRows(unittest.TestCase):
+    """Closing a window removes it from its row; the survivors keep their rows."""
 
     @classmethod
     def setUpClass(cls) -> None:
         pygame.init()
         cls.app, cls.demo = _boot()
-        cls.app.window_tiling.row_engine = True  # row engine opt-in
 
     @staticmethod
     def _settle(app, frames: int = 180) -> None:
@@ -249,111 +248,32 @@ class WindowClosePreservesTopSnap(unittest.TestCase):
             app.update(1 / 60)
             app.draw()
 
-    def _open(self, keys) -> dict:
+    def test_closing_a_window_removes_it_from_its_row(self) -> None:
         presentation = PROBE_HOST.window_presentation
-        windows = {key: presentation.get_window(key) for key in keys}
+        keys = [binding.key for binding in presentation.bindings()][:3]
+        self.assertGreaterEqual(len(keys), 3, "the demo must expose three task-bar windows")
         for key in keys:
             presentation.set_visible(key, True, from_toggle=True)
         self._settle(self.app)
-        return windows
+        windows = {key: presentation.get_window(key) for key in keys}
+        closing = windows[keys[1]]
 
-    def test_closing_a_peer_keeps_the_main_window_pinned(self) -> None:
-        presentation = PROBE_HOST.window_presentation
-        keys = [
-            binding.key
-            for binding in presentation.bindings()
-            if binding.key != "controls_demo"
-        ][:3]
-        self.assertGreaterEqual(len(keys), 3, "the demo must expose three task-bar windows")
-        windows = self._open(keys)
-        main = windows[keys[0]]
-        peer = windows[keys[1]]
-        other = windows[keys[2]]
-
-        self.assertTrue(self.app.snap_window_to_top_center(main), "the main window was not snapped")
-        self._settle(self.app)
-        # The row model's promise: the snapped window owns row 0. Its scale is that row's scale,
-        # which grows as rows are removed — never a hard-coded 100%.
-        rows = self.app.window_tiling._row_rows or []
-        self.assertEqual([main], list(rows[0]), "the snapped window owns the first row")
-        zoom_before = float(main.zoom)
-        self.assertIs(self.app.top_snap_window(), main, "the main window was not remembered")
-
-        presentation.set_visible(keys[2], False, from_toggle=True)
+        presentation.set_visible(keys[1], False, from_toggle=True)
         self._settle(self.app)
 
-        self.assertFalse(other.visible)
-        self.assertTrue(main.visible)
-        self.assertTrue(peer.visible)
-        rows = self.app.window_tiling._row_rows or []
-        self.assertEqual([main], list(rows[0]), "closing a peer moved the main window off row 0")
-        self.assertGreaterEqual(
-            float(main.zoom), zoom_before, "removing a row must not shrink the survivors"
-        )
-        self.assertLessEqual(
-            main.rect.top,
-            peer.rect.top,
-            "the main window must stay above the remaining windows",
-        )
-        self.assertIs(self.app.top_snap_window(), main)
-
-    def test_closing_a_peer_does_not_push_the_main_window_down(self) -> None:
-        """The reported sequence: three windows, main on top, close a peer below it.
-
-        A larger window in the lower row used to take the top row on the next solve,
-        because an ordinary re-tile prefers the canonical packing.
-        """
-        presentation = PROBE_HOST.window_presentation
-        keys = [binding.key for binding in presentation.bindings()]
-        big = "controls_demo" if "controls_demo" in keys else keys[0]
-        rest = [key for key in keys if key != big][:2]
-        self.assertEqual(len(rest), 2, "the demo must expose two more task-bar windows")
-        windows = self._open([big] + rest)
-        main = windows[rest[1]]
-        peer_to_close = windows[rest[0]]
-
-        self.assertTrue(self.app.snap_window_to_top_center(main), "the main window was not snapped")
-        self._settle(self.app)
-        rows = self.app.window_tiling._row_rows or []
-        self.assertEqual([main], list(rows[0]), "the snapped window owns the first row")
-        zoom_before = float(main.zoom)
-        for other in (windows[big], peer_to_close):
-            self.assertGreater(
-                other.display_rect.top,
-                main.display_rect.top,
-                "a peer sits below the main window's row",
-            )
-
-        presentation.set_visible(rest[0], False, from_toggle=True)
-        self._settle(self.app)
-
-        self.assertFalse(peer_to_close.visible)
-        rows = self.app.window_tiling._row_rows or []
-        self.assertEqual(
-            [main], list(rows[0]), "closing a lower-row peer pushed the main window off row 0"
-        )
-        self.assertGreaterEqual(float(main.zoom), zoom_before)
-        self.assertGreater(
-            windows[big].display_rect.top,
-            main.display_rect.top,
-            "the surviving large window took the top row from the main window",
-        )
-
-    def test_closing_the_main_window_leaves_the_peers_arranged(self) -> None:
-        presentation = PROBE_HOST.window_presentation
-        keys = [binding.key for binding in presentation.bindings() if binding.key != "controls_demo"][:2]
-        windows = self._open(keys)
-        main = windows[keys[0]]
-        peer = windows[keys[1]]
-        self.app.snap_window_to_top_center(main)
-        self._settle(self.app)
-
-        presentation.set_visible(keys[0], False, from_toggle=True)
-        self._settle(self.app)
-
-        self.assertFalse(main.visible)
-        self.assertTrue(peer.visible, "closing the main window must not hide its peers")
-        self.assertIsNot(self.app.top_snap_window(), main, "a closed window cannot stay the main one")
+        self.assertFalse(closing.visible)
+        placed = [member for row in (self.app.window_tiling._row_rows or []) for member in row]
+        self.assertNotIn(closing, placed, "a closed window must leave the row structure")
+        survivors = [windows[key] for key in (keys[0], keys[2]) if windows[key].visible]
+        self.assertTrue(survivors, "the other windows must still be placed")
+        for survivor in survivors:
+            self.assertIn(survivor, placed, "a surviving window stays in a row")
+        for index, first in enumerate(survivors):
+            for second in survivors[index + 1:]:
+                self.assertFalse(
+                    first.display_rect.colliderect(second.display_rect),
+                    "survivors must not overlap after a close",
+                )
 
 
 class WindowOpenAppliesTopSnap(unittest.TestCase):
@@ -363,7 +283,6 @@ class WindowOpenAppliesTopSnap(unittest.TestCase):
     def setUpClass(cls) -> None:
         pygame.init()
         cls.app, cls.demo = _boot()
-        cls.app.window_tiling.row_engine = True  # row engine opt-in
 
     @staticmethod
     def _settle(app, frames: int = 150) -> None:
@@ -377,85 +296,28 @@ class WindowOpenAppliesTopSnap(unittest.TestCase):
         key = "life" if "life" in keys else keys[0]
         return presentation, key, presentation.get_window(key)
 
-    def test_task_bar_menu_and_palette_opens_snap(self) -> None:
-        presentation, key, window = self._window_and_key()
-        self.assertIsNotNone(window, "the probe window is not registered")
-
-        snaps: list[str] = []
-        original = self.app.snap_window_to_top_center
-
-        def counting(target):
-            snaps.append(getattr(target, "control_id", ""))
-            return original(target)
-
-        self.app.snap_window_to_top_center = counting
-        try:
-            presentation.set_visible(key, False, from_toggle=True)
-            self._settle(self.app)
-            snaps.clear()
-            presentation.set_visible(key, True, from_toggle=True)
-            self._settle(self.app)
-            # One pin before the transition (born there) and one re-pin after its
-            # post-solve tile; either way the open must have applied the action.
-            self.assertGreaterEqual(len(snaps), 1, "task bar open did not apply the top snap")
-
-            presentation.set_visible(key, False, from_toggle=True)
-            self._settle(self.app)
-            snaps.clear()
-            presentation.toggle_window(window)
-            self._settle(self.app)
-            self.assertGreaterEqual(len(snaps), 1, "menu/palette open did not apply the top snap")
-        finally:
-            self.app.snap_window_to_top_center = original
-
-    def test_startup_sync_leaves_the_layout_alone(self) -> None:
+    def test_startup_sync_places_every_visible_window_cleanly(self) -> None:
+        """Startup sync is a placement pass: rows, inside the work area, no overlaps."""
         presentation, _key, _window = self._window_and_key()
-        snaps: list[str] = []
-        original = self.app.snap_window_to_top_center
+        presentation.sync_initial_visibility(visible=True)
+        self._settle(self.app)
+        tiling = self.app.window_tiling
+        placed = [member for row in (tiling._row_rows or []) for member in row]
+        work = tiling._work_area_rect(tiling._scene_layout_snapshot())
+        visible = [member for member in placed if getattr(member, "visible", False)]
+        self.assertTrue(visible, "startup sync must place the visible windows")
+        for member in visible:
+            self.assertTrue(
+                work.contains(member.display_rect),
+                f"{member.control_id} left the work area after startup sync",
+            )
+        for index, first in enumerate(visible):
+            for second in visible[index + 1:]:
+                self.assertFalse(
+                    first.display_rect.colliderect(second.display_rect),
+                    f"{first.control_id} overlaps {second.control_id} after startup sync",
+                )
 
-        def counting(target):
-            snaps.append(getattr(target, "control_id", ""))
-            return original(target)
-
-        self.app.snap_window_to_top_center = counting
-        try:
-            presentation.sync_initial_visibility(visible=True)
-            self._settle(self.app)
-            self.assertEqual(snaps, [], "startup sync must not apply the top snap")
-        finally:
-            self.app.snap_window_to_top_center = original
-
-    def test_window_grows_in_place_at_the_snapped_position(self) -> None:
-        presentation, key, window = self._window_and_key()
-
-        # Start from a settled closed state so the measurement is self-contained.
-        presentation.set_visible(key, False, from_toggle=True)
-        self._settle(self.app, 160)
-        presentation.set_visible(key, True, from_toggle=True)
-
-        centres: list[int] = []
-        for _ in range(160):
-            self.app.update(1 / 60)
-            self.app.draw()
-            controller = window.visibility_transition_controller
-            if controller is not None and getattr(controller, "is_active", False):
-                centres.append(window.painted_rect.center[1])
-
-        self.assertGreater(len(centres), 5, "the probe never observed the open animation")
-        drift = max(centres) - min(centres)
-        # The row model owns the position: as rows are added the stack re-scales, so the window can
-        # settle at a different place than it was born. What must hold is that it ends owning row 0.
-        rows = self.app.window_tiling._row_rows or []
-        self.assertEqual([window], list(rows[0]), "the opened window must own the first row")
-        self.assertLessEqual(drift, 140, f"the window drifted {drift}px during open")
-        settled = Rect(window.rect)
-        # The open animation is born at the snap point and the row re-layout can move it afterwards
-        # (peer rows change the stack's scale), so the birth point is only approximate now.
-        self.assertLessEqual(
-            abs(centres[0] - settled.centery),
-            140,
-            "the open animation must begin near where it settles",
-        )
 
 class HiddenWindowsDoNotSwallowClicks(unittest.TestCase):
     """A hidden window's widgets must not consume clicks aimed at a visible window.

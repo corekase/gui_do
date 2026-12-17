@@ -1372,93 +1372,6 @@ class GuiApplication:
             relayout=relayout,
         )
 
-    def snap_window_to_top_center(self, window) -> bool:
-        """Snap one window to the top-centre row as if dragged there and released."""
-        tiling = getattr(self, "window_tiling", None)
-        if tiling is None or not bool(getattr(tiling, "enabled", False)):
-            return False
-        if window is None or not bool(getattr(window, "visible", True)) or not bool(
-            getattr(window, "enabled", True)
-        ):
-            return False
-        work = tiling._work_area_rect(tiling._scene_layout_snapshot())
-        if work.width <= 0 or work.height <= 0:
-            return False
-        point = (int(work.centerx), int(work.top) + 1)
-        # A top snap computes the same layout as a drag, but the window is not being
-        # dragged: it must not adopt the fit's preview scale.
-        tiling.arrange_windows_during_drag(window, point, show_scale=False)
-        if bool(getattr(tiling, "row_engine", False)):
-            # An explicit action means "a new row at the top", not "join whatever row is there".
-            tiling.row_drop(window, point, immediate=False, new_row="top")
-            tiling._set_window_zoom(window, 1.0)
-        else:
-            tiling.arrange_windows_for_drop(
-                window,
-                point,
-                promoted_windows=(window,),
-                pin_first_row=True,
-            )
-        # A snap means "this window is the main window": it belongs in the top row at full size.
-        # A small floating neighbour can otherwise squeeze it to a sliver through the fit (a lone
-        # window opened at 10-15% of its size), so the snap restores full size explicitly.
-        pending_zoom = getattr(window, "_window_zoom_animation_target", None)
-        effective_zoom = (
-            float(pending_zoom)
-            if isinstance(pending_zoom, (int, float))
-            else float(getattr(window, "zoom", 1.0) or 1.0)
-        )
-        if effective_zoom < float(tiling.min_zoom) - 1e-6:
-            # The drop started a scale tween toward the squeezed size; it would keep overwriting
-            # the zoom frame by frame, so stop it before restoring the main-window size.
-            cancel_motion = getattr(tiling, "_cancel_window_motion", None)
-            if callable(cancel_motion):
-                cancel_motion(window)
-            # Size belongs to the window, not to the snap: only the scale is restored here.
-            tiling._set_window_zoom(window, 1.0)
-        # Remember the main window explicitly: closing a peer must keep this one in the
-        # top row at full size, and remembering the intent beats guessing from geometry.
-        self._top_snap_window_id = str(getattr(window, "control_id", ""))
-        return True
-
-    def top_snap_window(self):
-        """The window holding the top row (the user's main window), if any.
-
-        Prefers the window the top-snap action last placed; falls back to a geometric
-        read so a window that reached the top row by another path is preserved too.
-        """
-        window_id = getattr(self, "_top_snap_window_id", "")
-        if window_id:
-            remembered = self.control_by_id(window_id)
-            if (
-                remembered is not None
-                and bool(getattr(remembered, "visible", False))
-                and bool(getattr(remembered, "enabled", True))
-            ):
-                return remembered
-        tiling = getattr(self, "window_tiling", None)
-        snapshot = getattr(tiling, "visible_windows_snapshot", None)
-        if not callable(snapshot):
-            return None
-        windows = [window for window in snapshot() if bool(getattr(window, "visible", False))]
-        if len(windows) < 2:
-            return None
-        full_scale = [
-            window
-            for window in windows
-            if abs(float(getattr(window, "zoom", 1.0) or 1.0) - 1.0) <= 1e-6
-        ]
-        if not full_scale:
-            return None
-        full_scale.sort(key=lambda w: (int(w.rect.top), -int(w.rect.width)))
-        candidate = full_scale[0]
-        top = int(candidate.rect.top)
-        if any(other is not candidate and abs(int(other.rect.top) - top) <= 2 for other in full_scale):
-            return None
-        if any(int(window.rect.top) <= top for window in windows if window is not candidate):
-            return None
-        return candidate
-
     def _mutate_window_z_order(self, window, *, to_front: bool, scene_name: str | None = None) -> tuple[object, bool]:
         parent = getattr(window, "parent", None)
         method_name = "_raise_window"
@@ -1539,21 +1452,8 @@ class GuiApplication:
                 return True
         return bool(reordered)
 
-    def workspace_count(self, scene_name: str | None = None) -> int:
-        """Number of workspaces the current window set is split into."""
-        tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
-        return int(getattr(tiling, "last_workspace_count", 1))
-
     def current_workspace(self, scene_name: str | None = None) -> int:
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
-        return int(getattr(tiling, "current_workspace", 0))
-
-    def set_workspace(self, index: int, *, immediate: bool = False, scene_name: str | None = None) -> int:
-        """Select a workspace (clamped) and re-lay it out."""
-        tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
-        setter = getattr(tiling, "set_workspace", None)
-        if callable(setter):
-            setter(int(index), immediate=immediate)
         return int(getattr(tiling, "current_workspace", 0))
 
     def switch_workspace(self, delta: int = 1, *, immediate: bool = False, scene_name: str | None = None) -> int:

@@ -121,14 +121,12 @@ class TestBorderPaddingDrop(unittest.TestCase):
                 self.assertFalse(WORK.collidepoint(pointer), f"{name}: pointer not in padding")
                 self.assertTrue(Rect(SCREEN).collidepoint(pointer), f"{name}: pointer off-screen")
                 handler, window = build(e_rect)
-                handler.row_engine = True
                 body = (int(window.rect.centerx), int(window.rect.centery))
                 handler.arrange_windows_for_drop(
                     window, pointer, immediate=True, promoted_windows=(window,)
                 )
                 padding_result = tuple(window.rect)
                 ref_handler, ref_window = build(e_rect)
-                ref_handler.row_engine = True
                 ref_handler.arrange_windows_for_drop(
                     ref_window, body, immediate=True, promoted_windows=(ref_window,)
                 )
@@ -146,12 +144,10 @@ class TestBorderPaddingDrop(unittest.TestCase):
         # The body decides when the pointer is outside the work area; the clamped-pointer rule
         # belonged to the retired solver.
         handler, window = build(e_rect)
-        handler.row_engine = True
         body = (int(window.rect.centerx), int(window.rect.centery))
         handler.arrange_windows_for_drop(window, pointer, immediate=True, promoted_windows=(window,))
         padding_result = tuple(window.rect)
         ref_handler, ref_window = build(e_rect)
-        ref_handler.row_engine = True
         ref_handler.arrange_windows_for_drop(ref_window, body, immediate=True, promoted_windows=(ref_window,))
         self.assertEqual(padding_result, tuple(ref_window.rect), "the body decides, not the pointer")
 

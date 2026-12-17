@@ -91,7 +91,6 @@ def build(e_rect):
 
 def drop_slot(e_rect, pointer):
     h, e = build(e_rect)
-    h.row_engine = True  # the work-area edge decides; chrome is not an indicator
     h.arrange_windows_for_drop(e, pointer, immediate=True, promoted_windows=(e,))
     r = e.rect
     return (r.top, r.left, r.right, r.bottom)

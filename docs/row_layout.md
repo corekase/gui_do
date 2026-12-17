@@ -54,27 +54,15 @@ drain-for-drop, focus-column and pin policies.
    through the existing `_apply_placements`, keeping the animation behaviour.
 3. **Drop policy** — edge vs in-row per the rules above, replacing `resolve_intent`.
 4. **Eviction** — wire the least-recently-focused drain per row.
-5. **Retire the old solver** — delete the modules and the tests that pin their internals, keeping
-   only behaviour-level tests that still describe the product.
+5. **Retire the old solver — done.** `window_grid.py`, `slot_drop.py`, `spatial_relations.py`
+   and `shelf_packing.py` are deleted, along with the pages/workspaces/focus-column machinery,
+   the `row_engine` flag, and ~160 tests that pinned the retired engine. The three entry points
+   (`arrange_windows`, `arrange_windows_for_drop`, `arrange_windows_during_drag`) are row-only.
 
-   **Blocked on a test migration, measured.** Routing drops through `row_drop`
-   (`WindowLayoutHandler.row_engine = True`) currently fails **22 behaviour tests**, all inside the
-   shelf-packing drop policy's families:
+## Outcome
 
-   * gap drops — `test_gap_drop_isolates_even_when_it_would_fit_beside_row`,
-     `test_gap_below_row_with_horizontal_room_stays_on_own_row`
-   * per-drop drain — `test_drop_overflow_uses_the_same_drain_lifecycle`,
-     `test_top_edge_drop_prefers_smaller_peer_zoom_over_drain`,
-     `test_interior_drop_does_not_drain_scaled_peers`
-   * nudge/idempotence — `test_nudging_a_window_keeps_the_grid`,
-     `test_dropping_on_the_current_layout_does_not_restart_tweens`
-   * edges and chrome — `test_pointer_over_task_bar_snaps_to_bottom`,
-     `test_each_edge_drop_leaves_every_window_solved`,
-     `test_genuinely_off_screen_uses_window_position_clamped`
-   * focus/scale on drop — `test_drop_focuses_the_dragged_window_at_natural_size`,
-     `test_window_grows_in_place_at_the_snapped_position`
-
-   Each one asserts a rule the row model deliberately replaces (a gap drop that isolates, a drain
-   triggered by a drop, a snap-to-slot for chrome), so they are replaced rather than repaired —
-   re-derived against `row_drop`'s two rules. The flag stays off until that pass is done, so the
-   suite never goes red in between.
+One engine, one path: rows are first-class, each scales its members to fit the work-area width,
+rows stack and shrink together, a row that cannot fit drains its own least-recently-focused
+member, and an emptied row disappears. `WindowLayoutHandler` is a thin adapter over
+`row_layout`; the drop policy is two rules (edge opens a row, a band joins one); the action-snap
+UX is gone from double-click, focus and the task bar.

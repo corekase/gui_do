@@ -40,10 +40,6 @@ class _StubAppForWindowFocus:
         self.snaps = []
         self.raises = []
 
-    def snap_window_to_top_center(self, window):
-        self.snaps.append(window)
-        return True
-
     def raise_window(self, window, *, relayout=True):
         self.raises.append((window, bool(relayout)))
 

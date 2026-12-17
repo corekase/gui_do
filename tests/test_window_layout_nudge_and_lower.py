@@ -42,7 +42,7 @@ def _build(*ids: str) -> tuple[GuiApplication, dict[str, WindowControl]]:
 
 
 def _assert_workspaces_fitted(test, app, windows) -> None:
-    """Within a workspace rows never overlap; workspaces themselves may."""
+    """Every row is laid inside the work area and nothing overlaps."""
     tiling = app.window_tiling
     for window in windows:
         if window.visible:
@@ -54,11 +54,9 @@ def _assert_workspaces_fitted(test, app, windows) -> None:
         for second in windows:
             if first is second or not (first.visible and second.visible):
                 continue
-            if tiling.workspace_of(first) != tiling.workspace_of(second):
-                continue
             test.assertFalse(
                 _display(first).colliderect(_display(second)),
-                f"{first.control_id} overlaps {second.control_id} in one workspace",
+                f"{first.control_id} overlaps {second.control_id}",
             )
 
 
@@ -83,7 +81,6 @@ def _pages(app: GuiApplication) -> list[list[str]]:
 class TestNudgeIsNoOp(unittest.TestCase):
     def test_nudging_a_window_keeps_the_grid(self):
         app, windows = _build("nonmenu", "mandel", "systems", "life")
-        app.window_tiling.row_engine = True
         app.window_tiling.arrange_windows(force=True, immediate=True)
         life = windows["life"]
         before = {cid: Rect(window.rect) for cid, window in windows.items()}
@@ -116,11 +113,7 @@ class TestNudgeIsNoOp(unittest.TestCase):
 
         _assert_workspaces_fitted(self, app, windows.values())
         tiling = app.window_tiling
-        visible = [
-            w
-            for w in windows.values()
-            if w.visible and tiling.workspace_of(w) == tiling.workspace_of(life)
-        ]
+        visible = [w for w in windows.values() if w.visible]
         # Rows have no "main window": the dropped window lands in the row nearest its body, the
         # peers keep their own rows, and nothing overlaps.
         self.assertIs(tiling.focused_window, life)
@@ -171,7 +164,6 @@ class TestDropIdempotence(unittest.TestCase):
 
     def test_dropping_on_the_current_layout_does_not_restart_tweens(self):
         app, windows = _build("systems", "life", "mandel")
-        app.window_tiling.row_engine = True
         app.window_tiling.arrange_windows(force=True, immediate=True)
         mandel = windows["mandel"]
         before = {cid: tuple(window.rect) for cid, window in windows.items()}

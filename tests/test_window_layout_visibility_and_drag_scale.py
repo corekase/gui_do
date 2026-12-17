@@ -60,13 +60,10 @@ def _hide(app: GuiApplication, window: WindowControl) -> None:
 
 
 def _overlaps(app, windows):
-    """Overlaps between windows of the SAME workspace (workspaces may overlap)."""
-    tiling = app.window_tiling
+    """Overlapping drawn boxes: with rows there is one structure, so every pair counts."""
     found = []
     for index, first in enumerate(windows):
         for second in windows[index + 1:]:
-            if tiling.workspace_of(first) != tiling.workspace_of(second):
-                continue
             if first.display_rect.colliderect(second.display_rect):
                 found.append((first.control_id, second.control_id))
     return found
@@ -114,7 +111,6 @@ class TestVisibilityResolveDoesNotOverlap(unittest.TestCase):
 class TestDragPreservesRenderZoom(unittest.TestCase):
     def test_dragging_a_zoomed_window_keeps_its_zoom(self):
         app, windows = _build()
-        app.window_tiling.row_engine = True
         _show(app, windows["mandelbrot"])
         _show(app, windows["life"])
         _show(app, windows["systems"])

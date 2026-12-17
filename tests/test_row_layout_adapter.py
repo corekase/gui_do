@@ -191,7 +191,6 @@ class TestRowEviction(unittest.TestCase):
         handler, app, _scene = _make_handler(nodes)
         handler.enabled = True
         handler.gap = 16
-        handler.row_engine = True
         handler.auto_drain_enabled = True
         handler.min_zoom = min_zoom
         closed: list[object] = []

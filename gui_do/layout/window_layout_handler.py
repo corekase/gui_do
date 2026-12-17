@@ -51,18 +51,6 @@ from time import monotonic
 from pygame import Rect
 
 from .row_layout import add_row, insert_in_row, layout_rows, remove_window, row_of
-from .shelf_packing import (
-    Layout,
-    Page,
-    RowBand,
-    has_illegal_cross_page_overlap,
-    has_same_page_overlap,
-    isolated_windows,
-    pack_pages,
-    solve,
-    solve_focus,
-    spatial_rows,
-)
 
 WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
 # Opening/closing re-solves the whole grid: a short tween keeps the overlap
@@ -111,8 +99,6 @@ class WindowLayoutHandler:
         self.app = app
         self.scene = scene
         self.enabled = False
-        #: Window pinned to the top row by an explicit top-snap action.
-        self.pinned_first_row_window = None
         self._clock = monotonic
         self.animation_stagger_seconds: float = WINDOW_TILING_ANIMATION_STAGGER_SECONDS
         self.animation_stagger_max_seconds: float = (
@@ -125,12 +111,8 @@ class WindowLayoutHandler:
         self._row_rows: list[list[object]] | None = None
         #: The row layout engine (see docs/row_layout.md). Rows are first-class: each scales its
         #: members to fit the work-area width, and a row that cannot fit drains its own oldest
-        #: member. Drops use it today; the plain relayout path flips over once the 29 remaining
-        #: behaviour tests are re-derived (z-order, hiding, drain, focus removal).
-        self.row_engine: bool = False
         self.avoid_task_panel = True
         # Most recent committed page layering, exposed for diagnostics/tests.
-        self._last_solve_layers: list[list[object]] | None = None
         # Latched drag-preview slot (see ``arrange_windows_during_drag``).
         self._drag_preview_window: object | None = None
         self._drag_preview_plan: tuple | None = None
@@ -143,7 +125,6 @@ class WindowLayoutHandler:
         self._drag_session_zooms: dict[object, float] | None = None
         # The committed layer layout at drag start, restored by a drop that
         # lands on the dragged window's own slot.
-        self._drag_session_layers: list[list[object]] | None = None
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
         # Windows whose row was established by a show and that have not been
@@ -180,9 +161,6 @@ class WindowLayoutHandler:
         # much more than a raise, and shrinking is less destructive than closing.
         self.drop_min_zoom: float = 0.15
         # Workspaces: fitted row groups when one grid would zoom too small.
-        self.current_workspace: int = 0
-        self.last_workspace_count: int = 1
-        self._workspace_of: dict[object, int] = {}
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -273,104 +251,6 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Focused (main) window resolution
     # ------------------------------------------------------------------
-    @staticmethod
-    def _last_in_order(candidates, windows: list[object]) -> object | None:
-        """Last candidate in layout (z) order, for deterministic set picks."""
-        pool = set(candidates)
-        hit = None
-        for window in windows:
-            if window in pool:
-                hit = window
-        return hit
-
-    def _focus_layout_fits(
-        self, windows: list[object], work: Rect, *, allow_column: bool = True
-    ) -> bool:
-        """True when the focused layout can place the whole set without draining."""
-        if len(windows) < 2 or self.focused_window is None:
-            return True
-        rects = {window: self._natural_rect(window) for window in windows}
-        return (
-            solve_focus(
-                windows,
-                rects,
-                work,
-                int(self.gap),
-                self.focused_window,
-                None,
-                min_zoom=self.min_zoom,
-                allow_column=allow_column,
-            )
-            is not None
-        )
-
-    def _drain_candidates(
-        self, windows: list[object], focus: object | None
-    ) -> list[object]:
-        """Visible windows eligible for drain, oldest focus first (excluding focus)."""
-        pool = set(windows)
-        candidates: list[object] = []
-        seen: set[int] = set()
-        for window in self._focus_history:
-            if window in pool and window is not focus and id(window) not in seen:
-                candidates.append(window)
-                seen.add(id(window))
-        for window in windows:
-            if window is not focus and id(window) not in seen:
-                candidates.append(window)
-                seen.add(id(window))
-        return candidates
-
-    def _close_drain_victim(self, window: object) -> bool:
-        closer = getattr(self.app, "close_window_for_layout_drain", None)
-        if not callable(closer):
-            return False
-        try:
-            handled = bool(closer(window))
-        except Exception:  # noqa: BLE001 - a failing closer must not break layout
-            return False
-        if not handled:
-            return False
-        return not bool(getattr(window, "visible", True))
-
-    def _drop_layout_fits(
-        self,
-        window: object,
-        windows: list[object],
-        point: tuple[int, int],
-        work: Rect,
-        z_rank: dict[object, int] | None,
-        *,
-        min_zoom: float,
-        pin_first_row: bool = False,
-    ) -> bool:
-        """True when the forced edge-drop arrangement fits at ``min_zoom``."""
-        rects = self._drop_rects(windows, window)
-        others = [other for other in windows if other is not window]
-        order, forced = self._insertion_plan_for_drop(
-            window,
-            point,
-            others,
-            rects,
-            z_rank,
-            work=work,
-            pin_first_row=pin_first_row,
-        )
-        return (
-            solve_focus(
-                order,
-                rects,
-                work,
-                int(self.gap),
-                window,
-                forced,
-                min_zoom=min_zoom,
-                allow_column=False,
-                balance_counts=False,
-            )
-            is not None
-        )
-
     def _work_area_rect(self, snapshot: _SceneSnapshot | None = None) -> Rect:
         if snapshot is None:
             snapshot = self._scene_snapshot()
@@ -867,65 +747,6 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Spatial row grouping (used to derive solve order from current layout)
     # ------------------------------------------------------------------
-    def _spatial_rows(
-        self,
-        windows: list[object],
-        rects: dict[object, Rect],
-    ) -> list[list[object]]:
-        """Rows of windows sharing a top edge, ordered top-to-bottom and left-to-right."""
-        return spatial_rows(windows, rects, int(self.gap))
-
-    def _solve(
-        self,
-        order: list[object],
-        rects: dict[object, Rect],
-        work: Rect,
-        force_row_before: set[object] | None = None,
-        *,
-        focused_window: object | None = None,
-        allow_focus_column: bool = True,
-        min_zoom: float | None = None,
-        balance_counts: bool = True,
-    ) -> Layout:
-        """Pack and position ``order``; the only entry point to the solver.
-
-        When focus zoom is enabled and a main window is available, the solver
-        keeps it at 100% and shrinks its peers just enough to fit; a peer set
-        that cannot fit above ``min_zoom`` falls back to the uniform solve.
-        Explicit drop layouts pass ``allow_focus_column=False`` so a forced edge
-        row is not overridden by the main-plus-column candidate.
-        """
-        effective_min_zoom = self.min_zoom if min_zoom is None else float(min_zoom)
-        focus = self.focused_window if focused_window is None else focused_window
-        if self.focus_zoom_enabled and self.zoom_to_fit and focus is not None:
-            focused_layout = solve_focus(
-                order,
-                rects,
-                work,
-                int(self.gap),
-                focus,
-                force_row_before,
-                min_zoom=effective_min_zoom,
-                allow_column=bool(allow_focus_column),
-                balance_counts=balance_counts,
-            )
-            if focused_layout is not None:
-                return focused_layout
-        return solve(
-            order,
-            rects,
-            work,
-            int(self.gap),
-            force_row_before,
-            workspace_index=int(self.current_workspace),
-            min_zoom=effective_min_zoom if self.zoom_to_fit else 1.0,
-            membership=self._workspace_membership(order),
-            balance_counts=balance_counts,
-        )
-
-    # ------------------------------------------------------------------
-    # Z-order normalization (deeper pages render behind nearer pages)
-    # ------------------------------------------------------------------
     def _reorder_container(self, container: list, desired: list[object]) -> None:
         """Reorder, in place, the slots of ``container`` occupied by ``desired``.
 
@@ -938,39 +759,6 @@ class WindowLayoutHandler:
         slots = [index for index, node in enumerate(container) if node in member]
         for slot, window in zip(slots, ordered):
             container[slot] = window
-
-    def _apply_layer_z_order(
-        self,
-        page_layers: list[list[object]],
-        demote: set[object] | None = None,
-        promote: set[object] | None = None,
-    ) -> None:
-        """Record the solved page grouping and apply explicit z-order intent.
-
-        The scene-graph order is the source of truth for stacking. It is only
-        changed for windows the caller explicitly raises or lowers (and for
-        windows that just became visible, which the caller passes as promoted).
-        Deriving z-order from the page grouping would reshuffle a user's own
-        stacking on every relayout: the pages are a packing artifact, and a drop
-        or a row-preserving relayout re-derives the packing order, which is not
-        the visual stacking order.
-        """
-        self._last_solve_layers = [list(page) for page in page_layers]
-
-        demote = demote or set()
-        promote = promote or set()
-
-        desired: list[object] = [window for page in page_layers for window in page]
-        if demote:
-            desired = [w for w in desired if w in demote] + [w for w in desired if w not in demote]
-        if promote:
-            desired = [w for w in desired if w not in promote] + [w for w in desired if w in promote]
-
-        self._last_solve_layers = [list(page) for page in page_layers]
-
-        members = set(desired)
-        for container in self._layout_containers(members):
-            self._reorder_container(container, desired)
 
     def _layout_containers(self, members: set[object]) -> list[list]:
         """Distinct scene-graph lists that hold at least one layout member."""
@@ -1154,80 +942,6 @@ class WindowLayoutHandler:
         if windows:
             self._recently_shown = {windows[0]}
 
-    def _workspace_membership(self, windows: list[object]) -> dict[object, int]:
-        """Persisted workspace of each window (missing = never assigned)."""
-        membership: dict[object, int] = {}
-        for window in windows:
-            workspace = getattr(window, "_window_workspace", None)
-            if workspace is not None:
-                membership[window] = int(workspace)
-        return membership
-
-    def _sync_workspace_hidden(self) -> None:
-        """Suppress rendering of windows outside the current workspace.
-
-        ``window.visible`` stays user intent; the tiler marks non-current
-        workspaces with ``_workspace_hidden`` so the scene neither draws nor
-        hit-tests them.
-        """
-        multi = int(self.last_workspace_count) > 1
-        current = int(self.current_workspace)
-        for window in self._scene_snapshot().windows:
-            hidden = multi and self.workspace_of(window) != current
-            if bool(getattr(window, "_workspace_hidden", False)) == hidden:
-                continue
-            window._workspace_hidden = hidden
-            invalidate = getattr(window, "invalidate", None)
-            if callable(invalidate):
-                invalidate()
-
-    def workspace_of(self, window: object) -> int:
-        """Index of the window's workspace (persisted across solves)."""
-        workspace = self._workspace_of.get(window)
-        if workspace is None:
-            workspace = getattr(window, "_window_workspace", 0)
-        return int(workspace or 0)
-
-    def set_workspace(self, index: int, *, immediate: bool = False) -> None:
-        """Select the workspace to lay out (clamped to the available ones)."""
-        self.current_workspace = max(0, min(int(index), max(0, self.last_workspace_count - 1)))
-        if self.enabled:
-            self.arrange_windows(force=True, immediate=immediate)
-        else:
-            self._sync_workspace_hidden()
-
-    def reset_workspace(self) -> None:
-        """Return to the first workspace (used when the window set changes)."""
-        self.current_workspace = 0
-
-    def _solved_rects(self, layout: Layout) -> dict[object, Rect]:
-        """Absolute rect of every placement, sized from the window itself."""
-        rects: dict[object, Rect] = {}
-        for window, (x, y) in layout.placements.items():
-            size = layout.sizes.get(window)
-            if size is None:
-                size = self._natural_size(window)
-            rects[window] = Rect(int(x), int(y), int(size[0]), int(size[1]))
-        return rects
-
-    def _layout_has_illegal_overlap(self, layout: Layout, work: Rect) -> bool:
-        rects = self._solved_rects(layout)
-        return has_same_page_overlap(
-            layout.page_layers, rects
-        ) or has_illegal_cross_page_overlap(
-            layout.page_layers, rects, work, huge_window_allowance=False
-        )
-
-    @staticmethod
-    def _is_focus_layout(layout: Layout, focused_window: object) -> bool:
-        """True when the layout keeps ``focused_window`` whole and scales peers."""
-        zooms = layout.zooms
-        if not zooms or focused_window not in zooms:
-            return False
-        if float(zooms[focused_window]) < 1.0 - 1e-9:
-            return False
-        return any(float(zoom) < 1.0 - 1e-9 for zoom in zooms.values())
-
     def arrange_windows_for_drop(
         self,
         window: object,
@@ -1272,40 +986,6 @@ class WindowLayoutHandler:
             else:
                 rects[window] = self._layout_reference_rect(window)
         return rects
-
-    def _is_acceptable(self, layout: Layout, dragged: object, work: Rect) -> bool:
-        """True when a layout may be committed after a drop.
-
-        Pages never overlap within themselves, and cross-page overlap is the
-        overflow design, so the only defect is a collision inside one page.
-        """
-        rects = self._solved_rects(layout)
-        return not has_same_page_overlap(layout.page_layers, rects)
-
-    def _clean_candidate_orders(
-        self, windows: list[object], dragged: object
-    ) -> list[list[object]]:
-        """Distinct deterministic packing orders to try as clean layouts.
-
-        Every candidate keeps the *existing* relative order of the other windows
-        and only moves the dragged window to a different slot, so a clean
-        fallback can never re-layer a window the drop did not touch.
-        """
-        others = [window for window in windows if window is not dragged]
-        orders: list[list[object]] = [list(windows)]
-        orders.extend(
-            others[:index] + [dragged] + others[index:] for index in range(len(others) + 1)
-        )
-
-        unique: list[list[object]] = []
-        seen: set[tuple[int, ...]] = set()
-        for order in orders:
-            key = tuple(id(window) for window in order)
-            if key in seen:
-                continue
-            seen.add(key)
-            unique.append(order)
-        return unique
 
     def row_state_for(self, windows: list[object]) -> list[list[object]]:
         """Repair the row structure to exactly *windows*, keeping row order and membership.
@@ -1691,7 +1371,6 @@ class WindowLayoutHandler:
         self._drag_session_zooms = {
             window: float(getattr(window, "zoom", 1.0) or 1.0) for window in windows
         }
-        self._drag_session_layers = [list(page) for page in (self._last_solve_layers or [])]
 
     def reset_drag_preview(self) -> None:
         """Forget the drag session and any latched preview slot."""
@@ -1700,7 +1379,6 @@ class WindowLayoutHandler:
         self._drag_preview_rects = None
         self._drag_session_rects = None
         self._drag_session_zooms = None
-        self._drag_session_layers = None
 
     # ------------------------------------------------------------------
     # Public: misc
@@ -1709,17 +1387,6 @@ class WindowLayoutHandler:
         if not self.enabled:
             return
         self.arrange_windows(immediate=True)
-
-    def is_top_z_order_for_group(self, window: object) -> bool:
-        """True when no later (in-front) window overlaps ``window``."""
-        windows = self._visible_windows()
-        if window not in windows:
-            return False
-        rect = self._full_window_rect(window)
-        return not any(
-            rect.colliderect(self._full_window_rect(other))
-            for other in windows[windows.index(window) + 1:]
-        )
 
     def set_enabled(self, enabled: bool, relayout: bool = True) -> None:
         self.enabled = bool(enabled)

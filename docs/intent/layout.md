@@ -19,9 +19,10 @@ can nest inside any other, with standardized padding/gap/inset/margin semantics.
 It also owns the geometry services layout needs: lazy rect providers for nesting, a
 layout registry for extensibility, responsive breakpoint selection, snap/alignment
 guides for dragging, and window tiling for window-like scenes. Window tiling is a
-focused-window model: the focused window keeps its natural size, peers are scaled
-around it through shelf or main-plus-column arrangements, and the handler supplies
-drag/drop insertion, automatic drain, workspaces, and animated placement.
+**row model**: the layout is an ordered list of rows, each row scaling its members
+together to fit the work-area width, rows stacking and shrinking together when the
+stack overflows, and a row that cannot fit draining its own least-recently-focused
+member. There are no pages, workspaces or focus column.
 
 ## 2. Scope & Boundaries
 
@@ -37,8 +38,8 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
 - Responsive: `ResponsiveLayout`, `Breakpoint`.
 - Snapping: `SnapGrid`, `AlignmentGuide`, `SnapTarget`, `SnapComposer`.
 - Viewport: `Viewport` (scroll-and-zoom state).
-- Window tiling: `WindowLayoutHandler`, `AnchorLayout`, and the pure shelf/focus
-  solvers in `shelf_packing` (`pack_pages`, `solve`, `solve_focus`).
+- Window tiling: `WindowLayoutHandler` and the pure row engine in `row_layout`
+  (`layout_rows`, `row_scale`, row structure helpers).
 - Animation: `LayoutAnimator`; window tiling owns its placement tween schedule but
   delegates visual quality to `graphics`/`app`.
 
@@ -90,12 +91,13 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
 - **LAY-016**: `LayoutAnimator` SHALL animate layout transitions via `TweenManager`.
 - **LAY-017**: `AnchorLayout` SHALL be an anchor-only placement helper used by
   application/runtime window placement.
-- **LAY-018**: A focused window-layout solve SHALL prefer the shelf/row arrangement
-  whenever it fits its peers at or above `min_zoom`; the main-window-plus-stacked-column
-  arrangement SHALL be used only as a fallback when rows cannot fit.
-- **LAY-019**: A focused window-layout solve SHALL place the focused window at 100% of
-  its natural size and SHALL reject candidates whose peers would fall below
-  `min_zoom`.
+- **LAY-018**: A window layout SHALL be an ordered list of rows; each row SHALL scale
+  its members by one shared factor until the strip fits the work-area width, never above
+  1.0, and a row SHALL share one band so its titlebars align.
+- **LAY-019**: A row's height SHALL be its tallest member at that scale; rows SHALL
+  stack from the work-area top separated by `gap`, and when the stack overflows the work
+  area every row SHALL shrink by the same factor rather than being dropped or
+  redistributed.
 
 ## 4. Operations
 
@@ -131,24 +133,22 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
 - **LAY-032**: Window focus resolution SHALL use the precedence explicit request →
   newly shown window → promoted (raised) window → previously focused window that is
   still visible → scene active window → topmost visible window.
-- **LAY-033**: `arrange_windows_for_drop(...)` SHALL make the dragged window the focused
-  window, resolve its insertion from the committed drag-session rects, restore the
-  committed layout when the drop lands on the dragged window's own slot, and suppress
-  automatic drain for interior drops.
-- **LAY-034**: Automatic drain SHALL close oldest-focused eligible windows through the
-  application's layout-drain closer until the focused layout fits; it SHALL NOT close
-  the focused window, SHALL skip windows the closer refuses, and SHALL only run when
-  focus zoom, zoom-to-fit, and automatic drain are enabled.
-- **LAY-035**: When a focused solve cannot fit at `min_zoom`, the handler SHALL use the
-  uniform zoom-to-fit solve; when that solution would fall below `min_zoom`, it SHALL split
-  rows into workspaces/pages. Windows outside the current workspace SHALL remain
-  user-visible but be suppressed from drawing and hit-testing.
+- **LAY-033**: A drop SHALL be classified from the dragged window's own body: an edge
+  touching the work-area top or bottom SHALL open a new row at that end, and otherwise
+  the window SHALL join the row whose band it is over, ordered by the drop's horizontal
+  position. The optional menu bar and task panel SHALL NOT influence the classification,
+  and a pointer outside the work area SHALL fall back to the window's own centre.
+- **LAY-034**: A row that would scale below `min_zoom` SHALL drain its own
+  least-recently-focused member through the application's layout-drain closer until the
+  row fits, and SHALL NOT drain any member of another row.
+- **LAY-035**: The layout SHALL NOT paginate into workspaces or pages: overflow is paid
+  for by scaling the rows and, below `min_zoom`, by per-row eviction. Every window the
+  user has visible SHALL remain visible and hit-testable.
 - **LAY-036**: Window placement tweens SHALL animate position and render zoom in
   parallel, use the shorter visibility duration for open/close re-solves, and apply a
   capped per-window stagger so settle frames do not coincide.
-- **LAY-037**: A main-plus-column focused solve SHALL center the combined main+column
-  block horizontally and center each peer within the widest peer column, leaving one
-  `gap` between the main window and the peer column.
+- **LAY-037**: Each row's strip SHALL be centred horizontally within the work area, and
+  members SHALL keep the row's order.
 - **LAY-038**: Visibility re-solves SHALL preserve existing row assignments for stable
   windows, while a window shown in the current or previous visibility delta SHALL remain
   free so a later set change re-tiles it instead of pinning it to a stale row.
@@ -170,14 +170,13 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
   identity on the model).
 - **LAY-045**: Layout engines SHALL be registered by name in `LayoutRegistry` to be
   discoverable/constructible from specs.
-- **LAY-046**: A committed focused window layout SHALL keep the focused window at 1.0,
-  keep every peer at or above `min_zoom`, and SHALL NOT contain overlapping rects on the
-  same page; otherwise the handler SHALL drain eligible windows or fall back.
-- **LAY-047**: A window outside the current workspace SHALL be marked
-  `_workspace_hidden` and SHALL NOT draw or receive pointer input while its own
-  `visible` flag still records user intent.
-- **LAY-048**: Automatic drain SHALL NOT remove the focused window and SHALL NOT remove
-  a window whose layout-drain close is refused by the application.
+- **LAY-046**: A committed layout SHALL keep every member of a row at that row's single
+  scale, at or above `min_zoom`, with non-overlapping drawn boxes entirely inside the
+  work area.
+- **LAY-047**: A row left with no members SHALL be removed from the structure, and the
+  remaining rows SHALL re-lay out without it.
+- **LAY-048**: Per-row eviction SHALL NOT remove the dragged window and SHALL skip any
+  window whose layout-drain close the application refuses.
 - **LAY-049**: A drag gesture SHALL resolve drop insertion against the committed
   drag-session rects, so preview reflow cannot reorder unaffected windows; their spatial
   reading order SHALL be preserved for the whole gesture.
@@ -187,10 +186,9 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
   square-ish rows fit. Focused solves SHALL prefer that square-ish layout over a single
   row with larger peers; if the square-ish split is impossible at `min_zoom`, the solver
   SHALL fall back to the best available row split.
-- **LAY-055**: An explicit top-centre snap SHALL bypass the own-slot no-op and SHALL
-  place the target window alone in the first row whenever a focused solution exists, even
-  when the target is already scaled down in that row; only the target's own row is forced,
-  and the remaining windows keep their relative order.
+- **LAY-055**: There SHALL be no snap-to-top action: no open path, focus change, double
+  click or task-bar click SHALL re-place or rescale the layout. A window only changes row
+  when the user drags it or when a drop targets it.
 
 ## 6. Relationships
 
@@ -217,10 +215,9 @@ drag/drop insertion, automatic drain, workspaces, and animated placement.
   found in the inventory. Confirm where it is implemented or whether it is unbuilt.
 - `CellCaretLayout` appears demo-showcase-driven; its generality as a framework engine
   needs review.
-- `WindowLayoutHandler` is now a window-management policy layer (focus zoom, auto drain,
-  workspaces, drag/drop insertion) while `shelf_packing` owns pure geometry. Whether that
-  policy belongs in `layout/` or `app/` should be revisited against
-  `docs/architecture.md` tier rules.
+- `WindowLayoutHandler` is a thin adapter (membership repair, eviction wiring, animated
+  commit) over `row_layout`, which owns the pure geometry. Whether that adapter belongs in
+  `layout/` or `app/` should be revisited against `docs/architecture.md` tier rules.
 - Window motion uses the graphics animation-quality policy and the app frame governor;
   the layout constants (`WINDOW_TILING_ANIMATION_DURATION_SECONDS`,
   `WINDOW_TILING_VISIBILITY_ANIMATION_DURATION_SECONDS`, stagger caps) are shared with

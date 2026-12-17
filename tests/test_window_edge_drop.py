@@ -44,7 +44,6 @@ class TestEdgeDrops(unittest.TestCase):
         }
         # The row engine owns drops: an edge gesture is measured on the window's own body, and
         # only top/bottom create rows while left/right join the row at that end.
-        tiling.row_engine = True
         for edge, point in points.items():
             with self.subTest(edge=edge):
                 tiling.arrange_windows(force=True, immediate=True)
