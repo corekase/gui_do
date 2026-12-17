@@ -1098,7 +1098,9 @@ class WindowLayoutHandler:
         resulting structure is stored; otherwise the caller is only previewing.
         """
         snapshot = self._scene_snapshot()
-        windows = self._ordered_windows(True, snapshot)
+        # Visible windows only: a hidden window is not part of the layout, so it must not hold a
+        # row or consume strip width (that pushed a centred row off-centre and left empty rows).
+        windows = self._ordered_windows(False, snapshot)
         if window not in set(windows):
             return None
         work = self._work_area_rect(snapshot)
@@ -1216,7 +1218,9 @@ class WindowLayoutHandler:
         The menu bar and task bar are optional chrome and take no part in this.
         """
         snapshot = self._scene_snapshot()
-        windows = self._ordered_windows(True, snapshot)
+        # Visible windows only: a hidden window is not part of the layout, so it must not hold a
+        # row or consume strip width (that pushed a centred row off-centre and left empty rows).
+        windows = self._ordered_windows(False, snapshot)
         if window not in set(windows):
             return []
         work = self._work_area_rect(snapshot)
