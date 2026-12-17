@@ -1107,7 +1107,10 @@ class WindowLayoutHandler:
         if work.width <= 0 or work.height <= 0:
             return None
         self.row_state_for(list(windows))
-        bands = self.row_bands(list(windows), work)
+        # Remember which row the user is aiming at *before* the dragged window is pulled out: taking
+        # it out removes its row, which re-flows every band below, so a post-removal band lookup no
+        # longer matches the layout the user is looking at.
+        bands_before = self.row_bands(list(windows), work)
 
         # Take the window out of its row first: a drop moves it between rows, never duplicates it.
         rows = [list(row) for row in (self._row_rows or []) if row]
@@ -1120,41 +1123,115 @@ class WindowLayoutHandler:
         if not work.collidepoint(aim):
             aim = (int(live.centerx), int(live.centery))
         band = max(8, int(self.gap))
-        if new_row == "top" or (new_row is None and live.top <= int(work.top) + band):
+        # Edge intent comes from three signals, strongest first:
+        #   1. an explicit ``new_row`` (an action, not a gesture);
+        #   2. the drag clamp having *blocked* motion in that direction -- the only reliable
+        #      right/bottom signal, because the clamp keeps the pointer and window inside the
+        #      bounds together so the pointer never reaches those edges;
+        #   3. the aim sitting in the edge strip (short windows can push the pointer there).
+        blocked_edges = getattr(window, "_drag_blocked_edges", None) or set()
+        at_top = new_row == "top" or "top" in blocked_edges or (
+            new_row is None and int(aim[1]) <= int(work.top) + band
+        )
+        at_bottom = new_row == "bottom" or "bottom" in blocked_edges or (
+            new_row is None and int(aim[1]) >= int(work.bottom) - band
+        )
+        if at_top:
             rows = [[window]] + rows
-        elif new_row == "bottom" or (
-            new_row is None and live.bottom >= int(work.bottom) - band
-        ):
+        elif at_bottom:
             rows = rows + [[window]]
         else:
-            chosen = min(
-                bands,
-                key=lambda entry: abs((entry[0] + entry[1]) // 2 - int(aim[1])),
-                default=None,
+            # Which row was the user aiming at? Resolve it against the pre-removal bands, then find
+            # that row's surviving anchor after the removal.
+            aim_y_before = int(aim[1])
+            anchor: object | None = None
+            aimed_index_before: int | None = None
+            for position, (band_top, band_bottom, members) in enumerate(bands_before):
+                if band_top <= aim_y_before <= band_bottom:
+                    anchor = next((m for m in members if m is not window), None)
+                    aimed_index_before = position
+                    break
+            if anchor is not None:
+                for position, row in enumerate(rows):
+                    if any(member is anchor for member in row):
+                        # A blocked left/right drag is the horizontal gesture: pushing past the
+                        # end puts the window at that end of the row, which is the only reading
+                        # available once the clamp stops the pointer.
+                        if "right" in blocked_edges:
+                            at = len(row)
+                        elif "left" in blocked_edges:
+                            at = 0
+                        else:
+                            at = sum(
+                                1
+                                for member in row
+                                if (r := self._natural_rect(member)) is not None
+                                and int(r.left) + int(r.width) / 2 <= int(aim[0])
+                            )
+                        row.insert(at, window)
+                        break
+                else:
+                    rows.insert(max(0, min(len(rows), aimed_index_before or 0)), [window])
+                sizes = {member: self._natural_size(member) for member in windows}
+                rects, zooms, surviving, evicted = layout_rows(
+                    rows, sizes, work, gap=int(self.gap),
+                    min_zoom=float(self.min_zoom), recency=recency,
+                )
+                if commit:
+                    self._row_rows = surviving
+                return rects, zooms, evicted, work
+            # Not aimed at a row: measure the surviving rows *after* removing the dragged window,
+            # so band indices and row indices line up. Then classify the aim:
+            #   inside a band      -> join that row, ordered by x;
+            #   between two bands  -> a new row in that gap;
+            #   below the last row -> a new row at the end.
+            sizes_so_far = {member: self._natural_size(member) for member in windows}
+            probe_rects, probe_zooms, _rows, _evicted = layout_rows(
+                rows, sizes_so_far, work, gap=int(self.gap), min_zoom=float(self.min_zoom)
             )
-            index = None
-            if chosen is not None:
-                index = next(
+            bands_now: list[tuple[int, int, int]] = []
+            for index, row in enumerate(rows):
+                extents = [
                     (
-                        position
-                        for position, row in enumerate(rows)
-                        if any(member is entry for entry in chosen[2] for member in row)
-                    ),
-                    None,
+                        int(probe_rects[member].top),
+                        int(probe_rects[member].top)
+                        + round(
+                            float(probe_rects[member].height)
+                            * float(probe_zooms.get(member, 1.0))
+                        ),
+                    )
+                    for member in row
+                    if member in probe_rects
+                ]
+                if extents:
+                    bands_now.append(
+                        (min(top for top, _ in extents), max(bottom for _, bottom in extents), index)
+                    )
+            aim_y = int(aim[1])
+            joined = False
+            for band_top, band_bottom, index in bands_now:
+                if band_top <= aim_y <= band_bottom:
+                    at = sum(
+                        1
+                        for member in rows[index]
+                        if member in probe_rects
+                        and int(probe_rects[member].left)
+                        + round(
+                            float(probe_rects[member].width)
+                            * float(probe_zooms.get(member, 1.0))
+                        )
+                        / 2
+                        <= int(aim[0])
+                    )
+                    rows[index].insert(at, window)
+                    joined = True
+                    break
+            if not joined:
+                insert_at = next(
+                    (index for band_top, _bottom, index in bands_now if aim_y < band_top),
+                    len(rows),
                 )
-            if index is None:
-                rows = rows + [[window]]
-            else:
-                rects, zooms, _evicted = self.row_layout(list(windows), work)
-                at = sum(
-                    1
-                    for member in rows[index]
-                    if member in rects
-                    and int(rects[member].left)
-                    + round(float(rects[member].width) * float(zooms.get(member, 1.0))) / 2
-                    <= int(aim[0])
-                )
-                rows[index].insert(at, window)
+                rows.insert(insert_at, [window])
 
         sizes = {member: self._natural_size(member) for member in windows}
         rects, zooms, surviving, evicted = layout_rows(
@@ -1167,6 +1244,8 @@ class WindowLayoutHandler:
         )
         if commit:
             self._row_rows = surviving
+            # Consumed: a later drag must not inherit this gesture's edges.
+            window._drag_blocked_edges = set()
         return rects, zooms, evicted, work
 
     def row_bands(
@@ -1198,100 +1277,39 @@ class WindowLayoutHandler:
     def row_drop(
         self,
         window: object,
-        drop_point: tuple[int, int],
+        drop_point: tuple[int, int] | None = None,
         *,
         recency: dict[object, int] | None = None,
         immediate: bool = True,
         new_row: str | None = None,
     ) -> list[object]:
-        """Place *window* by the row rules and commit the result.
+        """Place *window* by the row rules and commit the result; returns what was drained.
 
-        ``new_row`` is an explicit action rather than a gesture: ``"top"``/``"bottom"`` puts the
-        window alone in a new row at that end whatever its own rect says. The snap action is exactly
-        that, so it must not depend on the pointer having dragged the window to an edge.
-
-        Two rules, measured on the window's own body against the work area:
-
-        * an edge touching a work-area edge opens a new row at that end;
-        * anywhere else it joins the row whose band it is over, ordered by the drop's x.
-
-        The menu bar and task bar are optional chrome and take no part in this.
+        All classification lives in :meth:`row_plan` so the preview and the commit cannot disagree:
+        an edge opens a row at that end, a band joins that row, the space between two bands opens a
+        row in that gap, and below the last row appends one.
         """
         snapshot = self._scene_snapshot()
-        # Visible windows only: a hidden window is not part of the layout, so it must not hold a
-        # row or consume strip width (that pushed a centred row off-centre and left empty rows).
         windows = self._ordered_windows(False, snapshot)
-        if window not in set(windows):
-            return []
-        work = self._work_area_rect(snapshot)
-        if work.width <= 0 or work.height <= 0:
-            return []
-        self.row_state_for(list(windows))
         # The dropped window is the one the user is working with: it takes focus, and focus order is
-        # what the per-row eviction uses to decide who gives way.
+        # what per-row eviction uses to decide who gives way.
         self.focused_window = window
         record_focus = getattr(self, "_record_focus", None)
         if callable(record_focus):
             record_focus(window, list(windows))
-        bands = self.row_bands(list(windows), work)
-
-        # Take the window out of its row first: a drop moves it between rows, never duplicates it.
-        rows = [list(row) for row in (self._row_rows or []) if row]
-        for row in rows:
-            row[:] = [member for member in row if member is not window]
-        rows = [row for row in rows if row]
-
-        live = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
-        # A pointer outside the work area (off-screen, or over the optional menu/task chrome) cannot
-        # say which row the user meant — the window's own body decides instead.
-        aim = (int(drop_point[0]), int(drop_point[1]))
-        if not work.collidepoint(aim):
-            aim = (int(live.centerx), int(live.centery))
-        band = max(8, int(self.gap))
-        if new_row == "top":
-            rows = [[window]] + rows
-        elif new_row == "bottom":
-            rows = rows + [[window]]
-        elif live.top <= int(work.top) + band:
-            rows = [[window]] + rows
-        elif live.bottom >= int(work.bottom) - band:
-            rows = rows + [[window]]
-        else:
-            chosen = min(
-                bands,
-                key=lambda entry: abs((entry[0] + entry[1]) // 2 - int(aim[1])),
-                default=None,
-            )
-            index = None
-            if chosen is not None:
-                index = next(
-                    (
-                        position
-                        for position, row in enumerate(rows)
-                        if any(member is entry for entry in chosen[2] for member in row)
-                    ),
-                    None,
-                )
-            if index is None:
-                rows = rows + [[window]]
-            else:
-                rects, zooms, _evicted = self.row_layout(list(windows), work)
-                at = sum(
-                    1
-                    for member in rows[index]
-                    if member in rects
-                    and int(rects[member].left)
-                    + round(float(rects[member].width) * float(zooms.get(member, 1.0))) / 2
-                    <= int(aim[0])
-                )
-                rows[index].insert(at, window)
-        self._row_rows = rows
+        if drop_point is None:
+            rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
+            drop_point = (int(rect.centerx), int(rect.centery))
+        plan = self.row_plan(
+            window, drop_point, new_row=new_row, recency=recency, commit=True
+        )
+        if plan is None:
+            return []
+        _rects, _zooms, evicted, work = plan
         evicted = self.commit_row_layout(
             list(windows), work, snapshot, immediate=immediate, recency=recency
         )
         if evicted and bool(getattr(self, "auto_drain_enabled", False)):
-            # Per-row eviction only reports; draining is the caller's policy. Reuse the app's
-            # existing drain path so a drained window leaves exactly as it does elsewhere.
             closer = getattr(self.app, "close_window_for_layout_drain", None)
             if callable(closer):
                 for victim in evicted:

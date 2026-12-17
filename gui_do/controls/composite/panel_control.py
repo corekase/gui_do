@@ -161,6 +161,30 @@ class PanelControl(UiNode):
         max_top = int(allowed_rect.bottom - height)
         return (min_left, max_left, top_limit, max_top)
 
+    @staticmethod
+    def _note_blocked_drag_directions(
+        window, attempted_dx: int, attempted_dy: int, applied_dx: int, applied_dy: int
+    ) -> None:
+        """Record which way the drag clamp stopped the window.
+
+        The clamp keeps the pointer and the window inside the bounds together, so the pointer can
+        never reach the right or bottom screen edge while dragging a large window. The *blocking*
+        is the signal: if the drag wanted to move down/right and the clamp refused, the user is
+        pushing the window against that edge. The tiler reads this on release.
+        """
+        blocked = getattr(window, "_drag_blocked_edges", None)
+        if not isinstance(blocked, set):
+            blocked = set()
+            window._drag_blocked_edges = blocked
+        if attempted_dy > 0 and applied_dy < attempted_dy:
+            blocked.add("bottom")
+        elif attempted_dy < 0 and applied_dy > attempted_dy:
+            blocked.add("top")
+        if attempted_dx > 0 and applied_dx < attempted_dx:
+            blocked.add("right")
+        elif attempted_dx < 0 and applied_dx > attempted_dx:
+            blocked.add("left")
+
     def _clamp_window_drag_target(self, window: UiNode, target_x: int, target_y: int, app: "GuiApplication") -> tuple[int, int]:
         limits = self._window_drag_limits(window, app)
         if limits is None:
@@ -1143,6 +1167,9 @@ class PanelControl(UiNode):
                 dx = int(clamped_x - current_left)
                 dy = int(clamped_y - current_top)
                 self._drag_window.move_by(dx, dy)
+                self._note_blocked_drag_directions(
+                    self._drag_window, attempted_dx, attempted_dy, dx, dy
+                )
                 if self._drag_offset is not None:
                     drag_pointer = (
                         int(self._drag_window.rect.left + self._drag_offset[0]),
@@ -1166,6 +1193,9 @@ class PanelControl(UiNode):
                 applied_dx = int(clamped_x - self._drag_window.rect.left)
                 applied_dy = int(clamped_y - self._drag_window.rect.top)
                 self._drag_window.move_by(applied_dx, applied_dy)
+                self._note_blocked_drag_directions(
+                    self._drag_window, attempted_dx, attempted_dy, applied_dx, applied_dy
+                )
                 if self._drag_offset is not None:
                     drag_pointer = (
                         int(self._drag_window.rect.left + self._drag_offset[0]),
@@ -1259,6 +1289,7 @@ class PanelControl(UiNode):
                         # gesture); only raise/reorder once movement starts.
                         self._set_active_window(window)
                         self._drag_window = window
+                        window._drag_blocked_edges = set()
                         self._drag_last_pos = raw
                         self._drag_zoom_seen = float(getattr(window, "zoom", 1.0) or 1.0)
                         # Remember the grab on the window itself: the layout keeps the window

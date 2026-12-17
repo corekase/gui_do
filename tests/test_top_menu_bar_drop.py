@@ -97,30 +97,30 @@ def drop_slot(e_rect, pointer):
 
 
 class TestTopMenuBarDrop(unittest.TestCase):
-    def test_pointer_over_menu_bar_snaps_to_top(self):
-        # Tall window e dragged to the top; pointer released OVER the menu bar
-        # (y=8, on screen but outside the bounded area). It must snap to the
-        # TOP slot -- same as dropping just inside the work area at the top --
-        # NOT resolve from the window center (mid-screen).
+    """The menu bar is optional chrome: a pointer over it is not a work-area gesture.
+
+    An outside pointer cannot say which row the window belongs to, so the window's own body
+    decides -- the same rule the border-padding drops follow.
+    """
+
+    def test_pointer_over_menu_bar_resolves_from_the_window_body(self):
         e_rect = (400, MENU_H, 400, 600)   # tall, top at menu bottom, center mid-screen
-        over_menu = (960, 8)                # pointer over the menu bar
-        # Reference: drop with the pointer just inside the work area at the top.
-        ref = drop_slot(e_rect, (960, WORK.top + 20))
+        over_menu = (960, 8)                # pointer over the menu bar, outside the work area
+        body = (e_rect[0] + e_rect[2] // 2, e_rect[1] + e_rect[3] // 2)
         self.assertEqual(
-            drop_slot(e_rect, over_menu), ref,
-            "pointer over the menu bar must resolve to the top slot (like a "
-            "drop just inside the work area), not fall back to the window center",
+            drop_slot(e_rect, over_menu),
+            drop_slot(e_rect, body),
+            "a drop over the menu bar must resolve from the window's own body",
         )
 
-    def test_pointer_over_menu_bar_is_not_window_center(self):
-        # Explicitly assert the menu-bar pointer does NOT resolve from the
-        # window center (which for a tall window is mid-screen).
+    def test_pointer_over_menu_bar_keeps_the_window_inside_the_work_area(self):
         e_rect = (400, MENU_H, 400, 600)
         over_menu = (960, 8)
-        center = (e_rect[0] + e_rect[2] // 2, e_rect[1] + e_rect[3] // 2)
-        self.assertNotEqual(center, (960, WORK.top + 20),
-                            "setup: window center should differ from the top slot")
-        self.assertEqual(drop_slot(e_rect, over_menu), drop_slot(e_rect, (960, WORK.top + 20)))
+        top, left, right, bottom = drop_slot(e_rect, over_menu)
+        self.assertGreaterEqual(top, WORK.top, "the window must not escape above the work area")
+        self.assertGreaterEqual(left, WORK.left)
+        self.assertLessEqual(bottom, WORK.bottom)
+        self.assertLessEqual(right, WORK.right)
 
 
 class _TaskApp(_App):
