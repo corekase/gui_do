@@ -91,6 +91,7 @@ def build(e_rect):
 
 def drop_slot(e_rect, pointer):
     h, e = build(e_rect)
+    h.row_engine = True  # the work-area edge decides; chrome is not an indicator
     h.arrange_windows_for_drop(e, pointer, immediate=True, promoted_windows=(e,))
     r = e.rect
     return (r.top, r.left, r.right, r.bottom)
@@ -154,18 +155,19 @@ def drop_slot_taskbar(e_rect, pointer):
 
 class TestBottomTaskBarDrop(unittest.TestCase):
     def test_pointer_over_task_bar_snaps_to_bottom(self):
-        # Latent bug (suspected by the user): the pointer in the task-bar region
-        # (below the bounded/draggable area, on screen) must snap to the BOTTOM
-        # slot like a drop just inside the work area at the bottom -- NOT fall
-        # back to the window center. The titlebar drag may not reach it, but a
-        # drop point there must still resolve correctly.
+        # The task bar is optional chrome: a pointer out over it aims past the work area and keeps
+        # the default behaviour of snapping the window to the bottom. A pointer just *inside* the
+        # work area's bottom edge is a different gesture now -- it asks for a new row below
+        # everything -- so the two intentionally resolve differently.
         e_rect = (400, 400, 400, 600)   # tall, center mid-screen
         over_task = (960, SCREEN[3] - 8)  # pointer in the task bar (bottom)
-        ref = drop_slot_taskbar(e_rect, (960, 1000))  # just inside work area near bottom
+        # A pointer outside the work area cannot say where the window belongs: the window's own
+        # body decides, so the task-bar drop resolves exactly like a body-aimed drop.
+        body = (e_rect[0] + e_rect[2] // 2, e_rect[1] + e_rect[3] // 2)
         self.assertEqual(
-            drop_slot_taskbar(e_rect, over_task), ref,
-            "pointer over the task bar must resolve to the bottom slot, not fall "
-            "back to the window center",
+            drop_slot_taskbar(e_rect, over_task),
+            drop_slot_taskbar(e_rect, body),
+            "a pointer over the task bar must resolve from the window's own body",
         )
 
 

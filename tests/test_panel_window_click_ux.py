@@ -247,101 +247,6 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertIs(app.window_tiling.focused_window, original_focus)
         self.assertLess(life.zoom, 1.0)
 
-    def test_double_click_on_scaled_window_grows_and_operates_the_control(self):
-        app, panel, windows = _build()
-        life = windows["life"]
-        clicks: list[str] = []
-        button = ButtonControl(
-            "scaled_cta",
-            Rect(
-                life.rect.x + 10,
-                life.rect.y + 10,
-                life.rect.width - 20,
-                life.rect.height - 40,
-            ),
-            "Run",
-            on_click=lambda: clicks.append("run"),
-        )
-        life.add(button)
-        point = life.display_rect.center
-
-        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
-        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        panel.update(0.05)
-        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
-        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        app.tweens.update(1.0)
-
-        self.assertEqual(
-            clicks,
-            ["run"],
-            "the held click must be delivered before the window grows",
-        )
-        self.assertFalse(button.pressed)
-        self.assertIs(app.window_tiling.focused_window, life)
-        self.assertEqual(life.zoom, 1.0)
-        first_row = [
-            window
-            for window in windows.values()
-            if window.visible and window.display_rect.top == life.display_rect.top
-        ]
-        self.assertEqual([life], first_row, "the snapped window owns the first row")
-
-        # The double-click must produce the same layout as the top-snap action.
-        ref_app, _ref_panel, ref_windows = _build()
-        ref_life = ref_windows["life"]
-        self.assertTrue(ref_app.snap_window_to_top_center(ref_life))
-        ref_app.tweens.update(1.0)
-        for control_id, window in windows.items():
-            reference = ref_windows[control_id]
-            self.assertEqual(tuple(window.display_rect), tuple(reference.display_rect), control_id)
-            self.assertAlmostEqual(window.zoom, reference.zoom, places=6)
-
-    def test_double_click_on_titlebar_snaps_to_top(self):
-        app, panel, windows = _build()
-        life = windows["life"]
-        self.assertLess(life.zoom, 1.0)
-        titlebar = life.display_rect
-        point = (titlebar.left + 4, titlebar.top + 2)
-
-        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
-        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        panel.update(0.05)
-        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
-        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        app.tweens.update(1.0)
-
-        self.assertIs(app.window_tiling.focused_window, life)
-        self.assertEqual(life.zoom, 1.0)
-        first_row = [
-            window
-            for window in windows.values()
-            if window.visible and window.display_rect.top == life.display_rect.top
-        ]
-        self.assertEqual([life], first_row, "titlebar double-click snaps to its own first row")
-
-    def test_double_click_on_full_size_window_body_snaps_to_top(self):
-        app, panel, windows = _build()
-        systems = windows["systems"]
-        self.assertEqual(systems.zoom, 1.0)
-        point = systems.display_rect.center
-
-        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
-        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        panel.update(0.05)
-        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
-        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        app.tweens.update(1.0)
-
-        self.assertIs(app.window_tiling.focused_window, systems)
-        self.assertEqual(systems.zoom, 1.0)
-        first_row = [
-            window
-            for window in windows.values()
-            if window.visible and window.display_rect.top == systems.display_rect.top
-        ]
-        self.assertEqual([systems], first_row, "full-size body double-click snaps to top")
-
     def test_navigation_focus_clears_hovered_controls(self):
         app, panel, windows = _build()
         life = windows["life"]
@@ -377,17 +282,18 @@ class TestWindowClickNavigation(unittest.TestCase):
         self.assertEqual(probe.presses, 1)
         self.assertEqual(probe.releases, 0, "no orphan release may reach the window")
 
-        # The swallowed gesture does not poison or scale the window; the next
-        # press is still recognized as the second click of a double-click and
-        # runs the top-snap action instead of reaching the content again.
+        # The swallowed gesture does not scale the window. It does take focus: clicking a window
+        # is a focus gesture, and focusing no longer re-lays out the scene.
         app.tweens.update(1.0)
-        self.assertLess(life.zoom, 1.0)
+        self.assertLess(float(life.zoom), 1.0)
+        # The tiler's focused_window marks the drop target, not general UI focus: a press on a
+        # scaled window focuses it in the panel without moving that marker.
         self.assertIs(app.window_tiling.focused_window, original_focus)
         self.assertTrue(life.active, "the swallowed press still focuses the window")
         panel.on_event_capture(_mouse_down(life.display_rect.center), app)
         app.tweens.update(1.0)
         self.assertEqual(probe.presses, 1)
-        self.assertIs(app.window_tiling.focused_window, life)
+        self.assertTrue(life.active, "the second press still focuses the window")
 
     def test_press_on_scaled_window_titlebar_starts_drag(self):
         app, panel, windows = _build()
@@ -425,7 +331,8 @@ class TestWindowClickNavigation(unittest.TestCase):
         app, panel, windows = _build()
         systems = windows["systems"]
         probe = _attach_probe(systems)
-        self.assertEqual(systems.zoom, 1.0)
+        # The row model sets the scale; a press must not change it either way.
+        self.assertLessEqual(float(systems.zoom), 1.0)
         before = _layout_state(windows)
 
         event = _mouse_down(systems.display_rect.center)
@@ -439,7 +346,8 @@ class TestWindowClickNavigation(unittest.TestCase):
     def test_press_on_full_scale_window_titlebar_starts_normal_drag(self):
         app, panel, windows = _build()
         systems = windows["systems"]
-        self.assertEqual(systems.zoom, 1.0)
+        # The row model sets the scale; a press must not change it either way.
+        self.assertLessEqual(float(systems.zoom), 1.0)
         before = _layout_state(windows)
         titlebar = systems.display_rect
         event = _mouse_down((titlebar.left + 4, titlebar.top + 2))

@@ -13,6 +13,36 @@ if TYPE_CHECKING:
     from ..layout.constraint_layout import ConstraintLayout
 
 
+def _drawn_rect_for(window) -> Rect:
+    """The window as drawn on screen: its ``display_rect`` (one zoom transform, top-left anchored).
+
+    Windows scale from their top-left, not about their centre — ``display_rect`` is the property
+    the renderer and the titlebar hit-test both use, so the drag must measure the grab against the
+    same rect or the two disagree by the scaling inset.
+    """
+    display = getattr(window, "display_rect", None)
+    if isinstance(display, Rect) and display.width > 0 and display.height > 0:
+        return Rect(display)
+    rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
+    zoom = float(getattr(window, "zoom", 1.0) or 1.0)
+    if abs(zoom - 1.0) < 1e-6 or rect.width <= 0 or rect.height <= 0:
+        return rect
+    return Rect(
+        rect.x, rect.y, max(1, round(rect.width * zoom)), max(1, round(rect.height * zoom))
+    )
+
+
+def _grab_fraction(window, point) -> tuple[float, float]:
+    """Where the pointer grabbed the drawn window, as a fraction of its size (0..1)."""
+    shown = _drawn_rect_for(window)
+    if shown.width <= 0 or shown.height <= 0:
+        return (0.5, 0.5)
+    return (
+        (float(point[0]) - float(shown.left)) / float(shown.width),
+        (float(point[1]) - float(shown.top)) / float(shown.height),
+    )
+
+
 class PanelControl(UiNode):
     """Container control that owns child controls."""
 
@@ -30,6 +60,7 @@ class PanelControl(UiNode):
         self._drag_window = None
         self._drag_last_pos = None
         self._drag_offset = None
+        self._drag_zoom_seen: float | None = None
         self._drag_moved: bool | None = None
         self._drag_raised = False
         # Button of a navigation press that was consumed with its window, so the
@@ -68,7 +99,14 @@ class PanelControl(UiNode):
         if app is not None and hasattr(app, "pointer_capture"):
             if app.pointer_capture.is_owned_by(self._drag_window.control_id):
                 app.pointer_capture.end(self._drag_window.control_id)
+        # Drop the grab record: the layout re-anchors a window whenever these are set, so leaving
+        # them behind made every later zoom change yank the window toward a stale pointer and its
+        # animations jumped around.
+        dragged_window = self._drag_window
         self._drag_window = None
+        if dragged_window is not None:
+            dragged_window._drag_grab_fraction = None
+            dragged_window._drag_grab_pointer = None
         self._drag_last_pos = None
         self._drag_offset = None
         self._drag_pointer_sync_pending = False
@@ -459,7 +497,12 @@ class PanelControl(UiNode):
         self._set_active_window(window)
         raise_window = getattr(app, "raise_window", None)
         if callable(raise_window):
-            raise_window(window)
+            # Raising is a stacking change only: a focus click must never re-lay out the scene,
+            # or every window is re-scaled just for clicking one of them.
+            try:
+                raise_window(window, relayout=False)
+            except TypeError:
+                raise_window(window)
         else:
             self._raise_window(window)
 
@@ -1014,11 +1057,9 @@ class PanelControl(UiNode):
                         self._forget_scaled_click_sequence()
                         self._cancel_pending_scaled_click(app)
                         self._swallowed_click_button = 1
-                        snap = getattr(app, "snap_window_to_top_center", None)
-                        if callable(snap) and snap(clicked_window):
-                            self._set_active_window(clicked_window)
-                        else:
-                            self._consume_click_as_focus(clicked_window, app)
+                        # A double-click focuses and raises; it takes no layout action.
+                        self._set_active_window(clicked_window)
+                        self._consume_click_as_focus(clicked_window, app)
                         event.prevent_default()
                         event.stop_propagation()
                         return True
@@ -1066,6 +1107,8 @@ class PanelControl(UiNode):
         # Mouse motion: dragging window
         if event.is_mouse_motion() and self._drag_window is not None:
             drag_pointer = raw if isinstance(raw, tuple) and len(raw) == 2 else self._drag_last_pos
+            if isinstance(raw, tuple) and len(raw) == 2 and self._drag_window is not None:
+                self._drag_window._drag_grab_pointer = (int(raw[0]), int(raw[1]))
             drag_blocked = False
             attempted_dx = 0
             attempted_dy = 0
@@ -1077,6 +1120,20 @@ class PanelControl(UiNode):
                     )
                 current_left = int(self._drag_window.rect.left)
                 current_top = int(self._drag_window.rect.top)
+                drag_zoom = float(getattr(self._drag_window, "zoom", 1.0) or 1.0)
+                if self._drag_zoom_seen is not None and abs(drag_zoom - self._drag_zoom_seen) > 1e-4:
+                    # The window was rescaled since the last motion. The layout has already moved it
+                    # so the grabbed point is under the pointer again, so re-measure the offset here
+                    # (once per rescale, never per motion -- per-motion re-measuring is what drifted)
+                    # and the plain path keeps that corrected position.
+                    # Measured against the *previous* pointer so this step's movement still
+                    # applies (measuring against the current one pinned the window for a step).
+                    previous = self._drag_last_pos if isinstance(self._drag_last_pos, tuple) else raw
+                    self._drag_offset = (
+                        int(previous[0] - current_left),
+                        int(previous[1] - current_top),
+                    )
+                self._drag_zoom_seen = drag_zoom
                 target_x = int(raw[0] - self._drag_offset[0])
                 target_y = int(raw[1] - self._drag_offset[1])
                 attempted_dx = int(target_x - current_left)
@@ -1190,11 +1247,9 @@ class PanelControl(UiNode):
                             self._forget_scaled_click_sequence()
                             self._cancel_pending_scaled_click(app)
                             self._swallowed_click_button = 1
-                            snap = getattr(app, "snap_window_to_top_center", None)
-                            if callable(snap) and snap(window):
-                                self._set_active_window(window)
-                            else:
-                                self._consume_click_as_focus(window, app)
+                            # A double-click focuses and raises; it takes no layout action.
+                            self._set_active_window(window)
+                            self._consume_click_as_focus(window, app)
                             event.prevent_default()
                             event.stop_propagation()
                             return True
@@ -1205,6 +1260,12 @@ class PanelControl(UiNode):
                         self._set_active_window(window)
                         self._drag_window = window
                         self._drag_last_pos = raw
+                        self._drag_zoom_seen = float(getattr(window, "zoom", 1.0) or 1.0)
+                        # Remember the grab on the window itself: the layout keeps the window
+                        # under the pointer when a drop preview rescales it, and it must not need
+                        # a reference to this panel to do that.
+                        window._drag_grab_fraction = _grab_fraction(window, raw)
+                        window._drag_grab_pointer = (int(raw[0]), int(raw[1]))
                         self._drag_offset = (
                             int(raw[0] - window.rect.left),
                             int(raw[1] - window.rect.top),
@@ -1232,17 +1293,16 @@ class PanelControl(UiNode):
                         self._forget_scaled_click_sequence()
                         self._cancel_pending_scaled_click(app)
                         self._swallowed_click_button = 1
-                        snap = getattr(app, "snap_window_to_top_center", None)
-                        if callable(snap) and snap(window):
-                            self._set_active_window(window)
-                        else:
-                            self._consume_click_as_focus(window, app)
+                        # A double-click focuses and raises; it takes no layout action.
+                        self._set_active_window(window)
+                        self._consume_click_as_focus(window, app)
                         event.prevent_default()
                         event.stop_propagation()
                         return True
                     self._remember_scaled_click(window, raw)
                     self._set_active_window(window)
                     raise_window = getattr(app, "raise_window", None)
+
                     if callable(raise_window):
                         raise_window(window, relayout=False)
                     else:

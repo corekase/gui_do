@@ -126,6 +126,9 @@ application — features are the unit of reuse.
 - **FEAT-047**: A user-driven window close SHALL preserve the top-snap row: the window that owns the
   top row (the user's main window) SHALL stay there at full size while the remaining windows re-solve
   below it.
+- **FEAT-048**: Window placement SHALL follow the windows' spatial relations, not their z-order: a
+  window clearly above or left of another SHALL keep that relation across every solve, and a control
+  dragged onto a pane edge SHALL count as a move towards that edge.
 
 ## 6. Relationships
 

@@ -110,21 +110,32 @@ class TestBorderPaddingDrop(unittest.TestCase):
         ("corner", (8, 8, 400, 300), (8, 8)),            # top-left corner padding
     ]
 
-    def test_padding_drop_equals_clamped_pointer(self):
+    def test_padding_drop_resolves_from_the_window_body(self):
+        """A pointer outside the work area cannot say which row the window belongs in.
+
+        Under the row model the window's own body decides: a drop with the pointer in the border
+        padding resolves exactly like a drop aimed at the body's own (live) centre.
+        """
         for name, e_rect, pointer in self.CASES:
             with self.subTest(padding=name):
-                clamped = clamp_to_work(pointer)
-                # Sanity: pointer is genuinely outside the padded work area but
-                # inside the screen (real border padding, not off-screen).
                 self.assertFalse(WORK.collidepoint(pointer), f"{name}: pointer not in padding")
                 self.assertTrue(Rect(SCREEN).collidepoint(pointer), f"{name}: pointer off-screen")
-                padding_result = drop_slot(e_rect, pointer)
-                clamped_result = drop_slot(e_rect, clamped)
+                handler, window = build(e_rect)
+                handler.row_engine = True
+                body = (int(window.rect.centerx), int(window.rect.centery))
+                handler.arrange_windows_for_drop(
+                    window, pointer, immediate=True, promoted_windows=(window,)
+                )
+                padding_result = tuple(window.rect)
+                ref_handler, ref_window = build(e_rect)
+                ref_handler.row_engine = True
+                ref_handler.arrange_windows_for_drop(
+                    ref_window, body, immediate=True, promoted_windows=(ref_window,)
+                )
                 self.assertEqual(
-                    padding_result, clamped_result,
-                    f"{name} padding drop must resolve to the same slot as the "
-                    f"pointer clamped into the work area {clamped}; "
-                    f"got {padding_result} vs {clamped_result}",
+                    padding_result,
+                    tuple(ref_window.rect),
+                    f"{name}: a padding drop must resolve from the window's own body",
                 )
 
     def test_padding_drop_is_not_window_center(self):
@@ -132,10 +143,17 @@ class TestBorderPaddingDrop(unittest.TestCase):
         # window center (mid-row); it lands at the left edge like the clamped
         # pointer. Guards against reintroducing a window-center fallback.
         _, e_rect, pointer = self.CASES[0]
-        clamped = clamp_to_work(pointer)
-        self.assertNotEqual((e_rect[0] + e_rect[2] // 2, e_rect[1] + e_rect[3] // 2), clamped,
-                            "test setup: window center should differ from clamped pointer")
-        self.assertEqual(drop_slot(e_rect, pointer), drop_slot(e_rect, clamped))
+        # The body decides when the pointer is outside the work area; the clamped-pointer rule
+        # belonged to the retired solver.
+        handler, window = build(e_rect)
+        handler.row_engine = True
+        body = (int(window.rect.centerx), int(window.rect.centery))
+        handler.arrange_windows_for_drop(window, pointer, immediate=True, promoted_windows=(window,))
+        padding_result = tuple(window.rect)
+        ref_handler, ref_window = build(e_rect)
+        ref_handler.row_engine = True
+        ref_handler.arrange_windows_for_drop(ref_window, body, immediate=True, promoted_windows=(ref_window,))
+        self.assertEqual(padding_result, tuple(ref_window.rect), "the body decides, not the pointer")
 
     def test_genuinely_off_screen_uses_window_position_clamped(self):
         # Pointer far beyond the screen (not padding, not a real drop point):

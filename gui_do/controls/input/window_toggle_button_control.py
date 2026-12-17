@@ -130,14 +130,14 @@ class WindowToggleButtonControl(ToggleControl):
                 elif callable(self.on_show):
                     self.on_show()
             if window is not None:
-                snap = getattr(app, "snap_window_to_top_center", None)
-                if callable(snap):
-                    snap(window)
-                # Focus: raising names this window as the layout's focused window and
-                # marks it active; the snap's pin keeps it in the top row through it.
+                # Focus and raise only: the task bar selects a window, it does not re-lay the
+                # scene. Showing it already ran the open path, which owns its placement.
                 raise_window = getattr(app, "raise_window", None)
                 if callable(raise_window):
-                    raise_window(window)
+                    try:
+                        raise_window(window, relayout=False)
+                    except TypeError:
+                        raise_window(window)
             return True
 
         if event.is_key_down():

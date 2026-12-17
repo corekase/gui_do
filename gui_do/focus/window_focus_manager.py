@@ -211,14 +211,20 @@ class WindowFocusManager:
             return
 
         parent = getattr(window, "parent", None)
-        snap = getattr(app, "snap_window_to_top_center", None)
-        snapped = bool(callable(snap) and snap(window))
+        # Focusing is a stacking change: it raises the window and nothing else. Snapping a window
+        # to the top on focus was the action-snap UX -- it re-laid out (and re-scaled) the whole
+        # scene just for clicking a window.
         raise_window = getattr(app, "raise_window", None)
         if callable(raise_window):
             try:
-                raise_window(window, relayout=not snapped)
+                raise_window(window, relayout=False)
             except TypeError:
                 raise_window(window)
+        # Tell the layout which window holds focus. This is bookkeeping only: focusing never
+        # re-lays out, it just records whose turn it is (per-row eviction reads it).
+        tiling = getattr(app, "window_tiling", None)
+        if tiling is not None and hasattr(tiling, "focused_window"):
+            tiling.focused_window = window
         else:
             raise_window = getattr(parent, "_raise_window", None)
             if callable(raise_window):

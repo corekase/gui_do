@@ -114,6 +114,7 @@ class TestVisibilityResolveDoesNotOverlap(unittest.TestCase):
 class TestDragPreservesRenderZoom(unittest.TestCase):
     def test_dragging_a_zoomed_window_keeps_its_zoom(self):
         app, windows = _build()
+        app.window_tiling.row_engine = True
         _show(app, windows["mandelbrot"])
         _show(app, windows["life"])
         _show(app, windows["systems"])
@@ -135,21 +136,20 @@ class TestDragPreservesRenderZoom(unittest.TestCase):
         )
         app.tweens.update(1.0)
 
-        # The dragged window becomes the focused (100%) main window; every other
-        # window shares the solved peer scale. A single peer falling back to
-        # natural size while the rest are scaled is the reported defect.
+        # Row model: the dragged window takes the scale of the row it lands in, and every member of
+        # a row shares that scale. A window falling back to natural size on its own is the defect.
         focus = app.window_tiling.focused_window
         self.assertIs(focus, dragged)
-        scale = float(app.window_tiling.last_zoom)
-        self.assertLess(scale, 1.0, "the set must stay fitted")
-        for window in _visible(app, windows):
-            expected = 1.0 if window is focus else scale
-            self.assertAlmostEqual(
-                float(window.zoom),
-                expected,
-                places=4,
-                msg=f"{window.control_id} has the wrong scale",
+        rows = [list(row) for row in (app.window_tiling._row_rows or [])]
+        self.assertTrue(any(dragged in row for row in rows), "the drop must place the window")
+        for row in rows:
+            zooms = [float(member.zoom) for member in row]
+            self.assertTrue(
+                all(abs(value - zooms[0]) < 1e-3 for value in zooms),
+                f"row members must share one scale, got {zooms}",
             )
+        for window in _visible(app, windows):
+            self.assertLessEqual(float(window.zoom), 1.0 + 1e-6)
             self.assertEqual(
                 (round(window.rect.width * window.zoom), round(window.rect.height * window.zoom)),
                 (window.display_rect.width, window.display_rect.height),

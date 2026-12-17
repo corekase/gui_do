@@ -1385,13 +1385,37 @@ class GuiApplication:
         if work.width <= 0 or work.height <= 0:
             return False
         point = (int(work.centerx), int(work.top) + 1)
-        tiling.arrange_windows_during_drag(window, point)
-        tiling.arrange_windows_for_drop(
-            window,
-            point,
-            promoted_windows=(window,),
-            pin_first_row=True,
+        # A top snap computes the same layout as a drag, but the window is not being
+        # dragged: it must not adopt the fit's preview scale.
+        tiling.arrange_windows_during_drag(window, point, show_scale=False)
+        if bool(getattr(tiling, "row_engine", False)):
+            # An explicit action means "a new row at the top", not "join whatever row is there".
+            tiling.row_drop(window, point, immediate=False, new_row="top")
+            tiling._set_window_zoom(window, 1.0)
+        else:
+            tiling.arrange_windows_for_drop(
+                window,
+                point,
+                promoted_windows=(window,),
+                pin_first_row=True,
+            )
+        # A snap means "this window is the main window": it belongs in the top row at full size.
+        # A small floating neighbour can otherwise squeeze it to a sliver through the fit (a lone
+        # window opened at 10-15% of its size), so the snap restores full size explicitly.
+        pending_zoom = getattr(window, "_window_zoom_animation_target", None)
+        effective_zoom = (
+            float(pending_zoom)
+            if isinstance(pending_zoom, (int, float))
+            else float(getattr(window, "zoom", 1.0) or 1.0)
         )
+        if effective_zoom < float(tiling.min_zoom) - 1e-6:
+            # The drop started a scale tween toward the squeezed size; it would keep overwriting
+            # the zoom frame by frame, so stop it before restoring the main-window size.
+            cancel_motion = getattr(tiling, "_cancel_window_motion", None)
+            if callable(cancel_motion):
+                cancel_motion(window)
+            # Size belongs to the window, not to the snap: only the scale is restored here.
+            tiling._set_window_zoom(window, 1.0)
         # Remember the main window explicitly: closing a peer must keep this one in the
         # top row at full size, and remembering the intent beats guessing from geometry.
         self._top_snap_window_id = str(getattr(window, "control_id", ""))

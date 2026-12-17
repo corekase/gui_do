@@ -73,20 +73,23 @@ def _display(window):
 
 
 def _pages(app: GuiApplication) -> list[list[str]]:
+    """The row structure, as lists of control ids (rows are the only grouping now)."""
     return [
-        [str(window.control_id) for window in page]
-        for page in (app.window_tiling._last_solve_layers or [])
+        [str(getattr(window, "control_id", "")) for window in row]
+        for row in (getattr(app.window_tiling, "_row_rows", None) or [])
     ]
 
 
 class TestNudgeIsNoOp(unittest.TestCase):
     def test_nudging_a_window_keeps_the_grid(self):
         app, windows = _build("nonmenu", "mandel", "systems", "life")
+        app.window_tiling.row_engine = True
+        app.window_tiling.arrange_windows(force=True, immediate=True)
         life = windows["life"]
         before = {cid: Rect(window.rect) for cid, window in windows.items()}
 
-        # Single row grid (one page), no overlaps.
-        self.assertEqual(len(_pages(app)), 1)
+        # One row, no pages.
+        self.assertEqual(1, len(app.window_tiling._row_rows))
         point = (int(life.rect.centerx) + 16, int(life.rect.centery) + 8)
         app.window_tiling.arrange_windows_during_drag(life, point)
         app.tweens.update(1.0)
@@ -118,14 +121,23 @@ class TestNudgeIsNoOp(unittest.TestCase):
             for w in windows.values()
             if w.visible and tiling.workspace_of(w) == tiling.workspace_of(life)
         ]
-        # Row-first focus packing puts the dropped main window in the upper
-        # row; the peers flow into the row below it.
+        # Rows have no "main window": the dropped window lands in the row nearest its body, the
+        # peers keep their own rows, and nothing overlaps.
         self.assertIs(tiling.focused_window, life)
-        self.assertEqual(
-            life.rect.top,
-            min(w.rect.top for w in visible),
-            "the dropped window is the main window in the upper row",
-        )
+        drawn = [
+            (w.rect.left, w.rect.top, round(w.rect.width * float(getattr(w, "zoom", 1.0))),
+             round(w.rect.height * float(getattr(w, "zoom", 1.0))))
+            for w in visible
+        ]
+        for index, (left, top, width, height) in enumerate(drawn):
+            for other_left, other_top, other_width, other_height in drawn[index + 1:]:
+                overlap = (
+                    left < other_left + other_width
+                    and other_left < left + width
+                    and top < other_top + other_height
+                    and other_top < top + height
+                )
+                self.assertFalse(overlap, "a far drag must not overlap windows")
 
 
 class TestDropIdempotence(unittest.TestCase):
@@ -159,6 +171,8 @@ class TestDropIdempotence(unittest.TestCase):
 
     def test_dropping_on_the_current_layout_does_not_restart_tweens(self):
         app, windows = _build("systems", "life", "mandel")
+        app.window_tiling.row_engine = True
+        app.window_tiling.arrange_windows(force=True, immediate=True)
         mandel = windows["mandel"]
         before = {cid: tuple(window.rect) for cid, window in windows.items()}
 
