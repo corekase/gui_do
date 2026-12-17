@@ -386,35 +386,6 @@ class WindowLayoutHandler:
             # The scheduler did not queue the motion: land on the target now.
             self._apply_placement_now(window, end_x, end_y)
 
-    def _reanchor_dragged_window(self, window: object) -> None:
-        """Put the grabbed titlebar point back under the pointer after a zoom change.
-
-        The window is drawn scaled about its centre, so a rescale slides the grabbed point. The
-        correction runs once, when the zoom has settled: doing it per motion event chased a zoom
-        that was still animating, which drifted.
-        """
-        fraction = getattr(window, "_drag_grab_fraction", None)
-        pointer = getattr(window, "_drag_grab_pointer", None)
-        if fraction is None or pointer is None:
-            return
-        display = getattr(window, "display_rect", None)
-        if not isinstance(display, Rect) or display.width <= 0 or display.height <= 0:
-            return
-        # ``display_rect`` is the single screen-space transform: top-left anchored, scaled.
-        shown_left = int(display.left)
-        shown_top = int(display.top)
-        width = int(display.width)
-        height = int(display.height)
-        aim_x = shown_left + float(fraction[0]) * float(width)
-        aim_y = shown_top + float(fraction[1]) * float(height)
-        dx = round(float(pointer[0]) - aim_x)
-        dy = round(float(pointer[1]) - aim_y)
-        if dx == 0 and dy == 0:
-            return
-        move_by = getattr(window, "move_by", None)
-        if callable(move_by):
-            move_by(dx, dy)
-
     def _animate_window_zoom_only(
         self, window: object, target_zoom: float, *, duration: float = 0.12
     ) -> None:
@@ -442,7 +413,6 @@ class WindowLayoutHandler:
 
         def _finish(_handle: object = None) -> None:
             self._set_window_zoom(window, target)
-            self._reanchor_dragged_window(window)
 
         try:
             tweens.tween_fn(
@@ -450,7 +420,6 @@ class WindowLayoutHandler:
             )
         except Exception:  # noqa: BLE001 - a failing scheduler must not break layout
             self._set_window_zoom(window, target)
-            self._reanchor_dragged_window(window)
 
     def _animate_window_scale_and_move(
         self,
@@ -692,22 +661,6 @@ class WindowLayoutHandler:
         invalidate = getattr(window, "invalidate", None)
         if callable(invalidate):
             invalidate()
-        # Keep the grabbed titlebar point under the pointer across every zoom change, including
-        # instant ones (tween-driven changes are corrected on completion as well).
-        fraction = getattr(window, "_drag_grab_fraction", None)
-        pointer = getattr(window, "_drag_grab_pointer", None)
-        display = getattr(window, "display_rect", None)
-        if fraction is None or pointer is None or not isinstance(display, Rect):
-            return
-        if display.width <= 0 or display.height <= 0:
-            return
-        dx = round(float(pointer[0]) - (float(display.left) + float(fraction[0]) * display.width))
-        dy = round(float(pointer[1]) - (float(display.top) + float(fraction[1]) * display.height))
-        if dx == 0 and dy == 0:
-            return
-        move_by = getattr(window, "move_by", None)
-        if callable(move_by):
-            move_by(int(dx), int(dy))
 
     def _layout_rects(self, windows: list[object]) -> dict[object, Rect]:
         """Committed layout rect per window: what the user currently sees."""
@@ -1124,28 +1077,31 @@ class WindowLayoutHandler:
         aim = (int(drop_point[0]), int(drop_point[1]))
         if not work.collidepoint(aim):
             aim = (int(live.centerx), int(live.centery))
-        band = max(8, int(self.gap))
         # Edge intent comes from three signals, strongest first:
         #   1. an explicit ``new_row`` (an action, not a gesture);
         #   2. the drag clamp having *blocked* motion in that direction -- the only reliable
         #      right/bottom signal, because the clamp keeps the pointer and window inside the
         #      bounds together so the pointer never reaches those edges;
         #   3. the aim sitting in the edge strip (short windows can push the pointer there).
+        # Activation padding. The pointer is pinned inside the titlebar by the drag, so it can
+        # never sit flush with an edge; a bare `gap`-wide zone is a few pixels out of reach. A
+        # generous zone makes the gesture easy to hit without moving the layout's own rules.
+        pad = max(int(self.gap), 28)
         blocked_edges = {
             edge
             for edge in (getattr(window, "_drag_blocked_edges", None) or set())
             # A blocked direction only means "the window is against that edge" if the clamp
-            # actually left it flush there; a stale or unrelated flag must not open a row.
-            if (edge == "top" and int(live.top) <= int(work.top) + band)
-            or (edge == "bottom" and int(live.bottom) >= int(work.bottom) - band)
-            or (edge == "left" and int(live.left) <= int(work.left) + band)
-            or (edge == "right" and int(live.right) >= int(work.right) - band)
+            # actually left it there; a stale or unrelated flag must not open a row.
+            if (edge == "top" and int(live.top) <= int(work.top) + pad)
+            or (edge == "bottom" and int(live.bottom) >= int(work.bottom) - pad)
+            or (edge == "left" and int(live.left) <= int(work.left) + pad)
+            or (edge == "right" and int(live.right) >= int(work.right) - pad)
         }
         at_top = new_row == "top" or "top" in blocked_edges or (
-            new_row is None and int(aim[1]) <= int(work.top) + band
+            new_row is None and int(aim[1]) <= int(work.top) + pad
         )
         at_bottom = new_row == "bottom" or "bottom" in blocked_edges or (
-            new_row is None and int(aim[1]) >= int(work.bottom) - band
+            new_row is None and int(aim[1]) >= int(work.bottom) - pad
         )
         if at_top:
             rows = [[window]] + rows
@@ -1157,14 +1113,36 @@ class WindowLayoutHandler:
             aim_y_before = int(aim[1])
             anchor: object | None = None
             aimed_index_before: int | None = None
+            gap_between = False
             for position, (band_top, band_bottom, members) in enumerate(bands_before):
                 if band_top <= aim_y_before <= band_bottom:
                     anchor = next((m for m in members if m is not window), None)
                     aimed_index_before = position
                     break
+            if anchor is None:
+                # Not inside a row: the aim is in the space *between* two of them, as they were
+                # before the drag. Bind the gap to the rows either side -- measuring after the
+                # dragged row is removed makes the gap move, which is why this only worked
+                # depending on the state the drag started in.
+                for position in range(len(bands_before) - 1):
+                    upper = bands_before[position]
+                    lower = bands_before[position + 1]
+                    if upper[1] <= aim_y_before <= lower[0]:
+                        anchor = next((m for m in reversed(upper[2]) if m is not window), None)
+                        if anchor is None:
+                            anchor = next((m for m in lower[2] if m is not window), None)
+                        aimed_index_before = position
+                        gap_between = True
+                        break
             if anchor is not None:
                 for position, row in enumerate(rows):
                     if any(member is anchor for member in row):
+                        if gap_between and position + 1 > 0 and (
+                            anchor in bands_before[aimed_index_before or 0][2]
+                        ):
+                            # Aimed between two rows: a row of its own there, never a join.
+                            rows.insert(position + 1, [window])
+                            break
                         # A blocked left/right drag is the horizontal gesture: pushing past the
                         # end puts the window at that end of the row, which is the only reading
                         # available once the clamp stops the pointer.
@@ -1394,7 +1372,11 @@ class WindowLayoutHandler:
                 skip_windows={window},
                 zooms={member: zooms[member] for member in peers if member in zooms},
             )
-        if show_scale and self.zoom_to_fit and window in zooms:
+        # No hover rescale while the window is pressed against an edge: its drawn height changes,
+        # the clamp then repositions it to keep that edge inside the bounds, and the window appears
+        # to jump under the pointer. At an edge the gesture is "open a row", not "preview a scale".
+        pressed_against_edge = bool(getattr(window, "_drag_blocked_edges", None))
+        if show_scale and self.zoom_to_fit and window in zooms and not pressed_against_edge:
             target_zoom = max(float(self.min_zoom), float(zooms[window]))
             if abs(float(getattr(window, "zoom", 1.0) or 1.0) - target_zoom) > 1e-3:
                 self._animate_window_zoom_only(window, target_zoom, duration=0.12)
