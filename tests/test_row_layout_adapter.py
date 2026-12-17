@@ -155,17 +155,21 @@ class TestRowDropPolicy(unittest.TestCase):
         self.assertEqual([[c], [a, b]], handler._row_rows, "a top-edge drop owns a new top row")
 
     def test_a_drop_inside_a_row_band_joins_that_row(self):
+        filler = _WindowNode(0, 0, 600, 400)  # keeps the target row clear of the top edge
         a = _WindowNode(0, 0, 600, 400)
         b = _WindowNode(0, 0, 600, 400)
-        handler = self._handler([a, b])
-        handler._row_rows = [[b]]
-        # Aim at the middle of the band the survivor occupies: that is what "inside a row" means.
-        bands = handler.row_bands([a, b], WORK)
-        band_top, band_bottom, _row = bands[0]
-        a.rect = Rect(100, band_top + 40, 600, 400)  # clear of the work-area edge band
+        handler = self._handler([filler, a, b])
+        handler._row_rows = [[filler], [b]]
+        work = handler._work_area_rect(handler._scene_snapshot())
+        bands = handler.row_bands([filler, a, b], work)
+        band_top, band_bottom, _row = bands[1]
+        # The drop is decided by the DRAWN WINDOW's centre, so put its centre in that band.
+        a.rect = Rect(0, 0, 600, 400)
+        a.rect.center = (700, (band_top + band_bottom) // 2)
         handler.row_drop(a, (700, (band_top + band_bottom) // 2), immediate=True)
-        self.assertEqual(1, len(handler._row_rows), "the row count must not change")
-        self.assertEqual(2, len(handler._row_rows[0]))
+        self.assertEqual(2, len(handler._row_rows), "the row count must not change")
+        self.assertEqual([filler], list(handler._row_rows[0]))
+        self.assertEqual(2, len(handler._row_rows[1]), "the drop joined the row it was over")
 
     def test_a_drop_between_two_rows_opens_a_row_in_the_gap(self):
         top = _WindowNode(0, 0, 600, 400)
@@ -179,7 +183,9 @@ class TestRowDropPolicy(unittest.TestCase):
         bands = handler.row_bands([top, bottom], work)
         self.assertEqual(2, len(bands), "setup: two rows to drop between")
         gap = (bands[0][1] + bands[1][0]) // 2
-        dragged.rect = Rect(100, gap, 300, 200)  # its own body in the empty band between rows
+        # Its drawn centre sits in the empty band between the two rows.
+        dragged.rect = Rect(0, 0, 300, 200)
+        dragged.rect.center = (700, gap)
         handler.row_drop(dragged, (700, gap), immediate=True)
         self.assertEqual(
             [[top], [dragged], [bottom]],
@@ -198,7 +204,8 @@ class TestRowDropPolicy(unittest.TestCase):
         bands = handler.row_bands([first, middle, last], work)
         self.assertEqual(3, len(handler._row_rows), "setup: three rows")
         aim = (700, (bands[1][0] + bands[1][1]) // 2)  # the middle row's band
-        last.rect = Rect(100, aim[1], 400, 300)
+        last.rect = Rect(0, 0, 400, 300)
+        last.rect.center = (700, aim[1])  # the drop is decided by the drawn centre
         handler.row_drop(last, aim, immediate=True)
         self.assertEqual(
             [[first], [middle, last]],
@@ -216,19 +223,21 @@ class TestRowDropPolicy(unittest.TestCase):
         self.assertEqual([[b], [a]], handler._row_rows, "moved, never duplicated")
 
     def test_a_row_emptied_by_the_move_disappears(self):
-        a = _WindowNode(0, 0, 600, 400)
-        b = _WindowNode(0, 0, 600, 400)
-        handler = self._handler([a, b])
-        handler._row_rows = [[a], [b]]
-        # Removing the dragged window removes its row, so the survivor's band moves up: aim at
-        # the band the layout will actually have.
-        handler._row_rows = [[b]]
-        bands = handler.row_bands([a, b], WORK)
-        target = bands[-1]
-        a.rect = Rect(100, target[0] + 40, 600, 400)
+        filler = _WindowNode(0, 0, 600, 300)  # short enough that a centred body stays clear
+        a = _WindowNode(0, 0, 600, 300)
+        b = _WindowNode(0, 0, 600, 300)
+        handler = self._handler([filler, a, b])
+        handler._row_rows = [[filler], [a], [b]]
+        work = handler._work_area_rect(handler._scene_snapshot())
+        bands = handler.row_bands([filler, a, b], work)
+        target = bands[-1]  # b's row
+        a.rect = Rect(0, 0, 600, 300)
+        a.rect.center = (900, (target[0] + target[1]) // 2)
         handler.row_drop(a, (900, (target[0] + target[1]) // 2), immediate=True)
-        self.assertEqual(1, len(handler._row_rows), "the source row is gone")
-        self.assertEqual(2, len(handler._row_rows[0]), "and the drop joined the survivor's row")
+        rows = [list(row) for row in handler._row_rows]
+        self.assertEqual(2, len(rows), "the row a came from is gone")
+        self.assertEqual([filler], rows[0])
+        self.assertEqual(2, len(rows[1]), "and the drop joined b's row")
 
 
 class TestRowEviction(unittest.TestCase):

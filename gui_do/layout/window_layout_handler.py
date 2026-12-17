@@ -119,6 +119,7 @@ class WindowLayoutHandler:
         self._drag_preview_window: object | None = None
         self._drag_preview_plan: tuple | None = None
         self._drag_preview_rects: dict[object, Rect] | None = None
+        self._drag_preview_rows: list[list[object]] | None = None
         # Committed positions captured when a drag session starts. The drop
         # commit resolves its slot against these, so preview positions cannot
         # move the resolved slot.
@@ -1074,34 +1075,34 @@ class WindowLayoutHandler:
         rows = [row for row in rows if row]
 
         live = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
-        aim = (int(drop_point[0]), int(drop_point[1]))
+        # Everything is judged on the window **as drawn**: the natural rect is what the layout
+        # stores, not what the user sees or points at. A scaled window's natural rect extends far
+        # past its drawn box, which is why edge and row decisions landed somewhere unexpected.
+        drawn = getattr(window, "display_rect", None)
+        drawn = Rect(drawn) if isinstance(drawn, Rect) else Rect(live)
+        # Drop position for anything that is not an edge move: the centre of the drawn window.
+        # The pointer stays locked in the titlebar, so it is a poor thing to aim with.
+        aim = (int(drawn.centerx), int(drawn.centery))
         if not work.collidepoint(aim):
-            aim = (int(live.centerx), int(live.centery))
-        # Edge intent comes from three signals, strongest first:
-        #   1. an explicit ``new_row`` (an action, not a gesture);
-        #   2. the drag clamp having *blocked* motion in that direction -- the only reliable
-        #      right/bottom signal, because the clamp keeps the pointer and window inside the
-        #      bounds together so the pointer never reaches those edges;
-        #   3. the aim sitting in the edge strip (short windows can push the pointer there).
-        # Activation padding. The pointer is pinned inside the titlebar by the drag, so it can
-        # never sit flush with an edge; a bare `gap`-wide zone is a few pixels out of reach. A
-        # generous zone makes the gesture easy to hit without moving the layout's own rules.
+            aim = (int(drawn.centerx), int(drawn.centery))
+        # Activation padding on every side: being *within* the pad of an edge counts as touching
+        # it, and a row or gap is hit within the same tolerance of the drawn centre.
         pad = max(int(self.gap), 28)
         blocked_edges = {
             edge
             for edge in (getattr(window, "_drag_blocked_edges", None) or set())
             # A blocked direction only means "the window is against that edge" if the clamp
             # actually left it there; a stale or unrelated flag must not open a row.
-            if (edge == "top" and int(live.top) <= int(work.top) + pad)
-            or (edge == "bottom" and int(live.bottom) >= int(work.bottom) - pad)
-            or (edge == "left" and int(live.left) <= int(work.left) + pad)
-            or (edge == "right" and int(live.right) >= int(work.right) - pad)
+            if (edge == "top" and int(drawn.top) <= int(work.top) + pad)
+            or (edge == "bottom" and int(drawn.bottom) >= int(work.bottom) - pad)
+            or (edge == "left" and int(drawn.left) <= int(work.left) + pad)
+            or (edge == "right" and int(drawn.right) >= int(work.right) - pad)
         }
         at_top = new_row == "top" or "top" in blocked_edges or (
-            new_row is None and int(aim[1]) <= int(work.top) + pad
+            new_row is None and int(drawn.top) <= int(work.top) + pad
         )
         at_bottom = new_row == "bottom" or "bottom" in blocked_edges or (
-            new_row is None and int(aim[1]) >= int(work.bottom) - pad
+            new_row is None and int(drawn.bottom) >= int(work.bottom) - pad
         )
         if at_top:
             rows = [[window]] + rows
@@ -1114,25 +1115,25 @@ class WindowLayoutHandler:
             anchor: object | None = None
             aimed_index_before: int | None = None
             gap_between = False
-            for position, (band_top, band_bottom, members) in enumerate(bands_before):
-                if band_top <= aim_y_before <= band_bottom:
-                    anchor = next((m for m in members if m is not window), None)
+            # Gap first, with its padding: a band is hundreds of pixels tall, so testing the band
+            # first meant the padded gap only applied inside the bare 16 px strip. Aiming near the
+            # join between two rows now inserts there, which is what makes the gesture hittable.
+            gap_hit = max(int(self.gap), 28)
+            for position in range(len(bands_before) - 1):
+                upper = bands_before[position]
+                lower = bands_before[position + 1]
+                if upper[1] - gap_hit <= aim_y_before <= lower[0] + gap_hit:
+                    anchor = next((m for m in reversed(upper[2]) if m is not window), None)
+                    if anchor is None:
+                        anchor = next((m for m in lower[2] if m is not window), None)
                     aimed_index_before = position
+                    gap_between = True
                     break
             if anchor is None:
-                # Not inside a row: the aim is in the space *between* two of them, as they were
-                # before the drag. Bind the gap to the rows either side -- measuring after the
-                # dragged row is removed makes the gap move, which is why this only worked
-                # depending on the state the drag started in.
-                for position in range(len(bands_before) - 1):
-                    upper = bands_before[position]
-                    lower = bands_before[position + 1]
-                    if upper[1] <= aim_y_before <= lower[0]:
-                        anchor = next((m for m in reversed(upper[2]) if m is not window), None)
-                        if anchor is None:
-                            anchor = next((m for m in lower[2] if m is not window), None)
+                for position, (band_top, band_bottom, members) in enumerate(bands_before):
+                    if band_top <= aim_y_before <= band_bottom:
+                        anchor = next((m for m in members if m is not window), None)
                         aimed_index_before = position
-                        gap_between = True
                         break
             if anchor is not None:
                 for position, row in enumerate(rows):
@@ -1236,8 +1237,13 @@ class WindowLayoutHandler:
         )
         if commit:
             self._row_rows = surviving
+            self._drag_preview_rows = None
             # Consumed: a later drag must not inherit this gesture's edges.
             window._drag_blocked_edges = set()
+        else:
+            # Previewing: keep the plan where a probe (or a person reading the trace) can compare
+            # it with what the drop actually commits.
+            self._drag_preview_rows = [list(row) for row in surviving]
         return rects, zooms, evicted, work
 
     def row_bands(
@@ -1292,12 +1298,32 @@ class WindowLayoutHandler:
         if drop_point is None:
             rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             drop_point = (int(rect.centerx), int(rect.centery))
-        plan = self.row_plan(
-            window, drop_point, new_row=new_row, recency=recency, commit=True
-        )
+        plan = None
+        previewed = self._drag_preview_rows
+        work = self._work_area_rect(snapshot)
+        if previewed and new_row is None and work.width > 0 and work.height > 0:
+            # Commit the arrangement the preview was showing. Re-deriving it here (with the
+            # dragged window already pulled out of its row, bands re-flowed) produced a different
+            # answer from the preview, so the drop visibly disagreed with what was on screen.
+            sizes = {member: self._natural_size(member) for member in windows}
+            rects, zooms, surviving, evicted = layout_rows(
+                [list(row) for row in previewed],
+                sizes,
+                work,
+                gap=int(self.gap),
+                min_zoom=float(self.min_zoom),
+                recency=recency,
+            )
+            self._row_rows = surviving
+            plan = (rects, zooms, evicted, work)
+        if plan is None:
+            plan = self.row_plan(
+                window, drop_point, new_row=new_row, recency=recency, commit=True
+            )
         if plan is None:
             return []
         _rects, _zooms, evicted, work = plan
+        self._drag_preview_rows = None
         evicted = self.commit_row_layout(
             list(windows), work, snapshot, immediate=immediate, recency=recency
         )
@@ -1372,14 +1398,10 @@ class WindowLayoutHandler:
                 skip_windows={window},
                 zooms={member: zooms[member] for member in peers if member in zooms},
             )
-        # No hover rescale while the window is pressed against an edge: its drawn height changes,
-        # the clamp then repositions it to keep that edge inside the bounds, and the window appears
-        # to jump under the pointer. At an edge the gesture is "open a row", not "preview a scale".
-        pressed_against_edge = bool(getattr(window, "_drag_blocked_edges", None))
-        if show_scale and self.zoom_to_fit and window in zooms and not pressed_against_edge:
-            target_zoom = max(float(self.min_zoom), float(zooms[window]))
-            if abs(float(getattr(window, "zoom", 1.0) or 1.0) - target_zoom) > 1e-3:
-                self._animate_window_zoom_only(window, target_zoom, duration=0.12)
+        # The dragged window keeps the scale it was grabbed at for the whole gesture: rescaling it
+        # mid-drag moves its drawn box (the drawing is top-left anchored), so the grabbed titlebar
+        # point slides under the pointer (measured: 3 px -> 141 px of drift). The solution's scale
+        # is applied when the drop commits, so nothing is lost by freezing it here.
         self._drag_preview_window = window
         self._drag_preview_rects = {
             member: Rect(rect) for member, rect in rects.items() if member is not window
@@ -1408,6 +1430,8 @@ class WindowLayoutHandler:
         self._drag_preview_window = None
         self._drag_preview_plan = None
         self._drag_preview_rects = None
+        self._drag_preview_rows = None
+        self._drag_preview_rows: list[list[object]] | None = None
         self._drag_session_rects = None
         self._drag_session_zooms = None
 
