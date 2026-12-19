@@ -663,6 +663,65 @@ class WindowLayoutHandler:
         if callable(invalidate):
             invalidate()
 
+    def _resize_dragged_at_grab(self, window: object, target_zoom: float) -> None:
+        """Scale the dragged window about the point the user is holding.
+
+        ``display_rect`` is anchored at the window's top-left, so a plain zoom change moves the
+        grabbed titlebar point (and, with it, everything the user is aiming with). Holding the grab
+        fraction still under the pointer keeps the title where the hand is while the box takes the
+        size the solution will give it.
+        """
+        current = float(getattr(window, "zoom", 1.0) or 1.0)
+        if abs(current - float(target_zoom)) < 1e-4:
+            return
+        fraction = getattr(window, "_drag_grab_fraction", None)
+        pointer = getattr(window, "_drag_grab_pointer", None)
+        rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
+        self._set_window_zoom(window, float(target_zoom))
+        if not (fraction and pointer) or rect.width <= 0 or rect.height <= 0:
+            return
+        move_by = getattr(window, "move_by", None)
+        if not callable(move_by):
+            return
+        target_left = float(pointer[0]) - float(fraction[0]) * rect.width * float(target_zoom)
+        target_top = float(pointer[1]) - float(fraction[1]) * rect.height * float(target_zoom)
+        move_by(round(target_left - rect.left), round(target_top - rect.top))
+
+    def _animate_dragged_zoom_at_grab(
+        self, window: object, target_zoom: float, *, duration: float = 0.14
+    ) -> None:
+        """Ease the dragged window to a new preview scale, keeping the grab under the pointer.
+
+        ``_resize_dragged_at_grab`` is an instant set, so calling it once per preview change made
+        the window jump between sizes. The tween drives that same resize every frame, which gives
+        a smooth scale *and* keeps the grabbed point fixed while it interpolates.
+        """
+        start = float(getattr(window, "zoom", 1.0) or 1.0)
+        target = float(target_zoom)
+        if abs(start - target) < 1e-4:
+            return
+        tweens = getattr(self.app, "tweens", None)
+        tag = f"window_zoom_preview:{id(window)}"
+        if duration <= 0.0 or tweens is None or not hasattr(tweens, "tween_fn"):
+            self._resize_dragged_at_grab(window, target)
+            return
+        cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
+        if callable(cancel_for_tag):
+            cancel_for_tag(tag)
+
+        def _apply(t: float) -> None:
+            self._resize_dragged_at_grab(window, start + (target - start) * float(t))
+
+        def _finish(_handle: object = None) -> None:
+            self._resize_dragged_at_grab(window, target)
+
+        try:
+            tweens.tween_fn(
+                float(duration), _apply, easing="ease_in_out", on_complete=_finish, tag=tag
+            )
+        except Exception:  # noqa: BLE001 - a failing scheduler must not break the drag
+            self._resize_dragged_at_grab(window, target)
+
     def _layout_rects(self, windows: list[object]) -> dict[object, Rect]:
         """Committed layout rect per window: what the user currently sees."""
         return {window: self._layout_reference_rect(window) for window in windows}
@@ -1104,6 +1163,19 @@ class WindowLayoutHandler:
         at_bottom = new_row == "bottom" or "bottom" in blocked_edges or (
             new_row is None and int(drawn.bottom) >= int(work.bottom) - pad
         )
+        # A blocked left/right drag is a *horizontal* gesture: it reorders inside a row and must
+        # never open one. Left/right therefore outranks the vertical edges (a window pushed
+        # against the left side of a row was landing in a new row), and the aim is pulled onto
+        # the nearest row so the join has somewhere to go.
+        horizontal = blocked_edges & {"left", "right"}
+        if horizontal:
+            at_top = at_bottom = False
+            if bands_before:
+                nearest = min(
+                    bands_before,
+                    key=lambda entry: abs((entry[0] + entry[1]) // 2 - int(aim[1])),
+                )
+                aim = (int(aim[0]), (nearest[0] + nearest[1]) // 2)
         if at_top:
             rows = [[window]] + rows
         elif at_bottom:
@@ -1152,11 +1224,19 @@ class WindowLayoutHandler:
                         elif "left" in blocked_edges:
                             at = 0
                         else:
+                            # Order by where the members are *drawn*, not by their natural rects:
+                            # a scaled member's natural centre sits up to half a scaling-inset to
+                            # the right of its drawn centre, which flipped left/right placement.
                             at = sum(
                                 1
                                 for member in row
-                                if (r := self._natural_rect(member)) is not None
-                                and int(r.left) + int(r.width) / 2 <= int(aim[0])
+                                if member is not window
+                                and (
+                                    d := getattr(member, "display_rect", None)
+                                    or getattr(member, "rect", None)
+                                )
+                                is not None
+                                and int(d.centerx) <= int(aim[0])
                             )
                         row.insert(at, window)
                         break
@@ -1300,6 +1380,13 @@ class WindowLayoutHandler:
             drop_point = (int(rect.centerx), int(rect.centery))
         plan = None
         previewed = self._drag_preview_rows
+        if os.environ.get("GUI_DO_DROP_TRACE"):
+            print(
+                "[release]", "previewed=", None if not previewed else [
+                    [getattr(m, "control_id", "") for m in row] for row in previewed
+                ],
+                "new_row=", new_row,
+            )
         work = self._work_area_rect(snapshot)
         if previewed and new_row is None and work.width > 0 and work.height > 0:
             # Commit the arrangement the preview was showing. Re-deriving it here (with the
@@ -1385,9 +1472,17 @@ class WindowLayoutHandler:
             if member is window:
                 continue
             current = getattr(member, "rect", None)
-            if isinstance(current, Rect) and (
-                int(current.x), int(current.y)
-            ) == (int(rect.x), int(rect.y)):
+            same_position = isinstance(current, Rect) and (
+                int(current.x),
+                int(current.y),
+            ) == (int(rect.x), int(rect.y))
+            # A peer whose scale changes needs to be moved too: skipping it on position alone left
+            # it snapping to the new size on the frame its position finally changed.
+            target_zoom = float(zooms.get(member, 1.0))
+            same_zoom = (
+                abs(float(getattr(member, "zoom", 1.0) or 1.0) - target_zoom) < 1e-6
+            )
+            if same_position and same_zoom:
                 continue
             peers[member] = (int(rect.x), int(rect.y))
         if peers:
@@ -1398,10 +1493,15 @@ class WindowLayoutHandler:
                 skip_windows={window},
                 zooms={member: zooms[member] for member in peers if member in zooms},
             )
-        # The dragged window keeps the scale it was grabbed at for the whole gesture: rescaling it
-        # mid-drag moves its drawn box (the drawing is top-left anchored), so the grabbed titlebar
-        # point slides under the pointer (measured: 3 px -> 141 px of drift). The solution's scale
-        # is applied when the drop commits, so nothing is lost by freezing it here.
+        # Show the dragged window at the size the solution gives it, and do it about the *grabbed
+        # point*: the drawing is top-left anchored, so a plain zoom change slides the title out
+        # from under the pointer. Keeping the grab fraction fixed under the pointer means the
+        # window shrinks/grows around the spot you are holding, which is both what you expect to
+        # see and the scale the slot will actually give it.
+        if show_scale and self.zoom_to_fit and window in zooms:
+            self._animate_dragged_zoom_at_grab(
+                window, max(float(self.min_zoom), float(zooms[window]))
+            )
         self._drag_preview_window = window
         self._drag_preview_rects = {
             member: Rect(rect) for member, rect in rects.items() if member is not window
@@ -1430,8 +1530,8 @@ class WindowLayoutHandler:
         self._drag_preview_window = None
         self._drag_preview_plan = None
         self._drag_preview_rects = None
-        self._drag_preview_rows = None
-        self._drag_preview_rows: list[list[object]] | None = None
+        # _drag_preview_rows is deliberately NOT cleared here: the drop runs after this reset and
+        # commits the plan the preview was showing. It is cleared when the next drag begins.
         self._drag_session_rects = None
         self._drag_session_zooms = None
 

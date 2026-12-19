@@ -1247,6 +1247,14 @@ class PanelControl(UiNode):
             )
 
             self._drag_last_pos = drag_pointer
+            if self._drag_window is not None and isinstance(drag_pointer, tuple):
+                # Both motion branches converge here; the preview's anchored rescale reads this,
+                # and leaving it at the press position made the window lag behind the pointer
+                # (measured: up to 44 px off during a rescale).
+                self._drag_window._drag_grab_pointer = (
+                    int(drag_pointer[0]),
+                    int(drag_pointer[1]),
+                )
             self._drag_blocked_last = shear_suppressed
             self._drag_clamped_last = bool(drag_blocked)
             if hasattr(self._drag_window, "on_titlebar_drag_update"):
@@ -1306,6 +1314,11 @@ class PanelControl(UiNode):
                         self._set_active_window(window)
                         self._drag_window = window
                         window._drag_blocked_edges = set()
+                        _tiling = getattr(app, "window_tiling", None)
+                        if _tiling is not None:
+                            # A new gesture starts with no plan from the previous one; the plan is
+                            # kept until the drop consumes it, which is after the drag-end reset.
+                            _tiling._drag_preview_rows = None
                         self._drag_last_pos = raw
                         self._drag_zoom_seen = float(getattr(window, "zoom", 1.0) or 1.0)
                         self._drag_clamped_last = False
