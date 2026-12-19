@@ -15,7 +15,6 @@ from .moving_shapes_specs import (
     DEMO_SHAPE_COLOURS,
     MOVING_SHAPES_ALPHA_RANGE,
     MOVING_SHAPES_DEFINITIONS,
-    MOVING_SHAPES_MIN_SPEED,
     MOVING_SHAPES_RADIUS_RANGE,
     MOVING_SHAPES_SPEED_BASE,
     MOVING_SHAPES_SPEED_VARIANCE,
@@ -150,9 +149,7 @@ class MovingShapesBackdropFeature(DirectFeature):
 
     def _random_velocity(self) -> tuple[float, float]:
         """Create a random velocity vector with bounded speed."""
-        boosted_min_speed = float(MOVING_SHAPES_MIN_SPEED) * 1.10
-        random_bonus = MOVING_SHAPES_SPEED_BASE + self._rng.uniform(0.0, MOVING_SHAPES_SPEED_VARIANCE)
-        speed = boosted_min_speed + random_bonus
+        speed = MOVING_SHAPES_SPEED_BASE + self._rng.uniform(0.0, MOVING_SHAPES_SPEED_VARIANCE)
         angle = self._rng.uniform(0.0, math.tau)
         velocity_x = math.cos(angle) * speed
         velocity_y = math.sin(angle) * speed

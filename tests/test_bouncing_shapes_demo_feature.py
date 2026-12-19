@@ -4,7 +4,6 @@ import math
 import pygame
 
 from features.moving_shapes.moving_shapes_backdrop_feature import MovingShapesBackdropFeature
-from features.moving_shapes.moving_shapes_specs import MOVING_SHAPES_MIN_SPEED
 from features.moving_shapes.moving_shapes_specs import MOVING_SHAPES_SPEED_BASE
 from features.moving_shapes.shape_sprite_state import ShapeSpriteState
 
@@ -33,7 +32,7 @@ class TestBouncingShapesDemoFeature(unittest.TestCase):
 
         for shape in feature._shapes:
             speed = math.hypot(shape.velocity_x, shape.velocity_y)
-            self.assertGreaterEqual(speed + 1e-9, MOVING_SHAPES_MIN_SPEED * 1.10 + MOVING_SHAPES_SPEED_BASE)
+            self.assertGreaterEqual(speed + 1e-9, MOVING_SHAPES_SPEED_BASE)
 
     def test_bind_runtime_randomizes_positions_within_bounds(self):
         feature = MovingShapesBackdropFeature(total_shapes=3, seed=11)
