@@ -41,8 +41,6 @@ close re-solves use the shorter visibility duration.
 
 from __future__ import annotations
 
-import os
-
 import contextlib
 from collections import deque
 from collections.abc import Iterable
@@ -1380,13 +1378,6 @@ class WindowLayoutHandler:
             drop_point = (int(rect.centerx), int(rect.centery))
         plan = None
         previewed = self._drag_preview_rows
-        if os.environ.get("GUI_DO_DROP_TRACE"):
-            print(
-                "[release]", "previewed=", None if not previewed else [
-                    [getattr(m, "control_id", "") for m in row] for row in previewed
-                ],
-                "new_row=", new_row,
-            )
         work = self._work_area_rect(snapshot)
         if previewed and new_row is None and work.width > 0 and work.height > 0:
             # Commit the arrangement the preview was showing. Re-deriving it here (with the
@@ -1451,19 +1442,6 @@ class WindowLayoutHandler:
             return
         self._ensure_drag_session(windows)
         plan = self.row_plan(window, pointer_point, commit=False)
-        if os.environ.get("GUI_DO_DRAG_TRACE"):
-            # Opt-in trace: aim, the clamp-blocked edges, and the rows the preview resolved to.
-            # Enough to see *why* a preview stopped following the pointer in a real session.
-            print(
-                "[drag]",
-                "aim=", tuple(int(v) for v in pointer_point),
-                "blocked=", sorted(getattr(window, "_drag_blocked_edges", None) or ()),
-                "rows=", [[getattr(m, "control_id", "") for m in row] for row in (self._row_rows or [])],
-                "plan=", None if plan is None else {
-                    getattr(m, "control_id", ""): (tuple(r)[:2], round(float(plan[1].get(m, 1.0)), 3))
-                    for m, r in plan[0].items()
-                },
-            )
         if plan is None:
             return
         rects, zooms, _evicted, _work = plan
