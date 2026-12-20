@@ -1,4 +1,4 @@
-[![unittest](https://github.com/corekase/gui_do/actions/workflows/unittest.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/unittest.yml)
+[![unittest](https://github.com/corekase/gui_do/actions/workflows/unittest.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/unittest.yml) [![lint](https://github.com/corekase/gui_do/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/lint.yml) [![typecheck](https://github.com/corekase/gui_do/actions/workflows/typecheck.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/typecheck.yml)
 # gui_do
 ### Latest Demonstration
 
@@ -16,7 +16,7 @@ If you want the shortest path from “I want to see it run” to “I want to un
 
 ## Strengths
 
-The public surface is organized around the root package exports in [gui_do/__init__.py](gui_do/__init__.py), so application code can stay on the supported API instead of reaching into private internals. The runtime also emphasizes scene isolation, deterministic routing, and explicit teardown for subscriptions, tasks, and feature-owned state.
+The public surface is organized around the root package exports in [`gui_do/__init__.py`](gui_do/__init__.py), so application code can stay on the supported API instead of reaching into private internals. The runtime also emphasizes scene isolation, deterministic routing, and explicit teardown for subscriptions, tasks, and feature-owned state.
 
 The demo layout mirrors the intended application structure: feature packages live under `features/`, each package owns its own `__init__.py` boundary, and bootstrap wiring stays in `features/config.py` instead of being scattered across feature modules.
 
@@ -89,6 +89,8 @@ The repository is split into a framework package, a runnable demo, docs, and tes
 - `gui_do_demo.py` is the runnable demo entrypoint.
 - `docs/` contains the runtime contracts and architectural reference material.
 - `tests/` contains public API, contract, and behavior tests.
+- `scripts/` contains the documentation example validator (`scripts/verify_docs_examples.py`) used by the guide and manual workflows.
+- `tools/` contains the mypy regression gate (`tools/typecheck_gate.py`) and its committed baseline (`tools/typecheck_baseline.txt`).
 
 The `features/` package is especially important because it shows the intended application-scale organization: one folder per feature package, public package roots in each feature directory, and shared bootstrap wiring in `config.py`.
 

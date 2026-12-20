@@ -44,7 +44,7 @@ Expected runtime outcome: the feature owns its state, and any observer subscribe
 
 Caution: observable state is only useful when ownership is clear. If a feature creates subscriptions or background work, it should also define where that work is released.
 
-Evidence: the repo’s feature packages, the root exports in [gui_do/__init__.py](gui_do/__init__.py), and the runtime contracts in [docs/runtime_operating_contracts.md](docs/runtime_operating_contracts.md).
+Evidence: the repo’s feature packages, the root exports in [`gui_do/__init__.py`](gui_do/__init__.py), and the runtime contracts in [docs/runtime_operating_contracts.md](docs/runtime_operating_contracts.md).
 
 ## Installation and Setup
 
@@ -387,7 +387,7 @@ scene_hotkeys = (
 
 Expected runtime outcome: a declared hotkey becomes a scene-owned global key that dispatches to the named action while that scene is active.
 
-Caution: only bind keys you actually want to own globally. The demo binds `F1`, `F5`, and `F9`; it deliberately declares no hotkey for window layout — automatic layout, `tile_windows()`, `raise_window()`, and `lower_window()` are caller-driven APIs, and the application registers no built-in layout action. Adding a shortcut is an application decision, not a framework default.
+Caution: only bind keys you actually want to own globally. The demo binds `F1`, `F5`, and `F9`; it deliberately declares no hotkey for window layout — automatic layout, `tile_windows()`, and `raise_window()` are caller-driven APIs (there is no public demotion entry point), and the application registers no built-in layout action. Adding a shortcut is an application decision, not a framework default.
 
 Troubleshooting: if a shortcut does not fire, check the binding order and the action id first. The tests show that duplicate binds may be ignored, missing targets are rejected, and unknown kinds raise errors.
 
@@ -472,12 +472,17 @@ This is the runnable project that the tutorial has been describing.
 │   ├── library_demo_separation_contract.md
 │   ├── package_contracts.md
 │   ├── public_api_spec.md
+│   ├── row_layout.md
 │   ├── runtime_operating_contracts.md
 │   └── unified_layout_spec.md
 ├── features/
 │   ├── __init__.py
 │   ├── config.py
 │   ├── data/
+│   │   ├── cursors/
+│   │   ├── fonts/
+│   │   ├── images/
+│   │   └── sounds/
 │   ├── life/
 │   │   ├── __init__.py
 │   │   ├── life_feature.py
@@ -519,7 +524,14 @@ This is the runnable project that the tutorial has been describing.
 │   │   └── showcase_specs.py
 │   ├── controls_demo/
 │   │   ├── __init__.py
+│   │   ├── controls_demo_chrome_page.py
+│   │   ├── controls_demo_composite_page.py
+│   │   ├── controls_demo_data_page.py
+│   │   ├── controls_demo_display_page.py
 │   │   ├── controls_demo_feature.py
+│   │   ├── controls_demo_input_page.py
+│   │   ├── controls_demo_page_base.py
+│   │   ├── controls_demo_pages.py
 │   │   ├── controls_demo_presenter.py
 │   │   └── controls_demo_specs.py
 ├── gui_do/
@@ -531,6 +543,11 @@ This is the runnable project that the tutorial has been describing.
 │   ├── test_public_api_docs_contracts.py
 │   ├── test_package_contracts_public_api.py
 │   └── ... contract and behavior coverage for the runtime, builders, and demo features
+├── scripts/
+│   └── verify_docs_examples.py
+├── tools/
+│   ├── typecheck_baseline.txt
+│   └── typecheck_gate.py
 └── pyproject.toml
 ```
 
