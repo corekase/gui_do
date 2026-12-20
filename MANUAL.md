@@ -509,7 +509,9 @@ Verification touchpoints: `tests/test_app_state_store.py`, `tests/test_collectio
 ### Controls and Control Composition
 [Back to Table of Contents](#table-of-contents)
 
-The control surface is intentionally broad: Tier 12 covers core controls such as `PanelControl`, `LabelControl`, `ButtonControl`, `ToggleControl`, `SliderControl`, `ScrollbarControl`, `CanvasControl`, `FrameControl`, `ImageControl`, `ButtonGroupControl`, `TabControl`, and `DockWorkspacePanel`; Tier 13 adds richer controls such as `TextInputControl`, `TextAreaControl`, `DropdownControl`, `ListViewControl`, `DataGridControl`, `TreeControl`, `SplitterControl`, `ScrollViewControl`, `WindowControl`, `TaskPanelControl`, `MenuStripControl`, `ToolbarControl`, `StatusBarControl`, `ChipInputControl`, and more.
+The control surface is intentionally broad: Tier 12 covers core controls such as `PanelControl`, `LabelControl`, `ButtonControl`, `ToggleControl`, `SliderControl`, `ScrollbarControl`, `CanvasControl`, `FrameControl`, `ImageControl`, `ButtonGroupControl`, `TabControl`, and `DockWorkspacePanel`; Tier 13 adds richer controls such as `TextInputControl`, `TextAreaControl`, `DropdownControl`, `ListViewControl`, `DataGridControl`, `TreeControl`, `SplitterControl`, `ScrollViewControl`, `WindowControl`, `TaskPanelControl`, `MenuStripControl`, `ToolbarControl`, `StatusBarControl`, `ChipInputControl`, `ImageButtonControl`, and `WindowToggleButtonControl` (the titlebar hide button and the task-panel window toggles are built from these two).
+
+Every control, panel, and window is a `UiNode` — the scene tree, panels, and window chrome share one node model, which is why scene-scoped helpers can traverse any of them uniformly.
 
 The recommended composition path is still feature-first rather than control-first. Controls are building blocks; features and scene/window specs determine where they live, how they are wired, and how focus, routing, and teardown work.
 
@@ -548,8 +550,9 @@ Automatic window layout contract:
 - `set_window_tiling_enabled()`, `is_window_tiling_enabled()`, and `toggle_window_tiling_enabled()` remain compatibility aliases.
 - layout enablement is scene-scoped;
 - when layout handling is disabled, automatic relayout and automatic window interference stop;
-- when enabled, `raise_window()` and `lower_window()` route through the layout handler and relayout all windows via the forced path;
-- a one-shot manual relayout still works through `tile_windows(..., force=True)` even when automatic layout is disabled.
+- when enabled, `raise_window()` routes through the layout handler and relayouts all windows via the forced path; the built-in visibility surfaces (menu-strip Windows menu, task-panel toggles) raise with `relayout=False` and leave reflow to visibility events;
+- a one-shot manual relayout still works through `tile_windows(..., force=True)` even when automatic layout is disabled;
+- there is no public demotion entry point: the historical `lower_window()` app method was removed in the window-handling refactor, the handler models demotion internally (`demoted_windows` moves a window to the back of the scene draw order), and `lower_window_in_parent()` is a feature-lifecycle helper for parents that implement a `_lower_window` hook (the stock panel parent implements only `_raise_window`).
 
 Direct example of the one-shot path and alias-friendly mental model:
 
@@ -567,6 +570,7 @@ Caution: `tile_windows()` without `force=True` is a no-op when automatic layout 
 Evidence: direct, from `gui_do/app/gui_application.py`, `gui_do/layout/window_layout_handler.py`, `features/main/main_feature.py`, and `tests/test_gui_application_wheel_pointer_sync.py`.
 
 #### Window tiling model
+[Back to Table of Contents](#table-of-contents)
 
 The window layout handler (`app.window_tiling`) is a single non-overlapping grid solver. It never layers windows on top of one another and never resizes a window definition to fit; it fits the *grid* instead. The operating model has four parts:
 
@@ -591,11 +595,11 @@ Expected behavior: `last_zoom` moves toward 1.0 for small sets and drops as the 
 
 Caution: do not read window rectangles as screen geometry while a zoom is active. Windows keep their natural rect and expose the presented rect (`display_rect`) for drawing and hit-testing; every conversion belongs to `ViewTransform` (`gui_do/app/view_transform.py`).
 
-Spatial drop semantics: dragging a window resolves an insertion anchor from the pointer and *splices* the dragged window into the existing order, so peers keep their relative order and only the dragged window's slot changes. Lowering a window is spatial too — the lowered window joins the end of the layout instead of floating at an arbitrary position.
+Spatial drop semantics: dragging a window resolves an insertion anchor from the pointer and *splices* the dragged window into the existing order, so peers keep their relative order and only the dragged window's slot changes; a drop on the window's own slot is a no-op that does not re-tile. The handler's demotion model is spatial too — a demoted window joins the back of the scene draw order instead of floating at an arbitrary position (see the demotion note in the contract above).
 
-Layout is caller-driven. `tile_windows(...)`, `raise_window(...)`, and `lower_window(...)` are the entry points; the framework registers no layout hotkey and no built-in `tile_now` action, so a scene decides its own affordances.
+Layout is caller-driven. `tile_windows(...)` and `raise_window(...)` are the layout/z-order entry points (there is no public demotion entry point — see the contract above); the framework registers no layout hotkey and no built-in `tile_now` action, so a scene decides its own affordances.
 
-Evidence: direct, from the module docstring of `gui_do/layout/window_layout_handler.py`, `gui_do/layout/shelf_packing.py`, `tests/test_window_layout_workspaces.py`, `tests/test_render_zoom_input_mapping.py`, and `tests/test_window_layout_zoom_to_fit.py`.
+Evidence: direct, from the module docstring of `gui_do/layout/window_layout_handler.py` (shelf-packing, zoom-to-fit, and workspace model), `tests/test_window_layout_nudge_and_lower.py`, `tests/test_window_layout_visibility_and_drag_scale.py`, `tests/test_window_layout_z_order_stability.py`, and `tests/test_render_zoom_input_mapping.py`.
 
 Adaptive constraint layout v2 guidance: choose it when priorities, viewport-adaptive constraints, and policy resolution matter more than simple linear or grid placement. Use flex or grid for straightforward content arrangement; use adaptive constraints for responsive panels whose size/placement policy changes with available space.
 
@@ -738,11 +742,11 @@ Evidence: direct, from `tests/test_demo_feature_abstractions.py`.
 
 Automatic layout and z-order interactions:
 
-- `raise_window(window, scene_name=...)` relayouts through the handler when layout is enabled;
-- `lower_window(window, scene_name=...)` does the same for demotion;
+- `raise_window(window, scene_name=...)` relayouts through the handler when layout is enabled; the built-in visibility surfaces raise with `relayout=False` and leave reflow to visibility events;
+- there is no public `lower_window()` counterpart: demotion is modeled inside the handler (`demoted_windows`) and `lower_window_in_parent()` serves parents that implement a `_lower_window` hook;
 - `tile_windows(..., force=True)` is the caller-driven one-time relayout path; layout does not
   register any keyboard shortcut of its own;
-- when layout is disabled, direct parent raise/lower behavior applies and automatic interference stops.
+- when layout is disabled, direct parent raise behavior applies and automatic interference stops.
 
 This operating contract is important because window z-order and layout are intentionally unified when automatic layout is active. You are not merely changing stacking order; you are potentially asking the handler to recompute the scene's window arrangement.
 
@@ -852,8 +856,7 @@ Primary forms and validation APIs:
 Direct async validation example adapted from tests:
 
 ```python
-from gui_do.data.presentation_model import ObservableValue
-from gui_do.forms.async_form_validator import AsyncFieldValidator, AsyncFormValidator
+from gui_do import AsyncFieldValidator, AsyncFormValidator, ObservableValue
 
 
 class Field:
@@ -922,26 +925,27 @@ Graphics APIs include `DrawContext`, `DrawPhase`, `AssetRegistry`, `DebugOverlay
 
 These are integration points rather than the only rendering path. Most applications will still spend most of their time in scene/window/control composition. Reach for the graphics layer when you need custom draw phases, offscreen composition, particle or tile-map rendering, scene graph structure, or explicit render-target workflows.
 
-Inferred example of asset-and-audio integration:
+Inferred example of audio bank composition:
 
 ```python
-from gui_do import AssetRegistry, SoundBankRegistry, SoundCue, SoundEventBus
+from gui_do import SoundBankRegistry, SoundCue, SoundEventBus
 
 
-assets = AssetRegistry()
-sounds = SoundBankRegistry()
+bank = SoundBankRegistry()
 bus = SoundEventBus()
 
-click = SoundCue(name="click", path="features/data/audio/click.wav")
-sounds.register(click)
-bus.emit("ui.click", cue_name="click")
+click = SoundCue(path="features/data/sounds/notification.mp3", volume=0.8)
+bank.register("ui.click", click)
+bus.load_bank(bank)
+
+played = bus.emit("ui.click")
 ```
 
-Expected behavior: the sound bank maps cue metadata while the event bus provides decoupled playback signaling.
+Expected behavior: a `SoundCue` carries playback metadata only (`path`, `volume`, `loops`, `max_time_ms`); event identity lives in the registry key. `load_bank()` merges the bank into the bus, and `emit()` plays the cue registered under the event name.
 
-Caution: audio APIs are public but specialized. Normal application code should use them through higher-level interaction flows rather than turning every control callback into an inline audio backend call.
+Caution: `emit()` returns `False` — never raises — when the mixer is unavailable (the degraded bus state, e.g. CI or headless environments), the event is not registered, or the cue is muted. Call the bus from the main frame thread only. Audio APIs are public but specialized: normal application code should use them through higher-level interaction flows rather than turning every control callback into an inline audio backend call.
 
-Evidence: direct on current exported types from `gui_do/audio/sound_event_bus.py`; usage composition inferred because the repository exposes the APIs more strongly than it demonstrates them in tests.
+Evidence: direct on current exported types and signatures from `gui_do/audio/sound_event_bus.py`; the cue path is a real repository asset under `features/data/sounds/`. Usage composition inferred because the repository exposes the APIs more strongly than it demonstrates them in tests.
 
 ### Telemetry, Introspection, and Operational Hooks
 [Back to Table of Contents](#table-of-contents)
@@ -1041,7 +1045,7 @@ The main demo scene is the best operational reference for scene/window/task-pane
 
 - public API and docs parity: `tests/test_public_api_exports.py`, `tests/test_public_api_docs_contracts.py`;
 - runtime operating contracts: `tests/test_runtime_operating_contracts.py`;
-- architecture and boundary contracts: `tests/test_boundary_contracts.py`, `tests/test_architecture_boundary_docs_contracts.py`, `tests/test_library_demo_separation_contracts.py`;
+- architecture and boundary contracts: `tests/test_boundary_contracts.py`, `tests/test_architecture_boundary_docs_contracts.py`, `tests/test_demo_feature_package_contracts.py`, `tests/test_package_contracts_docs.py`;
 - scene chrome and window behavior: `tests/test_scene_chrome_contracts.py`, `tests/test_window_visibility_transition_and_window_list_routing.py`, `tests/test_demo_feature_abstractions.py`, `tests/test_command_palette_grouped_entries.py`;
 - subsystem tests for state, validation, layout, collections, accessibility, dataflow, and more.
 
@@ -1052,6 +1056,14 @@ Maintainer checklist when changing public behavior:
 3. Update contract docs under `docs/` when the change alters runtime guarantees or public-surface expectations.
 4. Re-check any scene chrome interactions if the change touches windows, palette behavior, layout, focus, or visibility.
 5. Re-check lifecycle ownership when adding new subscriptions, services, or background work.
+6. Run the repo quality gates before merging: `make lint` (ruff), `make typecheck-gate` (mypy regression gate), and `make test` — or `make test-contracts` for the fast contract subset.
+
+Repo quality gates:
+
+- `make lint` runs ruff over the codebase; the ruleset is configured in `pyproject.toml` and CI pins the ruff version in `.github/workflows/lint.yml` so local runs and CI agree;
+- `make typecheck` runs mypy over the package; `make typecheck-gate` compares the error count against the committed baseline in `tools/typecheck_baseline.txt` and fails on any increase. The baseline is valid only for the pinned type-check environment declared in `.github/workflows/typecheck.yml`; bump the pins and the baseline together;
+- `make test` runs the full unittest suite headless; `make test-contracts` runs the fast CI contract subset;
+- CI mirrors all of this in three workflows: `.github/workflows/unittest.yml` (contract subset, then the full suite with coverage, on Ubuntu and Windows across Python 3.11/3.12), `.github/workflows/lint.yml` (ruff), and `.github/workflows/typecheck.yml` (mypy regression gate on Python 3.13).
 
 Diagnostics guidance:
 
@@ -1249,7 +1261,7 @@ Tier 12: Primary controls
 
 Tier 13: Extended controls and chrome
 
-`TextInputControl`, `TextAreaControl`, `RichLabelControl`, `DropdownControl`, `DropdownOption`, `ListViewControl`, `ListItem`, `OverlayPanelControl`, `DataGridControl`, `GridColumn`, `GridRow`, `TreeControl`, `TreeNode`, `SplitterControl`, `SpinnerControl`, `RangeSliderControl`, `ColorPickerControl`, `ScrollViewControl`, `ProgressBarControl`, `AnimatedImageControl`, `ErrorBoundary`, `WindowControl`, `TaskPanelControl`, `WindowPresenter`, `MenuStripControl`, `MenuEntry`, `SceneMenuOptions`, `WindowMenuOptions`, `NotificationPanelControl`, `PropertyInspectorPanel`, `ToolbarControl`, `ToolbarItem`, `StatusBarControl`, `StatusSlot`, `ExpanderControl`, `DatePickerControl`, `TimePickerControl`, `BreadcrumbControl`, `BreadcrumbItem`, `SplitButtonControl`, `SplitButtonOption`, `ChipInputControl`
+`TextInputControl`, `TextAreaControl`, `RichLabelControl`, `DropdownControl`, `DropdownOption`, `ListViewControl`, `ListItem`, `OverlayPanelControl`, `DataGridControl`, `GridColumn`, `GridRow`, `TreeControl`, `TreeNode`, `SplitterControl`, `SpinnerControl`, `RangeSliderControl`, `ColorPickerControl`, `ScrollViewControl`, `ProgressBarControl`, `AnimatedImageControl`, `ImageButtonControl`, `ErrorBoundary`, `WindowControl`, `WindowToggleButtonControl`, `TaskPanelControl`, `WindowPresenter`, `MenuStripControl`, `MenuEntry`, `SceneMenuOptions`, `WindowMenuOptions`, `NotificationPanelControl`, `PropertyInspectorPanel`, `ToolbarControl`, `ToolbarItem`, `StatusBarControl`, `StatusSlot`, `ExpanderControl`, `DatePickerControl`, `TimePickerControl`, `BreadcrumbControl`, `BreadcrumbItem`, `SplitButtonControl`, `SplitButtonOption`, `ChipInputControl`
 
 Tier 14: Text and localization
 
@@ -1269,15 +1281,35 @@ Tier 17: Introspection and inspection
 
 Tier 18: Advanced runtime and bootstrapping
 
-`FrameTimer`, `TabPanelManager`, `WindowRelativeRect`, `resolve_scene_selection_callback`, `minimize_window_menu_entries`, `set_window_visible_state`, `toggle_window_visibility`, `create_anchored_feature_window`, `add_window_menu_strip`, `split_slot_bounds`, `place_control`, `place_control_unlabeled`, `register_placed_control`, `add_group_label`, `PlacedControl`, `make_labeled_slot_height_fn`, `apply_category_visibility`, `ControlRegistry`, `RowCellSpec`, `build_horizontal_row_specs`, `build_multi_column_grid_specs`, `build_tools_menu_entries`, `add_standard_menu_strip`, `add_menu_strip_from_spec`, `apply_accessibility_sequence`, `apply_accessibility_sequence_from_attrs`, `register_companion_logic_features`, `ensure_scene_scheduler`, `sorted_window_bindings`, `collect_window_toggle_controls`, `apply_window_toggle_accessibility`, `add_window_toggle_task_panel_controls`, `add_task_panel_window_toggle_group`, `setup_scene_command_palette_bindings`, `register_window_toggle_tooltips`, `initialize_locale_registry`, `bind_input_map_actions`, `register_descriptors`, `resolve_canvas_local_point`, `apply_runtime_scene_pristine_assets`, `bind_runtime_scene_exit_keys`, `prewarm_runtime_scenes`, `add_task_panel_button`, `add_task_panel_buttons`, `register_tooltip_specs`, `register_action_hotkeys`, `register_global_pointer_actions`, `draw_controls_prewarm`, `bind_palette_window_action_bind`, `ensure_scene_task_panel`, `create_task_panel_slot_layout`, `add_task_panel_scene_nav_button`, `add_scene_task_panel_items`, `centered_overlay_rect`, `create_shortcut_help_overlay`, `bind_feature_event_subscription`, `unbind_feature_event_subscription`, `setup_routed_runtime`, `FeatureOperationBus`, `FeatureOperationContext`, `FeatureOperationHandle`, `FeatureRuntimeScope`, `shutdown_routed_runtime`, `bind_task_panel_focus_toggle`, `add_window_control`, `add_window_label`, `add_window_button`, `add_window_button_row`, `instantiate_features_from_specs`, `register_features_from_specs`, `register_window_presentation_specs`, `register_window_tab_builders`, `build_tab_builder_specs`, `create_tab_control_from_specs`, `compute_tabbed_window_layout`, `setup_feature_presenter_tabs_from_window_content`, `register_window_tab_builder_specs`, `setup_feature_presenter_tabs`, `register_tab_update_handlers`, `create_presented_anchored_window`, `create_presented_window_from_spec`, `create_feature_presented_window`, `configure_routed_feature_runtime`, `register_routed_feature_companions`, `bind_routed_feature_lifecycle`, `shutdown_routed_feature_lifecycle`, `ActiveTabUpdateRouter`, `TabLayoutContext`, `declare_host_actions`, `build_host_main_tab_order`, `apply_host_main_accessibility`
+`FrameTimer`, `TabPanelManager`, `WindowRelativeRect`, `resolve_scene_selection_callback`, `minimize_window_menu_entries`, `set_window_visible_state`, `toggle_window_visibility`, `create_anchored_feature_window`, `add_window_menu_strip`, `split_slot_bounds`, `place_control`, `place_control_unlabeled`, `register_placed_control`, `add_group_label`, `PlacedControl`, `make_labeled_slot_height_fn`, `apply_category_visibility`, `ControlRegistry`, `RowCellSpec`, `build_horizontal_row_specs`, `build_multi_column_grid_specs`, `build_tools_menu_entries`, `add_standard_menu_strip`, `add_menu_strip_from_spec`, `apply_accessibility_sequence`, `apply_accessibility_sequence_from_attrs`, `register_companion_logic_features`, `ensure_scene_scheduler`, `sorted_window_bindings`, `collect_window_toggle_controls`, `apply_window_toggle_accessibility`, `add_window_toggle_task_panel_controls`, `add_task_panel_window_toggle_group`, `setup_scene_command_palette_bindings`, `register_window_toggle_tooltips`, `initialize_locale_registry`, `bind_input_map_actions`, `register_descriptors`, `resolve_canvas_local_point`, `apply_runtime_scene_pristine_assets`, `bind_runtime_scene_exit_keys`, `add_task_panel_button`, `add_task_panel_buttons`, `register_tooltip_specs`, `register_action_hotkeys`, `register_global_pointer_actions`, `bind_palette_window_action_bind`, `ensure_scene_task_panel`, `create_task_panel_slot_layout`, `add_task_panel_scene_nav_button`, `add_scene_task_panel_items`, `centered_overlay_rect`, `create_shortcut_help_overlay`, `bind_feature_event_subscription`, `unbind_feature_event_subscription`, `setup_routed_runtime`, `FeatureOperationBus`, `FeatureOperationContext`, `FeatureOperationHandle`, `FeatureRuntimeScope`, `shutdown_routed_runtime`, `bind_task_panel_focus_toggle`, `add_window_control`, `add_window_label`, `add_window_button`, `add_window_button_row`, `instantiate_features_from_specs`, `register_features_from_specs`, `register_window_presentation_specs`, `register_window_tab_builders`, `build_tab_builder_specs`, `create_tab_control_from_specs`, `compute_tabbed_window_layout`, `setup_feature_presenter_tabs_from_window_content`, `register_window_tab_builder_specs`, `setup_feature_presenter_tabs`, `register_tab_update_handlers`, `create_presented_anchored_window`, `create_presented_window_from_spec`, `create_feature_presented_window`, `configure_routed_feature_runtime`, `register_routed_feature_companions`, `bind_routed_feature_lifecycle`, `shutdown_routed_feature_lifecycle`, `ActiveTabUpdateRouter`, `TabLayoutContext`, `declare_host_actions`, `build_host_main_tab_order`, `apply_host_main_accessibility`
 
 Tier 19: Infrastructure
 
-`UiEngine`
+`UiNode`, `UiEngine`
 
-Additional root-visible specialized exports imported at the package root
+Tier 20: Audio
 
-`WindowLayoutHandler`, `RenderTarget`, `LiveRenderTarget`, `OffscreenRenderTarget`, `create_render_target`, `create_surface`, `SoundCue`, `SoundBankRegistry`, `SoundEventBus`, `AccessibilityRole`, `LivePoliteness`, `AccessibilityNode`, `AccessibilityTree`, `AccessibilityAnnouncement`, `AccessibilityBus`, `ThemeInvalidationBus`, `UndoContextManager`, `AsyncFieldValidator`, `AsyncFormValidator`
+`SoundCue`, `SoundBankRegistry`, `SoundEventBus`
+
+Tier 21: Accessibility
+
+`AccessibilityRole`, `LivePoliteness`, `AccessibilityNode`, `AccessibilityTree`, `AccessibilityAnnouncement`, `AccessibilityBus`
+
+Tier 22: Theme invalidation
+
+`ThemeInvalidationBus`
+
+Tier 23: Undo context routing
+
+`UndoContextManager`
+
+Tier 24: Async form validation
+
+`AsyncFieldValidator`, `AsyncFormValidator`
+
+Additional root-visible specialized exports imported at the package root but not declared in `__all__`
+
+`WindowLayoutHandler`, `RenderTarget`, `LiveRenderTarget`, `OffscreenRenderTarget`, `create_render_target`, `create_surface`
 
 Tier 25: Scoped service graph
 
@@ -1334,7 +1366,7 @@ Tier 32: Portable snapshot and migration layer
 | 17 | Introspection | Telemetry, Introspection, and Operational Hooks |
 | 18 | Advanced wiring helpers | Core Workflow; Integration Patterns and Composition Recipes |
 | 19 | Infrastructure | Telemetry, Introspection, and Operational Hooks |
-| Root-visible specialized exports outside current `__all__` | Render targets, audio, accessibility, theme invalidation, undo routing, async validation, window layout handler | Graphics and Audio Integration Points; Focus and Accessibility; Theme, Styling, and Visual Systems; State and Observables; Text, Input, Forms, and Validation Systems; Layout Systems |
+| Root-visible specialized exports outside `__all__` | Render targets, window layout handler | Graphics and Audio Integration Points; Layout Systems |
 | 20-21 | Audio and accessibility | Graphics and Audio Integration Points; Focus and Accessibility |
 | 22-32 | Specialized modern subsystems | Theme, State, Scheduling, Layout, Forms, Data, and Persistence chapters as applicable |
 

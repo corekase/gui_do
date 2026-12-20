@@ -731,7 +731,13 @@ from .persistence.snapshot_migration import (
 # ============================================================================
 __all__ = [
     "DEFAULT_WORKSPACE_STATE_PATH",
+    # Tier 21: ACCESSIBILITY
+    "AccessibilityAnnouncement",
+    "AccessibilityBus",
+    "AccessibilityNode",
+    "AccessibilityRole",
     "AccessibilitySequenceSpec",
+    "AccessibilityTree",
     "ActionBindingSpec",
     "ActionContext",
     "ActionDescriptor",
@@ -756,6 +762,9 @@ __all__ = [
     "ArrowBoxControl",
     "AssetRegistry",
     "AsyncDataProvider",
+    # Tier 24: ASYNC FORM VALIDATION
+    "AsyncFieldValidator",
+    "AsyncFormValidator",
     "Binding",
     "BindingGroup",
     "BreadcrumbControl",
@@ -950,6 +959,7 @@ __all__ = [
     "ListDiffCalculator",
     "ListItem",
     "ListViewControl",
+    "LivePoliteness",
     "LoadState",
     "LoadStateKind",
     "LocaleRegistry",
@@ -1085,6 +1095,10 @@ __all__ = [
     "SliderControl",
     "SnapshotMigrator",
     "SortFilterProxySource",
+    # Tier 20: AUDIO
+    "SoundBankRegistry",
+    "SoundCue",
+    "SoundEventBus",
     "SpinnerControl",
     "SplitButtonControl",
     "SplitButtonOption",
@@ -1130,6 +1144,8 @@ __all__ = [
     "TextMatch",
     "TextSearcher",
     "TextSpan",
+    # Tier 22: THEME INVALIDATION
+    "ThemeInvalidationBus",
     "ThemeManager",
     "Throttler",
     "TileMap",
@@ -1156,6 +1172,8 @@ __all__ = [
     # Tier 19: INFRASTRUCTURE
     "UiEngine",
     "UiNode",
+    # Tier 23: UNDO CONTEXT ROUTING
+    "UndoContextManager",
     "ValidationPipeline",
     "ValidationPolicy",
     "ValidationResult",
