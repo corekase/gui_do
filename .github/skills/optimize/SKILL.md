@@ -21,7 +21,14 @@ Read `gui_do/__init__.py` in full. Identify every exported runtime class and spe
 
 ### 1c. Record Baseline
 
-Run `python -m unittest discover -s tests -p "test_*.py" 2>&1 | tail -3` and record the test count and pass/fail result. This baseline must be maintained throughout.
+Run the suite headless and record the test count and pass/fail result. This baseline must be maintained throughout:
+
+```bash
+export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1
+python -m unittest discover -s tests 2>&1 | tail -3
+```
+
+The headless SDL drivers are mandatory (AGENTS.md); without them pygame tests fail on a display-less host. `make test` runs the same command. If the piped output contains no `Ran ...` summary line, the run crashed rather than failed — re-run without the pipe to see the true exit code.
 
 ## Phase 2 — Analysis Pass
 
@@ -103,12 +110,34 @@ For each `structural` item:
 2. Present the subplan and wait for confirmation.
 3. Execute the subplan fully.
 4. Run the full test suite and confirm the baseline is maintained.
-5. Resume the main plan.
+5. Measure the targeted path before and after (see Measurement) and record the delta.
+6. Resume the main plan.
+
+## Measurement
+
+Performance claims must be measured, not assumed.
+
+1. Build (or reuse) a headless harness that drives a representative scene — the demo application or a scene spec exercising the touched subsystems — and time the update/draw path per frame with `time.perf_counter()`.
+2. Report avg, p95, max, and over-budget frame counts before and after each structural change. A mean alone hides stutters; exclude warmup/cache-build frames from steady-state numbers.
+3. If the live tree ships profiling or frame-budget facilities (e.g. an app-level frame profiler or governor), use them as the measurement basis instead of inventing a parallel one.
+4. A change that does not measurably improve the targeted path, or that regresses any reported metric, must be reverted or re-planned, and the outcome noted in the final report.
+5. Headless timings are relative CPU-raster comparisons; do not quote them as on-screen fps.
+
+## Phase 5 — Final Verification & Report
+
+After the plan is fully executed, run in order with the headless environment from Phase 1c:
+
+1. Full suite: `make test` (or `python -m unittest discover -s tests`) — compare against the Phase 1c baseline.
+2. Lint: `make lint` (`ruff check .`) — must stay clean.
+3. Typecheck regression gate: `python tools/typecheck_gate.py` — must not exceed the committed baseline.
+
+Then present a concise report: findings applied vs skipped (with reasons), measured before/after deltas for structural changes, any reverted items, and remaining outliers with their cause.
 
 ## Constraints
 
 - Every optimization must leave the test suite passing at the Phase 1c baseline. Run the full suite after each local batch and after every structural subplan.
-- Do not change public API signatures unless the change is genuinely necessary and all callers are updated in the same pass.
+- Do not change public API signatures unless the change is genuinely necessary and all callers are updated in the same pass. Root `gui_do/__init__.py` exports are contract-pinned: an API change must update `docs/public_api_spec.md` and the pinned tests in the same pass, and requires explicit user approval.
+- If a change replaces an algorithm or can alter rendered output (e.g. a new fill/raster path, a dirty flag that skips a redraw), add a focused test proving behavior preservation — pixel-equality or differential — before counting the item done.
 - Do not add compatibility constructs for old behavior: no adapters, aliases, wrapper layers, fallback paths, feature flags, or dual-API branches.
 - Do not add OS-specific code, platform guards, or non-portable native extensions.
 - If a structure appears unoptimized but exists for a documented reason (e.g., a deque as a bounded history ring buffer, a pre-allocated list for frame-reuse), note it in the plan as a deliberate design choice and skip it.
