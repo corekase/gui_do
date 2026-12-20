@@ -15,7 +15,7 @@ The program must generate MANUAL.md in strict serial order, section by section.
 ## Program
 
 You are generating or updating MANUAL.md from the current repository state.
-Do not use stale assumptions. Discover everything from code, tests, docs, and demos at runtime.
+Do not use stale assumptions. Discover everything from code, tests, docs, and the demo app (features/) at runtime.
 
 ### Core generation standard
 
@@ -52,7 +52,7 @@ Redundancy guardrails:
 3. Examples must use current public API names and valid field names.
 4. Examples must explain how and why the shown pattern works.
 5. Each non-trivial example should include expected behavior and at least one caution note.
-6. Prefer examples that reflect real usage patterns in tests and demo_features rather than synthetic placeholders.
+6. Prefer examples that reflect real usage patterns in tests and features/ rather than synthetic placeholders.
 7. If a section is concept-heavy, still include at least one concise, relevant code example unless impossible.
 
 Example coverage requirements:
@@ -62,7 +62,7 @@ Example coverage requirements:
 4. When an API is behavior-sensitive (ownership, lifecycle, routing, teardown, cancellation, migration), include an example that demonstrates the behavior boundary explicitly.
 
 Example sourcing and extraction policy:
-1. Source examples from current code in gui_do/, tests/, docs/, and demo_features/ via discovery.
+1. Source examples from current code in gui_do/, tests/, docs/, and features/ via discovery.
 2. Prefer adapting real, current usage snippets over inventing new unverified patterns.
 3. If adapting snippets, preserve semantic behavior while trimming unrelated setup for readability.
 4. Do not include pseudo-code presented as executable code.
@@ -90,7 +90,9 @@ Before writing each section, perform a targeted discovery pass across:
 1. gui_do package exports and owning modules
 2. Relevant tests that assert behavior
 3. Relevant docs under docs/
-4. Relevant demo usage under demo_features/
+4. Relevant demo usage under features/ (demo app packages, gui_do_demo.py entrypoint, features/config.py bootstrap wiring)
+5. docs/intent/ normative intent claims (schema in docs/intent/index.md, audit in docs/intent/audit.py) for intent-level framing; reference and link this hand-authored layer, never rewrite or regenerate it
+6. gui_do/_version.py: __version__ and __demo__ (version and demo facts are discovered data; never assume them)
 
 Before drafting each section, identify the exact evidence set that supports that section and prioritize the most behavior-defining sources first.
 Do not include claims that cannot be tied to discovered code/tests/contracts.
@@ -99,8 +101,9 @@ Source-of-truth priority:
 1. Current runtime behavior in gui_do code
 2. Tests
 3. Contract and architecture docs
-4. Demo specs/examples
-5. Existing prose docs
+4. Normative intent claims in docs/intent/ (intent framing only; the audit does not verify code, so runtime behavior still outranks them)
+5. Demo specs/examples
+6. Existing prose docs
 
 ### Public API completeness contract
 
@@ -146,7 +149,7 @@ Generate sections in this fixed order:
 16. Appendix
 
 Meta-instruction rendering rule:
-1. Treat all prompt control headings (for example: "Required topical coverage", "Final enrichment pass", "Completion gates", and "Operating note") as generation instructions only.
+1. Treat all prompt control headings (for example: "Required topical coverage", "Final enrichment pass", "Completion gates", "Mechanical verification gates", and "Operating note") as generation instructions only.
 2. Do not emit these control headings verbatim in MANUAL.md.
 3. Integrate their outcomes into the normal manual chapters and appendices instead of adding meta-process sections.
 
@@ -195,6 +198,8 @@ Instruction-only block: this section defines mandatory coverage requirements.
 Do not create a standalone MANUAL.md heading named "Required topical coverage" or "Required Topical Coverage Matrix".
 Integrate these topics into the relevant system chapters and appendices, with cross-links and evidence notes inline.
 
+Pinned-name rule: where items below name concrete symbols, fields, or signatures (for example items 13-17), those names are discovery anchors, not ground truth. Verify every named symbol and signature against current code at generation time; document the current form when it differs, and document the replacement when a pinned name no longer exists instead of copying stale text.
+
 The generated manual must include and correctly cross-link:
 1. Data-driven runtime model and lifecycle model
 2. Automatic subscription ownership and cleanup as lifecycle safety
@@ -205,9 +210,9 @@ The generated manual must include and correctly cross-link:
 7. Command palette two-bind model and behavior details
 8. Unified window-visibility model across menu strip, command palette, task panel
 9. Scene/window opt-in and opt-out behavior using current discovered fields
-10. Contract-test and maintenance checklist guidance
+10. Contract-test, lint/typecheck gate, and maintenance checklist guidance, including the repo quality gates (ruff via make lint, mypy via make typecheck, regression gate via make typecheck-gate with tools/typecheck_baseline.txt, and the unittest/lint/typecheck CI workflows)
 11. File path resolution behavior from process working directory
-12. Demo feature package organization convention
+12. Demo feature package organization convention (features/)
 13. Task-panel window-toggle placement API:
    `TaskPanelWindowToggleGroupSpec(flow_start_slot, flow_slot_assignments, panel_rect_overrides)`
    with explicit guidance for non-linear placement and slot-flow fallback
@@ -325,6 +330,17 @@ Before finishing, verify:
 15. Every chapter and topical item includes code examples wherever discovered evidence allows.
 16. All examples are introspected against current implementation and use current symbol names and fields.
 17. Any inferred examples are explicitly labeled as inferred and justified by nearby verified patterns.
+18. All mechanical verification gates below pass.
+
+### Mechanical verification gates
+
+The gates above are judgment checks. These are deterministic checks; run them before finishing and fix any failure in MANUAL.md — or in this program, when the failure is stale instruction — before declaring completion.
+
+1. Example resolution: from the repo root, run `scripts/verify_docs_examples.py MANUAL.md --package gui_do` with an interpreter that has the project dependencies installed (see AGENTS.md; export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 first). The script parses every fenced python block, rejects `from gui_do.<submodule> import ...`, and checks each `from gui_do import NAME` against `gui_do.__all__` loaded by import (never regex).
+2. Anchor resolution: every TOC entry and back-to-TOC link resolves against a heading actually present in MANUAL.md.
+3. Path existence: every repo path named in the manual (evidence notes, docs table rows, project-structure listings) exists on disk.
+4. Version facts: every `__version__` / `__demo__` value quoted in the manual matches gui_do/_version.py exactly.
+5. Forbidden strings: `pygame-ce` does not appear and no placeholder markers remain.
 
 ## Input List (Section-by-Section Targets)
 
@@ -335,7 +351,7 @@ For each item, include introspected code examples whenever possible, and include
 1. Title and purpose framing for gui_do manual audience and intent
 2. Full navigable TOC with internal links
 3. How to use manual: reading paths, tri-lens framing, contract alignment
-4. Feature organization conventions from real demo_features package patterns
+4. Feature organization conventions from real features/ package patterns
 5. Conceptual foundations:
    data-driven architecture, observables, feature lifecycles, runtime ownership,
    routed runtime composition, higher-level runtime faculties discovered at runtime
@@ -354,7 +370,7 @@ For each item, include introspected code examples whenever possible, and include
 12a. Within the existing system chapters, explicitly cover the remaining exported public tiers that may not be obvious from chapter names: text/localization, advanced data/collections, graphics/rendering, introspection/inspection, advanced runtime/bootstrap helpers, audio, accessibility, theme invalidation, undo-context routing, async form validation, scoped service graph, cancelable dataflow pipeline, transactional app state store, adaptive constraint layout v2, virtualization core, interaction state machines, schema-driven form runtime, and snapshot/migration APIs
 13. Integration patterns and composition recipes
 14. End-to-end reference application listing with validation checklist
-15. Testing, diagnostics, reliability, maintainer diff checklist
+15. Testing, diagnostics, reliability, maintainer diff checklist, including current lint/typecheck gates and CI workflows
 16. Performance and scaling guidance
 17. Migration, versioning, deprecation notes
 18. FAQ and troubleshooting

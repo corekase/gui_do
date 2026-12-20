@@ -17,7 +17,7 @@ The program generates and maintains:
 ## Program
 
 You are generating or updating README.md and TUTORIAL.md from the current repository state.
-Discover everything from source code, docs, tests, and demo features at runtime.
+Discover everything from source code, docs, tests, and demo features (features/) at runtime.
 
 ### Core generation standard
 
@@ -51,10 +51,16 @@ This prompt runs after the Manual prompt in the project workflow.
 Treat MANUAL.md as current, authoritative reference material.
 Use MANUAL.md for deep-system links and avoid duplicating full reference detail that belongs there.
 
+Precondition: MANUAL.md is produced by the Manual program before this program runs. Confirm MANUAL.md exists before emitting links into it. If it is missing, do not fabricate deep links: link to MANUAL.md as a plain file reference and report that the Manual program must run first. Every emitted MANUAL.md anchor must resolve against MANUAL.md's current headings; extract those headings during discovery and never assume them.
+
 Guide-writing posture:
 1. README.md is discovery-oriented and motivational.
 2. TUTORIAL.md is execution-oriented and learning-complete.
 3. Default to expanding TUTORIAL.md depth rather than adding reference-style bulk to README.md.
+
+### Shared standards provenance
+
+The Core generation standard, depth/anti-redundancy policy, code-example contract, final enrichment pass, and completion gates in this program mirror the corresponding blocks of the manual program (`.github/skills/manual/SKILL.md`). The Manual program runs first and MANUAL.md is the shared baseline, so when the two programs disagree on shared standards, the manual program's wording wins. Edit shared standards in both files in the same pass to keep the prompts aligned.
 
 ### Execution model (strict)
 
@@ -100,9 +106,9 @@ TUTORIAL.md should:
 Before writing either file, collect current facts from:
 1. gui_do/__init__.py: all tier headers and all exported names (authoritative API surface)
 2. gui_do/_version.py: __version__ and __demo__
-3. demo_features/ package layout and package-root __init__.py files
+3. features/ package layout and package-root __init__.py files
 4. docs/runtime_operating_contracts.md: behavioral guarantees and contract values
-5. MANUAL.md: title and table-of-contents headings for deep-link targets
+5. MANUAL.md: confirm it exists; extract its title and actual section headings; deep-link targets must resolve against those headings (never assume anchors)
 6. pyproject.toml and dependency requirement files (for example requirements-ci.txt) to discover install-time dependencies users must install manually when using --no-deps
 7. Existing README.md and TUTORIAL.md when present
 
@@ -115,7 +121,7 @@ Source-of-truth priority:
 1. Current runtime behavior in gui_do code
 2. Tests asserting behavior
 3. Runtime/contracts docs
-4. demo_features usage
+4. Demo app usage under features/
 5. Existing prose docs
 
 ### README.md contract
@@ -134,15 +140,15 @@ README.md required top-level section order:
 8. See Also
 
 README.md header contract:
-1. Line 1: exact unittest badge line
+1. Line 1: exact badge line (unittest, lint, and typecheck badges, space-separated on one line)
 2. Line 2: # gui_do
 3. Immediately below heading: Latest Demonstration media block
 4. No blank line between line 1 and line 2
 5. Demonstration URL must use __demo__ from gui_do/_version.py
 6. In the media block template below, replace URLPART with the discovered __demo__ value in both places: the anchor href and the image src.
 
-Exact badge line:
-[![unittest](https://github.com/corekase/gui_do/actions/workflows/unittest.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/unittest.yml)
+Exact badge line (one line, space-separated):
+[![unittest](https://github.com/corekase/gui_do/actions/workflows/unittest.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/unittest.yml) [![lint](https://github.com/corekase/gui_do/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/lint.yml) [![typecheck](https://github.com/corekase/gui_do/actions/workflows/typecheck.yml/badge.svg?branch=main)](https://github.com/corekase/gui_do/actions/workflows/typecheck.yml)
 
 Latest Demonstration media block format:
 ### Latest Demonstration
@@ -201,7 +207,7 @@ TUTORIAL.md depth contract:
 6. Add concise troubleshooting notes near the step where the error is likely to appear.
 
 TUTORIAL.md code example contract:
-1. Source examples from current gui_do/, tests/, demo_features/, docs/, or existing tutorial/readme content when verified.
+1. Source examples from current gui_do/, tests/, features/, docs/, or existing tutorial/readme content when verified.
 2. Prefer adapting real snippets over inventing unverified code.
 3. Preserve semantic behavior when trimming setup for readability.
 4. Validate all symbol names, fields, and call patterns against current implementation.
@@ -228,10 +234,10 @@ For each covered major system in TUTORIAL.md, include:
 3. One applied snippet in the tutorial project context.
 4. One common mistake and how to avoid it.
 
-### demo_features organization convention
+### features organization convention
 
 Reflect project conventions accurately:
-1. One folder per feature package under demo_features/.
+1. One folder per feature package under features/.
 2. Each package uses __init__.py as the public import surface.
 3. Internal feature concerns are split into focused files.
 4. Cross-feature imports target package roots, not internal submodules.
@@ -243,7 +249,7 @@ After generating README.md and TUTORIAL.md, verify and fix:
 2. README section order and completeness.
 3. TUTORIAL section order and completeness.
 4. API name validation against gui_do/__init__.py.
-5. Cross-reference links to MANUAL.md and TUTORIAL.md/README.md where required.
+5. Cross-reference links to MANUAL.md and TUTORIAL.md/README.md where required, and every MANUAL.md deep link resolves against MANUAL.md's current headings.
 6. No MANUAL placeholders or stale scaffolding tokens.
 7. No from gui_do.<submodule> imports in examples.
 8. Replace any occurrence of pygame-ce with pygame.
@@ -281,6 +287,18 @@ Before finishing, verify:
 9. TUTORIAL.md includes introspected, validated examples for all major API/system sections where discoverable evidence exists.
 10. Any inferred tutorial examples are clearly labeled and behaviorally consistent with discovered patterns.
 11. TUTORIAL.md maintains a continuous, runnable project narrative from first feature to complete listing.
+12. All mechanical verification gates below pass.
+
+### Mechanical verification gates
+
+The gates above are judgment checks. These are deterministic checks; run them before finishing and fix any failure in README.md or TUTORIAL.md — or in this program, when the failure is stale instruction — before declaring completion.
+
+1. Example resolution: from the repo root, run `scripts/verify_docs_examples.py README.md TUTORIAL.md --package gui_do` with an interpreter that has the project dependencies installed (see AGENTS.md; export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 first). The script parses every fenced python block, rejects `from gui_do.<submodule> import ...`, and checks each `from gui_do import NAME` against `gui_do.__all__` loaded by import (never regex).
+2. README header contract, machine-checked: line 1 is the exact badge line from the contract above, line 2 is `# gui_do`, no blank line between them, and the media block contains the discovered `__demo__` value in both the anchor href and the image src.
+3. Section order: README.md and TUTORIAL.md headings match their required section order exactly.
+4. Install contract: both installation sections contain `python -m pip install -e . --no-deps` verbatim and list the dependencies discovered from repository dependency files.
+5. Forbidden strings: `pygame-ce` does not appear, no placeholder markers remain, and double-underscore identifiers use inline code formatting.
+6. Path existence: every repo path named in either file exists on disk.
 
 ## Input List
 
@@ -289,7 +307,7 @@ For each TUTORIAL.md item, include motivation, implementation steps, introspecte
 
 1. Discovery inventory from code, docs, demos, and existing docs
 2. README.md update-or-generate decision
-3. README.md canonical header assembly using __demo__
+3. README.md canonical header assembly using __demo__ and the exact badge line
 4. README.md Overview section
 5. README.md Strengths section
 6. README.md Use Cases section
@@ -310,7 +328,7 @@ For each TUTORIAL.md item, include motivation, implementation steps, introspecte
 21. TUTORIAL.md Spec Reference for Builders section
 22. TUTORIAL.md Complete Project Listing section
 23. TUTORIAL.md Next Steps section
-24. Cross-link pass to MANUAL.md anchors and docs navigation targets
+24. Cross-link pass to MANUAL.md anchors and docs navigation targets (verify each anchor resolves against MANUAL.md's current headings)
 25. Compliance pass for structure, API validity, imports, placeholders, and pygame naming
 26. Single final enrichment pass across README.md and TUTORIAL.md
 

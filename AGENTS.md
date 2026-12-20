@@ -20,6 +20,7 @@ Orientation for coding agents working in this repository. Read this before chang
 | `.github/workflows/lint.yml` | CI: `ruff check .` (pinned ruff version, matches `make lint`). |
 | `.github/workflows/typecheck.yml` | CI: mypy regression gate (pinned type-check env; blocks new errors against a committed baseline). |
 | `tools/` | Developer scripts: mypy regression gate + committed error-count baseline. |
+| `scripts/verify_docs_examples.py` | Docs-example validator (fenced-block parse + root-export checks); referenced by the manual/guide generator completion gates. |
 
 ## Hard boundaries (test-enforced)
 
@@ -92,7 +93,7 @@ The value there is the maintainer's own release control: it anticipates the next
 
 ## Generated docs — regenerate, do not hand-edit
 
-`README.md` + `TUTORIAL.md` are maintained by the `guide` skill; `MANUAL.md` by the `manual` skill. These are discovery-based generators that read the live codebase. If docs need to change, run the matching skill (explicit invocation — see below) or ask the user; small hand edits risk drifting from generator output.
+`README.md` + `TUTORIAL.md` are maintained by the `guide` skill; `MANUAL.md` by the `manual` skill. These are discovery-based generators that read the live codebase. If docs need to change, run the matching skill (explicit invocation — see below) or ask the user; small hand edits risk drifting from generator output. Both generator programs gate completion on `scripts/verify_docs_examples.py` (fenced-example resolution against `gui_do.__all__`); run it after editing prose inside the existing shape.
 
 ## Agent skills (`.github/skills/`)
 
