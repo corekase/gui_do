@@ -139,30 +139,6 @@ class GuiApplication:
         self.invalidation.set_screen_size(self.surface.get_size())
         self.scene.set_invalidation_tracker(self.invalidation)
 
-    @property
-    def _draw_window_content_only(self, window, surface: pygame.Surface, theme: "ColorTheme") -> None:
-        children = list(getattr(window, "children", ()) or ())
-        if not children:
-            draw = getattr(window, "draw", None)
-            if callable(draw):
-                draw(surface, theme)
-            return
-
-        previous_clip = surface.get_clip()
-        content_rect_fn = getattr(window, "content_rect", None)
-        if callable(content_rect_fn):
-            clip_rect = previous_clip.clip(content_rect_fn())
-            surface.set_clip(clip_rect)
-        try:
-            for child in children:
-                if not bool(getattr(child, "visible", False)):
-                    continue
-                draw = getattr(child, "draw", None)
-                if callable(draw):
-                    draw(surface, theme)
-        finally:
-            surface.set_clip(previous_clip)
-
     def _on_focus_changed(self, _previous, current) -> None:
         focused_id = current.control_id if current is not None else None
         dismissed = self.overlay.dismiss_for_focus(focused_id)
