@@ -13,7 +13,7 @@ Before analyzing any code, collect the ground truth from the live codebase.
 
 ### 1a. Enumerate Subsystems
 
-List the contents of `gui_do/`. Every subdirectory is a subsystem. Record the full ordered list — this list drives every subsequent step and must not be hardcoded here. Within the `gui_do/controls/` directory, also list its subdirectories (e.g., `base`, `input`, `display`, `chrome`, `composite`, `data`, `canvas`) and treat each as a separate subsystem. Append `demo_features/` and `tests/` at the end as the final two entries (for analysis only — do not optimize demo or test code).
+List the contents of `gui_do/`. Every subdirectory is a subsystem. Record the full ordered list — this list drives every subsequent step and must not be hardcoded here. Within the `gui_do/controls/` directory, also list its subdirectories (e.g., `base`, `input`, `display`, `chrome`, `composite`, `data`, `canvas`) and treat each as a separate subsystem. Append `features/` and `tests/` at the end as the final two entries (for analysis only — do not optimize demo or test code).
 
 ### 1b. Enumerate Runtime Systems from Source
 
@@ -112,7 +112,7 @@ For each `structural` item:
 - Do not add compatibility constructs for old behavior: no adapters, aliases, wrapper layers, fallback paths, feature flags, or dual-API branches.
 - Do not add OS-specific code, platform guards, or non-portable native extensions.
 - If a structure appears unoptimized but exists for a documented reason (e.g., a deque as a bounded history ring buffer, a pre-allocated list for frame-reuse), note it in the plan as a deliberate design choice and skip it.
-- Do not optimize `demo_features/` or `tests/` code — analyze them in Phase 2 for context only.
+- Do not optimize `features/` or `tests/` code — analyze them in Phase 2 for context only.
 
 ## Runtime Facilities Safety Guard
 

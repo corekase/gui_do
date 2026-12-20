@@ -20,7 +20,7 @@ manual because binary builds (pygame) are problematic on some platforms.
 
 ## Running tests
 
-The test suite is `unittest`-based (~4.7k tests). pygame needs a headless
+The test suite is `unittest`-based (~4.9k tests). pygame needs a headless
 driver when no display is available:
 
 ```bash

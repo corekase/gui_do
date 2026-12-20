@@ -1,0 +1,32 @@
+name: lint
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+
+concurrency:
+  group: lint-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Pinned to the version used locally so `make lint` and CI agree;
+      # ruff's ruleset evolves between releases, so bump both together.
+      - name: Install ruff
+        run: python -m pip install "ruff==0.17.8"
+
+      - name: Run ruff
+        run: ruff check .

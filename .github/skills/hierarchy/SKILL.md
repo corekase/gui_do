@@ -30,8 +30,8 @@ Transform the gui_do library to:
 
 ### In Scope
 - All files and folders within `gui_do/`.
-- All files and folders within `demo_features/`.
-- All relative imports within `gui_do/` and between `gui_do/` and `demo_features/`.
+- All files and folders within `features/`.
+- All relative imports within `gui_do/` and between `gui_do/` and `features/`.
 - Naming of files, folders, classes, methods, and instance variables.
 - File layout: restructuring, combining, splitting, creating, and removing modules.
 - Consistency checks and corrections (docstring headers, comment style, blank line conventions).
@@ -303,7 +303,7 @@ While restructuring, preserve and properly place all higher-level runtime facult
   - `app_state_store.py` — Global application state.
   - `invalidation.py` — Invalidation tracking.
 
-### Tier 11: Demo Features (`demo_features/`)
+### Tier 11: Demo Features (`features/`)
 
 **Purpose**: Example applications demonstrating the framework.
 
@@ -315,7 +315,7 @@ While restructuring, preserve and properly place all higher-level runtime facult
   - `models/` — Data models (if needed).
   - `assets/` — Local assets (fonts, images, sounds).
 
-- **Shared assets** (`demo_features/data/`):
+- **Shared assets** (`features/data/`):
   - `fonts/` — Shared fonts.
   - `images/` — Shared images.
   - `sounds/` — Shared audio.
@@ -347,7 +347,7 @@ import gui_do.parent.module  # ❌
 Demo features may import from gui_do using absolute imports (since they are outside the library):
 
 ```python
-from gui_do import ButtonControl, Event, FeatureManager  # ✓ OK for demo_features/
+from gui_do import ButtonControl, Event, FeatureManager  # ✓ OK for features/
 ```
 
 ### Why: Portability
@@ -453,7 +453,7 @@ def load_asset(filename: str) -> bytes:
 
 **Steps**:
 
-1. **Walk the entire `gui_do/` and `demo_features/` tree** and list:
+1. **Walk the entire `gui_do/` and `features/` tree** and list:
    - Every module (file) with its current path, size (lines of code), primary exports.
    - Every folder with its purpose and contents.
    - Every absolute import within `gui_do/` (must be converted to relative).
@@ -545,7 +545,7 @@ def load_asset(filename: str) -> bytes:
 
 6. **Verify portability** by:
    - Moving the `gui_do/` folder to a temporary location.
-   - Running `demo_features/` against the moved library.
+   - Running `features/` against the moved library.
    - Confirming all imports still work.
 
 ---

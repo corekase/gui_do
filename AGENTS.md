@@ -14,9 +14,10 @@ Orientation for coding agents working in this repository. Read this before chang
 | `features/` | Demo application — consumer code, outside the package boundary. |
 | `gui_do_demo.py` | Runnable demo entrypoint. |
 | `docs/` | Contract documents; several are machine-validated by tests. |
-| `tests/` | ~180 test modules, ~4.7k tests, `unittest.TestCase` style. |
+| `tests/` | ~210 test modules, ~4.9k tests, `unittest.TestCase` style. |
 | `.github/skills/` | Agent programs for large operations (see below). |
 | `.github/workflows/unittest.yml` | CI: Ubuntu + Windows, Python 3.11/3.12. |
+| `.github/workflows/lint.yml` | CI: `ruff check .` (pinned ruff version, matches `make lint`). |
 
 ## Hard boundaries (test-enforced)
 
@@ -50,8 +51,11 @@ python -m pip install -e . --no-deps
 # Headless pygame: always set these when running tests
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1
 
-# Full suite (~4.7k tests, runs in seconds)
+# Full suite (~4.9k tests, runs in seconds)
 python -m unittest discover -s tests
+
+# Lint (pinned ruff ruleset; CI enforces the same command)
+ruff check .
 
 # Coverage
 python -m coverage run --rcfile=.coveragerc -m unittest discover -s tests
@@ -101,7 +105,7 @@ Large operations have dedicated agent programs. All are `disable-model-invocatio
 - Full type annotations everywhere (`-> None` on every function); the package is typed and ships a `py.typed` marker.
 - Relative imports within `gui_do/` (a few pre-existing absolute-import exceptions remain).
 - Tests: `unittest.TestCase`, `tests/test_*.py`, no pytest-specific features.
-- Ruff is configured in pyproject.toml (`[tool.ruff]` line-length 100, target py311; `[tool.ruff.lint]` ignores F401/I001/I002 — tier modules re-export imports and use comment-banded import groups). `make lint` runs it; no mypy/black config yet.
+- Ruff is configured in pyproject.toml (`[tool.ruff]` line-length 100, target py311). `[tool.ruff.lint]` pins an explicit `select` list (E, W, F, UP, B, SIM, C4, PERF, RUF) so results are deterministic across ruff releases, plus a documented `ignore` list (F401 tier re-exports, I001/I002 comment-banded imports, E501 historical overflow, E402 path setup, SIM105 best-effort except, RUF001–003 deliberate unicode, B905 zip semantics, UP042 (str, Enum) mixins). `make lint` runs it and CI enforces it (`.github/workflows/lint.yml`, ruff version pinned). No mypy/black config yet.
 
 ### Fixes belong in the control, not in the feature
 
