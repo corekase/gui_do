@@ -1,0 +1,35 @@
+name: typecheck
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+
+concurrency:
+  group: typecheck-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mypy-ratchet:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Pinned type-check environment. tools/typecheck_baseline.txt is valid
+      # ONLY for these pins; bump them together with the baseline. pygame-ce
+      # (not pygame) matches the environment the baseline was computed under.
+      # The runtime Python version does not affect the error count (mypy reads
+      # stdlib types from typeshed keyed on python_version, not the interpreter).
+      - name: Install pinned type-check environment
+        run: python -m pip install "mypy==2.5.0" "pygame-ce==2.5.8" "numpy==2.5.5"
+
+      - name: Run mypy regression gate
+        run: python tools/typecheck_gate.py

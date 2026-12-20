@@ -17,6 +17,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "coverage",
+    # Pinned to the mypy regression-gate baseline (see
+    # .github/workflows/typecheck.yml + tools/typecheck_baseline.txt).
+    "mypy==2.5.0",
 ]
 
 [tool.setuptools.dynamic]

@@ -10,7 +10,7 @@ CONTRACT_TESTS = tests.test_boundary_contracts tests.test_public_api_exports \
 	tests.test_contract_docs_helpers tests.test_core_only_bootstrap_contracts \
 	tests.test_contract_catalog_consistency
 
-.PHONY: help install deps test test-contracts lint typecheck coverage demo clean
+.PHONY: help install deps test test-contracts lint typecheck typecheck-gate coverage demo clean
 
 help:
 	@echo "install         editable install (--no-deps, per repo convention)"
@@ -19,6 +19,7 @@ help:
 	@echo "test-contracts  run the CI contract subset (fast)"
 	@echo "lint            run ruff over the codebase"
 	@echo "typecheck       run mypy over the package (requires mypy installed)"
+	@echo "typecheck-gate  run the mypy regression gate (count vs committed baseline)"
 	@echo "coverage        run the suite under coverage and print the report"
 	@echo "demo            run the demo application"
 	@echo "clean           remove __pycache__ dirs and coverage artifacts"
@@ -40,6 +41,9 @@ lint:
 
 typecheck:
 	mypy
+
+typecheck-gate:
+	$(PY) tools/typecheck_gate.py
 
 coverage:
 	$(SDL) $(PY) -m coverage run --rcfile=.coveragerc -m unittest discover -s tests
