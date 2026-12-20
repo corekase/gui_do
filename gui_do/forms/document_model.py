@@ -7,7 +7,7 @@ from typing import Any, Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 if TYPE_CHECKING:
-    from .command_history import CommandHistory
+    from ..state.command_history import CommandHistory
 
 
 DocumentLoader = Callable[[Path], Any]

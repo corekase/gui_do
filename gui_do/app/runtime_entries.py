@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     import pygame
 
     from ..app.scene import Scene
-    from ..graphics.built_in_graphics_factory import BuiltInGraphicsFactory
+    from ..graphics.built_in_factory import BuiltInGraphicsFactory
     from ..layout.window_layout_handler import WindowLayoutHandler
     from ..overlays.drag_drop_manager import DragDropManager
     from ..overlays.overlay_manager import OverlayManager

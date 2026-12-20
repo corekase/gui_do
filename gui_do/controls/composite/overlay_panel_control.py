@@ -9,7 +9,7 @@ from .panel_control import PanelControl
 from ...events.gui_event import EventType, GuiEvent
 
 if TYPE_CHECKING:
-    from ..layout.constraint_layout import ConstraintLayout
+    from ...layout.constraint_layout import ConstraintLayout
     from ...app.gui_application import GuiApplication
 
 

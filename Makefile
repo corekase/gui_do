@@ -10,7 +10,7 @@ CONTRACT_TESTS = tests.test_boundary_contracts tests.test_public_api_exports \
 	tests.test_contract_docs_helpers tests.test_core_only_bootstrap_contracts \
 	tests.test_contract_catalog_consistency
 
-.PHONY: help install deps test test-contracts lint coverage demo clean
+.PHONY: help install deps test test-contracts lint typecheck coverage demo clean
 
 help:
 	@echo "install         editable install (--no-deps, per repo convention)"
@@ -18,6 +18,7 @@ help:
 	@echo "test            run the full unittest suite (headless)"
 	@echo "test-contracts  run the CI contract subset (fast)"
 	@echo "lint            run ruff over the codebase"
+	@echo "typecheck       run mypy over the package (requires mypy installed)"
 	@echo "coverage        run the suite under coverage and print the report"
 	@echo "demo            run the demo application"
 	@echo "clean           remove __pycache__ dirs and coverage artifacts"
@@ -36,6 +37,9 @@ test-contracts:
 
 lint:
 	ruff check .
+
+typecheck:
+	mypy
 
 coverage:
 	$(SDL) $(PY) -m coverage run --rcfile=.coveragerc -m unittest discover -s tests

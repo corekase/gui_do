@@ -57,6 +57,9 @@ python -m unittest discover -s tests
 # Lint (pinned ruff ruleset; CI enforces the same command)
 ruff check .
 
+# Typecheck (mypy scoped to gui_do via pyproject; requires mypy installed)
+mypy
+
 # Coverage
 python -m coverage run --rcfile=.coveragerc -m unittest discover -s tests
 python -m coverage report -m
@@ -105,7 +108,7 @@ Large operations have dedicated agent programs. All are `disable-model-invocatio
 - Full type annotations everywhere (`-> None` on every function); the package is typed and ships a `py.typed` marker.
 - Relative imports within `gui_do/` (a few pre-existing absolute-import exceptions remain).
 - Tests: `unittest.TestCase`, `tests/test_*.py`, no pytest-specific features.
-- Ruff is configured in pyproject.toml (`[tool.ruff]` line-length 100, target py311). `[tool.ruff.lint]` pins an explicit `select` list (E, W, F, UP, B, SIM, C4, PERF, RUF) so results are deterministic across ruff releases, plus a documented `ignore` list (F401 tier re-exports, I001/I002 comment-banded imports, E501 historical overflow, E402 path setup, SIM105 best-effort except, RUF001–003 deliberate unicode, B905 zip semantics, UP042 (str, Enum) mixins). `make lint` runs it and CI enforces it (`.github/workflows/lint.yml`, ruff version pinned). No mypy/black config yet.
+- Ruff is configured in pyproject.toml (`[tool.ruff]` line-length 100, target py311). `[tool.ruff.lint]` pins an explicit `select` list (E, W, F, UP, B, SIM, C4, PERF, RUF) so results are deterministic across ruff releases, plus a documented `ignore` list (F401 tier re-exports, I001/I002 comment-banded imports, E501 historical overflow, E402 path setup, SIM105 best-effort except, RUF001–003 deliberate unicode, B905 zip semantics, UP042 (str, Enum) mixins). `make lint` runs it and CI enforces it (`.github/workflows/lint.yml`, ruff version pinned). mypy is configured (`[tool.mypy]`, scoped to `gui_do`, default non-strict mode so intentional duck-typing is not fought); `make typecheck` runs it (requires mypy installed; not yet gated in CI). black is not configured.
 
 ### Fixes belong in the control, not in the feature
 

@@ -43,6 +43,13 @@ class UiNode:
     def visible(self) -> bool:
         return self._visible
 
+    @visible.setter
+    def visible(self, value: bool) -> None:
+        previous = self._visible
+        self._visible = bool(value)
+        if previous != self._visible:
+            self._on_visibility_changed(previous, self._visible)
+
     @property
     def enabled(self) -> bool:
         return self._enabled
@@ -53,13 +60,6 @@ class UiNode:
         self._enabled = bool(value)
         if previous != self._enabled:
             self._on_enabled_changed(previous, self._enabled)
-
-    @visible.setter
-    def visible(self, value: bool) -> None:
-        previous = self._visible
-        self._visible = bool(value)
-        if previous != self._visible:
-            self._on_visibility_changed(previous, self._visible)
 
     def _on_visibility_changed(self, _old_visible: bool, _new_visible: bool) -> None:
         """Hook for controls that need side effects when visibility changes."""

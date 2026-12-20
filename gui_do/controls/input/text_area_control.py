@@ -626,6 +626,10 @@ class TextAreaControl(AbstractTextInputControl):
                         # Stay at the start of the current line
                         return (line_idx, line_start, line_end, line_text)
                 return (line_idx, line_start, line_end, line_text)
+        # Index fell outside every visual line (e.g. cursor past the last line):
+        # return the same not-found sentinel as the empty-spans case above so the
+        # caller's tuple unpack never receives None.
+        return (-1, 0, 0, None)
 
     def _text_width(self, theme: ColorTheme, text: str) -> int:
         try:

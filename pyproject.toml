@@ -86,3 +86,17 @@ ignore = [
     "B905",
     "UP042",
 ]
+
+[tool.mypy]
+# Scoped to the shipped package. gui_do ships py.typed, so its annotations are
+# the declared public contract; features/ is demo consumer code and tests/ are
+# test code, both outside the package boundary.
+files = ["gui_do"]
+python_version = "3.11"
+# Default (non-strict) mode on purpose. gui_do uses deliberate duck-typed and
+# dynamic-access patterns (getattr-based APIs, runtime-narrowed optional
+# pointers, flexible callables). Strict mode would fight those design choices;
+# default mode still catches real type errors and declared-contract drift
+# (stale imports, wrong signatures, missing returns) without forcing rewrites
+# of intentional flexibility.
+warn_unused_configs = true
