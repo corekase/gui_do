@@ -1,10 +1,8 @@
 import pygame
-from collections import deque
 from pathlib import Path
 from dataclasses import replace
 import os
 from time import perf_counter
-from typing import Optional
 from collections.abc import Callable
 from pygame import Rect
 

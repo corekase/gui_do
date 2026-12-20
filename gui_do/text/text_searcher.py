@@ -194,9 +194,7 @@ class TextSearcher:
             rx = self._compile(query)
         except re.error:
             return self._text
-        if self._use_regex:
-            return rx.sub(replacement, self._text)
-        return rx.sub(re.escape(replacement) if False else replacement, self._text)
+        return rx.sub(replacement, self._text)
 
     # ------------------------------------------------------------------
     # TextSpan helpers

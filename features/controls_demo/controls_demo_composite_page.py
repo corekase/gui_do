@@ -8,7 +8,6 @@ where the coordinate-space bugs live.
 
 from __future__ import annotations
 
-import pygame
 from pygame import Rect
 
 from gui_do import (

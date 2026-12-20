@@ -8,7 +8,6 @@ the control instead of only proving that something was painted.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
 import pygame

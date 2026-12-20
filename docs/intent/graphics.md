@@ -36,7 +36,7 @@ buffers) shared and reference-counted rather than recreated per frame.
 - 2D scene graph: `Camera2D`, `Node2D`, `SceneGraph2D`.
 - Tiling and sprites: `TileSet`, `TileMap`, `SpriteSheet`, `FrameAnimation`.
 - Vector drawing: `VectorPath`; static shapes: `ShapeRenderer`.
-- Particles: `ParticleSystem`, `Emitter`, `ParticleLayer`, `AnimatedShapeField`.
+- Particles: `ParticleSystem`, `Emitter`, `ParticleLayer`.
 - Window visual effects: `ShearWindowController`,
   `WindowVisibilityTransitionController`, `WindowEffectScratchPad`.
 - Animation quality policy: `AnimationQualitySpec`, `QUALITY_SPECS`/`QUALITY_LEVELS`,
@@ -180,9 +180,6 @@ buffers) shared and reference-counted rather than recreated per frame.
 
 ## 7. Development Notes
 
-- `CanvasColorTableCache` and `CanvasPixelMapper` look demo-oriented (pixel-mapping for
-  the Mandelbrot-style canvas); their placement in the framework graphics package should
-  be reviewed.
 - Potential tier inversion: `ParticleLayer.draw` takes a `ColorTheme` (theme, tier 4)
   while `graphics` is tier 2. Verify whether this is an intentional exception or a
   boundary-fix candidate.

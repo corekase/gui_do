@@ -45,12 +45,11 @@ import contextlib
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
-from math import isqrt
 from time import monotonic
 
 from pygame import Rect
 
-from .row_layout import add_row, insert_in_row, layout_rows, remove_window, row_of
+from .row_layout import layout_rows
 
 WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
 # Opening/closing re-solves the whole grid: a short tween keeps the overlap
@@ -216,10 +215,6 @@ class WindowLayoutHandler:
             task_panel=task_panel,
             z_rank={window: index for index, window in enumerate(windows)},
         )
-
-    def _scene_layout_snapshot(self) -> _SceneSnapshot:
-        """Backwards-compatible name for :meth:`_scene_snapshot`."""
-        return self._scene_snapshot()
 
     # ------------------------------------------------------------------
     # Window order (scene-graph traversal order)

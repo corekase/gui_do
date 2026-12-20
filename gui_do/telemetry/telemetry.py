@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from threading import RLock
 from time import perf_counter, time
-from typing import Any, Optional
+from typing import Any
 
 from .telemetry_analyzer import analyze_telemetry_records, render_telemetry_report
 from ..app.error_handling import io_error, logical_error

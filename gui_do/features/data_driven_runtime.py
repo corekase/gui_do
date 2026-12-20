@@ -15,7 +15,6 @@ from ..controls.data.tab_control import TabControl
 from ..controls.input.button_control import ButtonControl
 from ..controls.display.label_control import LabelControl
 from ..layout.flex_layout import FlexLayout
-from ..text.localization import LocaleRegistry
 from ..app.service_scope import ServiceScope
 from .feature_lifecycle import (
     FeatureWindowPresentationModel,
@@ -29,7 +28,6 @@ from .feature_lifecycle import (
 )
 from .runtime_helpers import (
     apply_accessibility_sequence as _apply_accessibility_sequence,
-    resolve_canvas_local_point as _resolve_canvas_local_point,
     apply_runtime_scene_pristine_assets as _apply_runtime_scene_pristine_assets,
     bind_runtime_scene_exit_keys as _bind_runtime_scene_exit_keys,
 )
@@ -110,7 +108,6 @@ from .runtime_window_toggle_helpers import (
     apply_window_toggle_accessibility as _apply_window_toggle_accessibility,
     collect_window_toggle_controls as _collect_window_toggle_controls,
     register_window_toggle_tooltips as _register_window_toggle_tooltips,
-    sorted_window_bindings as _sorted_window_bindings,
 )
 from .runtime_task_panel_helpers import (
     add_task_panel_button as _add_task_panel_button,

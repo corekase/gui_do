@@ -17,7 +17,6 @@ import pygame
 from pygame import Rect
 
 from features.config import BOOTSTRAP
-from features.controls_demo.controls_demo_pages import ControlsDemoPage
 from features.controls_demo.controls_demo_specs import CONTROLS_DEMO_TABS
 from gui_do import bootstrap
 
@@ -303,7 +302,7 @@ class WindowOpenAppliesTopSnap(unittest.TestCase):
         self._settle(self.app)
         tiling = self.app.window_tiling
         placed = [member for row in (tiling._row_rows or []) for member in row]
-        work = tiling._work_area_rect(tiling._scene_layout_snapshot())
+        work = tiling._work_area_rect(tiling._scene_snapshot())
         visible = [member for member in placed if getattr(member, "visible", False)]
         self.assertTrue(visible, "startup sync must place the visible windows")
         for member in visible:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from .layout_registry import LayoutRegistry
-from typing import Any, Optional, Union
+from typing import Any, Union
 
 
 @dataclass(slots=True)

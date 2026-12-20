@@ -34,7 +34,6 @@ Usage::
 from __future__ import annotations
 
 import math
-from typing import Optional
 from collections.abc import Callable
 
 from pygame import Rect

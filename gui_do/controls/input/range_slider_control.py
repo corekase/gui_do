@@ -1,7 +1,7 @@
 """RangeSliderControl — two-handle slider for selecting a min/max range."""
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame

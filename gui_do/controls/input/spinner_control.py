@@ -1,7 +1,7 @@
 """SpinnerControl — numeric input with increment/decrement buttons."""
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame

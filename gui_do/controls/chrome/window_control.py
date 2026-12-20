@@ -1,4 +1,3 @@
-from typing import Optional
 from typing import TYPE_CHECKING
 from time import perf_counter
 import pygame
@@ -12,7 +11,6 @@ from ..input.image_button_control import ImageButtonControl
 from ...graphics import load_pristine_surface
 from ...graphics.frame_quality import animation_frame_serial, current_animation_quality
 from ...graphics.window_visibility_transition import WindowVisibilityTransitionController
-from ...app.screen_util import get_screen_size
 from ...app.error_handling import logical_error
 
 if TYPE_CHECKING:

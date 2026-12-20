@@ -1,7 +1,7 @@
 """TextAreaControl — multi-line editable text field with word wrap and scrolling."""
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame

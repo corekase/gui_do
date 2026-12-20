@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Optional
 from collections.abc import Callable
 
 from ..telemetry.telemetry import telemetry_collector

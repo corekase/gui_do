@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Generic, Optional, TypeVar
+from typing import Any, Generic, TypeVar
 from collections.abc import Callable, Sequence
 
 from ..data.presentation_model import ObservableValue

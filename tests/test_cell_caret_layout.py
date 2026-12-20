@@ -109,7 +109,6 @@ class TestCellCaretState(unittest.TestCase):
         state = CellCaretLayout(
             bounds=Rect(0, 0, 300, 200), cell_width=100, cell_height=50, columns=3
         ).state
-        self.assertIsInstance(state, tuple.__class__ if False else object)
         self.assertEqual(0, state.col)
         self.assertEqual(0, state.row)
 

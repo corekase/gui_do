@@ -85,7 +85,7 @@ class TestVisibilityResolveDoesNotOverlap(unittest.TestCase):
         visible = _visible(app, windows)
         self.assertEqual(3, len(visible), "all three windows must stay open")
         self.assertEqual([], _overlaps(app, visible), "the solver overlapped windows")
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
+        work = app.window_tiling._work_area_rect(app.window_tiling._scene_snapshot())
         for window in visible:
             self.assertTrue(work.contains(window.display_rect), f"{window.control_id} left the area")
 
@@ -120,7 +120,7 @@ class TestDragPreservesRenderZoom(unittest.TestCase):
         zoom_before = float(windows["mandelbrot"].zoom)
         self.assertLess(zoom_before, 1.0, "the set must be zoomed for this test")
 
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
+        work = app.window_tiling._work_area_rect(app.window_tiling._scene_snapshot())
         point = (int(work.left) + 40, int(work.top) + 200)
         # Drag the window to the far left (window-space pointer, as the panel
         # dispatches it after mapping).

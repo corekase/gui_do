@@ -1,6 +1,6 @@
 import pygame
 
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from pygame import Rect
 

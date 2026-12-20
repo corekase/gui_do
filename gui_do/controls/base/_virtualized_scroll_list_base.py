@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
 
 from .ui_node import UiNode
 from ._hit_space import draw_ratio, hit_painted_rect

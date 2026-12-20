@@ -1,4 +1,3 @@
-from typing import Optional
 import pygame
 from ...events.gui_event import GuiEvent
 from ..base._text_edit_focus_base import _TextEditFocusBase

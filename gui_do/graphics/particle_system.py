@@ -52,7 +52,7 @@ import math
 import random
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 import pygame
 from pygame import Rect

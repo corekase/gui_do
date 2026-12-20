@@ -36,7 +36,7 @@ a ``dt_seconds`` accumulator.  No OS-level pointer APIs are used.
 from __future__ import annotations
 
 import math
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 from collections.abc import Callable
 
 if TYPE_CHECKING:

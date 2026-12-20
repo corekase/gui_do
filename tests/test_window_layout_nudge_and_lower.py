@@ -61,7 +61,7 @@ def _assert_workspaces_fitted(test, app, windows) -> None:
 
 def _work_area(app):
     tiling = app.window_tiling
-    return tiling._work_area_rect(tiling._scene_layout_snapshot())
+    return tiling._work_area_rect(tiling._scene_snapshot())
 
 
 def _display(window):
@@ -100,7 +100,7 @@ class TestNudgeIsNoOp(unittest.TestCase):
     def test_dragging_a_window_far_places_it_without_overlap(self):
         app, windows = _build("nonmenu", "mandel", "systems", "life")
         life = windows["life"]
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
+        work = app.window_tiling._work_area_rect(app.window_tiling._scene_snapshot())
 
         point = (int(work.left) + 60, int(work.top) + 60)
         app.window_tiling.arrange_windows_during_drag(life, point)
@@ -136,7 +136,7 @@ class TestDropIdempotence(unittest.TestCase):
     def test_repeating_the_same_drag_produces_the_same_layout(self):
         app, windows = _build("systems", "life", "mandel")
         mandel = windows["mandel"]
-        work = app.window_tiling._work_area_rect(app.window_tiling._scene_layout_snapshot())
+        work = app.window_tiling._work_area_rect(app.window_tiling._scene_snapshot())
         point = (int(work.centerx), int(work.top) + 8)
 
         snapshots = []

@@ -34,7 +34,6 @@ Usage::
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
 from pygame import Rect, Surface
 
 

@@ -1,5 +1,5 @@
 from pygame import Rect
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 from time import perf_counter
 
 from ...app.first_frame_profiler import first_frame_profiler

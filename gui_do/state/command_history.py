@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Optional, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 from collections.abc import Callable
 
 

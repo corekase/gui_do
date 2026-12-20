@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 
-import pygame
 from pygame import Rect
 
 from gui_do.controls.base.ui_node import UiNode

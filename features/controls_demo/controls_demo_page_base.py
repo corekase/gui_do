@@ -19,7 +19,6 @@ from .controls_demo_specs import (
     CONTROLS_DEMO_PAGE_CAPTION_GAP,
     CONTROLS_DEMO_PAGE_CAPTION_HEIGHT,
     CONTROLS_DEMO_PAGE_PADDING,
-    CONTROLS_DEMO_TABS,
 )
 
 PLACEHOLDER_NOTE = "Controls for this category are added in a later stage."

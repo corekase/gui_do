@@ -1,4 +1,3 @@
-from typing import Optional
 from typing import TYPE_CHECKING
 
 from pygame import Rect

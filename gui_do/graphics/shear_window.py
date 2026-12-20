@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from time import perf_counter
-from typing import Any, Optional
+from typing import Any
 
 import pygame
 

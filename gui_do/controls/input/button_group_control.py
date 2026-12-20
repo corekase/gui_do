@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import ClassVar, Optional
+from typing import ClassVar
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 

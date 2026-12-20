@@ -7,7 +7,7 @@ where multiple in-flight requests may be superseded by newer ones.
 from __future__ import annotations
 
 import threading
-from typing import Any, Generic, Optional, TypeVar
+from typing import Any, Generic, TypeVar
 from collections.abc import Callable, Iterable
 
 __all__ = ["CancellationToken", "DataflowPipeline", "PipelineHandle", "PipelineStage"]

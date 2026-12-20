@@ -1,4 +1,3 @@
-from typing import Optional
 from pygame import Rect
 from .window_control import WindowControl
 

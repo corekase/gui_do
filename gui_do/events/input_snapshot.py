@@ -30,7 +30,7 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 from collections.abc import Sequence
 
 if TYPE_CHECKING:

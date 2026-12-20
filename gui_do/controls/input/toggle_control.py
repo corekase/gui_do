@@ -1,4 +1,3 @@
-from typing import Optional
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 from time import perf_counter

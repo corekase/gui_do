@@ -19,8 +19,7 @@ from ..controls.chrome.menu_bar_control import (
     SceneMenuOptions,
     WindowMenuOptions,
 )
-from ..app.error_handling import logical_error, report_nonfatal_error
-from time import perf_counter
+from ..app.error_handling import logical_error
 import inspect
 from ..telemetry.telemetry import telemetry_collector
 from collections import deque, OrderedDict

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Generic, Optional, TypeVar
+from typing import Any, Generic, TypeVar
 from collections.abc import Callable
 
 # Imported lazily inside methods to avoid circular import during module init.

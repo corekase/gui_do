@@ -35,7 +35,7 @@ class TestEdgeDrops(unittest.TestCase):
     def test_each_edge_drop_leaves_every_window_solved(self):
         app, windows, tiling = self._build()
         moving = next(window for window in windows if window.control_id == "life")
-        work = tiling._work_area_rect(tiling._scene_layout_snapshot())
+        work = tiling._work_area_rect(tiling._scene_snapshot())
         points = {
             "top": (int(work.centerx), int(work.top) + 1),
             "bottom": (int(work.centerx), int(work.bottom) - 1),

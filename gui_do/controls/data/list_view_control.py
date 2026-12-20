@@ -13,7 +13,6 @@ from ...events.gui_event import EventType, GuiEvent
 from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase, visible_row_range
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
-from ..base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
