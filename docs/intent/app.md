@@ -47,7 +47,7 @@ telemetry together. It is the integration point where every other subsystem meet
   dispatch) and `process_events(events)` (batch, returns consumed count); screen lifecycle via
   `set_screen_lifecycle`, `chain_screen_lifecycle`, `chain_screen_fallthrough`.
 - **APP-005**: `GuiApplication` SHALL manage window layout/tiling: `set_window_layout_enabled`,
-  `set_window_tiling_enabled`, `configure_window_tiling`, `raise_window`, `lower_window`,
+  `set_window_tiling_enabled`, `configure_window_tiling`, `raise_window`,
   `tile_windows`.
 - **APP-006**: `GuiApplication` SHALL manage pointer/cursor: logical pointer position,
   `sync_pointer_to_logical_position`, `register_cursor`/`set_cursor`/`get_active_cursor`.
@@ -90,8 +90,7 @@ telemetry together. It is the integration point where every other subsystem meet
   pointer/lock behavior; `convert_to_window(point, window)` and `get_lock_point_motion_delta(event)`
   SHALL convert/query.
 - **APP-025**: `draw()` SHALL render one frame and return dirty rects (or `None` for full-screen).
-- **APP-026**: `tile_windows(...)` SHALL tile windows; `raise_window`/`lower_window` SHALL reorder
-  z-order.
+- **APP-026**: `tile_windows(...)` SHALL tile windows; `raise_window` SHALL reorder z-order.
 - **APP-027**: `capture_workspace`/`restore_workspace`/`save_workspace`/`load_workspace` SHALL
   coordinate workspace state through `workspace_manager`.
 - **APP-028**: `find(control_id, scene_name)` SHALL find the first node with that `control_id`;
@@ -154,6 +153,11 @@ telemetry together. It is the integration point where every other subsystem meet
   `layout/`: the app orchestrates tiling/drain and owns the presentation closer, while
   `layout/` computes the geometry and focus policy. Keep that split explicit when adding
   window behavior.
+- Resolved: `lower_window` was removed from `GuiApplication` (APP-005/APP-026 amended) when the
+  window UX changed from overlapping z-order to non-overlapping tiling that scales windows to
+  fit the work area (LAY-012, LAY-018/LAY-019, LAY-030, LAY-046). Demotion is modeled
+  internally by `WindowLayoutHandler` (`demoted_windows`); there is no public demotion
+  entry point.
 - `FrameQualityGovernor` is process-wide animation-quality policy fed by `UiEngine` and
   consumed by window rendering; it deliberately changes quality only during animations,
   not the settled draw path.
