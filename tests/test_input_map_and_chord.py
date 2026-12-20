@@ -1,5 +1,6 @@
 """Tests for InputBinding / InputMap and ChordStep / KeyChord."""
 import unittest
+from dataclasses import FrozenInstanceError
 
 from gui_do.actions.input_map import InputBinding, InputMap
 from gui_do.actions.key_chord_manager import ChordStep, KeyChord
@@ -176,7 +177,7 @@ class TestChordStep(unittest.TestCase):
 
     def test_is_frozen(self):
         step = ChordStep(key=75)
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             step.key = 99  # type: ignore[misc]
 
 
@@ -206,7 +207,7 @@ class TestKeyChord(unittest.TestCase):
 
     def test_is_frozen(self):
         chord = KeyChord([ChordStep(key=75)])
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             chord.steps = ()  # type: ignore[misc]
 
     def test_steps_stored_as_tuple(self):

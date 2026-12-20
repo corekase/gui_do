@@ -24,10 +24,7 @@ def row_bounds(
 ) -> Rect:
     row_left = int(default_left) if left is None else int(left)
     row_height = max(1, int(default_height)) if height is None else max(1, int(height))
-    if width is None:
-        row_width = int(rect.width) - row_left - int(edge_padding)
-    else:
-        row_width = int(width)
+    row_width = int(rect.width) - row_left - int(edge_padding) if width is None else int(width)
     return Rect(row_left, int(top), max(1, row_width), row_height)
 
 

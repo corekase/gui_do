@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Optional
 from collections.abc import Sequence
 
 
@@ -142,9 +142,7 @@ class TextSearcher:
             rx = self._compile(query)
         except re.error:
             return []
-        results = []
-        for m in rx.finditer(self._text):
-            results.append(TextMatch(start=m.start(), end=m.end(), text=m.group()))
+        results = [TextMatch(start=m.start(), end=m.end(), text=m.group()) for m in rx.finditer(self._text)]
         return results
 
     def find_next(self, query: str, from_pos: int = 0) -> TextMatch | None:

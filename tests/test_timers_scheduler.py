@@ -156,7 +156,8 @@ class TestSleep(unittest.TestCase):
 
 class TestWaitUntil(unittest.TestCase):
     def test_predicate_stored(self):
-        pred = lambda: True
+        def pred():
+            return True
         w = WaitUntil(pred)
         self.assertIs(pred, w.predicate)
 

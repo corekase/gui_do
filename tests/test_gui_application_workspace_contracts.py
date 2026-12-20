@@ -88,15 +88,17 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
         app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
-        with patch("gui_do.app.gui_application.report_nonfatal_error") as report_mock:
-            with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
-                with self.assertRaises(SystemExit) as ctx:
-                    app.run(
-                        target_fps=144,
-                        WORKSPACE_SAVE=True,
-                        workspace_manager=manager,
-                        workspace_path=Path("state.json"),
-                    )
+        with (
+            patch("gui_do.app.gui_application.report_nonfatal_error") as report_mock,
+            patch("gui_do.app.gui_application.pygame.quit") as quit_mock,
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            app.run(
+                target_fps=144,
+                WORKSPACE_SAVE=True,
+                workspace_manager=manager,
+                workspace_path=Path("state.json"),
+            )
 
         self.assertEqual(0, ctx.exception.code)
         self.assertEqual(1, calls["load"])
@@ -132,15 +134,17 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
         app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
-        with patch("gui_do.app.gui_application.report_nonfatal_error") as report_mock:
-            with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
-                with self.assertRaises(SystemExit) as ctx:
-                    app.run(
-                        target_fps=90,
-                        WORKSPACE_SAVE=True,
-                        workspace_manager=manager,
-                        workspace_path=Path("state.json"),
-                    )
+        with (
+            patch("gui_do.app.gui_application.report_nonfatal_error") as report_mock,
+            patch("gui_do.app.gui_application.pygame.quit") as quit_mock,
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            app.run(
+                target_fps=90,
+                WORKSPACE_SAVE=True,
+                workspace_manager=manager,
+                workspace_path=Path("state.json"),
+            )
 
         self.assertEqual(1, ctx.exception.code)
         self.assertEqual(1, calls["load"])
@@ -176,9 +180,11 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
         app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
-        with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
-            with self.assertRaises(SystemExit) as ctx:
-                app.run(target_fps=120, WORKSPACE_SAVE=False)
+        with (
+            patch("gui_do.app.gui_application.pygame.quit") as quit_mock,
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            app.run(target_fps=120, WORKSPACE_SAVE=False)
 
         self.assertEqual(0, ctx.exception.code)
         self.assertEqual(1, calls["run"])
@@ -209,10 +215,15 @@ class TestGuiApplicationWorkspaceContracts(unittest.TestCase):
         app._run_loop = MethodType(_run, app)
         app.save_workspace = MethodType(_save_workspace, app)
 
-        with patch("gui_do.app.gui_application.WorkspacePersistenceManager", return_value=constructed_manager) as manager_ctor:
-            with patch("gui_do.app.gui_application.pygame.quit") as quit_mock:
-                with self.assertRaises(SystemExit) as ctx:
-                    app.run(target_fps=60, WORKSPACE_SAVE=True)
+        with (
+            patch(
+                "gui_do.app.gui_application.WorkspacePersistenceManager",
+                return_value=constructed_manager,
+            ) as manager_ctor,
+            patch("gui_do.app.gui_application.pygame.quit") as quit_mock,
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            app.run(target_fps=60, WORKSPACE_SAVE=True)
 
         self.assertEqual(0, ctx.exception.code)
         self.assertEqual(1, calls["load"])

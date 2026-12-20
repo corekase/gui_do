@@ -593,14 +593,14 @@ class TestResponsiveLayoutBreakpoints(unittest.TestCase):
             r.add_breakpoint("not a breakpoint")
 
     def test_update_switches_to_wide(self):
-        r, narrow, wide = self._make()
+        r, _narrow, wide = self._make()
         changed = r.update(800)
         self.assertTrue(changed)
         self.assertIs(wide, r.active_layout)
         self.assertEqual("wide", r.active_breakpoint.value)
 
     def test_update_stays_narrow_below_wide(self):
-        r, narrow, wide = self._make()
+        r, narrow, _wide = self._make()
         r.update(400)
         self.assertIs(narrow, r.active_layout)
         self.assertEqual("narrow", r.active_breakpoint.value)

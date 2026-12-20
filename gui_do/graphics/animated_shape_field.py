@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional
 from collections.abc import Sequence
 
 import pygame
@@ -28,8 +28,8 @@ def random_shape_sprite(
     base_color = rng.choice(color_palette)
     fill_alpha = rng.randint(*alpha_range)
     border_alpha = rng.randint(*alpha_range)
-    fill_color = base_color + (fill_alpha,)
-    border_color_rgba = border_color + (border_alpha,)
+    fill_color = (*base_color, fill_alpha)
+    border_color_rgba = (*border_color, border_alpha)
     center = (radius, radius)
     if num_sides == 0:
         pygame.draw.circle(sprite, border_color_rgba, center, radius)
@@ -47,7 +47,7 @@ def random_shape_sprite(
             point_r = (inner_r if i % 2 else outer_r) if is_star else outer_r
             px = center[0] + math.cos(angle_rad) * point_r
             py = center[1] + math.sin(angle_rad) * point_r
-            points.append((int(round(px)), int(round(py))))
+            points.append((round(px), round(py)))
         pygame.draw.polygon(sprite, fill_color, points)
         pygame.draw.polygon(sprite, border_color_rgba, points, width=3)
     return radius, sprite
@@ -151,8 +151,8 @@ class AnimatedShapeField:
 
     def draw(self, surface: Surface) -> None:
         for shape in self._shapes:
-            left = int(round(shape.x - shape.radius))
-            top = int(round(shape.y - shape.radius))
+            left = round(shape.x - shape.radius)
+            top = round(shape.y - shape.radius)
             surface.blit(shape.sprite, (left, top))
 
     @property

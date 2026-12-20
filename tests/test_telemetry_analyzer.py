@@ -1,5 +1,6 @@
 """Tests for telemetry_analyzer — TelemetryHotspot, TelemetryAnalysis, analyze_telemetry_records."""
 import unittest
+from dataclasses import FrozenInstanceError
 
 from gui_do.telemetry.telemetry_analyzer import (
     TelemetryHotspot,
@@ -32,7 +33,7 @@ class TestTelemetryHotspot(unittest.TestCase):
 
     def test_is_frozen(self):
         h = TelemetryHotspot(key="k", count=1, total_ms=1.0, average_ms=1.0, max_ms=1.0, p95_ms=1.0)
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             h.key = "new"  # type: ignore[misc]
 
 
@@ -56,7 +57,7 @@ class TestTelemetryAnalysis(unittest.TestCase):
 
     def test_is_frozen(self):
         a = TelemetryAnalysis(sample_count=0, systems=(), hotspots=(), feature_hotspots=())
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             a.sample_count = 5  # type: ignore[misc]
 
 
@@ -123,9 +124,7 @@ class TestAnalyzeTelemetryRecords(unittest.TestCase):
         self.assertEqual(("input", "render"), result.systems)
 
     def test_top_n_limits_hotspots(self):
-        records = []
-        for i in range(20):
-            records.append(self._make_record("sys", f"point{i}", float(i + 1)))
+        records = [self._make_record("sys", f"point{i}", float(i + 1)) for i in range(20)]
         result = analyze_telemetry_records(records, top_n=5)
         self.assertLessEqual(len(result.hotspots), 5)
 

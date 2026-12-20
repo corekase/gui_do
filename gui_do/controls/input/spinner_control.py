@@ -164,11 +164,10 @@ class SpinnerControl(_TextEditFocusBase):
             self._editing = False
             self.invalidate()
             return True
-        if self._editing:
-            if key == pygame.K_BACKSPACE:
-                self._edit_text = self._edit_text[:-1]
-                self.invalidate()
-                return True
+        if self._editing and key == pygame.K_BACKSPACE:
+            self._edit_text = self._edit_text[:-1]
+            self.invalidate()
+            return True
         return False
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
@@ -256,7 +255,7 @@ class SpinnerControl(_TextEditFocusBase):
         if self._max is not None:
             result = min(float(self._max), result)
         if self._decimals == 0:
-            return int(round(result))
+            return round(result)
         return round(result, self._decimals)
 
     def _format_value(self, v: float) -> str:

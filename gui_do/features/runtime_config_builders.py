@@ -363,12 +363,12 @@ def build_host_application_config(
         config.feature_window_bundle_entries
     )
 
-    scene_specs = tuple((*bundle_scene_specs, *explicit_scene_specs))
-    runtime_scene_specs = tuple((*bundle_runtime_specs, *explicit_runtime_specs))
-    action_specs = tuple((*bundle_action_specs, *explicit_action_specs))
-    scene_roots = tuple((*bundle_root_specs, *explicit_root_specs))
-    feature_specs = tuple((*build_feature_specs_fn(config.feature_entries), *bundle_feature_specs))
-    window_specs = tuple((*bundle_window_specs, *build_window_toggle_specs_fn(config.window_entries)))
+    scene_specs = (*bundle_scene_specs, *explicit_scene_specs)
+    runtime_scene_specs = (*bundle_runtime_specs, *explicit_runtime_specs)
+    action_specs = (*bundle_action_specs, *explicit_action_specs)
+    scene_roots = (*bundle_root_specs, *explicit_root_specs)
+    feature_specs = (*build_feature_specs_fn(config.feature_entries), *bundle_feature_specs)
+    window_specs = (*bundle_window_specs, *build_window_toggle_specs_fn(config.window_entries))
 
     return host_application_config_cls(
         display_size=(int(config.display_size[0]), int(config.display_size[1])),

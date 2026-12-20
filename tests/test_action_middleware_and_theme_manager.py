@@ -63,7 +63,8 @@ class TestBuildMiddlewareChain(unittest.TestCase):
 
     def test_empty_middlewares_calls_terminal(self):
         fired = []
-        terminal = lambda ctx: fired.append(ctx) or True
+        def terminal(ctx):
+            return fired.append(ctx) or True
         chain = build_middleware_chain([], terminal)
         ctx = self._make_ctx()
         result = chain(ctx)
@@ -78,7 +79,8 @@ class TestBuildMiddlewareChain(unittest.TestCase):
             log.append("after")
             return result
 
-        terminal = lambda ctx: True
+        def terminal(ctx):
+            return True
         chain = build_middleware_chain([mw], terminal)
         chain(self._make_ctx())
         self.assertEqual(["before", "after"], log)
@@ -86,8 +88,13 @@ class TestBuildMiddlewareChain(unittest.TestCase):
     def test_two_middlewares_lifo_order(self):
         """Last-added middleware runs first (LIFO)."""
         log = []
-        def mw_a(ctx, nxt): log.append("A"); return nxt(ctx)
-        def mw_b(ctx, nxt): log.append("B"); return nxt(ctx)
+        def mw_a(ctx, nxt):
+            log.append("A")
+            return nxt(ctx)
+
+        def mw_b(ctx, nxt):
+            log.append("B")
+            return nxt(ctx)
 
         # mw_b added last → should run first
         chain = build_middleware_chain([mw_a, mw_b], lambda ctx: True)
@@ -96,8 +103,10 @@ class TestBuildMiddlewareChain(unittest.TestCase):
 
     def test_middleware_can_block(self):
         terminal_called = []
-        terminal = lambda ctx: terminal_called.append(True) or True
-        blocking_mw = lambda ctx, nxt: False   # never calls nxt
+        def terminal(ctx):
+            return terminal_called.append(True) or True
+        def blocking_mw(ctx, nxt):
+            return False   # never calls nxt
 
         chain = build_middleware_chain([blocking_mw], terminal)
         result = chain(self._make_ctx())
@@ -110,18 +119,21 @@ class TestBuildMiddlewareChain(unittest.TestCase):
             ctx.extras["added"] = 42
             return nxt(ctx)
 
-        terminal = lambda ctx: received.append(ctx.extras.get("added")) or True
+        def terminal(ctx):
+            return received.append(ctx.extras.get("added")) or True
         chain = build_middleware_chain([mw], terminal)
         chain(self._make_ctx())
         self.assertEqual([42], received)
 
     def test_middleware_return_value_propagates(self):
-        mw = lambda ctx, nxt: False
+        def mw(ctx, nxt):
+            return False
         chain = build_middleware_chain([mw], lambda ctx: True)
         self.assertFalse(chain(self._make_ctx()))
 
     def test_terminal_false_propagates(self):
-        mw = lambda ctx, nxt: nxt(ctx)
+        def mw(ctx, nxt):
+            return nxt(ctx)
         chain = build_middleware_chain([mw], lambda ctx: False)
         self.assertFalse(chain(self._make_ctx()))
 
@@ -148,12 +160,14 @@ class TestActionManagerMiddleware(unittest.TestCase):
         self.assertEqual(1, len(self.fired))
 
     def test_add_middleware_increases_count(self):
-        mw = lambda ctx, nxt: nxt(ctx)
+        def mw(ctx, nxt):
+            return nxt(ctx)
         self.mgr.add_middleware(mw)
         self.assertEqual(1, self.mgr.middleware_count())
 
     def test_remove_middleware_decreases_count(self):
-        mw = lambda ctx, nxt: nxt(ctx)
+        def mw(ctx, nxt):
+            return nxt(ctx)
         self.mgr.add_middleware(mw)
         removed = self.mgr.remove_middleware(mw)
         self.assertTrue(removed)

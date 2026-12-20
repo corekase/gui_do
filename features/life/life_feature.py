@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Set, Tuple
+from typing import Any, ClassVar
 
 from gui_do import FeatureMessage, RoutedFeature, WindowControl
 from gui_do.features.data_driven_runtime import (
@@ -33,7 +33,7 @@ from .life_specs import (
 class LifeFeature(RoutedFeature):
     """Build and run the Conway's Game of Life feature window and interactions."""
 
-    HOST_REQUIREMENTS = {
+    HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
         "build": ("app", "root"),
         "bind_runtime": ("app",),
     }

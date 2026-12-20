@@ -220,7 +220,7 @@ class TestTransitionManager(unittest.TestCase):
         return mgr, tm
 
     def test_on_show_fires_registered_tween(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=0.0)
         tm.register(node, TransitionEvent.SHOW,
                     TransitionSpec(attr="alpha", end_value=1.0, duration_seconds=0.0))
@@ -228,7 +228,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(1.0, node.alpha)
 
     def test_on_hide_fires_registered_tween(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=1.0)
         tm.register(node, TransitionEvent.HIDE,
                     TransitionSpec(attr="alpha", end_value=0.0, duration_seconds=0.0))
@@ -236,7 +236,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(0.0, node.alpha)
 
     def test_on_enable_fires_registered_tween(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=0.3)
         tm.register(node, TransitionEvent.ENABLE,
                     TransitionSpec(attr="alpha", end_value=1.0, duration_seconds=0.0))
@@ -244,7 +244,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(1.0, node.alpha)
 
     def test_on_disable_fires_registered_tween(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=1.0)
         tm.register(node, TransitionEvent.DISABLE,
                     TransitionSpec(attr="alpha", end_value=0.3, duration_seconds=0.0))
@@ -252,7 +252,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(0.3, node.alpha)
 
     def test_start_value_applied_before_tween(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=0.5)
         tm.register(node, TransitionEvent.SHOW,
                     TransitionSpec(attr="alpha", end_value=1.0,
@@ -262,7 +262,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(1.0, node.alpha)
 
     def test_multiple_specs_for_same_event_all_fire(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
 
         class _MultiNode:
             alpha = 0.0
@@ -278,7 +278,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(2.0, node.scale)
 
     def test_unregister_removes_all_specs(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=0.0)
         tm.register(node, TransitionEvent.SHOW,
                     TransitionSpec(attr="alpha", end_value=1.0, duration_seconds=0.0))
@@ -287,7 +287,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(0.0, node.alpha)  # unchanged
 
     def test_unregister_event_removes_specific_event(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=0.0)
         tm.register(node, TransitionEvent.SHOW,
                     TransitionSpec(attr="alpha", end_value=1.0, duration_seconds=0.0))
@@ -298,7 +298,7 @@ class TestTransitionManager(unittest.TestCase):
         self.assertAlmostEqual(0.0, node.alpha)  # show was unregistered
 
     def test_on_done_callback_fires_on_zero_duration(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node()
         done = []
         tm.register(node, TransitionEvent.SHOW,
@@ -314,7 +314,7 @@ class TestTransitionManager(unittest.TestCase):
         tm.on_show(node)
 
     def test_string_event_coercion(self):
-        mgr, tm = self._make()
+        _mgr, tm = self._make()
         node = _Node(alpha=0.0)
         # register via string value
         tm.register(node, "show",

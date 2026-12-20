@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from typing import Dict, List, Optional
+from typing import Optional
 
 from .context_menu_manager import ContextMenuItem
 from ..controls.chrome.menu_bar_control import MenuEntry, MenuStripControl

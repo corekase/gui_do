@@ -59,7 +59,7 @@ MANDEL_LOGIC_SPLITS = (
     "mandelbrot_logic_can4",
 )
 MANDEL_SPLIT_KEYS = ("Canvas 1", "Canvas 2", "Canvas 3", "Canvas 4")
-MANDEL_ALL_TASK_IDS = ("Iterative", "Recursive", "Task 1", "Task 2", "Task 3", "Task 4") + MANDEL_SPLIT_KEYS
+MANDEL_ALL_TASK_IDS = ("Iterative", "Recursive", "Task 1", "Task 2", "Task 3", "Task 4", *MANDEL_SPLIT_KEYS)
 MANDEL_TASK_ID_ITERATIVE = MANDEL_ALL_TASK_IDS[0]
 MANDEL_TASK_ID_RECURSIVE = MANDEL_ALL_TASK_IDS[1]
 MANDEL_TASK_IDS_QUADRANTS = MANDEL_ALL_TASK_IDS[2:6]

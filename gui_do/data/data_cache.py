@@ -35,7 +35,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Generic, Optional, TypeVar, Tuple
+from typing import Generic, Optional, TypeVar
 from collections.abc import Callable
 
 from ..events.signal import Signal

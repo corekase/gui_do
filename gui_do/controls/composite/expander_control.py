@@ -1,7 +1,7 @@
 """ExpanderControl — collapsible section with animated height transition."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 import pygame
@@ -204,17 +204,15 @@ class ExpanderControl(UiNode):
                 self.invalidate()
             return False
 
-        if event.is_mouse_down(1) and pos is not None:
-            if header_rect.collidepoint(pos):
-                self.toggle()
-                return True
+        if event.is_mouse_down(1) and pos is not None and header_rect.collidepoint(pos):
+            self.toggle()
+            return True
 
         # Forward events to children when expanded
         if self._expanded and int(self._current_body_height) > 0:
             for child in self._children:
-                if child.visible and child.enabled:
-                    if child.handle_event(event, app, theme):
-                        return True
+                if child.visible and child.enabled and child.handle_event(event, app, theme):
+                    return True
 
         return False
 

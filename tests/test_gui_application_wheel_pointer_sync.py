@@ -39,9 +39,11 @@ class TestGuiApplicationWheelPointerSync(unittest.TestCase):
         app.scene.add(raised)
         app.scene.add(other)
 
-        with patch.object(app.window_tiling, "visible_windows_snapshot", return_value=(raised, other)):
-            with patch.object(app.window_tiling, "arrange_windows") as arrange_mock:
-                app.tile_windows(raised_windows=(raised,), as_visibility_event=True, force=True)
+        with (
+            patch.object(app.window_tiling, "visible_windows_snapshot", return_value=(raised, other)),
+            patch.object(app.window_tiling, "arrange_windows") as arrange_mock,
+        ):
+            app.tile_windows(raised_windows=(raised,), as_visibility_event=True, force=True)
 
         arrange_mock.assert_called_once()
         kwargs = arrange_mock.call_args.kwargs
@@ -55,9 +57,11 @@ class TestGuiApplicationWheelPointerSync(unittest.TestCase):
         app.scene.add(first)
         app.scene.add(second)
 
-        with patch.object(app.window_tiling, "visible_windows_snapshot", return_value=(first, second)):
-            with patch.object(app.window_tiling, "arrange_windows") as arrange_mock:
-                app.tile_windows(as_visibility_event=True, force=True)
+        with (
+            patch.object(app.window_tiling, "visible_windows_snapshot", return_value=(first, second)),
+            patch.object(app.window_tiling, "arrange_windows") as arrange_mock,
+        ):
+            app.tile_windows(as_visibility_event=True, force=True)
 
         arrange_mock.assert_called_once()
         kwargs = arrange_mock.call_args.kwargs

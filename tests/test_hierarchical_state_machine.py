@@ -61,12 +61,12 @@ class TestCompositeState(unittest.TestCase):
         self.assertEqual("sub_a", outer.sub_current("active"))
 
     def test_sub_current_returns_sub_state(self):
-        outer, inner = self._build()
+        outer, _inner = self._build()
         outer.trigger("go")
         self.assertEqual("sub_a", outer.sub_current("active"))
 
     def test_sub_trigger_fires_in_sub_machine(self):
-        outer, inner = self._build()
+        outer, _inner = self._build()
         outer.trigger("go")
         result = outer.sub_trigger("active", "next")
         self.assertTrue(result)

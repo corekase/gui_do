@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from enum import Enum, auto
-from typing import Generic, TypeVar, List, Optional, Tuple
+from typing import Generic, TypeVar, Optional
 from collections.abc import Callable
 
 __all__ = [
@@ -210,10 +210,7 @@ class RecyclePool(Generic[T]):
 
     def acquire(self) -> T:
         """Return a cell from the pool or create a new one."""
-        if self._pool:
-            cell = self._pool.pop()
-        else:
-            cell = self._factory()
+        cell = self._pool.pop() if self._pool else self._factory()
         return cell
 
     def release(self, cell: T) -> None:
@@ -304,7 +301,5 @@ class VirtualizationCore(Generic[T]):
             self._bind_fn(cell, idx)
             active[idx] = cell
 
-        visible: list[tuple[int, T]] = []
-        for idx in range(first, last + 1):
-            visible.append((idx, active[idx]))
+        visible: list[tuple[int, T]] = [(idx, active[idx]) for idx in range(first, last + 1)]
         return visible

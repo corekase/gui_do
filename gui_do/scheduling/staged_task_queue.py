@@ -18,7 +18,7 @@ class StagedTaskQueue:
     def __len__(self):
         return len(self._queue)
 
-    def drain(self, max_tasks: int = None):
+    def drain(self, max_tasks: int | None = None):
         count = 0
         while self._queue and (max_tasks is None or count < max_tasks):
             task = self._queue.popleft()

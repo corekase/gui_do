@@ -203,7 +203,7 @@ class InputPage(ControlsDemoPage):
             on_toggle=lambda pressed: self._set_status(f"life {'shown' if pressed else 'hidden'}"),
         )
 
-        for caption, attr, height in _ROWS:
+        for caption, attr, _height in _ROWS:
             panel_child = getattr(self, attr)
             self.panel.add_at(panel_child, 0, 0)
             self._slots[attr] = _Slot(

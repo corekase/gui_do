@@ -28,7 +28,7 @@ Usage::
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional, List
+from typing import Optional
 
 
 # ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ def _pygame_cursor(shape: CursorShape):
                 CursorShape.HAND:        pygame.SYSTEM_CURSOR_HAND,
             }
         except Exception:
-            _PYGAME_CURSOR_MAP = {s: None for s in CursorShape}
+            _PYGAME_CURSOR_MAP = dict.fromkeys(CursorShape)
     return _PYGAME_CURSOR_MAP.get(shape)
 
 

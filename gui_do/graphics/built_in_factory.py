@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Optional, Tuple
+from typing import Optional
 
 import pygame
 from pygame import Rect, Surface
@@ -452,10 +452,10 @@ class BuiltInGraphicsFactory:
         draw_box_bitmap(surface, box_state, Rect(0, 0, size, size), BUILT_IN_COLOURS)
         # Thick white bar with a thin dark outline: the bar must dominate so that
         # downscaling still reads white, while the outline gives it definition.
-        pad_x = max(1, int(round(size * 0.14)))
-        bar_h = max(3, int(round(size * 0.38)))
+        pad_x = max(1, round(size * 0.14))
+        bar_h = max(3, round(size * 0.38))
         # Lift the bar a few pixels off the bottom edge for visual balance.
-        bottom_margin = max(2, int(round(size * 0.12)))
+        bottom_margin = max(2, round(size * 0.12))
         bar_y = max(0, size - bar_h - bottom_margin)
         bar_w = max(1, size - (2 * pad_x))
         bar_rect = Rect(pad_x, bar_y, bar_w, bar_h)
@@ -489,18 +489,18 @@ class BuiltInGraphicsFactory:
         size = min(rect.width, rect.height)
         supersample = max(32, size * 8)
         glyph_supersampled = Surface((supersample, supersample), pygame.SRCALPHA).convert_alpha()
-        inset_sup = max(1, int(round(supersample * 0.10)))
+        inset_sup = max(1, round(supersample * 0.10))
         draw_w = max(1, supersample - (2 * inset_sup))
         draw_h = max(1, supersample - (2 * inset_sup))
         src_w, src_h = _ARROW_POLYGON_BOUNDS
         sx = (draw_w - 1) / max(1, src_w)
         sy = (draw_h - 1) / max(1, src_h)
         scaled_points = [
-            (int(round(inset_sup + (px * sx))), int(round(inset_sup + (py * sy))))
+            (round(inset_sup + (px * sx)), round(inset_sup + (py * sy)))
             for px, py in _ARROW_POLYGON_POINTS_NORMALIZED
         ]
         polygon(glyph_supersampled, BUILT_IN_COLOURS["full"], scaled_points, 0)
-        outline = max(1, int(round(supersample * (20.0 / 400.0))))
+        outline = max(1, round(supersample * (20.0 / 400.0)))
         polygon(glyph_supersampled, BUILT_IN_COLOURS["none"], scaled_points, outline)
         glyph_rotated = rotate(glyph_supersampled, int(direction) % 360)
         glyph = smoothscale(glyph_rotated, (size, size))

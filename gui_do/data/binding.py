@@ -46,7 +46,7 @@ model and control representations, e.g. ``to_control=int, to_source=float``.
 """
 from __future__ import annotations
 
-from typing import Any, Optional, List
+from typing import Any, Optional
 from collections.abc import Callable
 
 

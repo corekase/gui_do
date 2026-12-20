@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Optional
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -172,8 +172,7 @@ class Scene:
     def _walk_nodes(self) -> "Generator[UiNode, None, None]":
         # Delegate to cached walk, yielding from the cached list.
         # Maintains generator interface for backward compatibility.
-        for node in self._get_cached_bfs_walk():
-            yield node
+        yield from self._get_cached_bfs_walk()
 
     def active_window(self) -> UiNode | None:
         windows, _task_panels = self._window_query_nodes()
@@ -411,7 +410,7 @@ class Scene:
         focused_node = None
         if app is not None:
             focused_node = app.focus.focused_node
-            if focused_node is not None and not self.contains(focused_node) or focused_node is not None and focused_node not in self.nodes:
+            if (focused_node is not None and not self.contains(focused_node)) or (focused_node is not None and focused_node not in self.nodes):
                 focused_node = None
 
         for node in self.nodes:

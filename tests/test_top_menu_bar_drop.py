@@ -50,7 +50,8 @@ class _WindowNode:
 class _ParentNode:
     def __init__(self, children):
         self.children = list(children)
-        for c in self.children: c.parent = self
+        for c in self.children:
+            c.parent = self
         self.visible = True
         self.rect = Rect(0, 0, 0, 0)
     def is_window(self): return False
@@ -60,8 +61,11 @@ class _ParentNode:
 class _ImmediateTweens:
     def tween_fn(self, duration, apply_fn, *, easing=None, on_complete=None, tag=None):
         apply_fn(1.0)
-        if on_complete: on_complete()
-        class H: is_complete = True
+        if on_complete:
+            on_complete()
+
+        class H:
+            is_complete = True
         return H()
     def cancel_all_for_tag(self, tag): return None
 

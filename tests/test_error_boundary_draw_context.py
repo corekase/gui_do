@@ -85,7 +85,8 @@ class TestErrorBoundaryInitial(unittest.TestCase):
 
     def test_on_error_callback_stored(self):
         child = _SimpleNode()
-        cb = lambda e: None
+        def cb(e):
+            return None
         eb = ErrorBoundary(child, on_error=cb)
         self.assertIs(cb, eb._on_error)
 

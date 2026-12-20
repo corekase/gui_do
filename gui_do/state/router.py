@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 if TYPE_CHECKING:
@@ -209,9 +209,8 @@ class Router:
 
     def _activate(self, entry: RouteEntry, app: GuiApplication | None) -> None:
         scene_name = self._routes.get(entry.route)
-        if app is not None and scene_name is not None:
-            if app.has_scene(scene_name):
-                app.switch_scene(scene_name)
+        if app is not None and scene_name is not None and app.has_scene(scene_name):
+            app.switch_scene(scene_name)
         for cb in self._on_change:
             try:
                 cb(entry)

@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import FrozenInstanceError
 
 from pygame import Rect
 
@@ -115,7 +116,7 @@ class TestCellCaretState(unittest.TestCase):
     def test_state_is_immutable(self):
         from gui_do.layout.cell_caret_layout import CellCaretState
         state = CellCaretState(col=1, row=2, x=10, y=20)
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             state.col = 99  # type: ignore[misc]
 
 

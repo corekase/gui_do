@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from gui_do import Feature, WindowControl
 from gui_do.features.data_driven_runtime import create_feature_presented_window
 
@@ -17,7 +19,7 @@ class ControlsDemoFeature(Feature):
     without changing the app shell again.
     """
 
-    HOST_REQUIREMENTS = {
+    HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
         "build": ("app", "root"),
     }
 

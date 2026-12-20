@@ -1333,7 +1333,7 @@ def _palette_middle_click_closes(event, palette_manager, app) -> bool:
     try:
         if not bool(middle_check(2)):
             return False
-    except Exception:  # noqa: BLE001 - an odd event is not a close gesture
+    except Exception:
         return False
     pos = _resolve_pointer_activation_pos(event, app)
     if pos is None:

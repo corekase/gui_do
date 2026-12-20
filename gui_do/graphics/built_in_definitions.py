@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Dict, Tuple
 
 from pygame import Rect, Surface
 from pygame.draw import line, rect as draw_rect

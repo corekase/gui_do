@@ -37,7 +37,7 @@ from __future__ import annotations
 
 
 from dataclasses import dataclass
-from typing import Optional, Dict, List
+from typing import Optional
 from collections.abc import Sequence
 
 
@@ -63,7 +63,7 @@ class FontRoleRegistry:
         self._defs: dict[str, FontRoleDef] = {}
         self._order: list[str] = []
 
-    def font_instance(self, role_name: str, *, size: int = None):
+    def font_instance(self, role_name: str, *, size: int | None = None):
         """
         FontRoleRegistry does not provide font_instance. Use the FontManager from the current scene/theme.
         """
@@ -152,10 +152,7 @@ class FontRoleRegistry:
             needs only a subset of the registry.
         """
         target_names: Sequence[str]
-        if names is None:
-            target_names = self._order
-        else:
-            target_names = list(names)
+        target_names = self._order if names is None else list(names)
 
         for name in target_names:
             defn = self._defs.get(name)

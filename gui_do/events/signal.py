@@ -43,7 +43,7 @@ Binding interop::
 """
 from __future__ import annotations
 
-from typing import Any, Generic, Optional, TypeVar, List
+from typing import Any, Generic, Optional, TypeVar
 from collections.abc import Callable
 
 T = TypeVar("T")

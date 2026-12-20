@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any
 from collections.abc import Callable, Mapping
 
 
@@ -135,17 +135,16 @@ class ActionRegistry:
     def command_entries(self, *, context: Any = None) -> list[object]:
         from ..overlays.command_palette_manager import CommandEntry
 
-        entries: list[CommandEntry] = []
-        for descriptor in self._actions.values():
-            entries.append(
-                CommandEntry(
-                    entry_id=descriptor.action_id,
-                    title=descriptor.label,
-                    action=lambda _descriptor=descriptor, _context=context: _descriptor.invoke(_context),
-                    description=descriptor.description,
-                    category=descriptor.category,
-                )
+        entries: list[CommandEntry] = [
+            CommandEntry(
+                entry_id=descriptor.action_id,
+                title=descriptor.label,
+                action=lambda _descriptor=descriptor, _context=context: _descriptor.invoke(_context),
+                description=descriptor.description,
+                category=descriptor.category,
             )
+            for descriptor in self._actions.values()
+        ]
         return entries
 
     def context_menu_items(self, *, context: Any = None, category: str | None = None) -> list[object]:

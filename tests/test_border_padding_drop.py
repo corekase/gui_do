@@ -14,6 +14,7 @@ from the middle of a row instead of the edge. Genuinely off-screen pointers
 slot resolves from the window's position clamped into the work area.
 """
 import unittest
+from typing import ClassVar
 
 from pygame import Rect
 
@@ -47,7 +48,8 @@ class _WindowNode:
 class _ParentNode:
     def __init__(self, children):
         self.children = list(children)
-        for c in self.children: c.parent = self
+        for c in self.children:
+            c.parent = self
         self.visible = True
         self.rect = Rect(0, 0, 0, 0)
     def is_window(self): return False
@@ -57,8 +59,11 @@ class _ParentNode:
 class _ImmediateTweens:
     def tween_fn(self, duration, apply_fn, *, easing=None, on_complete=None, tag=None):
         apply_fn(1.0)
-        if on_complete: on_complete()
-        class H: is_complete = True
+        if on_complete:
+            on_complete()
+
+        class H:
+            is_complete = True
         return H()
     def cancel_all_for_tag(self, tag): return None
 
@@ -102,7 +107,7 @@ def clamp_to_work(point):
 
 class TestBorderPaddingDrop(unittest.TestCase):
     # (window placed with that edge in the padding, pointer in the padding)
-    CASES = [
+    CASES: ClassVar[list[tuple[str, tuple[int, int, int, int], tuple[int, int]]]] = [
         ("left",   (8, 100, 800, 400), (8, 200)),       # wide, left edge in padding
         ("right",  (1119, 100, 800, 400), (1915, 200)),  # wide, right edge in padding
         ("top",    (400, 8, 400, 600), (960, 8)),       # tall, top edge in padding

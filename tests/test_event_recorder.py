@@ -1,5 +1,6 @@
 """Tests for EventRecorder, RecordedEvent, EventPlayback, and InputState."""
 import unittest
+from typing import ClassVar
 
 from gui_do.events.event_recorder import EventRecorder, RecordedEvent
 from gui_do.events.input_processing import InputState
@@ -69,7 +70,7 @@ class TestEventRecorderStartStop(unittest.TestCase):
 
         class FakeEvent:
             kind = None
-            pos = [50, 60]
+            pos: ClassVar[list[int]] = [50, 60]
             key = 0
             mod = 0
             button = 1
@@ -86,7 +87,7 @@ class TestEventRecorderStartStop(unittest.TestCase):
 
         class FakeEvent:
             kind = None
-            pos = [0, 0]
+            pos: ClassVar[list[int]] = [0, 0]
             key = 0
             mod = 0
             button = 0
@@ -165,13 +166,14 @@ class TestEventRecorderRecord(unittest.TestCase):
 
 class TestEventRecorderPersistence(unittest.TestCase):
     def test_save_and_load(self, tmp_path=None):
-        import tempfile, os
+        import tempfile
+        import os
         r = EventRecorder()
         r.start()
 
         class FakeEvent:
             kind = None
-            pos = [10, 20]
+            pos: ClassVar[list[int]] = [10, 20]
             key = 0
             mod = 0
             button = 1

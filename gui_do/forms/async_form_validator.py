@@ -57,7 +57,7 @@ Usage::
 from __future__ import annotations
 
 import threading
-from typing import List, Optional, Tuple, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 from ..data.presentation_model import ObservableValue

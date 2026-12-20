@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
 from collections.abc import Sequence
 
 from pygame import Rect
@@ -323,9 +322,7 @@ class CellCaretLayout:
             return False
         if cell_rect.left + self._caret_x + item_w > self.bounds.right:
             return False
-        if cell_rect.top + self._caret_y + item_h > self.bounds.bottom:
-            return False
-        return True
+        return not cell_rect.top + self._caret_y + item_h > self.bounds.bottom
 
     def _advance_to_next_cell(self) -> None:
         if self._variable_mode:

@@ -185,8 +185,6 @@ class TestMenuStripControl(unittest.TestCase):
             window_menu=WindowMenuOptions(shown=True),
         )
 
-        app.theme
-
         consumed = menu.handle_event(
             GuiEvent(kind=EventType.KEY_DOWN, type=pygame.KEYDOWN, key=pygame.K_DOWN),
             app=app,

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Optional
 from collections.abc import Callable, Sequence
 
 __all__ = [
@@ -211,10 +211,7 @@ class SchemaFormRuntime:
 
     def is_valid(self) -> bool:
         """``True`` if all visible fields have no errors."""
-        for name, state in self._fields.items():
-            if state.visible and state.errors:
-                return False
-        return True
+        return all(not (state.visible and state.errors) for name, state in self._fields.items())
 
     def _validate_field(self, name: str) -> None:
         state = self._fields[name]

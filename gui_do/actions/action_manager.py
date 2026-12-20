@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Optional
 from collections.abc import Callable, Iterable
 
 import pygame
@@ -82,9 +82,7 @@ class ActionManager:
         backquote_key = int(getattr(pygame, "K_BACKQUOTE", -1))
         if bk == backquote_key and ek == quote_key:
             return True
-        if bk == quote_key and ek == backquote_key:
-            return True
-        return False
+        return bool(bk == quote_key and ek == backquote_key)
 
     @staticmethod
     def _pointer_binding_key(binding: PointerBinding) -> tuple[int, str | None]:
@@ -253,9 +251,7 @@ class ActionManager:
 
         if _run_for_scope(scene_name):
             return True
-        if _run_for_scope(None):
-            return True
-        return False
+        return bool(_run_for_scope(None))
 
     def trigger_global_pointer_from_event(self, event, app) -> bool:
         """Fire the first matching global pointer action for *event*, if any."""

@@ -48,7 +48,7 @@ A middleware is any callable with the signature::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, TYPE_CHECKING, Dict, List, Optional
+from typing import Any, TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 if TYPE_CHECKING:

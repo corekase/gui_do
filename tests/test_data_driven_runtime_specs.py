@@ -1,5 +1,6 @@
 """Tests for pure data types in data_driven_runtime: dataclasses and ActiveTabUpdateRouter."""
 import unittest
+from dataclasses import FrozenInstanceError
 
 from gui_do.features.data_driven_runtime import (
     FeatureSpec,
@@ -25,14 +26,15 @@ from gui_do.features.data_driven_runtime import (
 
 class TestFeatureSpec(unittest.TestCase):
     def test_fields_stored(self):
-        factory = lambda: None
+        def factory():
+            return None
         spec = FeatureSpec(attr_name="my_feature", factory=factory)
         self.assertEqual("my_feature", spec.attr_name)
         self.assertIs(factory, spec.factory)
 
     def test_frozen(self):
         spec = FeatureSpec(attr_name="x", factory=lambda: None)
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             spec.attr_name = "y"  # type: ignore[misc]
 
 
@@ -286,7 +288,7 @@ class TestPresenterLabelSpec(unittest.TestCase):
 
     def test_frozen(self):
         spec = PresenterLabelSpec("x", 20, "text")
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             spec.control_id = "y"  # type: ignore[misc]
 
 
@@ -322,5 +324,5 @@ class TestPresenterButtonSpec(unittest.TestCase):
 
     def test_frozen(self):
         spec = PresenterButtonSpec("b", 100, 28, "OK", "_ok")
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             spec.control_id = "z"  # type: ignore[misc]

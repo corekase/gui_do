@@ -96,7 +96,7 @@ class TestImageControlSetImage(unittest.TestCase):
         self.assertIsNone(ic._scaled_image)
 
     def test_invalid_path_raises(self):
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             ImageControl("ic", Rect(0, 0, 64, 64), "nonexistent_file.png")
 
 
@@ -483,7 +483,8 @@ class TestCanvasControlEventQueue(unittest.TestCase):
 
     def test_set_overflow_handler(self):
         cc = CanvasControl("cc", Rect(0, 0, 200, 150))
-        handler = lambda dropped, total: None
+        def handler(dropped, total):
+            return None
         cc.set_overflow_handler(handler)
         self.assertIs(handler, cc.on_overflow)
 

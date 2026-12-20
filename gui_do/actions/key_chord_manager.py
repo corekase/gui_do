@@ -48,7 +48,6 @@ Thread safety: this class is single-threaded and intended to be driven from
 the main event loop.
 """
 from __future__ import annotations
-from typing import List, Tuple
 from collections.abc import Sequence
 
 from dataclasses import dataclass
@@ -214,7 +213,7 @@ class KeyChordManager:
             # Check for single-step chords that complete immediately
             complete = [(c, a) for c, a in candidates if len(c) == 1]
             if complete:
-                chord, action_name = complete[0]
+                _chord, action_name = complete[0]
                 self._reset()
                 return self._fire(action_name, event)
             # Multi-step chord in progress — arm timeout
@@ -235,7 +234,7 @@ class KeyChordManager:
             # Complete any chord that matches fully at current depth
             complete = [(c, a) for c, a in candidates if len(c) == self._progress]
             if complete:
-                chord, action_name = complete[0]
+                _chord, action_name = complete[0]
                 self._reset()
                 return self._fire(action_name, event)
 

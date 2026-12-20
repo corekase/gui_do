@@ -43,7 +43,7 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Optional, List
+from typing import Any, Optional
 from collections.abc import Callable, Generator
 
 
@@ -363,10 +363,9 @@ class CooperativeScheduler:
             triggered = [False]
 
             def _on_signal(value: Any) -> None:
-                if not triggered[0]:
-                    if token.predicate is None or token.predicate(value):
-                        triggered[0] = True
-                        handle._wait_triggered = True
+                if not triggered[0] and (token.predicate is None or token.predicate(value)):
+                    triggered[0] = True
+                    handle._wait_triggered = True
 
             try:
                 unsub = token.signal.subscribe(_on_signal)

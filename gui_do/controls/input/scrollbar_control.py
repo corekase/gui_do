@@ -87,7 +87,7 @@ class ScrollbarControl(_AxisDragControlBase):
         self.offset = min(max(0, self.offset), self._max_offset())
 
     def _page_step(self) -> int:
-        return max(self.step, int(round(self.viewport_size * 0.9)))
+        return max(self.step, round(self.viewport_size * 0.9))
 
     def set_offset(self, offset: int) -> bool:
         """Set offset programmatically with clamp and on_change callback semantics."""
@@ -154,20 +154,20 @@ class ScrollbarControl(_AxisDragControlBase):
             track_span = max(1, self.rect.width)
         else:
             track_span = max(1, self.rect.height)
-        base = int(round(track_span * ratio))
+        base = round(track_span * ratio)
         return max(1, min(track_span, max(minimum, base)))
 
     def _offset_to_pixel_with_len(self, handle_len: int) -> int:
         max_offset = self._max_offset()
         travel_span = max(1, (self.rect.width - handle_len) if self.axis == LayoutAxis.HORIZONTAL else (self.rect.height - handle_len))
         ratio = 0.0 if max_offset <= 0 else self.offset / float(max_offset)
-        return int(round(ratio * travel_span))
+        return round(ratio * travel_span)
 
     def _pixel_to_offset(self, pixel: int, handle_len: int) -> int:
         travel_span = max(1, (self.rect.width - handle_len) if self.axis == LayoutAxis.HORIZONTAL else (self.rect.height - handle_len))
         max_offset = self._max_offset()
         ratio = min(max(pixel / float(travel_span), 0.0), 1.0)
-        return int(round(ratio * max_offset))
+        return round(ratio * max_offset)
 
     def handle_rect(self, theme: "ColorTheme | None" = None) -> Rect:
         """Thumb rect in the rect space of the current draw.
@@ -212,10 +212,7 @@ class ScrollbarControl(_AxisDragControlBase):
         axis_lock = self._lock_area_axis_rect(app, pointer_pos, handle_len)
         if axis_lock is not None:
             clipped = lock_rect.clip(axis_lock)
-            if clipped.width > 0 and clipped.height > 0:
-                lock_rect = clipped
-            else:
-                lock_rect = axis_lock
+            lock_rect = clipped if clipped.width > 0 and clipped.height > 0 else axis_lock
         # Two consumers, two spaces: the control clamps its own (owner-space)
         # rect, while the capture clamps the screen-space pointer it renders.
         # Owner space for this control's maths, screen space for the capture:

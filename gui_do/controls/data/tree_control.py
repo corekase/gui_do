@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Optional, TYPE_CHECKING, Any, List
+from typing import TYPE_CHECKING, Any
 from collections.abc import Callable
 
 import pygame
@@ -21,8 +21,8 @@ if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
 
 
-SelectCallback = Optional[Callable[["TreeNode", int], None]]
-ExpandCallback = Optional[Callable[["TreeNode", bool], None]]
+SelectCallback = Callable[["TreeNode", int], None] | None
+ExpandCallback = Callable[["TreeNode", bool], None] | None
 
 _INDENT_WIDTH = 18
 _ROW_HEIGHT = 26

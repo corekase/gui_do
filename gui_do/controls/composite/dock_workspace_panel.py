@@ -9,7 +9,7 @@ Only the *top-level* node of the workspace is rendered:
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 import pygame

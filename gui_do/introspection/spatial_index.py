@@ -31,7 +31,6 @@ Usage::
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, List, Tuple
 
 from pygame import Rect
 
@@ -215,10 +214,11 @@ class SceneSpatialIndex:
         col_max = max(col_min, (r.right - 1) // cs)
         row_min = r.top // cs
         row_max = max(row_min, (r.bottom - 1) // cs)
-        result: list[tuple[int, int]] = []
-        for col in range(col_min, col_max + 1):
-            for row in range(row_min, row_max + 1):
-                result.append((col, row))
+        result: list[tuple[int, int]] = [
+            (col, row)
+            for col in range(col_min, col_max + 1)
+            for row in range(row_min, row_max + 1)
+        ]
         return result
 
     # ------------------------------------------------------------------

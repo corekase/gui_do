@@ -378,7 +378,7 @@ class TestTileMapVisibleRange(unittest.TestCase):
 
     def test_camera_clamps_to_grid_bounds(self):
         cam = Rect(-100, -100, 100, 100)
-        col_start, col_end, row_start, row_end = self.tm.visible_range(cam)
+        col_start, _col_end, row_start, _row_end = self.tm.visible_range(cam)
         self.assertEqual(0, col_start)
         self.assertEqual(0, row_start)
 

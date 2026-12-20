@@ -2,7 +2,7 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------
 # Type checking imports for static analysis only
 # ---------------------------------------------------------------------------
-from typing import TYPE_CHECKING, Dict, List, Optional
+from typing import TYPE_CHECKING, Optional, ClassVar
 from collections.abc import Sequence
 from collections.abc import Mapping
 from .font_role_setup import setup_standard_font_roles
@@ -10,7 +10,7 @@ from .lifecycle_models import FrameTimer, PlacedControl
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Deque
-    from typing import Any, Optional, Dict, List
+    from typing import Any, Optional
 
 from ..controls.chrome.menu_bar_control import (
     ContextMenuItem,
@@ -60,10 +60,10 @@ def place_control(
     accessibility_label: str | None = None,
     column_index: int = 0,
     row_index: int = 0,
-    placed_controls: list = None,
-    control_labels: list = None,
-    focus_controls: list = None,
-    controls: list = None,
+    placed_controls: list | None = None,
+    control_labels: list | None = None,
+    focus_controls: list | None = None,
+    controls: list | None = None,
 ):
     """
     Place a labeled control in a container, creating and positioning the label and control.
@@ -159,10 +159,10 @@ def place_control_unlabeled(
     accessibility_label: str | None = None,
     column_index: int = 0,
     row_index: int = 0,
-    placed_controls: list = None,
-    control_labels: list = None,
-    focus_controls: list = None,
-    controls: list = None,
+    placed_controls: list | None = None,
+    control_labels: list | None = None,
+    focus_controls: list | None = None,
+    controls: list | None = None,
 ):
     """
     Place an unlabeled control in a container.
@@ -200,10 +200,10 @@ def register_placed_control(
     accessibility_label: str | None,
     column_index: int = 0,
     row_index: int = 0,
-    placed_controls: list = None,
-    control_labels: list = None,
-    focus_controls: list = None,
-    controls: list = None,
+    placed_controls: list | None = None,
+    control_labels: list | None = None,
+    focus_controls: list | None = None,
+    controls: list | None = None,
 ):
     """
     Register a control (and optional label) in a container, set geometry, accessibility, and focus.
@@ -365,7 +365,7 @@ class ControlRegistry:
         self._controls.append(control)
 
 
-def add_group_label(container, name: str, text: str, group_rect, *, label_font_role: str = "body", control_labels: list = None):
+def add_group_label(container, name: str, text: str, group_rect, *, label_font_role: str = "body", control_labels: list | None = None):
     """
     Add a group label to a container and optionally track it.
     """
@@ -654,7 +654,7 @@ def set_window_visible_state(
     from_toggle: bool = False,
     tile_windows: Callable[[], None] | None = None,
     host=None,
-    host_setter_name: str = None,
+    host_setter_name: str | None = None,
     app=None,
     binding=None,
     focus_on_open: bool = True,
@@ -734,11 +734,11 @@ def set_window_visible_state(
         window._window_tiling_animating = False
         # Clear any size-tween state along with the cancelled tag so a later
         # solve does not believe a zoom animation is still running.
-        setattr(window, "_window_zoom_animating", False)
-        setattr(window, "_window_zoom_animation_reference", None)
-        setattr(window, "_window_zoom_animation_target", None)
-        setattr(window, "_window_zoom_warm_at", None)
-        setattr(window, "_window_tiling_animation_deadline", None)
+        window._window_zoom_animating = False
+        window._window_zoom_animation_reference = None
+        window._window_zoom_animation_target = None
+        window._window_zoom_warm_at = None
+        window._window_tiling_animation_deadline = None
         if app is None:
             return
         tweens = getattr(app, "tweens", None)
@@ -953,7 +953,7 @@ class FeatureWindowPresentationModel:
         with_slots = [b for b in bindings if getattr(b, "task_panel_slot_index", None) is not None]
         without_slots = [b for b in bindings if getattr(b, "task_panel_slot_index", None) is None]
         with_slots.sort(key=self._window_binding_sort_key)
-        return tuple([*with_slots, *without_slots])
+        return (*with_slots, *without_slots)
 
     def _scene_contains_window(self, scene_name: str, window: object) -> bool:
         app = getattr(self.host, "app", None)
@@ -975,10 +975,7 @@ class FeatureWindowPresentationModel:
         walk_nodes = getattr(target_scene, "_walk_nodes", None)
         if not callable(walk_nodes):
             return False
-        for node in walk_nodes():
-            if node is window:
-                return True
-        return False
+        return any(node is window for node in walk_nodes())
 
     def _window_matches_scene(self, window: object, scene_name: str | None) -> bool:
         if scene_name is None:
@@ -1567,7 +1564,7 @@ class FeatureMessage:
 class Feature:
     """Base unit for managed GUI lifecycle composition."""
 
-    HOST_REQUIREMENTS: dict[str, tuple[str, ...]] = {}
+    HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {}
 
     def __init__(self, name: str, *, scene_name: str | None = None) -> None:
         normalized = str(name).strip()

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Optional, TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any
 from collections.abc import Callable
 
 import pygame
@@ -51,8 +51,8 @@ class GridRow:
     row_id: Any = None
 
 
-SelectRowCallback = Optional[Callable[[int, "GridRow"], None]]
-SortCallback = Optional[Callable[[str, bool], None]]  # (column_key, ascending)
+SelectRowCallback = Callable[[int, "GridRow"], None] | None
+SortCallback = Callable[[str, bool], None] | None  # (column_key, ascending)
 
 
 class DataGridControl(_VirtualizedScrollListBase):
@@ -163,10 +163,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             if isinstance(item, GridRow):
                 converted.append(item)
                 continue
-            if isinstance(item, dict):
-                target_data = item
-            else:
-                target_data = {"value": item}
+            target_data = item if isinstance(item, dict) else {"value": item}
 
             try:
                 hash(target_data)

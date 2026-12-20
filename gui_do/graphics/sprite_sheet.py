@@ -36,7 +36,7 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Optional
 from collections.abc import Callable, Sequence
 
 from pygame import Rect, Surface

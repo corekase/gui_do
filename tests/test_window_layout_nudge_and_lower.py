@@ -43,7 +43,6 @@ def _build(*ids: str) -> tuple[GuiApplication, dict[str, WindowControl]]:
 
 def _assert_workspaces_fitted(test, app, windows) -> None:
     """Every row is laid inside the work area and nothing overlaps."""
-    tiling = app.window_tiling
     for window in windows:
         if window.visible:
             test.assertTrue(

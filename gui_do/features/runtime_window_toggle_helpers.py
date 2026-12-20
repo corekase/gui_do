@@ -9,11 +9,11 @@ from ..controls.input.window_toggle_button_control import WindowToggleButtonCont
 
 def sorted_window_bindings(bindings):
     """Return feature-window bindings ordered by explicit slot then declaration order."""
-    ordered = list(tuple(bindings))
+    ordered = list(bindings)
     with_slots = [b for b in ordered if getattr(b, "task_panel_slot_index", None) is not None]
     without_slots = [b for b in ordered if getattr(b, "task_panel_slot_index", None) is None]
     with_slots.sort(key=lambda b: (int(b.task_panel_slot_index), str(getattr(b, "key", ""))))
-    return tuple([*with_slots, *without_slots])
+    return (*with_slots, *without_slots)
 
 
 def collect_window_toggle_controls(host, window_presentation):

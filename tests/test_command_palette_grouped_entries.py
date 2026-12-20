@@ -756,7 +756,7 @@ class TestCommandPaletteGroupedEntries(unittest.TestCase):
                     CommandEntry(
                         entry_id="custom:refresh",
                         title="Refresh",
-                        action=lambda: calls.append("run"),
+                        action=lambda calls=calls: calls.append("run"),
                         category="Custom",
                     )
                 )

@@ -59,10 +59,9 @@ class ButtonControl(_TextButtonControlBase):
         is_hover = bool(has_pointer and self.rect.collidepoint(raw))
         if has_pointer:
             self.hovered = is_hover
-        if event.is_mouse_down(1):
-            if is_hover:
-                self.pressed = True
-                return True
+        if event.is_mouse_down(1) and is_hover:
+            self.pressed = True
+            return True
         if event.is_mouse_up(1):
             was_pressed = self.pressed
             self.pressed = False

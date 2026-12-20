@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping, Sequence
 from uuid import uuid4
+from typing import ClassVar
 
 from .runtime_facilities import FeatureOperationHandle
 
@@ -450,7 +451,7 @@ class WorkloadBudgetBrokerRuntime:
             name = str(cls.name)
             self._caps[name] = max(0, int(cls.max_units_per_update))
             self._reserves[name] = max(0, int(cls.reserve_units))
-        self._used: dict[str, int] = {name: 0 for name in self._caps}
+        self._used: dict[str, int] = dict.fromkeys(self._caps, 0)
 
     def begin_update(self) -> None:
         for name in tuple(self._used.keys()):
@@ -990,7 +991,7 @@ class QoSPolicyRuntime:
             str(policy.policy_name): (max(0, int(policy.max_work_units_per_update)), str(policy.drop_policy))
             for policy in policies
         }
-        self._used: dict[str, int] = {name: 0 for name in self._limits}
+        self._used: dict[str, int] = dict.fromkeys(self._limits, 0)
 
     def begin_update(self) -> None:
         for key in tuple(self._used.keys()):
@@ -1018,7 +1019,7 @@ class QoSPolicyRuntime:
 class FeatureHealthRuntime:
     """Evaluates feature probes and tracks aggregate health state."""
 
-    _ORDER = {"ok": 0, "degraded": 1, "failed": 2}
+    _ORDER: ClassVar[dict[str, int]] = {"ok": 0, "degraded": 1, "failed": 2}
 
     def __init__(self, feature, probes: Sequence[HealthProbeSpec]) -> None:
         self._feature = feature
@@ -1221,7 +1222,8 @@ class EventPipelineRuntime:
             source = getattr(spec, "source", None)
             if not callable(source):
                 continue
-            callback = lambda payload, _name=str(spec.name): self.publish(_name, payload)
+            def callback(payload, _name=str(spec.name)):
+                return self.publish(_name, payload)
             subscription = _invoke_callable(source, callback, self._feature, host)
             cleanup = _resolve_cleanup_callable(subscription)
             if cleanup is not None:

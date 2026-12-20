@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections import Counter
-from typing import Optional, TYPE_CHECKING, Dict, List
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Callable, Sequence
 
 import pygame
@@ -42,9 +42,14 @@ def _resolved_none_color(theme) -> tuple[int, int, int] | tuple[int, int, int, i
 
 def _resolved_highlight_color(theme) -> tuple[int, int, int] | tuple[int, int, int, int]:
     highlight_color = getattr(theme, "highlight", None)
-    if isinstance(highlight_color, (tuple, list)) and len(highlight_color) in (3, 4):
-        if all(isinstance(component, int) and 0 <= component <= 255 for component in highlight_color):
-            return tuple(highlight_color)
+    if (
+        isinstance(highlight_color, (tuple, list))
+        and len(highlight_color) in (3, 4)
+        and all(
+            isinstance(component, int) and 0 <= component <= 255 for component in highlight_color
+        )
+    ):
+        return tuple(highlight_color)
     return tuple(BUILT_IN_COLOURS["highlight"])
 
 
@@ -954,9 +959,8 @@ class CommandPaletteManager:
         app = self._app
         focus = getattr(app, "focus", None) if app is not None else None
         current_focus = getattr(focus, "focused_node", None) if focus is not None else None
-        if focus is not None and hasattr(focus, "set_focus"):
-            if current_focus is self._open_listview:
-                focus.set_focus(previous_focus)
+        if focus is not None and hasattr(focus, "set_focus") and current_focus is self._open_listview:
+            focus.set_focus(previous_focus)
         self._handle = None
         self._open_listview = None
         self._open_rect = None
@@ -1174,9 +1178,11 @@ class CommandPaletteManager:
     def _toggle_builtin_window(self, app: GuiApplication, window) -> None:
         # Route through the user's presentation model when one is connected so
         # that task panel toggle buttons and tile_windows stay in sync.
-        if self._window_presentation is not None:
-            if self._window_presentation.toggle_window(window):
-                return
+        if (
+            self._window_presentation is not None
+            and self._window_presentation.toggle_window(window)
+        ):
+            return
         next_visible = not bool(getattr(window, "visible", False))
         setter = self._resolve_builtin_visibility_setter(app, window)
         if setter is not None:

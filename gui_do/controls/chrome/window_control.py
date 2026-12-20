@@ -398,8 +398,8 @@ class WindowControl(UiNode):
         return Rect(
             int(self.rect.x),
             int(self.rect.y),
-            max(1, int(round(int(self.rect.width) * zoom))),
-            max(1, int(round(int(self.rect.height) * zoom))),
+            max(1, round(int(self.rect.width) * zoom)),
+            max(1, round(int(self.rect.height) * zoom)),
         )
 
     @property
@@ -448,9 +448,8 @@ class WindowControl(UiNode):
 
     def title_bar_rect(self) -> Rect:
         # Reserve trailing titlebar controls so drag starts only in free title area.
-        # Build at >= 8 px: smaller boxes rasterise to black. The button presents
-        # the bitmap scaled to its slot, so the slot stays exactly bar-height.
-        control_size = max(8, int(self.titlebar_height))
+        # The button presents the bitmap scaled to its slot, so the slot stays
+        # exactly bar-height.
         reserved_width = 0
         if self._include_window_hide_image_button():
             # Reserve the slot (a square of the bar height), never the icon bitmap:
@@ -468,10 +467,10 @@ class WindowControl(UiNode):
         display = self.display_rect
         zoom = float(getattr(self, "zoom", 1.0) or 1.0)
         screen_titlebar = Rect(
-            int(display.left) + int(round((titlebar.x - self.rect.x) * zoom)),
-            int(display.top) + int(round((titlebar.y - self.rect.y) * zoom)),
-            max(0, int(round(titlebar.width * zoom))),
-            max(0, int(round(titlebar.height * zoom))),
+            int(display.left) + round((titlebar.x - self.rect.x) * zoom),
+            int(display.top) + round((titlebar.y - self.rect.y) * zoom),
+            max(0, round(titlebar.width * zoom)),
+            max(0, round(titlebar.height * zoom)),
         )
         return bool(screen_titlebar.collidepoint((int(pos[0]), int(pos[1]))))
 
@@ -589,7 +588,7 @@ class WindowControl(UiNode):
         factory_for = getattr(theme, "factory_for", None)
         factory = factory_for(1.0) if callable(factory_for) else theme.graphics_factory
         zoom = self._active_render_zoom()
-        design_size = max(12, int(round(int(self.titlebar_height) / zoom)))
+        design_size = max(12, round(int(self.titlebar_height) / zoom))
         visual_key = (design_size, "design")
         if self._hide_control_visual_size == visual_key:
             return
@@ -759,11 +758,14 @@ class WindowControl(UiNode):
         return True
 
     def _dispatch_window_handler(self, event: GuiEvent) -> bool:
-        if self.presenter is not None and hasattr(self.presenter, "handle_event"):
-            if self.presenter.handle_event(event):
-                event.prevent_default()
-                event.stop_propagation()
-                return True
+        if (
+            self.presenter is not None
+            and hasattr(self.presenter, "handle_event")
+            and self.presenter.handle_event(event)
+        ):
+            event.prevent_default()
+            event.stop_propagation()
+            return True
         return False
 
     def _is_position_in_window_bounds(self, event: GuiEvent) -> bool:
@@ -909,7 +911,7 @@ class WindowControl(UiNode):
             surface.blit(self._bar_scaled, bar_rect.topleft)
         else:
             surface.blit(title_bitmap, bar_rect.topleft)
-        border_width = max(1, int(round(2 * self._active_render_zoom())))
+        border_width = max(1, round(2 * self._active_render_zoom()))
         draw_rect(surface, theme.dark, self.rect, border_width)
         include_hide = self._include_window_hide_image_button()
         if include_hide:
@@ -952,8 +954,8 @@ class WindowControl(UiNode):
         factory_for = getattr(theme, "factory_for", None)
         factory = factory_for(1.0) if callable(factory_for) else theme.graphics_factory
         font_revision = factory.font_revision()
-        design_width = max(1, int(round(int(self.rect.width) / zoom)))
-        design_bar = max(1, int(round(int(self.titlebar_height) / zoom)))
+        design_width = max(1, round(int(self.rect.width) / zoom))
+        design_bar = max(1, round(int(self.titlebar_height) / zoom))
         chrome_key = (design_width, design_bar, self.title, self.title_font_role, font_revision)
         if self._chrome is not None and self._chrome_size == chrome_key:
             return
@@ -969,7 +971,7 @@ class WindowControl(UiNode):
         old_total_height = int(self.rect.height)
         chrome_height = self._chrome.title_bar_active.get_height()
         self.titlebar_height = max(
-            self._scaled_titlebar_min_height(), max(1, int(round(chrome_height * zoom)))
+            self._scaled_titlebar_min_height(), max(1, round(chrome_height * zoom))
         )
         self.rect.height = int(self._content_size[1] + self.titlebar_height)
         if self.titlebar_height != old_titlebar_height:
@@ -1036,8 +1038,8 @@ class WindowControl(UiNode):
     ) -> pygame.Surface:
         """Render the subtree at ``render_zoom`` into the reusable zoom canvas."""
         size = (
-            max(1, int(round(int(self.rect.width) * render_zoom))),
-            max(1, int(round(int(self.rect.height) * render_zoom))),
+            max(1, round(int(self.rect.width) * render_zoom)),
+            max(1, round(int(self.rect.height) * render_zoom)),
         )
         if self._zoom_canvas is None or self._zoom_canvas_size != size:
             self._zoom_canvas = pygame.Surface(size, pygame.SRCALPHA)
@@ -1057,7 +1059,7 @@ class WindowControl(UiNode):
             # (or the live tween zoom) made the bar shorter than the window's
             # actual bar during buffered animation, then jump at settle.
             self.titlebar_height = max(
-                1, int(round(old_titlebar_height * render_zoom))
+                1, round(old_titlebar_height * render_zoom)
             )
             scaled_theme = theme.scaled(render_zoom) if hasattr(theme, "scaled") else theme
             self._draw_at_native(canvas, scaled_theme)
@@ -1079,9 +1081,7 @@ class WindowControl(UiNode):
         if self._render_zoom_active:
             return False
         controller = self.visibility_transition_controller
-        if controller is not None and controller.should_render():
-            return False
-        return True
+        return not (controller is not None and controller.should_render())
 
     def _draw_zoomed_buffered(
         self, surface: pygame.Surface, theme: "ColorTheme", zoom: float
@@ -1114,8 +1114,8 @@ class WindowControl(UiNode):
         quality = current_animation_quality()
         render_zoom = float(reference) * quality.buffer_scale
         render_size = (
-            max(1, int(round(int(self.rect.width) * render_zoom))),
-            max(1, int(round(int(self.rect.height) * render_zoom))),
+            max(1, round(int(self.rect.width) * render_zoom)),
+            max(1, round(int(self.rect.height) * render_zoom)),
         )
         at_target = (
             isinstance(target, (int, float))

@@ -25,11 +25,12 @@ class TestBoundaryContracts(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         gui_root = root / "gui_do"
 
-        violations = []
-        for path in _python_files(gui_root):
-            for module in _imported_modules(path):
-                if module == "features" or module.startswith("features."):
-                    violations.append(path.relative_to(root).as_posix())
+        violations = [
+            path.relative_to(root).as_posix()
+            for path in _python_files(gui_root)
+            for module in _imported_modules(path)
+            if module == "features" or module.startswith("features.")
+        ]
 
         self.assertEqual([], violations, msg=f"gui_do imports features in: {violations}")
 
@@ -38,10 +39,13 @@ class TestBoundaryContracts(unittest.TestCase):
         entrypoint = root / "gui_do_demo.py"
         tree = ast.parse(entrypoint.read_text(encoding="utf-8"), filename=str(entrypoint))
 
-        gui_imports = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module is not None and node.module.startswith("gui_do"):
-                gui_imports.append(node.module)
+        gui_imports = [
+            node.module
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module is not None
+            and node.module.startswith("gui_do")
+        ]
 
         self.assertIn("gui_do", gui_imports)
         self.assertNotIn("gui_do.features", gui_imports)

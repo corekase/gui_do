@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from time import perf_counter
-from typing import Tuple
 
 from pygame import Rect
 from gui_do import LogicFeature

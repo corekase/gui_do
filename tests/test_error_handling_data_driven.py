@@ -22,10 +22,10 @@ from gui_do.features.data_driven_runtime import (
 
 class TestErrorContext(unittest.TestCase):
     def _make(self, **kwargs):
-        defaults = dict(
-            kind="logical", subsystem="ui", operation="load",
-            reason="test reason", source="test_module:fn:1"
-        )
+        defaults = {
+            "kind": "logical", "subsystem": "ui", "operation": "load",
+            "reason": "test reason", "source": "test_module:fn:1"
+        }
         defaults.update(kwargs)
         return ErrorContext(**defaults)
 
@@ -83,10 +83,10 @@ class TestErrorContext(unittest.TestCase):
 
 class TestFormatErrorMessage(unittest.TestCase):
     def _make(self, **kwargs):
-        defaults = dict(
-            kind="logical", subsystem="ui", operation="load",
-            reason="bad thing", source="caller.py:fn:10"
-        )
+        defaults = {
+            "kind": "logical", "subsystem": "ui", "operation": "load",
+            "reason": "bad thing", "source": "caller.py:fn:10"
+        }
         defaults.update(kwargs)
         return ErrorContext(**defaults)
 

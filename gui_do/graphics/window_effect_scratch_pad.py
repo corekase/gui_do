@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import Optional
+from typing import Optional, ClassVar
 
 import pygame
 
@@ -9,8 +9,8 @@ import pygame
 class WindowEffectScratchPad:
     """Shared promoted scratch surfaces for window visual effects."""
 
-    _surfaces: dict[str, pygame.Surface] = {}
-    _sizes: dict[str, tuple[int, int]] = {}
+    _surfaces: ClassVar[dict[str, pygame.Surface]] = {}
+    _sizes: ClassVar[dict[str, tuple[int, int]]] = {}
     _refcount: int = 0
 
     @classmethod
@@ -64,8 +64,8 @@ class WindowEffectScratchPad:
     @staticmethod
     def _expanded_surface_size(needed: tuple[int, int], growth_factor: float) -> tuple[int, int]:
         growth = max(1.0, float(growth_factor))
-        width = max(1, int(math.ceil(float(needed[0]) * growth)))
-        height = max(1, int(math.ceil(float(needed[1]) * growth)))
+        width = max(1, math.ceil(float(needed[0]) * growth))
+        height = max(1, math.ceil(float(needed[1]) * growth))
         return width, height
 
     @classmethod

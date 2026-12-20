@@ -34,7 +34,7 @@ Usage::
 from __future__ import annotations
 
 import math
-from typing import Optional, List, Tuple
+from typing import Optional
 from collections.abc import Callable
 
 from pygame import Rect
@@ -223,8 +223,8 @@ class Viewport:
 
     def visible_rect(self) -> Rect:
         """Return the visible region in content coordinates as a ``pygame.Rect``."""
-        w = int(math.ceil(self._vp_w / max(self._zoom, 1e-9)))
-        h = int(math.ceil(self._vp_h / max(self._zoom, 1e-9)))
+        w = math.ceil(self._vp_w / max(self._zoom, 1e-9))
+        h = math.ceil(self._vp_h / max(self._zoom, 1e-9))
         return Rect(int(self._scroll_x), int(self._scroll_y), w, h)
 
     # ------------------------------------------------------------------

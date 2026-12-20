@@ -108,13 +108,11 @@ class ShearWindowController:
         self.settle_epsilon = 0.12
         self._settle_max_steps = max(
             1,
-            int(
-                round(
+            round(
                     max(self.settle_timeout_seconds, self.release_hard_limit_seconds)
                     * self.settle_target_fps
                     * max(1, self.simulation_substeps)
-                )
-            ),
+                ),
         )
 
     @property
@@ -190,14 +188,14 @@ class ShearWindowController:
             )
         if level == 1:
             return (
-                max(2, int(round(self.band_height * 1.2))),
-                max(2, int(round(self.tile_width * 1.25))),
+                max(2, round(self.band_height * 1.2)),
+                max(2, round(self.tile_width * 1.25)),
                 max(1, int(self.overlap_px) - 1),
                 max(1, int(self.simulation_substeps) - 1),
             )
         return (
-            max(2, int(round(self.band_height * 1.4))),
-            max(2, int(round(self.tile_width * 1.5))),
+            max(2, round(self.band_height * 1.4)),
+            max(2, round(self.tile_width * 1.5)),
             max(1, int(self.overlap_px) - 2),
             1,
         )
@@ -289,12 +287,12 @@ class ShearWindowController:
         )[level][tier]
         overlap_drop = (1, 1, 2)[tier]
 
-        scaled_tile_h = max(2, int(round(tile_h * band_scale)))
-        scaled_tile_w = max(2, int(round(tile_w * width_scale)))
+        scaled_tile_h = max(2, round(tile_h * band_scale))
+        scaled_tile_w = max(2, round(tile_w * width_scale))
 
         # Keep enough vertical rows on large windows to limit visible striping.
         min_rows_target = (52, 44, 36)[level]
-        max_tile_h_for_rows = max(2, int(math.ceil(float(h) / float(min_rows_target))))
+        max_tile_h_for_rows = max(2, math.ceil(float(h) / float(min_rows_target)))
         scaled_tile_h = min(scaled_tile_h, max_tile_h_for_rows)
 
         return (

@@ -23,7 +23,7 @@ All animation is done through :class:`~gui_do.TweenManager` using
 """
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING, Dict, List
+from typing import Any, TYPE_CHECKING
 from collections.abc import Sequence
 
 from pygame import Rect

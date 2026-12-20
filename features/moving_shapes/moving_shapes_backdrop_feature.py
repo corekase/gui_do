@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Optional
+from typing import Optional, ClassVar
 
 import pygame
 
@@ -25,7 +25,7 @@ from .shape_sprite_state import ShapeSpriteState
 class MovingShapesBackdropFeature(DirectFeature):
     """Render and animate cached random geometric sprites directly on screen."""
 
-    HOST_REQUIREMENTS = {
+    HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
         "bind_runtime": ("app", "screen_rect"),
     }
 
@@ -75,8 +75,8 @@ class MovingShapesBackdropFeature(DirectFeature):
     def draw_direct(self, _host, surface, _theme) -> None:
         """Draw current shape sprites on the already-restored frame surface."""
         for shape in self._shapes:
-            left = int(round(shape.center_x - shape.radius))
-            top = int(round(shape.center_y - shape.radius))
+            left = round(shape.center_x - shape.radius)
+            top = round(shape.center_y - shape.radius)
             surface.blit(shape.sprite, (left, top))
 
     def _create_shapes(self) -> None:
@@ -118,7 +118,7 @@ class MovingShapesBackdropFeature(DirectFeature):
             point_r = (inner_r if i % 2 else outer_r) if is_star else outer_r
             px = center_x + math.cos(angle_rad) * point_r
             py = center_y + math.sin(angle_rad) * point_r
-            points.append((int(round(px)), int(round(py))))
+            points.append((round(px), round(py)))
         pygame.draw.polygon(sprite, fill_color, points)
         pygame.draw.polygon(sprite, border_color, points, width=3)
         return self._build_shape_state(sprite, radius)
@@ -131,8 +131,8 @@ class MovingShapesBackdropFeature(DirectFeature):
         base_color = self._rng.choice(DEMO_SHAPE_COLOURS)
         fill_alpha = self._rng.randint(*MOVING_SHAPES_ALPHA_RANGE)
         border_alpha = self._rng.randint(*MOVING_SHAPES_ALPHA_RANGE)
-        fill_color = base_color + (fill_alpha,)
-        border_color = DEMO_BORDER_BASE_COLOUR + (border_alpha,)
+        fill_color = (*base_color, fill_alpha)
+        border_color = (*DEMO_BORDER_BASE_COLOUR, border_alpha)
         return radius, sprite, fill_color, border_color
 
     def _build_shape_state(self, sprite: pygame.Surface, radius: int) -> ShapeSpriteState:

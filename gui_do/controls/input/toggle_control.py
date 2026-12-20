@@ -72,10 +72,14 @@ class ToggleControl(_TextButtonControlBase):
         raw = event.pos
         if isinstance(raw, tuple) and len(raw) == 2:
             self.hovered = self.rect.collidepoint(raw)
-        if event.is_mouse_down(1):
-            if isinstance(raw, tuple) and len(raw) == 2 and self.rect.collidepoint(raw):
-                self._commit_toggle()
-                return True
+        if (
+            event.is_mouse_down(1)
+            and isinstance(raw, tuple)
+            and len(raw) == 2
+            and self.rect.collidepoint(raw)
+        ):
+            self._commit_toggle()
+            return True
         return False
 
     def capture_state(self) -> dict:  # type: ignore[override]

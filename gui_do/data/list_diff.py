@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from bisect import bisect_right
 from collections import defaultdict
-from typing import Any, Optional, List
+from typing import Any, Optional
 from collections.abc import Callable
 
 
@@ -117,7 +117,8 @@ class ListDiffCalculator:
             Minimal set of insert, remove, and move operations.
         """
         if key_fn is None:
-            key_fn = lambda x: x
+            def key_fn(x):
+                return x
 
         old_keys = [key_fn(x) for x in old_list]
         new_keys = [key_fn(x) for x in new_list]

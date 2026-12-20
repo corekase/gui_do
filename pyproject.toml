@@ -34,9 +34,55 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
+# Pinned rule families: ruff's default set changes between releases (0.17.x
+# widened it well past the classic pycodestyle/pyflakes baseline), which would
+# silently change what `make lint` reports. An explicit list keeps results
+# deterministic across ruff versions. Families deliberately NOT selected:
+# - BLE/S (blind/best-effort except): gui_do's layout/tween/focus paths catch
+#   broadly on purpose so a failing subsystem cannot break a frame; the
+#   `# noqa: BLE001` sites in gui_do/layout document that intent.
+# - TRY: exception types (ValueError vs TypeError) are part of the runtime
+#   contract and pinned by tests; rewriting them is a behavior change.
+# - PL/PYI: pylint-stub families this repo has not adopted.
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "UP",   # pyupgrade
+    "B",    # bugbear
+    "SIM",  # simplify
+    "C4",   # comprehensions
+    "PERF", # performance anti-patterns
+    "RUF",  # ruff-specific checks
+]
 # F401: tier modules intentionally re-export imports for downstream consumers
 # (e.g. feature_lifecycle re-exports setup_standard_font_roles); removing
 # "unused" imports breaks `from module import name` chains repo-wide.
 # I001/I002: imports use deliberate comment-banded grouping; auto-sorting
 # scrambles the bands and can change circular-import resolution order.
-ignore = ["F401", "I001", "I002"]
+# E501: line-length is a target for new code; ~1.1k historical lines exceed
+# it and reflowing them is separate, behavior-free debt — do it deliberately
+# (or via `ruff format`), not bundled into a lint-gate change.
+# E402: demo/tests set up sys.path before importing gui_do; imports must
+# follow that setup.
+# SIM105: best-effort try/except/pass is an intentional pattern in this
+# framework (same rationale as the BLE/S exclusions above).
+# RUF001/RUF002/RUF003: unicode punctuation (em-dashes, curly quotes) in
+# prose/comments/docstrings is deliberate style.
+# B905: zip() without strict= matches the repo's pre-3.10 semantics; adding
+# strict=True is a behavior change and strict=False is pure noise.
+# UP042: the (str, Enum) mixins here are intentional; converting to StrEnum
+# changes str()/formatting output, which tests pin.
+ignore = [
+    "F401",
+    "I001",
+    "I002",
+    "E501",
+    "E402",
+    "SIM105",
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    "B905",
+    "UP042",
+]

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Optional, Tuple, List
+from typing import Optional
 from collections.abc import Callable
 
 __all__ = [
@@ -119,9 +119,9 @@ class InteractionStateMachine:
         self._phase = initial_phase
         self._transitions: list[InteractionTransition] = []
         # Index: (from_phase, event_kind) -> list[Transition]  (for non-wildcard transitions)
-        self._index: dict = {}  # dict[(InteractionPhase, str), List[InteractionTransition]]
+        self._index: dict = {}  # dict[(InteractionPhase, str), list[InteractionTransition]]
         # Wildcard (from_phase=None) transitions, keyed by event_kind
-        self._wildcards: dict = {}  # dict[str, List[InteractionTransition]]
+        self._wildcards: dict = {}  # dict[str, list[InteractionTransition]]
         self._on_phase_change: list[Callable[[InteractionPhase, InteractionPhase], None]] = []
 
     # ------------------------------------------------------------------

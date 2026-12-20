@@ -7,7 +7,7 @@ source (for example another layout manager's computed slot).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, Union, runtime_checkable
+from typing import Protocol, runtime_checkable
 from collections.abc import Callable
 
 from pygame import Rect
@@ -21,7 +21,7 @@ class SupportsLayoutRect(Protocol):
         ...
 
 
-RectSource = Union[Rect, SupportsLayoutRect, Callable[[], Rect], object]
+RectSource = Rect | SupportsLayoutRect | Callable[[], Rect] | object
 
 
 def resolve_rect(source: RectSource) -> Rect:

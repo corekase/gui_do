@@ -209,7 +209,7 @@ class TestColumnFlowAnchorsFor(unittest.TestCase):
         from gui_do.features.layout_geometry import column_flow_anchors_for
         bounds = Rect(10, 20, 600, 300)
         count = 6
-        kwargs = dict(overall_rows=6, overall_columns=2, column_spacing=8, row_spacing=8)
+        kwargs = {"overall_rows": 6, "overall_columns": 2, "column_spacing": 8, "row_spacing": 8}
 
         anchors_a = column_flow_anchors_for(bounds, count, **kwargs)
         anchors_b = column_flow_anchors_for(bounds, count, **kwargs)
@@ -527,22 +527,24 @@ class TestOverlayHelpers(unittest.TestCase):
         app.overlay = MagicMock()
         action_registry = MagicMock()
 
-        with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.ShortcutHelpOverlay",
-            create=True,
-        ) as overlay_cls:
+        with (
+            unittest.mock.patch(
+                "gui_do.features.data_driven_runtime.ShortcutHelpOverlay",
+                create=True,
+            ) as overlay_cls,
             # The helper imports ShortcutHelpOverlay inside the function from
             # gui_do.overlays.shortcut_help_overlay; patch the resolved target.
-            with unittest.mock.patch(
+            unittest.mock.patch(
                 "gui_do.overlays.shortcut_help_overlay.ShortcutHelpOverlay",
                 overlay_cls,
-            ):
-                create_shortcut_help_overlay(
-                    app,
-                    action_registry=action_registry,
-                    width=560,
-                    height=400,
-                )
+            ),
+        ):
+            create_shortcut_help_overlay(
+                app,
+                action_registry=action_registry,
+                width=560,
+                height=400,
+            )
 
         overlay_cls.assert_called_once()
         kwargs = overlay_cls.call_args.kwargs

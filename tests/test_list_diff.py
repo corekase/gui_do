@@ -1,5 +1,6 @@
 """Tests for ListDiff types and ListDiffCalculator."""
 import unittest
+from dataclasses import FrozenInstanceError
 
 from gui_do.data.list_diff import (
     DiffInsert,
@@ -19,7 +20,7 @@ class TestDiffTypes(unittest.TestCase):
     def test_diff_insert_frozen(self):
         d = DiffInsert(index=2, item="x")
         self.assertEqual(2, d.index)
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             d.index = 0  # type: ignore[misc]
 
     def test_diff_remove_frozen(self):

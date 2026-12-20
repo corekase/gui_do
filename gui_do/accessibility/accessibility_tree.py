@@ -59,8 +59,6 @@ from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 from typing import (
-    Dict,
-    List,
     Optional,
 )
 from collections.abc import Callable, Iterator
@@ -321,10 +319,7 @@ class AccessibilityTree:
             When ``True``, exclude nodes whose :attr:`~AccessibilityNode.enabled`
             is ``False``.
         """
-        if scope is not None:
-            candidates = list(self._iter_descendants(scope))
-        else:
-            candidates = self._nodes
+        candidates = list(self._iter_descendants(scope)) if scope is not None else self._nodes
 
         results: list[AccessibilityNode] = []
         for node in candidates:

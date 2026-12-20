@@ -59,12 +59,12 @@ class TestBuildGridSpecs(unittest.TestCase):
             )
 
     def test_empty_definitions_returns_empty(self):
-        result, bottom = self._build([], num_cols=3)
+        result, _bottom = self._build([], num_cols=3)
         self.assertEqual((), result)
 
     def test_zero_cols_returns_empty(self):
         defs = [self._make_def("button", 0)]
-        result, bottom = build_multi_column_grid_specs(
+        result, _bottom = build_multi_column_grid_specs(
             defs,
             bounds=Rect(0, 0, 300, 200),
             num_cols=0,

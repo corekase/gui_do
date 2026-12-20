@@ -1,5 +1,6 @@
 """Tests for ErrorContext, format_error_message, logical_error, io_error."""
 import unittest
+from dataclasses import FrozenInstanceError
 
 from gui_do.app.error_handling import (
     ErrorContext,
@@ -37,7 +38,7 @@ class TestErrorContextDefaults(unittest.TestCase):
 
     def test_is_frozen(self):
         ctx = ErrorContext(kind="k", subsystem="s", operation="o", reason="r", source="src")
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             ctx.kind = "changed"  # type: ignore[misc]
 
     def test_optional_fields_stored(self):

@@ -2,7 +2,6 @@
 Generalized canvas and color table helpers for graphics features.
 User code should only specify color table intent; caching and mapping is automatic.
 """
-from typing import Dict, Tuple
 
 class CanvasColorTableCache:
     def __init__(self):

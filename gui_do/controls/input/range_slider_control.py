@@ -238,10 +238,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
             self._low, self._high = self._high, self._low
 
     def _snap(self, v: float) -> float:
-        if self._step > 0:
-            snapped = round(v / self._step) * self._step
-        else:
-            snapped = v
+        snapped = round(v / self._step) * self._step if self._step > 0 else v
         return max(self._min, min(snapped, self._max))
 
     def _value_to_x(self, v: float, handle_r: int | None = None) -> int:

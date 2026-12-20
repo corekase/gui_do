@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Optional, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 if TYPE_CHECKING:
@@ -55,10 +55,7 @@ class DocumentModel:
 
     def load(self, path: str | Path, *, loader: DocumentLoader | None = None) -> Any:
         target = Path(path)
-        if loader is None:
-            loaded = target.read_text(encoding="utf-8")
-        else:
-            loaded = loader(target)
+        loaded = target.read_text(encoding="utf-8") if loader is None else loader(target)
         self.content = loaded
         self.path = target
         self.revision += 1

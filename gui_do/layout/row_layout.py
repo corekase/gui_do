@@ -33,7 +33,7 @@ def row_scale(
     gap: int,
 ) -> float:
     """The scale that makes *row* fit *available_width*, never above 1."""
-    members = [member for member in row]
+    members = list(row)
     if not members:
         return 1.0
     total = sum(max(1, int(sizes.get(member, (1, 1))[0])) for member in members)
@@ -145,8 +145,8 @@ def add_row(rows: Rows, window: object, *, at_top: bool) -> list[list[object]]:
     """Create a new row holding *window* at the top or the bottom of the layout."""
     cleaned = _clean(rows)
     if at_top:
-        return [[window]] + cleaned
-    return cleaned + [[window]]
+        return [[window], *cleaned]
+    return [*cleaned, [window]]
 
 
 def remove_window(rows: Rows, window: object) -> list[list[object]]:

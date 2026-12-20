@@ -49,7 +49,7 @@ Usage::
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Optional, TYPE_CHECKING, Dict, List
+from typing import Any, Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 if TYPE_CHECKING:

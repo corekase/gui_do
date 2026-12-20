@@ -265,12 +265,12 @@ class TestRowEviction(unittest.TestCase):
     def test_eviction_touches_only_the_row_that_overflowed(self):
         crowded = [_WindowNode(0, 0, 600, 400) for _ in range(4)]
         lonely = _WindowNode(0, 0, 200, 200)
-        handler, _closed = self._handler(crowded + [lonely])
+        handler, _closed = self._handler([*crowded, lonely])
         handler._row_rows = [list(crowded), [lonely]]
         recency = {member: index for index, member in enumerate(crowded)}
         recency[lonely] = 99
         _rects, _zooms, evicted = handler.row_layout(
-            crowded + [lonely], WORK, recency=recency
+            [*crowded, lonely], WORK, recency=recency
         )
         self.assertEqual(1, len(evicted), "one member of the crowded row drains")
         self.assertIn(evicted[0], crowded, "and it comes from that row")

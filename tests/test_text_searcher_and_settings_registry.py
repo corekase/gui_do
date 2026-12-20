@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 from gui_do.text.text_searcher import TextMatch, TextSearcher
@@ -135,7 +136,7 @@ class TestTextSearcher(unittest.TestCase):
 
     def test_text_match_is_frozen(self):
         m = TextMatch(0, 3, "abc")
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             m.start = 1  # type: ignore[misc]
 
 

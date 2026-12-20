@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Generic, List, Optional, TypeVar
+from typing import Any, Generic, Optional, TypeVar
 from collections.abc import Callable, Sequence
 
 from ..data.presentation_model import ObservableValue
@@ -261,9 +261,10 @@ class FormModel:
 
     def get_errors(self) -> list[FieldError]:
         """Return all field errors plus cross-field errors."""
-        errors: list[FieldError] = []
-        for f in self._fields.values():
-            for msg in f.errors:
-                errors.append(FieldError(f.name, msg))
+        errors: list[FieldError] = [
+            FieldError(f.name, msg)
+            for f in self._fields.values()
+            for msg in f.errors
+        ]
         errors.extend(self._cross_errors)
         return errors

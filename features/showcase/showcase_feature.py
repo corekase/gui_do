@@ -1,7 +1,24 @@
 """Controls showcase feature — tabbed gallery of all gui_do controls."""
 from __future__ import annotations
 
-from gui_do import *
+from typing import ClassVar
+
+from gui_do import (
+    AnimatedImageControl,
+    ControlRegistry,
+    Feature,
+    FrameTimer,
+    LabelControl,
+    NotificationCenter,
+    NotificationSpec,
+    ObservableValue,
+    ProgressBarControl,
+    TabControl,
+    ToastSeverity,
+    build_multi_column_grid_specs,
+    build_notification_center,
+    make_labeled_slot_height_fn,
+)
 from pygame import Rect
 from gui_do.features.data_driven_runtime import (
     bind_feature_runtime,
@@ -78,7 +95,7 @@ class ShowcaseFeature(Feature):
     exercised with realistic toggle workflows.
     """
 
-    HOST_REQUIREMENTS = {
+    HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
         "build": ("app", "scene_presentation", "control_showcase_root"),
         "bind_runtime": ("app",),
         "on_update": ("app",),

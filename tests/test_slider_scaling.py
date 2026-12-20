@@ -50,7 +50,7 @@ class TestSliderThumbAtZoom(unittest.TestCase):
             theme = probe.theme()
             slider = _slider()
             window = probe.windowed(slider, zoom)
-            handle, track = _drawn_handle(slider, window, theme.scaled(zoom))
+            handle, _track = _drawn_handle(slider, window, theme.scaled(zoom))
             expected = max(1, round(16 * zoom))
             self.assertEqual(
                 expected,

@@ -1,5 +1,6 @@
 """Tests for TextMatch and TextSearcher from text.text_searcher."""
 import unittest
+from dataclasses import FrozenInstanceError
 
 from gui_do.text.text_searcher import TextMatch, TextSearcher
 
@@ -18,7 +19,7 @@ class TestTextMatch(unittest.TestCase):
 
     def test_is_frozen(self):
         m = TextMatch(start=0, end=5, text="hi")
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             m.start = 1  # type: ignore[misc]
 
 

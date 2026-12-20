@@ -187,7 +187,7 @@ class TestTaskPanelF1Toggle(unittest.TestCase):
             if aid == "toggle_task_panel_focus_control_showcase"
         ]
         self.assertTrue(toggle_calls, "toggle_task_panel_focus_control_showcase not registered")
-        action_id, handler = toggle_calls[-1]
+        _action_id, handler = toggle_calls[-1]
 
         result = bool(handler(None))
         self.assertTrue(result)

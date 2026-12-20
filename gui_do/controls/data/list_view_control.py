@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Optional, TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any
 from collections.abc import Callable
 
 import pygame
@@ -32,7 +32,7 @@ class ListItem:
             self.value = self.label
 
 
-SelectCallback = Optional[Callable[[int, "ListItem"], None]]
+SelectCallback = Callable[[int, "ListItem"], None] | None
 
 _SCROLLBAR_WIDTH = 12
 _TEXT_CACHE_LIMIT = 256

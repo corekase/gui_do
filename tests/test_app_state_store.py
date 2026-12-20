@@ -192,9 +192,8 @@ class TestStateTransaction(unittest.TestCase):
 
     def test_nested_transaction_raises(self):
         store = AppStateStore()
-        with self.assertRaises(RuntimeError), StateTransaction(store):
-            with StateTransaction(store):
-                pass
+        with self.assertRaises(RuntimeError), StateTransaction(store), StateTransaction(store):
+            pass
 
 
 if __name__ == "__main__":

@@ -376,15 +376,15 @@ class TestOverlayManagerAnchorPosition(unittest.TestCase):
         self.assertEqual(self.TARGET.bottom, y)
 
     def test_below_right(self):
-        x, y = self._anchor("below", "right")
+        x, _y = self._anchor("below", "right")
         self.assertEqual(self.TARGET.right - 60, x)
 
     def test_below_center(self):
-        x, y = self._anchor("below", "center")
+        x, _y = self._anchor("below", "center")
         self.assertEqual(self.TARGET.centerx - 30, x)
 
     def test_above(self):
-        x, y = self._anchor("above", "left")
+        _x, y = self._anchor("above", "left")
         self.assertEqual(self.TARGET.top - 30, y)
 
     def test_right_top(self):
@@ -393,12 +393,12 @@ class TestOverlayManagerAnchorPosition(unittest.TestCase):
         self.assertEqual(self.TARGET.top, y)
 
     def test_left_top(self):
-        x, y = self._anchor("left", "top")
+        x, _y = self._anchor("left", "top")
         self.assertEqual(self.TARGET.left - 60, x)
 
     def test_screen_rect_clamps(self):
         screen = Rect(0, 0, 120, 200)
-        x, y = OverlayManager.anchor_position(
+        x, _y = OverlayManager.anchor_position(
             (60, 30), Rect(90, 100, 80, 40), side="below", align="left",
             screen_rect=screen,
         )

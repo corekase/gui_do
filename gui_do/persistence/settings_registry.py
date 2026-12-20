@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from ..data.presentation_model import ObservableValue
 
@@ -154,10 +154,11 @@ class SettingsRegistry:
 
     def all_descriptors(self) -> list[SettingDescriptor]:
         """Return descriptors for every declared setting, ordered by namespace then key."""
-        result: list[SettingDescriptor] = []
-        for ns in sorted(self._descriptors.keys()):
-            for k in sorted(self._descriptors[ns].keys()):
-                result.append(self._descriptors[ns][k])
+        result: list[SettingDescriptor] = [
+            self._descriptors[ns][k]
+            for ns in sorted(self._descriptors.keys())
+            for k in sorted(self._descriptors[ns].keys())
+        ]
         return result
 
     # ------------------------------------------------------------------

@@ -298,14 +298,8 @@ class WindowLayoutHandler:
 
         clamped_x = int(target_x)
         clamped_y = int(target_y)
-        if max_left < min_left:
-            clamped_x = min_left
-        else:
-            clamped_x = max(min_left, min(clamped_x, max_left))
-        if max_top < top_limit:
-            clamped_y = top_limit
-        else:
-            clamped_y = max(top_limit, min(clamped_y, max_top))
+        clamped_x = min_left if max_left < min_left else max(min_left, min(clamped_x, max_left))
+        clamped_y = top_limit if max_top < top_limit else max(top_limit, min(clamped_y, max_top))
         return (int(clamped_x), int(clamped_y))
 
     def _clamp_target(
@@ -372,14 +366,14 @@ class WindowLayoutHandler:
             handle = tweens.tween_fn(
                 float(duration), _apply, easing="ease_in_out", on_complete=_finish, tag=tag
             )
-        except Exception:  # noqa: BLE001 - a failing scheduler must not break layout
+        except Exception:
             handle = None
 
         queued = handle is not None
         if queued and hasattr(handle, "is_complete"):
             try:
                 queued = not bool(handle.is_complete)
-            except Exception:  # noqa: BLE001 - an unreadable handle counts as queued
+            except Exception:
                 queued = True
         if not queued:
             # The scheduler did not queue the motion: land on the target now.
@@ -417,7 +411,7 @@ class WindowLayoutHandler:
             tweens.tween_fn(
                 float(duration), _apply, easing="ease_in_out", on_complete=_finish, tag=tag
             )
-        except Exception:  # noqa: BLE001 - a failing scheduler must not break layout
+        except Exception:
             self._set_window_zoom(window, target)
 
     def _animate_window_scale_and_move(
@@ -457,18 +451,18 @@ class WindowLayoutHandler:
         if not bool(getattr(window, "_window_zoom_animating", False)):
             # Freeze the render reference at the tween's start scale so the
             # window can keep drawing with visuals cached at rest.
-            setattr(window, "_window_zoom_animation_reference", start_zoom)
-            setattr(window, "_zoom_canvas_token", None)
-        setattr(window, "_window_zoom_animation_target", float(target_zoom))
-        setattr(window, "_window_zoom_warm_at", float(warm_at))
+            window._window_zoom_animation_reference = start_zoom
+            window._zoom_canvas_token = None
+        window._window_zoom_animation_target = float(target_zoom)
+        window._window_zoom_warm_at = float(warm_at)
         move_by = getattr(window, "move_by", None)
         last = [int(start_rect.x), int(start_rect.y)]
         last_zoom = [start_zoom]
         finished = [False]
-        setattr(window, "_window_tiling_animating", True)
+        window._window_tiling_animating = True
         # Tell the window to draw from a natural-size buffer while the scale is
         # changing; per-frame re-rasterisation of its controls is the hot spot.
-        setattr(window, "_window_zoom_animating", True)
+        window._window_zoom_animating = True
         self._note_animation_started(window, duration)
 
         def _shift(dx: int, dy: int) -> None:
@@ -512,7 +506,7 @@ class WindowLayoutHandler:
             self._set_window_zoom(window, float(target_zoom))
             rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             _shift(int(target_x) - int(rect.x), int(target_y) - int(rect.y))
-            setattr(window, "_window_tiling_animating", False)
+            window._window_tiling_animating = False
             self._clear_zoom_animation_state(window)
             self._clear_animation_deadline(window)
 
@@ -526,13 +520,13 @@ class WindowLayoutHandler:
                     on_complete=_finish,
                     tag=tag,
                 )
-            except Exception:  # noqa: BLE001 - a failing scheduler must not break layout
+            except Exception:
                 handle = None
             queued = handle is not None
             if queued and hasattr(handle, "is_complete"):
                 try:
                     queued = not bool(handle.is_complete)
-                except Exception:  # noqa: BLE001 - an unreadable handle counts as queued
+                except Exception:
                     queued = True
             queued_any = queued_any or queued
         if not queued_any:
@@ -557,22 +551,18 @@ class WindowLayoutHandler:
     @staticmethod
     def _clear_zoom_animation_state(window: object) -> None:
         """Return a window to the crisp native zoom draw."""
-        setattr(window, "_window_zoom_animating", False)
-        setattr(window, "_window_zoom_animation_reference", None)
-        setattr(window, "_window_zoom_animation_target", None)
-        setattr(window, "_window_zoom_warm_at", None)
-        setattr(window, "_zoom_canvas_token", None)
+        window._window_zoom_animating = False
+        window._window_zoom_animation_reference = None
+        window._window_zoom_animation_target = None
+        window._window_zoom_warm_at = None
+        window._zoom_canvas_token = None
 
     def _note_animation_started(self, window: object, duration: float) -> None:
         """Remember when this window's current layout tween will finish."""
         if duration > 0.0:
-            setattr(
-                window,
-                "_window_tiling_animation_deadline",
-                float(self._clock()) + float(duration),
-            )
+            window._window_tiling_animation_deadline = float(self._clock()) + float(duration)
         else:
-            setattr(window, "_window_tiling_animation_deadline", None)
+            window._window_tiling_animation_deadline = None
 
     def _remaining_animation_seconds(self, window: object) -> float | None:
         """Remaining time of the in-flight tween, or None when none is running.
@@ -596,7 +586,7 @@ class WindowLayoutHandler:
 
     @staticmethod
     def _clear_animation_deadline(window: object) -> None:
-        setattr(window, "_window_tiling_animation_deadline", None)
+        window._window_tiling_animation_deadline = None
 
     def _cancel_window_motion(self, window: object) -> None:
         tweens = getattr(self.app, "tweens", None)
@@ -717,7 +707,7 @@ class WindowLayoutHandler:
             tweens.tween_fn(
                 float(duration), _apply, easing="ease_in_out", on_complete=_finish, tag=tag
             )
-        except Exception:  # noqa: BLE001 - a failing scheduler must not break the drag
+        except Exception:
             self._resize_dragged_at_grab(window, target)
 
     def _layout_rects(self, windows: list[object]) -> dict[object, Rect]:
@@ -1175,9 +1165,9 @@ class WindowLayoutHandler:
                 )
                 aim = (int(aim[0]), (nearest[0] + nearest[1]) // 2)
         if at_top:
-            rows = [[window]] + rows
+            rows = [[window], *rows]
         elif at_bottom:
-            rows = rows + [[window]]
+            rows = [*rows, [window]]
         else:
             # Which row was the user aiming at? Resolve it against the pre-removal bands, then find
             # that row's surviving anchor after the removal.

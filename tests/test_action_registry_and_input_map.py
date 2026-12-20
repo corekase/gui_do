@@ -11,11 +11,11 @@ from gui_do.actions.input_map import InputMap
 
 class TestActionDescriptor(unittest.TestCase):
     def _make(self, **kwargs):
-        defaults = dict(
-            action_id="test.action",
-            label="Test",
-            callback=lambda ctx, ev: True,
-        )
+        defaults = {
+            "action_id": "test.action",
+            "label": "Test",
+            "callback": lambda ctx, ev: True,
+        }
         defaults.update(kwargs)
         return ActionDescriptor(**defaults)
 

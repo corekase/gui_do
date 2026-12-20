@@ -85,7 +85,7 @@ class TestVirtualizedWindow(unittest.TestCase):
         mp = MeasurePolicy(item_height=30)
         win = VirtualizedWindow(viewport_height=60, overscan=0, policy=mp)
         win.update(scroll_offset=60, item_count=20)
-        first, last = win.visible_range()
+        first, _last = win.visible_range()
         self.assertEqual(first, 2)
 
     def test_overscan_extends_range(self):
@@ -169,7 +169,7 @@ class TestVirtualizationCore(unittest.TestCase):
         return core, bound
 
     def test_refresh_binds_visible_cells(self):
-        core, bound = self._setup()
+        core, _bound = self._setup()
         pairs = core.refresh(scroll_offset=0, item_count=5)
         indices = [idx for idx, _ in pairs]
         self.assertIn(0, indices)
@@ -177,7 +177,7 @@ class TestVirtualizationCore(unittest.TestCase):
         self.assertIn(2, indices)
 
     def test_cells_recycled_on_scroll(self):
-        core, bound = self._setup()
+        core, _bound = self._setup()
         core.refresh(scroll_offset=0, item_count=10)
         # Scroll down past first 3 items
         pairs_after = core.refresh(scroll_offset=90, item_count=10)
@@ -185,7 +185,7 @@ class TestVirtualizationCore(unittest.TestCase):
         self.assertNotIn(0, visible_indices)
 
     def test_empty_item_count(self):
-        core, bound = self._setup()
+        core, _bound = self._setup()
         pairs = core.refresh(scroll_offset=0, item_count=0)
         self.assertEqual(pairs, [])
 

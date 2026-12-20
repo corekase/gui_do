@@ -140,7 +140,8 @@ class TestDocumentModelSaveLoad(unittest.TestCase):
 
     def test_load_custom_loader(self):
         doc = DocumentModel(document_id="x")
-        loader = lambda path: {"loaded": True}
+        def loader(path):
+            return {"loaded": True}
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "f.bin"
             p.touch()

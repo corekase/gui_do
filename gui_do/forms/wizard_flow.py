@@ -45,7 +45,7 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 from collections.abc import Callable
 
 from ..data.presentation_model import ObservableValue
@@ -62,7 +62,7 @@ class WizardStep:
     fields:
         List of data key names expected on this step.
     on_validate:
-        Optional callable ``(data_dict) -> List[str]`` returning validation
+        Optional callable ``(data_dict) -> list[str]`` returning validation
         error messages.  Return an empty list (or ``None``) to pass.
     on_enter:
         Optional callable ``(collected_data_so_far) -> None`` called when this

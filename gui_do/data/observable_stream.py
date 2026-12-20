@@ -60,7 +60,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from typing import Any, Generic, TypeVar, Tuple
+from typing import Any, Generic, TypeVar
 from collections.abc import Callable
 
 
@@ -221,8 +221,7 @@ class ObservableStream(Generic[T]):
 
         def _subscribe(cb: Callable[[Any], None]) -> Callable[[], None]:
             unsubs = [parent.subscribe(cb)]
-            for other in others:
-                unsubs.append(other.subscribe(cb))
+            unsubs.extend(other.subscribe(cb) for other in others)
 
             def _unsub() -> None:
                 for u in unsubs:
@@ -235,7 +234,7 @@ class ObservableStream(Generic[T]):
     def zip(self, *others: ObservableStream[Any]) -> ObservableStream[tuple]:
         """Emit a tuple only when all streams have each produced a new value."""
         parent = self
-        all_streams = [parent] + list(others)
+        all_streams = [parent, *list(others)]
         n = len(all_streams)
 
         def _subscribe(cb: Callable[[tuple], None]) -> Callable[[], None]:

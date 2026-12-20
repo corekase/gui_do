@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable, Sequence
 
 import pygame
@@ -391,9 +391,7 @@ class MenuStripControl(UiNode):
             return False
         if self.rect.collidepoint(pointer_pos):
             return True
-        if self._open_flyout_rect is not None and self._open_flyout_rect.collidepoint(pointer_pos):
-            return True
-        return False
+        return bool(self._open_flyout_rect is not None and self._open_flyout_rect.collidepoint(pointer_pos))
 
     # ------------------------------------------------------------------
     # UiNode overrides
@@ -416,9 +414,13 @@ class MenuStripControl(UiNode):
                 if r.collidepoint(event.pos):
                     self._hovered_index = i
                     break
-            if self._hovered_index >= 0 and self._open_index < 0:
-                if self._entries[self._hovered_index].enabled and self._entries[self._hovered_index].items:
-                    self._open_flyout(self._hovered_index, app, er)
+            if (
+                self._hovered_index >= 0
+                and self._open_index < 0
+                and self._entries[self._hovered_index].enabled
+                and self._entries[self._hovered_index].items
+            ):
+                self._open_flyout(self._hovered_index, app, er)
             self._sync_open_menu_with_highlight(app, er)
             if self._hovered_index < 0 and not self._pointer_in_open_menu_elements(event.pos):
                 if self._open_index >= 0:
@@ -540,17 +542,16 @@ class MenuStripControl(UiNode):
 
     @staticmethod
     def _entry_state_signature(entry: MenuEntry) -> tuple:
-        items = []
-        for item in entry.items:
-            items.append(
-                (
-                    str(getattr(item, "label", "")),
-                    bool(getattr(item, "enabled", True)),
-                    bool(getattr(item, "separator", False)),
-                    bool(getattr(item, "_menu_window_checkbox", False)),
-                    bool(getattr(item, "_menu_window_visible", False)),
-                )
+        items = [
+            (
+                str(getattr(item, "label", "")),
+                bool(getattr(item, "enabled", True)),
+                bool(getattr(item, "separator", False)),
+                bool(getattr(item, "_menu_window_checkbox", False)),
+                bool(getattr(item, "_menu_window_visible", False)),
             )
+            for item in entry.items
+        ]
         return (str(entry.label), bool(entry.enabled), tuple(items), entry.flyout_min_width)
 
     def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
@@ -923,19 +924,20 @@ class MenuStripControl(UiNode):
             switch_scene(scene_name)
 
     def _toggle_window(self, window: UiNode) -> None:
-        if self._window_presentation is not None:
-            if self._window_presentation.toggle_window(window):
-                return
+        if (
+            self._window_presentation is not None
+            and self._window_presentation.toggle_window(window)
+        ):
+            return
         next_visible = not bool(window.visible)
         setter = self._resolve_builtin_visibility_setter(self._app, window) if self._app is not None else None
         if setter is not None:
             setter(next_visible)
             return
-        if self._app is not None:
-            if next_visible:
-                raise_window = getattr(self._app, "raise_window", None)
-                if callable(raise_window):
-                    raise_window(window, relayout=False)
+        if self._app is not None and next_visible:
+            raise_window = getattr(self._app, "raise_window", None)
+            if callable(raise_window):
+                raise_window(window, relayout=False)
         window.visible = next_visible
         if self._on_window_toggled is not None:
             self._on_window_toggled(window, next_visible)

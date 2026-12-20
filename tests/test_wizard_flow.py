@@ -91,7 +91,7 @@ class TestWizardFlowAdvance(unittest.TestCase):
     def test_validation_pass_advances(self):
         step = WizardStep("A", on_validate=lambda d: [] if d.get("x") else ["Missing"])
         wf = WizardFlow([step, WizardStep("B")], on_complete=lambda d: None)
-        ok, errors = wf.advance({"x": 1})
+        ok, _errors = wf.advance({"x": 1})
         self.assertTrue(ok)
         self.assertEqual(1, wf.step_index)
 

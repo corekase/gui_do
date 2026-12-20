@@ -36,7 +36,7 @@ a ``dt_seconds`` accumulator.  No OS-level pointer APIs are used.
 from __future__ import annotations
 
 import math
-from typing import Optional, Tuple, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 if TYPE_CHECKING:
@@ -219,10 +219,13 @@ class GestureRecognizer:
         if not self._press_active or self._long_press_fired:
             return
         pos = self._event_pos(event)
-        if pos is not None and self._press_pos is not None:
-            if self._dist(pos, self._press_pos) > self._long_press_slop:
-                # Movement cancelled long-press; reset press timer
-                self._press_elapsed_s = 0.0
+        if (
+            pos is not None
+            and self._press_pos is not None
+            and self._dist(pos, self._press_pos) > self._long_press_slop
+        ):
+            # Movement cancelled long-press; reset press timer
+            self._press_elapsed_s = 0.0
 
     # ------------------------------------------------------------------
     # Helpers

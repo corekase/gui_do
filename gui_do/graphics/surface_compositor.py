@@ -38,7 +38,7 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Optional
 
 import pygame
 from pygame import Rect, Surface
@@ -246,4 +246,4 @@ class SurfaceCompositor:
     # ------------------------------------------------------------------
 
     def _resort(self) -> None:
-        self._z_sorted = sorted(self._layers.values(), key=lambda l: l.z_index)
+        self._z_sorted = sorted(self._layers.values(), key=lambda layer: layer.z_index)

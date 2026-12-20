@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, FrozenSet, List, Optional, Tuple
+from typing import Optional
 from collections.abc import Callable
 
 from ..data.presentation_model import ObservableValue
@@ -147,9 +147,7 @@ class StateMachine:
         record = self._transitions.get((current, str(event)))
         if record is None:
             return False
-        if record.guard is not None and not record.guard():
-            return False
-        return True
+        return not (record.guard is not None and not record.guard())
 
     def available_triggers(self) -> list[str]:
         """Return all trigger names that would fire from the current state."""

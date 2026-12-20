@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional, Tuple
+from typing import Optional
 
 from pygame import Rect
 
@@ -49,7 +49,6 @@ def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_po
     lock_rect = _anchor_adjusted_lock_rect(axis_name, track_rect, handle_rect, anchor, pointer_pos)
     # The capture cage must be in SCREEN space: the host pointer it clamps is. Mapping
     # it here (one call site, one conversion) keeps every consumer consistent.
-    authored = (int(lock_rect.x), int(lock_rect.y), int(lock_rect.width), int(lock_rect.height))
     screen_mapper = getattr(app, "screen_rect_for_id", None)
     if callable(screen_mapper):
         lock_rect = screen_mapper(owner_id, lock_rect)

@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 from statistics import mean
-from typing import Any, Dict, List
+from typing import Any
 from collections.abc import Iterable, Sequence
 from ..app.error_handling import io_error
 
@@ -34,7 +34,7 @@ def _percentile(values: Sequence[float], fraction: float) -> float:
     ordered = sorted(float(value) for value in values)
     if len(ordered) == 1:
         return ordered[0]
-    index = int(round((len(ordered) - 1) * max(0.0, min(1.0, float(fraction)))))
+    index = round((len(ordered) - 1) * max(0.0, min(1.0, float(fraction))))
     return ordered[index]
 
 

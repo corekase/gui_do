@@ -42,7 +42,7 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Optional, Dict, List, Tuple
+from typing import Optional
 from collections.abc import Callable
 
 

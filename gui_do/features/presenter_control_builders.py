@@ -2,7 +2,7 @@
 Declarative presenter control builders for specs-driven UI.
 User code only provides minimal specs; all registration and instantiation is automatic.
 """
-from typing import Any, Dict
+from typing import Any
 from collections.abc import Callable
 
 class ControlFactory:

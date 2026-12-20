@@ -144,9 +144,9 @@ class TestApplyCategoryVisibility(unittest.TestCase):
             category_fn=category_for_row,
         )
 
-        for c, l in zip(controls, labels):
+        for c, label in zip(controls, labels):
             self.assertTrue(c.visible)
-            self.assertTrue(l.visible)
+            self.assertTrue(label.visible)
 
 
 if __name__ == "__main__":

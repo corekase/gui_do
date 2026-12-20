@@ -1,7 +1,7 @@
 """AnimationSequence — composable sequential and parallel animation builder."""
 from __future__ import annotations
 
-from typing import Any, Optional, Dict, List
+from typing import Any, Optional
 from collections.abc import Callable
 
 from .tween_manager import Easing, TweenManager

@@ -38,7 +38,7 @@ Usage::
 from __future__ import annotations
 
 from collections import deque
-from typing import Deque, List, Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 import pygame
 from pygame import Rect, Surface
@@ -183,7 +183,7 @@ class DebugOverlay:
         if self.show_dirty:
             dirty_rects = list(self._dirty_flash)
             if dirty_tracker is not None:
-                dirty_rects.extend(dirty_tracker.dirty_union() and [dirty_tracker.dirty_union()] or [])
+                dirty_rects.extend((dirty_tracker.dirty_union() and [dirty_tracker.dirty_union()]) or [])
             self._dirty_flash = []
             for dr in dirty_rects:
                 if dr and dr.width > 0 and dr.height > 0:

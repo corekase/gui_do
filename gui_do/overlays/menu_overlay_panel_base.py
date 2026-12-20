@@ -1,7 +1,7 @@
 """Internal menu-style overlay panel base with shared input and drawing behavior."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Tuple
+from typing import TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame
@@ -224,7 +224,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
             ts = font.render(label, True, col)
             if bool(getattr(item, "_menu_window_checkbox", False)):
                 checkbox_area_size = max(1, int(r.height) - 4)
-                checkbox_size = max(1, int(round(checkbox_area_size * 0.85)))
+                checkbox_size = max(1, round(checkbox_area_size * 0.85))
                 checkbox_area_x = int(r.x) + 3
                 checkbox_area_y = int(r.y) + (int(r.height) - checkbox_area_size) // 2
                 checkbox_x = checkbox_area_x + (checkbox_area_size - checkbox_size) // 2

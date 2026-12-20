@@ -320,7 +320,7 @@ class FontManager:
         )
 
     def _drop_role_cache(self, role_name: str) -> None:
-        doomed = [key for key in self._font_cache.keys() if key[0] == role_name]
+        doomed = [key for key in self._font_cache if key[0] == role_name]
         for key in doomed:
             self._font_cache.pop(key, None)
             self._instance_cache.pop(key, None)

@@ -236,7 +236,8 @@ class TestColorPickerControlInitial(unittest.TestCase):
         self.assertEqual(0, cp.tab_index)
 
     def test_on_change_stored(self):
-        handler = lambda rgb: None
+        def handler(rgb):
+            return None
         cp = ColorPickerControl("cp", Rect(0, 0, 220, 200), on_change=handler)
         self.assertIs(handler, cp.on_change)
 
@@ -263,7 +264,7 @@ class TestColorPickerControlColorSetter(unittest.TestCase):
     def test_set_color_clamped(self):
         cp = ColorPickerControl("cp", Rect(0, 0, 220, 200))
         cp.color = (300, -10, 128)
-        r, g, b = cp.color
+        r, g, _b = cp.color
         self.assertLessEqual(r, 255)
         self.assertGreaterEqual(g, 0)
 

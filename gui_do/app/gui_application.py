@@ -174,9 +174,7 @@ class GuiApplication:
             return False
         overlay = getattr(self, "overlay", None)
         has_overlay = getattr(overlay, "has_overlay", None)
-        if callable(has_overlay) and has_overlay("__command_palette__"):
-            return False
-        return True
+        return not (callable(has_overlay) and has_overlay("__command_palette__"))
 
     @property
     def dialogs(self) -> "DialogManager":
@@ -612,7 +610,6 @@ class GuiApplication:
             if self._screen_lifecycle_active and self._screen_postamble is not None:
                 self._screen_postamble()
             self.features.update_features()
-            runtime = self._scenes[self._active_scene_name]
 
     def _compute_scheduler_dispatch_budget_ms(self, dt_seconds: float) -> float:
         dt_ms = (max(0.0, dt_seconds)) * 1000.0
@@ -814,9 +811,12 @@ class GuiApplication:
                     callable(point_in_overlay)
                     and point_in_overlay("__command_palette__", logical_event.pos)
                 )
-                if not pointer_in_palette and callable(hide_overlay):
-                    if hide_overlay("__command_palette__"):
-                        self.invalidation.invalidate_all()
+                if (
+                    not pointer_in_palette
+                    and callable(hide_overlay)
+                    and hide_overlay("__command_palette__")
+                ):
+                    self.invalidation.invalidate_all()
             # IMPORTANT: for mouse-down clicks inside an open overlay, route the overlay
             # BEFORE changing scene-graph focus.  Setting focus first triggers
             # on_focus_changed(False) on the focused control (e.g. a menu bar), which
@@ -986,10 +986,7 @@ class GuiApplication:
             self._screen_event_handler = handlers[0]
         else:
             def _composed_event_handler(event) -> bool:
-                for callback in handlers:
-                    if bool(callback(event)):
-                        return True
-                return False
+                return any(bool(callback(event)) for callback in handlers)
 
             self._screen_event_handler = _composed_event_handler
 
@@ -1424,7 +1421,7 @@ class GuiApplication:
             try:
                 if closer(window):
                     return True
-            except Exception:  # noqa: BLE001 - a failing presentation must not break layout
+            except Exception:
                 continue
         return False
 

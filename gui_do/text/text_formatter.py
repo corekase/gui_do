@@ -101,10 +101,7 @@ class NumericFormatter:
             return raw
         decimals = self._decimals
         sep = self._sep
-        if decimals == 0:
-            formatted = str(int(round(value)))
-        else:
-            formatted = f"{value:.{decimals}f}"
+        formatted = str(round(value)) if decimals == 0 else f"{value:.{decimals}f}"
         if not sep:
             return formatted
         # Apply thousands separator to integer part.
@@ -127,7 +124,7 @@ class NumericFormatter:
         except (ValueError, TypeError):
             return clean
         if self._decimals == 0:
-            return str(int(round(value)))
+            return str(round(value))
         return f"{value:.{self._decimals}f}"
 
     def validate(self, raw: str) -> bool:
@@ -138,9 +135,7 @@ class NumericFormatter:
             return False
         if self._min is not None and value < self._min:
             return False
-        if self._max is not None and value > self._max:
-            return False
-        return True
+        return not (self._max is not None and value > self._max)
 
     def adjust_cursor(self, raw: str, cursor: int, inserted: str) -> int:
         """Return new cursor position after insertion (moves forward by insertion length)."""

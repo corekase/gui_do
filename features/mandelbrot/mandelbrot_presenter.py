@@ -69,7 +69,7 @@ class MandelbrotPresenter(WindowPresenter, PanelPresenterMixin):
 
         # Place buttons in a row
         btn_x = content_rect.left + _ROW_PAD
-        for i, btn in enumerate((feature.reset_button,) + feature.task_buttons):
+        for i, btn in enumerate((feature.reset_button, *feature.task_buttons)):
             btn.rect = Rect(btn_x + i * (120 + _BTN_GAP), buttons_y, 120, _BTN_H)
 
         # Status label

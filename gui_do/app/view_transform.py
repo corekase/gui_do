@@ -39,8 +39,8 @@ class ViewTransform:
             return (int(point[0]), int(point[1]))
         ox, oy = self.origin
         return (
-            int(round(ox + (point[0] - ox) * self.zoom)),
-            int(round(oy + (point[1] - oy) * self.zoom)),
+            round(ox + (point[0] - ox) * self.zoom),
+            round(oy + (point[1] - oy) * self.zoom),
         )
 
     def screen_to_window_point(self, point: Point) -> Point:
@@ -48,20 +48,20 @@ class ViewTransform:
             return (int(point[0]), int(point[1]))
         ox, oy = self.origin
         return (
-            int(round(ox + (point[0] - ox) / self.zoom)),
-            int(round(oy + (point[1] - oy) / self.zoom)),
+            round(ox + (point[0] - ox) / self.zoom),
+            round(oy + (point[1] - oy) / self.zoom),
         )
 
     def screen_to_window_delta(self, delta: Point) -> Point:
         if self.is_identity:
             return (int(delta[0]), int(delta[1]))
-        return (int(round(delta[0] / self.zoom)), int(round(delta[1] / self.zoom)))
+        return (round(delta[0] / self.zoom), round(delta[1] / self.zoom))
 
     def window_to_screen_rect(self, rect: Rect) -> Rect:
         if self.is_identity:
             return Rect(rect)
         x, y = self.window_to_screen_point((rect.x, rect.y))
-        return Rect(x, y, max(1, int(round(rect.width * self.zoom))), max(1, int(round(rect.height * self.zoom))))
+        return Rect(x, y, max(1, round(rect.width * self.zoom)), max(1, round(rect.height * self.zoom)))
 
 
 IDENTITY = ViewTransform()

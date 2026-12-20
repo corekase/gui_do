@@ -24,7 +24,6 @@ numpy is not available the functions fall back to a slower pure-Python path
 from __future__ import annotations
 
 import math
-from typing import Tuple
 
 import pygame
 from pygame import Surface

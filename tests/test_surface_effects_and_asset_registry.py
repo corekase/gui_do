@@ -98,14 +98,14 @@ class TestSurfaceEffectsTint(unittest.TestCase):
     def test_tint_full_alpha_shifts_pixel(self):
         # Full alpha tint completely overwrites the source
         result = SurfaceEffects.tint(self.src, (255, 0, 0), alpha=255)
-        r, g, b, _ = result.get_at((8, 8))
+        r, g, _b, _ = result.get_at((8, 8))
         self.assertGreater(r, g)   # red tint dominant
 
     def test_tint_zero_alpha_no_change(self):
         # Alpha=0 → no overlay → pixel unchanged
         result = SurfaceEffects.tint(self.src, (255, 0, 0), alpha=0)
-        orig_r, orig_g, orig_b, _ = self.src.get_at((8, 8))
-        r, g, b, _ = result.get_at((8, 8))
+        _orig_r, orig_g, _orig_b, _ = self.src.get_at((8, 8))
+        _r, g, _b, _ = result.get_at((8, 8))
         self.assertEqual(orig_g, g)
 
 
@@ -172,7 +172,7 @@ class TestSurfaceEffectsVignette(unittest.TestCase):
 
     def test_vignette_strength_zero_no_change(self):
         result = SurfaceEffects.vignette(self.src, strength=0.0)
-        r, g, b, _ = result.get_at((16, 16))
+        r, _g, _b, _ = result.get_at((16, 16))
         # Centre pixel should remain bright
         self.assertGreater(r, 200)
 

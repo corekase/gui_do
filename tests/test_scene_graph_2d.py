@@ -138,7 +138,7 @@ class TestNode2D(unittest.TestCase):
         n = Node2D("n", pos=(0.0, 0.0))
         n.world_transform()
         n.pos = (10.0, 0.0)
-        wx, wy, _, _ = n.world_transform()
+        wx, _wy, _, _ = n.world_transform()
         self.assertAlmostEqual(wx, 10.0)
 
     def test_transform_cache_invalidated_on_child_reparent(self):

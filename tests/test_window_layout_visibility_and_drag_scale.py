@@ -61,11 +61,12 @@ def _hide(app: GuiApplication, window: WindowControl) -> None:
 
 def _overlaps(app, windows):
     """Overlapping drawn boxes: with rows there is one structure, so every pair counts."""
-    found = []
-    for index, first in enumerate(windows):
-        for second in windows[index + 1:]:
-            if first.display_rect.colliderect(second.display_rect):
-                found.append((first.control_id, second.control_id))
+    found = [
+        (first.control_id, second.control_id)
+        for index, first in enumerate(windows)
+        for second in windows[index + 1:]
+        if first.display_rect.colliderect(second.display_rect)
+    ]
     return found
 
 

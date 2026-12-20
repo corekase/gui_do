@@ -34,7 +34,7 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Optional
 from collections.abc import Iterator
 
 from pygame import Rect, Surface

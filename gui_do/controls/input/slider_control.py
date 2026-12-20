@@ -90,7 +90,7 @@ class SliderControl(_AxisDragControlBase):
         is_h = self.axis == LayoutAxis.HORIZONTAL
         origin = self.rect.left if is_h else self.rect.top
         travel_span = max(0, (self.rect.width if is_h else self.rect.height) - handle_len)
-        return int(round(origin + (handle_len / 2.0) + (ratio * travel_span)))
+        return round(origin + (handle_len / 2.0) + (ratio * travel_span))
 
     def _to_value(self, pixel: int, handle_len: int) -> float:
         self._normalize_range()
@@ -172,8 +172,8 @@ class SliderControl(_AxisDragControlBase):
         # tracks the pointer exactly, so this is both simpler and space-safe.
         pixel = self._to_pixel(self.value, handle_len)
         if self.axis == LayoutAxis.HORIZONTAL:
-            return Rect(int(round(pixel - (handle_len / 2.0))), self.rect.y, handle_len, self.rect.height)
-        return Rect(self.rect.x, int(round(pixel - (handle_len / 2.0))), self.rect.width, handle_len)
+            return Rect(round(pixel - (handle_len / 2.0)), self.rect.y, handle_len, self.rect.height)
+        return Rect(self.rect.x, round(pixel - (handle_len / 2.0)), self.rect.width, handle_len)
 
     def _build_lock_rect(self, pointer_pos, handle_len: int) -> Rect:
         is_h = self.axis == LayoutAxis.HORIZONTAL
@@ -211,10 +211,7 @@ class SliderControl(_AxisDragControlBase):
         axis_lock = self._lock_area_axis_rect(app, pointer_pos, handle_len)
         if axis_lock is not None:
             clipped = lock_rect.clip(axis_lock)
-            if clipped.width > 0 and clipped.height > 0:
-                lock_rect = clipped
-            else:
-                lock_rect = axis_lock
+            lock_rect = clipped if clipped.width > 0 and clipped.height > 0 else axis_lock
         # Two consumers, two spaces: the control clamps its own (owner-space)
         # rect, while the capture clamps the screen-space pointer it renders.
         # Owner space for this control's maths, screen space for the capture:

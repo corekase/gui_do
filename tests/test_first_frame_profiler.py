@@ -59,7 +59,8 @@ class TestFirstFrameProfilerConfigure(unittest.TestCase):
 
     def test_configure_logger(self):
         p = FirstFrameProfiler()
-        logger = lambda s: None
+        def logger(s):
+            return None
         p.configure(logger=logger)
         self.assertIs(logger, p._logger)
 

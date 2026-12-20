@@ -39,7 +39,7 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Any, Optional, List
+from typing import Any, Optional
 from collections.abc import Callable
 
 
@@ -180,10 +180,7 @@ class SortFilterProxySource:
 
         if predicate is not None and sort_key is None:
             # Filter-only fast path: single streaming pass, no pre-built pairs list.
-            visible = []
-            for i in range(raw_count):
-                if predicate(source_item_at(i)):
-                    visible.append(i)
+            visible = [i for i in range(raw_count) if predicate(source_item_at(i))]
             self._visible = visible
             self._dirty = False
             return

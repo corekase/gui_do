@@ -52,7 +52,7 @@ import math
 import random
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 import pygame
 from pygame import Rect
@@ -235,7 +235,7 @@ class ParticleSystem:
     def clear(self) -> None:
         """Remove all emitters and kill all live particles."""
         self._emitters.clear()
-        for i, p in enumerate(self._particles):
+        for _i, p in enumerate(self._particles):
             p.alive = False
         self._active_count = 0
         self._free_indices = deque(range(self._max_particles))

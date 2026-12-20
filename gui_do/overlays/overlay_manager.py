@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, List, Optional, Tuple
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 import pygame
@@ -143,10 +143,7 @@ class OverlayManager:
 
     def point_in_any_overlay(self, pos: tuple) -> bool:
         """Return True if pos is inside any registered overlay control's rect."""
-        for rec in self._records:
-            if rec.control.rect.collidepoint(pos):
-                return True
-        return False
+        return any(rec.control.rect.collidepoint(pos) for rec in self._records)
 
     def point_in_overlay(self, owner_id: str, pos: tuple) -> bool:
         """Return True if pos lies within the specific overlay owner's rect."""
@@ -187,9 +184,8 @@ class OverlayManager:
         consume_unhandled_keys = False
 
         for rec in reversed(self._records):
-            if pointer_down and rec.dismiss_on_outside_click:
-                if dismissible_owner_ids is not None:
-                    dismissible_owner_ids.append(rec.owner_id)
+            if pointer_down and rec.dismiss_on_outside_click and dismissible_owner_ids is not None:
+                dismissible_owner_ids.append(rec.owner_id)
             if not (rec.control.visible and rec.control.enabled):
                 continue
             if event.kind in (EventType.KEY_DOWN, EventType.KEY_UP, EventType.TEXT_INPUT, EventType.TEXT_EDITING):
@@ -218,10 +214,7 @@ class OverlayManager:
                     self.hide(owner_id)
             return False
 
-        if consume_unhandled_keys:
-            return True
-
-        return False
+        return bool(consume_unhandled_keys)
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         """Draw all overlay controls in registration order (bottom to top).

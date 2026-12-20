@@ -33,12 +33,16 @@ class OverlayPanelControl(PanelControl):
     def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         """Handle events with input consumption for mouse clicks within overlay bounds."""
         # Consume mouse clicks within overlay bounds to prevent fall-through
-        if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
-            if isinstance(event.pos, tuple) and len(event.pos) == 2:
-                if self.rect.collidepoint(event.pos):
-                    # Dispatch to children and consume input regardless of child response
-                    self._dispatch_children(event, app, reverse=True, theme=theme)
-                    return True
+        if (
+            event.kind == EventType.MOUSE_BUTTON_DOWN
+            and event.button == 1
+            and isinstance(event.pos, tuple)
+            and len(event.pos) == 2
+            and self.rect.collidepoint(event.pos)
+        ):
+            # Dispatch to children and consume input regardless of child response
+            self._dispatch_children(event, app, reverse=True, theme=theme)
+            return True
 
         # Default behavior: dispatch to children
         return self._dispatch_children(event, app, reverse=True, theme=theme)

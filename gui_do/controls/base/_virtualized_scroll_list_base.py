@@ -219,7 +219,7 @@ class _VirtualizedScrollListBase(UiNode):
             ratio = 1.0
         else:
             ratio = min(max(offset / float(travel), 0.0), 1.0)
-        self._scroll_offset = int(round(ratio * self._max_scroll()))
+        self._scroll_offset = round(ratio * self._max_scroll())
         self._clamp_scroll()
         self.invalidate()
 

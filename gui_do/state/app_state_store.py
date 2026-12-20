@@ -12,7 +12,7 @@ from __future__ import annotations
 import copy
 import threading
 from types import MappingProxyType
-from typing import Any, Dict, Generic, List, Optional, TypeVar
+from typing import Any, Generic, Optional, TypeVar
 from collections.abc import Callable
 
 __all__ = ["AppStateStore", "StatePatch", "StateSelector", "StateTransaction"]

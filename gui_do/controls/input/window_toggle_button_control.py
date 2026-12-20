@@ -73,7 +73,6 @@ class WindowToggleButtonControl(ToggleControl):
             # Presentations may not expose every window; fall back to the node.
             window = self._find_window(app, self.window_id)
         is_visible = bool(getattr(window, "visible", False))
-        is_open = bool(is_visible or self.pushed)
         # Raise path should be keyed to actual visibility. The pushed flag can
         # drift stale across external hide/show paths; only use it as a
         # fallback when window resolution is temporarily unavailable.

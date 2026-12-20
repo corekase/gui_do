@@ -64,7 +64,8 @@ class TestContextMenuItem(unittest.TestCase):
 
     def test_action_stored(self):
         called = []
-        action = lambda: called.append(True)
+        def action():
+            return called.append(True)
         item = ContextMenuItem(label="Do it", action=action)
         item.action()
         self.assertTrue(called)

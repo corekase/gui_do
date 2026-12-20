@@ -14,7 +14,7 @@ the feature drains those messages each frame and updates the canvas in-place.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, ClassVar
 
 from pygame import Rect
 
@@ -83,7 +83,7 @@ _LIFECYCLE_SPEC = build_mandel_lifecycle_spec(
 class MandelbrotFeature(RoutedFeature):
     """Mandelbrot demo: four rendering strategies driven by async scheduled tasks."""
 
-    HOST_REQUIREMENTS = {
+    HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
         "build":        ("app", "root"),
         "bind_runtime": ("app",),
     }

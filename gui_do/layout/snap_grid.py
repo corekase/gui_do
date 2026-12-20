@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Optional, List, Tuple
+from typing import Optional
 
 import pygame
 from pygame import Rect, Surface
@@ -90,8 +90,8 @@ class SnapGrid:
 
     def nearest_cell(self, x: float, y: float) -> tuple[int, int]:
         """Return the grid cell indices ``(col, row)`` containing (*x*, *y*)."""
-        col = int(math.floor((x - self.offset_x) / self.cell_w))
-        row = int(math.floor((y - self.offset_y) / self.cell_h))
+        col = math.floor((x - self.offset_x) / self.cell_w)
+        row = math.floor((y - self.offset_y) / self.cell_h)
         return col, row
 
     def draw_grid(

@@ -178,7 +178,7 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
                 # effect must sample fresh content each render.
                 frame_color = [(220, 40, 40, 255)]
 
-                def _draw_standard(surface, _theme, force_visible_visuals=False):
+                def _draw_standard(surface, _theme, force_visible_visuals=False, frame_color=frame_color):
                     del force_visible_visuals
                     surface.fill(frame_color[0])
 
@@ -350,12 +350,12 @@ class TestWindowVisibilityTransitionAndWindowListRouting(unittest.TestCase):
                 show_window.visible = False
                 show_window.rect.topleft = (300, 220)
 
-                def _tile_windows(*args, **kwargs):
-                    show_window._window_tiling_target_rect = Rect(
+                def _tile_windows(*args, _show_window=show_window, **kwargs):
+                    _show_window._window_tiling_target_rect = Rect(
                         120,
                         140,
-                        show_window.rect.width,
-                        show_window.rect.height,
+                        _show_window.rect.width,
+                        _show_window.rect.height,
                     )
 
                 set_window_visible_state(

@@ -1,5 +1,6 @@
 """Tests for FontRoleDef and FontRoleRegistry."""
 import unittest
+from dataclasses import FrozenInstanceError
 
 from gui_do.theme.font_role_registry import FontRoleDef, FontRoleRegistry
 
@@ -24,7 +25,7 @@ class TestFontRoleDef(unittest.TestCase):
 
     def test_frozen(self):
         d = FontRoleDef(role_name="x", size=12)
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             d.size = 99
 
 

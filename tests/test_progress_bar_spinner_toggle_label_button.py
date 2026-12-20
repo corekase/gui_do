@@ -378,7 +378,7 @@ class TestLabelControlInitial(unittest.TestCase):
         self.assertEqual("right", lbl.align)
 
     def test_invalid_align_raises(self):
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             LabelControl("lbl", Rect(0, 0, 200, 24), "Hi", align="justify")
 
     def test_accepts_mouse_focus_false(self):
@@ -409,7 +409,7 @@ class TestLabelControlFontRole(unittest.TestCase):
 
     def test_set_font_role_empty_raises(self):
         lbl = LabelControl("lbl", Rect(0, 0, 200, 24), "Hi")
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             lbl.font_role = ""
 
     def test_set_font_size(self):
@@ -431,7 +431,7 @@ class TestLabelControlAlignSetter(unittest.TestCase):
 
     def test_set_invalid_align_raises(self):
         lbl = LabelControl("lbl", Rect(0, 0, 200, 24), "Hi")
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             lbl.align = "bottom"
 
 
@@ -457,7 +457,7 @@ class TestButtonControlSetOnClick(unittest.TestCase):
 
     def test_set_on_click_non_callable_raises(self):
         btn = ButtonControl("btn", Rect(0, 0, 100, 30), "Click me")
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             btn.set_on_click("not_callable")
 
     def test_initial_on_click_fires(self):

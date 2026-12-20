@@ -1,7 +1,7 @@
 """Single-line text input control with cursor, selection, masking, and IME support."""
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING, Tuple
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame
@@ -54,8 +54,8 @@ class TextInputControl(AbstractTextInputControl):
             return self._display_mapping_cache
         # If no formatter, 1:1 mapping
         if not self._display_value_provider or display == raw:
-            display_to_raw = [i for i in range(len(display) + 1)]
-            raw_to_display = [i for i in range(len(raw) + 1)]
+            display_to_raw = list(range(len(display) + 1))
+            raw_to_display = list(range(len(raw) + 1))
             self._display_mapping_cache_key = cache_key
             self._display_mapping_cache = (display_to_raw, raw_to_display)
             return self._display_mapping_cache
@@ -319,15 +319,14 @@ class TextInputControl(AbstractTextInputControl):
             self.invalidate()
             return True
 
-        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1:
-            if self._drag_selecting:
-                self._drag_selecting = False
-                # If anchor == active, clear selection (pure cursor placement)
-                if self._sel_anchor == self._sel_active:
-                    self._sel_anchor = None
-                    self._sel_active = None
-                self.invalidate()
-                return True
+        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._drag_selecting:
+            self._drag_selecting = False
+            # If anchor == active, clear selection (pure cursor placement)
+            if self._sel_anchor == self._sel_active:
+                self._sel_anchor = None
+                self._sel_active = None
+            self.invalidate()
+            return True
 
         return False
 
@@ -335,9 +334,7 @@ class TextInputControl(AbstractTextInputControl):
     def _is_focus_traversal_key(key: int, mod: int) -> bool:
         if key != pygame.K_TAB:
             return False
-        if bool(mod & pygame.KMOD_ALT) or bool(mod & pygame.KMOD_META):
-            return False
-        return True
+        return not (bool(mod & pygame.KMOD_ALT) or bool(mod & pygame.KMOD_META))
 
     def _handle_key(self, key: int, ctrl: bool, shift: bool, app: GuiApplication, theme=None) -> bool:
         if ctrl:

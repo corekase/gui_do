@@ -46,10 +46,7 @@ def setup_standard_font_roles(font_roles, fonts: dict, *role_specs: dict):
     def _resolve_font_spec_for_cfg(cfg: Mapping[str, object]) -> tuple[dict[str, object] | None, object | None]:
         font_key = cfg.get("font")
         if font_key is None:
-            if default_font_spec is not None:
-                font_key = "default"
-            else:
-                font_key = "body"
+            font_key = "default" if default_font_spec is not None else "body"
         selected_font = normalized_fonts.get(str(font_key))
         if selected_font is None:
             selected_font = default_font_spec if default_font_spec is not None else body_font_spec

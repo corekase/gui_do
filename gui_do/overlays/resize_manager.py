@@ -1,7 +1,7 @@
 """ResizeManager — listens for window resize events and reflows constrained layouts."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Optional, Tuple
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 import pygame

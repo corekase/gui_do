@@ -364,7 +364,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         app, panel, windows = _build()
         life = windows["life"]
         presentation = _TaskBarPresentation([life])
-        setattr(app, "window_presentation", presentation)
+        app.window_presentation = presentation
         probe = _attach_probe(life, consume=False)
         self.assertFalse(life.active)
         point = life.display_rect.center
@@ -385,7 +385,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         app, panel, windows = _build()
         life = windows["life"]
         presentation = _TaskBarPresentation([life])
-        setattr(app, "window_presentation", presentation)
+        app.window_presentation = presentation
         self.assertFalse(life.active)
         titlebar = life.display_rect
         point = (titlebar.left + 4, titlebar.top + 2)
@@ -401,7 +401,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         systems = windows["systems"]
         # life is registered but has no toggle; systems has one and is focused.
         presentation = _TaskBarPresentation([systems], registered=[life, systems])
-        setattr(app, "window_presentation", presentation)
+        app.window_presentation = presentation
 
         panel.on_event_capture(_right_down(life.display_rect.center), app)
         panel.on_event_capture(_right_down(systems.display_rect.center), app)
@@ -414,7 +414,7 @@ class TestWindowClickNavigation(unittest.TestCase):
         app, panel, windows = _build()
         life = windows["life"]
         presentation = _TaskBarPresentation([life])
-        setattr(app, "window_presentation", presentation)
+        app.window_presentation = presentation
         self.assertFalse(life.active)
         point = life.display_rect.center
 

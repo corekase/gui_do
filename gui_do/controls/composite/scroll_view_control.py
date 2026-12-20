@@ -1,7 +1,7 @@
 """ScrollViewControl — clipped viewport with scrollable child content."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Optional
 
 import pygame
 from pygame import Rect
@@ -243,18 +243,16 @@ class ScrollViewControl(UiNode):
         if event.kind == EventType.MOUSE_MOTION and self._drag_axis is not None:
             pointer_pos = captured_pointer_pos(app, self.control_id, self._drag_axis, control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
-                if self._drag_axis == "y":
-                    if y_track is not None and y_handle is not None:
-                        top = pointer_pos[1] - self._drag_anchor
-                        top = min(max(top, y_track.y), y_track.bottom - y_handle.height)
-                        self._set_scroll_from_y_handle_top(top)
-                        return True
-                if self._drag_axis == "x":
-                    if x_track is not None and x_handle is not None:
-                        left = pointer_pos[0] - self._drag_anchor
-                        left = min(max(left, x_track.x), x_track.right - x_handle.width)
-                        self._set_scroll_from_x_handle_left(left)
-                        return True
+                if self._drag_axis == "y" and y_track is not None and y_handle is not None:
+                    top = pointer_pos[1] - self._drag_anchor
+                    top = min(max(top, y_track.y), y_track.bottom - y_handle.height)
+                    self._set_scroll_from_y_handle_top(top)
+                    return True
+                if self._drag_axis == "x" and x_track is not None and x_handle is not None:
+                    left = pointer_pos[0] - self._drag_anchor
+                    left = min(max(left, x_track.x), x_track.right - x_handle.width)
+                    self._set_scroll_from_x_handle_left(left)
+                    return True
 
         if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._drag_axis is not None:
             self._drag_axis = None
@@ -294,10 +292,13 @@ class ScrollViewControl(UiNode):
                 )
                 return True
 
-        if event.kind == EventType.MOUSE_WHEEL:
-            if isinstance(pointer, tuple) and self.rect.collidepoint(pointer):
-                self.scroll_by(dy=int(-event.wheel_y) * 24)
-                return True
+        if (
+            event.kind == EventType.MOUSE_WHEEL
+            and isinstance(pointer, tuple)
+            and self.rect.collidepoint(pointer)
+        ):
+            self.scroll_by(dy=int(-event.wheel_y) * 24)
+            return True
 
         # When this container has focus, allow embedded list-like children to
         # consume navigation keys even if those children are intentionally not
@@ -501,7 +502,7 @@ class ScrollViewControl(UiNode):
         travel = max(1, track_rect.height - handle_rect.height)
         ratio = (int(top) - track_rect.y) / float(travel)
         ratio = min(max(ratio, 0.0), 1.0)
-        self.set_scroll(y=int(round(ratio * max_scroll)))
+        self.set_scroll(y=round(ratio * max_scroll))
 
     def _set_scroll_from_x_handle_left(self, left: int) -> None:
         track_rect = self._scrollbar_x_track_rect()
@@ -512,4 +513,4 @@ class ScrollViewControl(UiNode):
         travel = max(1, track_rect.width - handle_rect.width)
         ratio = (int(left) - track_rect.x) / float(travel)
         ratio = min(max(ratio, 0.0), 1.0)
-        self.set_scroll(x=int(round(ratio * max_scroll)))
+        self.set_scroll(x=round(ratio * max_scroll))

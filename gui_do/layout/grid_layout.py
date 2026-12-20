@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional, TYPE_CHECKING, List, Tuple
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Sequence
 
 from pygame import Rect
@@ -301,7 +301,7 @@ class GridLayout:
             remaining -= resolved
 
         # Pass 3: fr tracks
-        fr_indices = [i for i, t in enumerate(tracks) if isinstance(t.size, str) and t.size.strip().lower().endswith("fr") and not t.size.strip().lower() == "auto"]
+        fr_indices = [i for i, t in enumerate(tracks) if isinstance(t.size, str) and t.size.strip().lower().endswith("fr") and t.size.strip().lower() != "auto"]
         total_fr = 0.0
         for i in fr_indices:
             total_fr += float(tracks[i].size.strip().lower()[:-2] or "1")

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional, TYPE_CHECKING, List
+from typing import Any, TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame
@@ -30,7 +30,7 @@ class DropdownOption:
             self.value = self.label
 
 
-ChangeCallback = Optional[Callable[[Any, int], None]]
+ChangeCallback = Callable[[Any, int], None] | None
 
 _ARROW = "▼"
 _ITEM_ROW_HEIGHT = 28      # design px per popup row
@@ -221,13 +221,16 @@ class DropdownControl(UiNode):
         if not self.visible or not self.enabled:
             return False
 
-        if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
-            if self.rect.collidepoint(event.pos):
-                if self._is_open:
-                    self.close(app)
-                else:
-                    self.open(app)
-                return True
+        if (
+            event.kind == EventType.MOUSE_BUTTON_DOWN
+            and event.button == 1
+            and self.rect.collidepoint(event.pos)
+        ):
+            if self._is_open:
+                self.close(app)
+            else:
+                self.open(app)
+            return True
 
         if event.kind == EventType.KEY_DOWN and self._focused:
             k = event.key

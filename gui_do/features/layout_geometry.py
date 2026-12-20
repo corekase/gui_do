@@ -39,7 +39,6 @@ def split_columns(bounds: Rect, *, count: int, gap: int = 0, min_width: int = 1)
     ]
 
 # --- Generalized, compact layout helpers for demo features ---
-from typing import List, Tuple
 
 class RowBoundsCalculator:
     @staticmethod
@@ -171,7 +170,7 @@ def partition_rects(
     *,
     rows: int = 1,
     cols: int = 1,
-    count: int = None,
+    count: int | None = None,
     gap: int = 0,
     padding: int = 0,
     bottom_padding: int = 0,

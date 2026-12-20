@@ -43,14 +43,14 @@ def life_reset(feature: LifeFeature) -> None:
     feature.life_origin = [feature.canvas.rect.width / 2.0, feature.canvas.rect.height / 2.0]
     feature.life_cell_size = 12
     feature.zoom_slider.value = 5.0
-    feature.life_zoom_slider_last_value = int(round(feature.zoom_slider.value))
+    feature.life_zoom_slider_last_value = round(feature.zoom_slider.value)
     feature.toggle.pushed = False
     feature.life_cells = set(LifeLogicFeature.DEFAULT_SEED)
     feature._send_life_logic_command("reset")
 
 
 def zoom_life_view_about(feature: LifeFeature, anchor_local: tuple[float, float], new_size: int) -> None:
-    old_size = max(2, int(round(feature.life_cell_size)))
+    old_size = max(2, round(feature.life_cell_size))
     clamped_size = max(2, min(24, int(new_size)))
     if clamped_size == old_size:
         return
@@ -81,13 +81,13 @@ def zoom_life_view_about(feature: LifeFeature, anchor_local: tuple[float, float]
 def on_life_zoom_slider_changed(feature: LifeFeature, value: float, _reason) -> None:
     # Apply the zoom continuously while dragging; rounding here would make the
     # handle jump between integer steps.
-    sync_life_zoom_from_slider(feature, int(round(value)))
+    sync_life_zoom_from_slider(feature, round(value))
 
 
 def sync_life_zoom_from_slider(feature: LifeFeature, slider_value: int) -> None:
     if slider_value == feature.life_zoom_slider_last_value:
         return
-    old_size = max(2, int(round(feature.life_cell_size)))
+    old_size = max(2, round(feature.life_cell_size))
     new_size = (slider_value + 1) * 2
     if new_size == old_size:
         feature.life_zoom_slider_last_value = slider_value
@@ -112,7 +112,7 @@ def update_life_frame_core(feature: LifeFeature, demo, canvas, toggle) -> None:
         if local_point is None:
             continue
         local_x, local_y = local_point
-        cell_size = max(2, int(round(feature.life_cell_size)))
+        cell_size = max(2, round(feature.life_cell_size))
         cell_x = math.floor((local_x - feature.life_origin[0]) / cell_size)
         cell_y = math.floor((local_y - feature.life_origin[1]) / cell_size)
         cell = (cell_x, cell_y)
@@ -126,7 +126,7 @@ def update_life_frame_core(feature: LifeFeature, demo, canvas, toggle) -> None:
         feature.life_cells = LifeLogicFeature.next_life_cycle(feature.life_cells)
         feature._send_life_logic_command("next")
 
-    cell_size = max(2, int(round(feature.life_cell_size)))
+    cell_size = max(2, round(feature.life_cell_size))
     canvas.canvas.fill(demo.app.theme.medium)
     trim = 0 if cell_size <= 2 else 1
     for cx, cy in feature.life_cells:

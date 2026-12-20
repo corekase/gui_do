@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any
 
 from .property_registry import PropertyDescriptor, property_registry
 
@@ -24,9 +24,10 @@ class PropertyInspectorModel:
         return self._target
 
     def properties(self) -> list[InspectedProperty]:
-        result: list[InspectedProperty] = []
-        for descriptor in property_registry.descriptors_for(self._target):
-            result.append(InspectedProperty(descriptor=descriptor, value=getattr(self._target, descriptor.name)))
+        result: list[InspectedProperty] = [
+            InspectedProperty(descriptor=descriptor, value=getattr(self._target, descriptor.name))
+            for descriptor in property_registry.descriptors_for(self._target)
+        ]
         return result
 
     def grouped(self) -> dict[str, list[InspectedProperty]]:

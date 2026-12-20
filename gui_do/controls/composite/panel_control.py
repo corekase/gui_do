@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 from typing import TYPE_CHECKING
 
 from pygame import Rect
@@ -97,9 +97,12 @@ class PanelControl(UiNode):
         drag_moved = self._drag_moved is not False
         if hasattr(self._drag_window, "on_titlebar_drag_end"):
             self._drag_window.on_titlebar_drag_end(drag_end_pos, blocked=self._drag_blocked_last)
-        if app is not None and hasattr(app, "pointer_capture"):
-            if app.pointer_capture.is_owned_by(self._drag_window.control_id):
-                app.pointer_capture.end(self._drag_window.control_id)
+        if (
+            app is not None
+            and hasattr(app, "pointer_capture")
+            and app.pointer_capture.is_owned_by(self._drag_window.control_id)
+        ):
+            app.pointer_capture.end(self._drag_window.control_id)
         # Drop the grab record: the layout re-anchors a window whenever these are set, so leaving
         # them behind made every later zoom change yank the window toward a stale pointer and its
         # animations jumped around.
@@ -199,7 +202,6 @@ class PanelControl(UiNode):
             return (int(target_x), int(target_y))
 
         min_left, max_left, top_limit, max_top = limits
-        bottom_limit = int(max_top + window.rect.height)
         proposed_rect = Rect(window.rect)
         proposed_rect.topleft = (int(target_x), int(target_y))
 
@@ -278,11 +280,11 @@ class PanelControl(UiNode):
             except Exception:
                 pass
         window._window_tiling_animating = False
-        setattr(window, "_window_zoom_animating", False)
-        setattr(window, "_window_zoom_animation_reference", None)
-        setattr(window, "_window_zoom_animation_target", None)
-        setattr(window, "_window_zoom_warm_at", None)
-        setattr(window, "_window_tiling_animation_deadline", None)
+        window._window_zoom_animating = False
+        window._window_zoom_animation_reference = None
+        window._window_zoom_animation_target = None
+        window._window_zoom_warm_at = None
+        window._window_tiling_animation_deadline = None
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         window._window_tiling_target_rect = Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
 
@@ -468,7 +470,7 @@ class PanelControl(UiNode):
         if callable(checker):
             try:
                 return bool(checker())
-            except Exception:  # noqa: BLE001 - a probe must not break input
+            except Exception:
                 return False
         tiling = getattr(app, "window_tiling", None)
         return bool(getattr(tiling, "enabled", False))
@@ -492,7 +494,7 @@ class PanelControl(UiNode):
             if callable(reconcile):
                 try:
                     reconcile(False)
-                except Exception:  # noqa: BLE001 - clearing hover must not fail input
+                except Exception:
                     pass
             # A few controls track hover in plain attributes without overriding
             # reconcile_hover; clear those too so no highlight survives.
@@ -502,20 +504,20 @@ class PanelControl(UiNode):
                     try:
                         setattr(node, attribute, False)
                         changed = True
-                    except Exception:  # noqa: BLE001 - read-only attribute: leave it
+                    except Exception:
                         pass
             if changed:
                 invalidate = getattr(node, "invalidate", None)
                 if callable(invalidate):
                     try:
                         invalidate()
-                    except Exception:  # noqa: BLE001 - repaint is best-effort
+                    except Exception:
                         pass
             clear_titlebar = getattr(node, "clear_titlebar_control_hover", None)
             if callable(clear_titlebar):
                 try:
                     clear_titlebar()
-                except Exception:  # noqa: BLE001 - clearing hover must not fail input
+                except Exception:
                     pass
             stack.extend(getattr(node, "children", ()) or ())
 
@@ -564,7 +566,7 @@ class PanelControl(UiNode):
                 try:
                     if checker(window):
                         return True
-                except Exception:  # noqa: BLE001 - a probe must not break input
+                except Exception:
                     pass
                 continue
             # Older/stub presentations: fall back to registration membership.
@@ -573,7 +575,7 @@ class PanelControl(UiNode):
                 try:
                     if checker(window):
                         return True
-                except Exception:  # noqa: BLE001 - a probe must not break input
+                except Exception:
                     pass
                 continue
             bindings = getattr(presentation, "bindings", None)
@@ -584,7 +586,7 @@ class PanelControl(UiNode):
                         key = getattr(binding, "key", None)
                         if key is not None and get_window(key) is window:
                             return True
-                except Exception:  # noqa: BLE001 - a probe must not break input
+                except Exception:
                     pass
         return False
 
@@ -717,9 +719,15 @@ class PanelControl(UiNode):
                 self._set_active_window(next_window)
             return
         active_window = self._active_window
-        if active_window is not None:
-            if active_window not in self.children or not (active_window.visible and active_window.enabled and self._is_window_like(active_window)):
-                active_window = None
+        if active_window is not None and (
+            active_window not in self.children
+            or not (
+                active_window.visible
+                and active_window.enabled
+                and self._is_window_like(active_window)
+            )
+        ):
+            active_window = None
         if active_window is None:
             self._set_active_window(window)
 
@@ -1040,15 +1048,20 @@ class PanelControl(UiNode):
                 if callable(is_pressed) and bool(is_pressed()):
                     pressed_window = candidate
                     break
-            if pressed_window is not None:
-                if self._dispatch_titlebar_control_event(pressed_window, event, app, theme):
-                    return True
+            if (
+                pressed_window is not None
+                and self._dispatch_titlebar_control_event(pressed_window, event, app, theme)
+            ):
+                return True
 
             if isinstance(raw, tuple) and len(raw) == 2:
                 top_window = self._top_window_at(raw)
-                if top_window is not None and top_window is not pressed_window:
-                    if self._dispatch_titlebar_control_event(top_window, event, app, theme):
-                        return True
+                if (
+                    top_window is not None
+                    and top_window is not pressed_window
+                    and self._dispatch_titlebar_control_event(top_window, event, app, theme)
+                ):
+                    return True
 
                 if event.is_mouse_motion():
                     for candidate in self.children:
@@ -1078,60 +1091,59 @@ class PanelControl(UiNode):
             if (
                 clicked_window is not None
                 and not self._is_window_full_scale(clicked_window)
-            ):
-                if not self._is_titlebar_press(clicked_window, raw):
-                    if self._scaled_click_is_double(clicked_window, raw):
-                        # A second click inside the interval grows the scaled window. When
-                        # the held click landed on a control it is delivered first, so the
-                        # control still acts (the grow must not swallow the click).
-                        if self._scaled_click_pending_from_control:
-                            self._flush_scaled_click(app)
-                        self._forget_scaled_click_sequence()
-                        self._cancel_pending_scaled_click(app)
-                        self._swallowed_click_button = 1
-                        # A double-click focuses and raises; it takes no layout action.
-                        self._set_active_window(clicked_window)
-                        self._consume_click_as_focus(clicked_window, app)
-                        event.prevent_default()
-                        event.stop_propagation()
-                        return True
-
-                    if self._scaled_click_pending_window is not None:
-                        # A new press elsewhere resolves the held click immediately.
-                        if self._scaled_click_pending_release is None:
-                            self._cancel_pending_scaled_click(app)
-                        else:
-                            self._flush_scaled_click(app)
-
-                    self._remember_scaled_click(clicked_window, raw)
-                    dispatch_content = getattr(
-                        clicked_window, "dispatch_content_mouse_event", None
-                    )
-                    if callable(dispatch_content) and dispatch_content(
-                        event, app, theme
-                    ):
-                        self._set_active_window(clicked_window)
-                        # A press that started a pointer capture is a drag, not a
-                        # click: deferring its release for double-click detection
-                        # left the control dragging (and the cursor cage-clamped)
-                        # for the whole interval, then released it with the pointer
-                        # somewhere else — the "cursor jumps on release" report.
-                        if not getattr(app.pointer_capture, "is_active", False):
-                            self._start_pending_scaled_click(clicked_window, app, theme)
-                            # A control consumed the press: a second click is the
-                            # control's double click, not a window gesture.
-                            self._scaled_click_pending_from_control = True
-                        event.prevent_default()
-                        event.stop_propagation()
-                        return True
-                    # No control consumed the press: the window consumes it and
-                    # gains focus, but does not grow on a single click. Only an
-                    # explicit double-click performs the top-snap focus action.
-                    self._set_active_window(clicked_window)
+            ) and not self._is_titlebar_press(clicked_window, raw):
+                if self._scaled_click_is_double(clicked_window, raw):
+                    # A second click inside the interval grows the scaled window. When
+                    # the held click landed on a control it is delivered first, so the
+                    # control still acts (the grow must not swallow the click).
+                    if self._scaled_click_pending_from_control:
+                        self._flush_scaled_click(app)
+                    self._forget_scaled_click_sequence()
+                    self._cancel_pending_scaled_click(app)
                     self._swallowed_click_button = 1
+                    # A double-click focuses and raises; it takes no layout action.
+                    self._set_active_window(clicked_window)
+                    self._consume_click_as_focus(clicked_window, app)
                     event.prevent_default()
                     event.stop_propagation()
                     return True
+
+                if self._scaled_click_pending_window is not None:
+                    # A new press elsewhere resolves the held click immediately.
+                    if self._scaled_click_pending_release is None:
+                        self._cancel_pending_scaled_click(app)
+                    else:
+                        self._flush_scaled_click(app)
+
+                self._remember_scaled_click(clicked_window, raw)
+                dispatch_content = getattr(
+                    clicked_window, "dispatch_content_mouse_event", None
+                )
+                if callable(dispatch_content) and dispatch_content(
+                    event, app, theme
+                ):
+                    self._set_active_window(clicked_window)
+                    # A press that started a pointer capture is a drag, not a
+                    # click: deferring its release for double-click detection
+                    # left the control dragging (and the cursor cage-clamped)
+                    # for the whole interval, then released it with the pointer
+                    # somewhere else — the "cursor jumps on release" report.
+                    if not getattr(app.pointer_capture, "is_active", False):
+                        self._start_pending_scaled_click(clicked_window, app, theme)
+                        # A control consumed the press: a second click is the
+                        # control's double click, not a window gesture.
+                        self._scaled_click_pending_from_control = True
+                    event.prevent_default()
+                    event.stop_propagation()
+                    return True
+                # No control consumed the press: the window consumes it and
+                # gains focus, but does not grow on a single click. Only an
+                # explicit double-click performs the top-snap focus action.
+                self._set_active_window(clicked_window)
+                self._swallowed_click_button = 1
+                event.prevent_default()
+                event.stop_propagation()
+                return True
                 # A titlebar press falls through to the chrome drag path below so
                 # a scaled window can still be dragged for reordering.
 
@@ -1221,9 +1233,14 @@ class PanelControl(UiNode):
                         int(self._drag_last_pos[0] + applied_dx),
                         int(self._drag_last_pos[1] + applied_dy),
                     )
-            if isinstance(raw, tuple) and len(raw) == 2 and isinstance(drag_pointer, tuple) and len(drag_pointer) == 2:
-                if (int(drag_pointer[0]), int(drag_pointer[1])) != (int(raw[0]), int(raw[1])):
-                    self._set_drag_logical_pointer(app, (int(drag_pointer[0]), int(drag_pointer[1])))
+            if (
+                isinstance(raw, tuple)
+                and len(raw) == 2
+                and isinstance(drag_pointer, tuple)
+                and len(drag_pointer) == 2
+                and (int(drag_pointer[0]), int(drag_pointer[1])) != (int(raw[0]), int(raw[1]))
+            ):
+                self._set_drag_logical_pointer(app, (int(drag_pointer[0]), int(drag_pointer[1])))
 
             if not self._drag_moved and (abs(int(attempted_dx)) + abs(int(attempted_dy))) >= 3:
                 # The press became a real drag: only now activate and raise the
@@ -1280,9 +1297,11 @@ class PanelControl(UiNode):
                     or not (isinstance(logical_pointer, tuple) and len(logical_pointer) == 2)
                     or not (isinstance(raw_pointer, tuple) and len(raw_pointer) == 2)
                     or (int(logical_pointer[0]), int(logical_pointer[1])) != (int(raw_pointer[0]), int(raw_pointer[1]))
+                ) and (
+                    hasattr(app, "sync_pointer_to_logical_position")
+                    and callable(app.sync_pointer_to_logical_position)
                 ):
-                    if hasattr(app, "sync_pointer_to_logical_position") and callable(app.sync_pointer_to_logical_position):
-                        app.sync_pointer_to_logical_position(logical_pointer)
+                    app.sync_pointer_to_logical_position(logical_pointer)
             event.prevent_default()
             event.stop_propagation()
             return True
@@ -1374,9 +1393,12 @@ class PanelControl(UiNode):
         # --- End window chrome handling ---
 
         # End drag if command palette is open or window cycle event
-        if hasattr(app, "overlay") and callable(getattr(app.overlay, "has_overlay", None)):
-            if app.overlay.has_overlay("__command_palette__"):
-                self.end_window_drag(app)
+        if (
+            hasattr(app, "overlay")
+            and callable(getattr(app.overlay, "has_overlay", None))
+            and app.overlay.has_overlay("__command_palette__")
+        ):
+            self.end_window_drag(app)
 
         # Fallback: dispatch to children
         return self._dispatch_children(event, app, reverse=False, theme=theme)
@@ -1481,12 +1503,10 @@ class PanelControl(UiNode):
                 deferred_transition_windows.append(child)
                 continue
             child.draw(surface, theme)
-            if app is not None and child.visible:
-                if hint_window is None or child is hint_window:
-                    app.focus_visualizer.draw_hint_for_window(surface, theme, child)
+            if app is not None and child.visible and (hint_window is None or child is hint_window):
+                app.focus_visualizer.draw_hint_for_window(surface, theme, child)
 
         for child in deferred_transition_windows:
             child.draw(surface, theme)
-            if app is not None and child.visible:
-                if hint_window is None or child is hint_window:
-                    app.focus_visualizer.draw_hint_for_window(surface, theme, child)
+            if app is not None and child.visible and (hint_window is None or child is hint_window):
+                app.focus_visualizer.draw_hint_for_window(surface, theme, child)

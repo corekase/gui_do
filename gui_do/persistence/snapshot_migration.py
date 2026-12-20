@@ -13,7 +13,7 @@ from __future__ import annotations
 import copy
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, TypedDict
+from typing import Any, Optional, TypedDict
 from collections.abc import Callable
 
 __all__ = [
@@ -160,7 +160,7 @@ class MigrationRegistry:
         while queue:
             current, path = queue.popleft()
             for step in adj.get(current, []):
-                new_path = path + [step]
+                new_path = [*path, step]
                 if step.to_version == to_version:
                     return new_path
                 if step.to_version not in visited:

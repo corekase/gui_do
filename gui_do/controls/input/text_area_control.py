@@ -1,7 +1,7 @@
 """TextAreaControl — multi-line editable text field with word wrap and scrolling."""
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING, List, Tuple
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame
@@ -263,14 +263,13 @@ class TextAreaControl(AbstractTextInputControl):
             self.invalidate()
             return True
 
-        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1:
-            if self._drag_selecting:
-                self._drag_selecting = False
-                if self._sel_anchor == self._sel_active:
-                    self._sel_anchor = None
-                    self._sel_active = None
-                self.invalidate()
-                return True
+        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._drag_selecting:
+            self._drag_selecting = False
+            if self._sel_anchor == self._sel_active:
+                self._sel_anchor = None
+                self._sel_active = None
+            self.invalidate()
+            return True
 
         if event.kind == EventType.MOUSE_WHEEL:
             if event.pos is None or not self.rect.collidepoint(event.pos):
@@ -289,9 +288,7 @@ class TextAreaControl(AbstractTextInputControl):
     def _is_focus_traversal_key(key: int, mod: int) -> bool:
         if key != pygame.K_TAB:
             return False
-        if bool(mod & pygame.KMOD_ALT) or bool(mod & pygame.KMOD_META):
-            return False
-        return True
+        return not (bool(mod & pygame.KMOD_ALT) or bool(mod & pygame.KMOD_META))
 
     # ------------------------------------------------------------------
     # Key handling
@@ -370,7 +367,7 @@ class TextAreaControl(AbstractTextInputControl):
         if key == pygame.K_HOME:
             # Determine the start of the current wrapped line
             line_spans = self._get_visual_line_spans()
-            line_idx, line_start, _, _ = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
+            _line_idx, line_start, _, _ = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
             self._move_cursor(line_start, shift)
             return True
 
@@ -426,7 +423,7 @@ class TextAreaControl(AbstractTextInputControl):
         line_spans = self._get_visual_line_spans(lines)
         cursor_line = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
 
-        for line_idx, (line_start_abs, line_end_abs, line_text) in enumerate(line_spans):
+        for line_idx, (line_start_abs, _line_end_abs, line_text) in enumerate(line_spans):
             line_len = len(line_text)
 
             if y + line_h >= r.top and y < r.bottom:
@@ -624,7 +621,7 @@ class TextAreaControl(AbstractTextInputControl):
             if index < line_start:
                 # Ensure the cursor stays within the current visual line
                 if line_idx > 0:
-                    prev_start, prev_end, prev_text = line_spans[line_idx - 1]
+                    _prev_start, prev_end, _prev_text = line_spans[line_idx - 1]
                     if prev_end == line_start and index == line_start:
                         # Stay at the start of the current line
                         return (line_idx, line_start, line_end, line_text)
@@ -681,7 +678,12 @@ class TextAreaControl(AbstractTextInputControl):
             para_len = len(para)
             width_cache: dict[tuple[int, int], int] = {}
 
-            def measure_segment(seg_start: int, seg_end: int) -> int:
+            def measure_segment(
+                seg_start: int,
+                seg_end: int,
+                width_cache: dict = width_cache,
+                para: str = para,
+            ) -> int:
                 key = (seg_start, seg_end)
                 cached = width_cache.get(key)
                 if cached is not None:

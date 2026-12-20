@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from gui_do import (
     Feature,
     ShortcutHelpOverlay,
@@ -23,7 +25,7 @@ from .main_specs import (
 class MainFeature(Feature):
     """Build the demo's main scene surface and dock controls."""
 
-    HOST_REQUIREMENTS = {
+    HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
         "build": (
             "app",
             "screen_rect",

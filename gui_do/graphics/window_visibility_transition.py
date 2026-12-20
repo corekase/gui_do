@@ -189,7 +189,7 @@ class WindowVisibilityTransitionController:
             if callable(checker):
                 try:
                     return bool(checker())
-                except Exception:  # noqa: BLE001 - a probe must not break a transition
+                except Exception:
                     return False
         return False
 
@@ -325,11 +325,11 @@ class WindowVisibilityTransitionController:
                 invalidate()
 
         self.window._window_tiling_animating = False
-        setattr(self.window, "_window_zoom_animating", False)
-        setattr(self.window, "_window_zoom_animation_reference", None)
-        setattr(self.window, "_window_zoom_animation_target", None)
-        setattr(self.window, "_window_zoom_warm_at", None)
-        setattr(self.window, "_window_tiling_animation_deadline", None)
+        self.window._window_zoom_animating = False
+        self.window._window_zoom_animation_reference = None
+        self.window._window_zoom_animation_target = None
+        self.window._window_zoom_warm_at = None
+        self.window._window_tiling_animation_deadline = None
 
         app = self._post_transition_tile_app
         tweens = getattr(app, "tweens", None) if app is not None else None
@@ -427,11 +427,11 @@ class WindowVisibilityTransitionController:
         rect = pygame.Rect(
             0,
             0,
-            max(1, int(round(render_w * effective_scale))),
-            max(1, int(round(render_h * effective_scale))),
+            max(1, round(render_w * effective_scale)),
+            max(1, round(render_h * effective_scale)),
         )
         center_x, center_y = self._current_center()
-        rect.center = (int(round(center_x)), int(round(center_y)))
+        rect.center = (round(center_x), round(center_y))
         return rect
 
     def render(self, surface: pygame.Surface, theme, draw_window_standard) -> None:
@@ -462,7 +462,7 @@ class WindowVisibilityTransitionController:
             (scaled_w, scaled_h),
             target,
         )
-        target.set_alpha(max(0, min(255, int(round(255.0 * progress)))))
+        target.set_alpha(max(0, min(255, round(255.0 * progress))))
         surface.blit(target, draw_rect.topleft)
 
     def dispose(self) -> None:

@@ -41,7 +41,8 @@ class TestEasingHelpers(unittest.TestCase):
         self.assertAlmostEqual(0.25, fn(0.5))
 
     def test_resolve_easing_callable(self):
-        custom = lambda t: t * 3
+        def custom(t):
+            return t * 3
         fn = resolve_easing(custom)
         self.assertIs(custom, fn)
 

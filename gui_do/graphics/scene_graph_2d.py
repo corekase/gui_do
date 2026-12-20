@@ -46,7 +46,7 @@ Usage::
 from __future__ import annotations
 
 from collections import deque
-from typing import List, Optional, Tuple, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Callable, Iterator
 
 if TYPE_CHECKING:

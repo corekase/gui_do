@@ -787,13 +787,13 @@ class TestWindowPresentationTaskBarMembership(unittest.TestCase):
                 self.visible = True
 
         host = _Host()
-        setattr(host, "app", None)
+        host.app = None
         model = FeatureWindowPresentationModel(host)
         listed = _Window("listed_window")
         unlisted = _Window("unlisted_window")
-        setattr(host, "_listed", SimpleNamespace(window=listed))
-        setattr(host, "_unlisted", SimpleNamespace(window=unlisted))
-        setattr(host, "listed_toggle", SimpleNamespace(pushed=True))
+        host._listed = SimpleNamespace(window=listed)
+        host._unlisted = SimpleNamespace(window=unlisted)
+        host.listed_toggle = SimpleNamespace(pushed=True)
         model.register_feature_window(
             "listed",
             feature_attribute_name="_listed",

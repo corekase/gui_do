@@ -100,7 +100,7 @@ class TestScrollbarDragAtZoom(unittest.TestCase):
 
     def test_drawn_thumb_stays_inside_the_track_mid_drag(self):
         for zoom in (0.5, 0.35):
-            bar, window, app = self._dragged(zoom)
+            bar, window, _app = self._dragged(zoom)
             self.assertGreater(bar.offset, 0, "the drag must move the offset")
             handle, track = _drawn_handle(bar, window, zoom)
             self.assertTrue(
@@ -109,7 +109,7 @@ class TestScrollbarDragAtZoom(unittest.TestCase):
             )
 
     def test_offset_survives_the_release(self):
-        bar, window, app = self._dragged(0.5)
+        bar, _window, app = self._dragged(0.5)
         offset_before = bar.offset
         bar.handle_event(probe.event(EventType.MOUSE_BUTTON_UP, app.logical_pointer_pos), app, probe.theme())
         self.assertFalse(bar.dragging)

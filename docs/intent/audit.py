@@ -123,10 +123,11 @@ def audit() -> tuple[list[str], dict[str, int]]:
     expected |= {f"{pkg}.md" for pkg in subsystems}
 
     # 1. File set.
-    for name in sorted(expected - set(files)):
-        problems.append(f"missing file: docs/intent/{name}")
-    for name in sorted(set(files) - expected):
-        problems.append(f"unexpected file: docs/intent/{name} (register it or move it)")
+    problems.extend(f"missing file: docs/intent/{name}" for name in sorted(expected - set(files)))
+    problems.extend(
+        f"unexpected file: docs/intent/{name} (register it or move it)"
+        for name in sorted(set(files) - expected)
+    )
 
     intent_docs = [f for f in files if f not in NON_INTENT]
     for name in intent_docs:
@@ -134,9 +135,11 @@ def audit() -> tuple[list[str], dict[str, int]]:
 
         # 2. Section schema (index.md has its own structure).
         if name != "index.md":
-            for section in REQUIRED_SECTIONS:
-                if section not in txt:
-                    problems.append(f"{name}: missing section '{section}'")
+            problems.extend(
+                f"{name}: missing section '{section}'"
+                for section in REQUIRED_SECTIONS
+                if section not in txt
+            )
 
         # 3. Claim grammar, uniqueness, single prefix, index agreement.
         claims = CLAIM_RE.findall(txt)
@@ -170,15 +173,21 @@ def audit() -> tuple[list[str], dict[str, int]]:
             problems.append(f"{name}: '{sub}' is not a subsystem in architecture.md")
 
     # 5. Index tables.
-    for name in intent_docs:
-        if name not in idx_prefix:
-            problems.append(f"index.md section 3: no row for {name}")
-    for doc in sorted(idx_prefix):
-        if doc not in files:
-            problems.append(f"index.md section 3: orphan row for nonexistent {doc}")
-    for pkg in sorted(subsystems):
-        if pkg not in idx_pkg_tier:
-            problems.append(f"index.md section 5: no row for subsystem '{pkg}'")
+    problems.extend(
+        f"index.md section 3: no row for {name}"
+        for name in intent_docs
+        if name not in idx_prefix
+    )
+    problems.extend(
+        f"index.md section 3: orphan row for nonexistent {doc}"
+        for doc in sorted(idx_prefix)
+        if doc not in files
+    )
+    problems.extend(
+        f"index.md section 5: no row for subsystem '{pkg}'"
+        for pkg in sorted(subsystems)
+        if pkg not in idx_pkg_tier
+    )
     for pkg, (tier, prefix) in sorted(idx_pkg_tier.items()):
         if pkg not in arch_tiers:
             problems.append(f"index.md section 5: unknown package '{pkg}'")

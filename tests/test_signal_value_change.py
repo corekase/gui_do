@@ -17,7 +17,8 @@ from gui_do.events.value_change import (
 class TestSignalInstance(unittest.TestCase):
     def test_connect_registers(self):
         sig = _SignalInstance()
-        cb = lambda v: None
+        def cb(v):
+            return None
         sig.connect(cb)
         self.assertEqual(1, sig.connection_count)
 
@@ -33,7 +34,8 @@ class TestSignalInstance(unittest.TestCase):
 
     def test_connect_deduplicated(self):
         sig = _SignalInstance()
-        cb = lambda v: None
+        def cb(v):
+            return None
         sig.connect(cb)
         sig.connect(cb)
         self.assertEqual(1, sig.connection_count)
@@ -60,7 +62,8 @@ class TestSignalInstance(unittest.TestCase):
     def test_disconnect(self):
         received = []
         sig = _SignalInstance()
-        cb = lambda v: received.append(v)
+        def cb(v):
+            return received.append(v)
         sig.connect(cb)
         sig.disconnect(cb)
         sig.emit(1)
@@ -107,7 +110,8 @@ class TestSignalConnection(unittest.TestCase):
     def test_disconnect_via_handle(self):
         received = []
         sig = _SignalInstance()
-        cb = lambda v: received.append(v)
+        def cb(v):
+            return received.append(v)
         conn = sig.connect(cb)
         conn.disconnect()
         sig.emit(1)
@@ -115,7 +119,8 @@ class TestSignalConnection(unittest.TestCase):
 
     def test_callback_property(self):
         sig = _SignalInstance()
-        cb = lambda v: None
+        def cb(v):
+            return None
         conn = sig.connect(cb)
         self.assertIs(cb, conn.callback)
 

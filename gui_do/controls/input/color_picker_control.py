@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import colorsys
-from typing import Optional, TYPE_CHECKING, Tuple
+from typing import Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame
@@ -269,7 +269,7 @@ class ColorPickerControl(UiNode):
 
         value_column = pygame.Surface((1, height))
         for sy in range(height):
-            value = int(round((1.0 - (sy / max(1, height - 1))) * 255.0))
+            value = round((1.0 - (sy / max(1, height - 1))) * 255.0)
             value_column.set_at((0, sy), (value, value, value))
 
         self._sv_value_mask = pygame.transform.scale(value_column, size)

@@ -161,13 +161,13 @@ class TestDirtyRegionTrackerMarkDirty(unittest.TestCase):
 class TestInvalidationTrackerInitial(unittest.TestCase):
     def test_full_redraw_initially(self):
         t = InvalidationTracker()
-        is_full, rects = t.begin_frame()
+        is_full, _rects = t.begin_frame()
         self.assertTrue(is_full)
 
     def test_end_frame_clears_full_redraw(self):
         t = InvalidationTracker()
         t.end_frame()
-        is_full, rects = t.begin_frame()
+        is_full, _rects = t.begin_frame()
         self.assertFalse(is_full)
 
     def test_invalidate_all_marks_full(self):
@@ -181,7 +181,7 @@ class TestInvalidationTrackerInitial(unittest.TestCase):
         t = InvalidationTracker()
         t.end_frame()  # clear initial full_redraw
         t.invalidate_rect(pygame.Rect(0, 0, 10, 10))
-        is_full, rects = t.begin_frame()
+        is_full, _rects = t.begin_frame()
         self.assertFalse(is_full)
 
     def test_merge_dirty_rects_empty(self):

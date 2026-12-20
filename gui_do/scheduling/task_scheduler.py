@@ -9,7 +9,7 @@ import inspect
 from queue import Empty, Queue
 from threading import Condition, RLock
 from time import perf_counter
-from typing import Any, Optional, Deque, Dict, List, Set
+from typing import Any, Optional
 from collections.abc import Callable, Hashable
 
 from ..telemetry.telemetry import telemetry_collector
@@ -405,10 +405,7 @@ class TaskScheduler:
     def _build_task_callable(self, task_id: Hashable, logic: Callable[..., Any], parameters: Any) -> Callable[[], Any]:
         def run() -> Any:
             self._wait_if_execution_paused()
-            if parameters is None:
-                outcome = logic(task_id)
-            else:
-                outcome = logic(task_id, parameters)
+            outcome = logic(task_id) if parameters is None else logic(task_id, parameters)
             if inspect.isawaitable(outcome):
                 return asyncio.run(outcome)
             return outcome
@@ -467,7 +464,7 @@ class TaskScheduler:
                 self._results[task_id] = result
                 self._finished_events[task_id] = TaskEvent("finished", task_id)
                 finished_task_ids.append(task_id)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 self._enqueue_failure(task_id, completion.generation, f"{type(exc).__name__}: {exc}")
             finally:
                 self._tasks.pop(task_id, None)
@@ -561,7 +558,7 @@ class TaskScheduler:
                             metadata={"task_id": str(message.task_id)},
                         ):
                             message.callback(message.payload)
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         self._enqueue_failure(
                             message.task_id,
                             message.generation,

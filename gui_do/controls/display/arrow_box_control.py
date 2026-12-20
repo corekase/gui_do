@@ -66,18 +66,21 @@ class ArrowBoxControl(_HoverPressControlBase):
             self.pressed = False
             app.timers.remove_timer(self._timer_id)
             return True
-        if event.is_mouse_down(1):
-            if isinstance(raw, tuple) and len(raw) == 2 and self.rect.collidepoint(raw):
-                self.pressed = True
-                self._invoke()
-                if self.repeat_interval_seconds > 0:
-                    app.timers.add_timer(self._timer_id, self.repeat_interval_seconds, self._invoke)
-                return True
-        if event.is_mouse_up(1):
-            if self.pressed:
-                self.pressed = False
-                app.timers.remove_timer(self._timer_id)
-                return True
+        if (
+            event.is_mouse_down(1)
+            and isinstance(raw, tuple)
+            and len(raw) == 2
+            and self.rect.collidepoint(raw)
+        ):
+            self.pressed = True
+            self._invoke()
+            if self.repeat_interval_seconds > 0:
+                app.timers.add_timer(self._timer_id, self.repeat_interval_seconds, self._invoke)
+            return True
+        if event.is_mouse_up(1) and self.pressed:
+            self.pressed = False
+            app.timers.remove_timer(self._timer_id)
+            return True
         return False
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:

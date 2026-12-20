@@ -1,9 +1,11 @@
 """LayoutRegistry — extensible registry for layout handlers."""
-from typing import Dict, Type
+
+from typing import ClassVar
+
 
 class LayoutRegistry:
     """Registry for named layout handler classes."""
-    _registry: dict[str, type] = {}
+    _registry: ClassVar[dict[str, type]] = {}
 
     @classmethod
     def register(cls, name: str, handler: type) -> None:

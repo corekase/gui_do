@@ -99,7 +99,7 @@ class LifePresenter(WindowPresenter):
         self.feature.window = self.window
         self.feature.life_origin = [self.canvas.rect.width / 2.0, self.canvas.rect.height / 2.0]
         self.feature.life_cell_size = 12
-        self.feature.life_zoom_slider_last_value = int(round(self.zoom_slider.value))
+        self.feature.life_zoom_slider_last_value = round(self.zoom_slider.value)
         self.feature.life_dragging = False
         self.feature._send_life_logic_command("snapshot")
         self.window.visible = False
@@ -170,12 +170,11 @@ class LifePresenter(WindowPresenter):
                 demo.app.set_lock_point(canvas, pos)
                 return True
 
-        if event.is_mouse_up(3):
-            if self.feature.life_dragging:
-                self.feature.life_dragging = False
-                demo.app.set_cursor("normal")
-                demo.app.set_lock_point(None)
-                return True
+        if event.is_mouse_up(3) and self.feature.life_dragging:
+            self.feature.life_dragging = False
+            demo.app.set_cursor("normal")
+            demo.app.set_lock_point(None)
+            return True
 
         if event.is_mouse_motion() and self.feature.life_dragging:
             delta = demo.app.get_lock_point_motion_delta(event)
@@ -206,7 +205,7 @@ class LifePresenter(WindowPresenter):
         # to integers, which would re-quantise (and appear to reset) the drag.
         if getattr(self.zoom_slider, "dragging", False):
             return
-        slider_value = max(0, min(11, int(round(self.zoom_slider.value))))
+        slider_value = max(0, min(11, round(self.zoom_slider.value)))
         self.feature.sync_life_zoom_from_slider(slider_value)
 
     def _postamble_impl(self):

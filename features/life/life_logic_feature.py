@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Set, Tuple
+
+from typing import ClassVar
 
 from gui_do import FeatureMessage, LogicFeature
 from .life_logic_helpers import (
@@ -18,7 +19,7 @@ from .life_logic_helpers import (
 class LifeLogicFeature(LogicFeature):
     """Domain logic service for Conway life cycles."""
 
-    DEFAULT_SEED: set[tuple[int, int]] = {
+    DEFAULT_SEED: ClassVar[set[tuple[int, int]]] = {
         (0, 0),
         (1, 0),
         (-1, 0),

@@ -325,18 +325,18 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         panel.add_at(dg, dg.rect.left, dg.rect.top)
         return panel
 
-    display_kw = dict(
-        stack=display_stack,
-        label_height=label_h,
-        label_gap=label_gap,
-        overflow_gap=row_gap,
-    )
-    input_kw = dict(
-        stack=input_stack,
-        label_height=label_h,
-        label_gap=label_gap,
-        overflow_gap=row_gap,
-    )
+    display_kw = {
+        "stack": display_stack,
+        "label_height": label_h,
+        "label_gap": label_gap,
+        "overflow_gap": row_gap,
+    }
+    input_kw = {
+        "stack": input_stack,
+        "label_height": label_h,
+        "label_gap": label_gap,
+        "overflow_gap": row_gap,
+    }
 
     display_row1 = build_horizontal_row_specs(
         [

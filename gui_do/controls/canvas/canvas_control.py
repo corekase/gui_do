@@ -1,6 +1,6 @@
 from collections import deque
 from dataclasses import dataclass
-from typing import Deque, Optional
+from typing import Optional
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 

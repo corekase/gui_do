@@ -171,7 +171,4 @@ class KeyboardManager:
             event.prevent_default()
             event.stop_propagation()
             return True
-        if event.default_prevented or event.propagation_stopped:
-            return True
-
-        return False
+        return bool(event.default_prevented or event.propagation_stopped)

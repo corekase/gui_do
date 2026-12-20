@@ -192,8 +192,8 @@ class TestAnimationSequence(unittest.TestCase):
         b = _Obj(x=0.0)
         done = []
         AnimationSequence(mgr).parallel([
-            dict(target=a, attr="x", end_value=1.0, duration_seconds=0.0),
-            dict(target=b, attr="x", end_value=2.0, duration_seconds=0.0),
+            {"target": a, "attr": "x", "end_value": 1.0, "duration_seconds": 0.0},
+            {"target": b, "attr": "x", "end_value": 2.0, "duration_seconds": 0.0},
         ]).on_done(lambda: done.append(True)).start()
         self.assertAlmostEqual(1.0, a.x)
         self.assertAlmostEqual(2.0, b.x)

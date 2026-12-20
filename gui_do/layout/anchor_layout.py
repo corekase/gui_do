@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from typing import Tuple, Union
-
 from pygame import Rect
 
 from .rect_source import RectSource, resolve_rect
 
 
-Geometry = Union[Rect, tuple[int, int]]
+Geometry = Rect | tuple[int, int]
 
 
 class AnchorLayout:

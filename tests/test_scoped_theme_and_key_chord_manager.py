@@ -4,6 +4,7 @@ ScopedTheme / ScopedThemeManager — pure Python, no pygame.
 KeyChordManager — uses lightweight stubs for ActionManager and timer.
 """
 import unittest
+from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 
 from gui_do.theme.scoped_theme import ScopedTheme, ScopedThemeManager
@@ -262,7 +263,7 @@ class TestKeyChord(unittest.TestCase):
 
     def test_frozen_steps(self):
         ch = _chord(ChordStep(65))
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             ch.steps = ()  # type: ignore[misc]
 
 

@@ -6,7 +6,7 @@ push/pop-based scope hierarchy with context-manager support.
 """
 from __future__ import annotations
 
-from typing import Generic, Optional, TypeVar, List
+from typing import Generic, Optional, TypeVar
 
 __all__ = ["ScopeStack", "ServiceKey", "ServiceScope"]
 

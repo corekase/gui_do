@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Optional, Tuple
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 import pygame
@@ -183,9 +183,10 @@ class _FileDialogPanel(OverlayPanelControl):
             if p.is_dir():
                 items.append(ListItem(f"[{p.name}]", value=str(p), data=p))
             else:
-                if active_exts is not None:
-                    if not any(p.suffix.lower() == ext for ext in active_exts):
-                        continue
+                if active_exts is not None and not any(
+                    p.suffix.lower() == ext for ext in active_exts
+                ):
+                    continue
                 items.append(ListItem(p.name, value=str(p), data=p))
         self._list_view.set_items(items)
         self._filename_input.set_value("")

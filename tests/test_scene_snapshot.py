@@ -138,7 +138,8 @@ class TestSceneSnapshotSerialization(unittest.TestCase):
 
 class TestSceneSnapshotPersistence(unittest.TestCase):
     def test_save_and_load(self):
-        import tempfile, os
+        import tempfile
+        import os
         entries = {"btn": NodeSnapshot(control_id="btn", rect=[10, 20, 80, 30])}
         s = SceneSnapshot(entries)
         with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:

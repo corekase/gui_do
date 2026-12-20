@@ -400,7 +400,7 @@ class TestShortcutHelpOverlayVisibility(unittest.TestCase):
         self.assertTrue(ov.is_open)
 
     def test_hide_closes(self):
-        ov, mgr = self._overlay()
+        ov, _mgr = self._overlay()
         ov.show()
         ov.hide()
         self.assertFalse(ov.is_open)

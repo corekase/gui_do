@@ -169,12 +169,12 @@ class TestFlexLayoutJustify(unittest.TestCase):
         self.assertEqual(80, b.node.rect.x)
 
     def test_justify_end(self):
-        a, b = self._apply_two(FlexJustify.END)
+        _a, b = self._apply_two(FlexJustify.END)
         # a.right should be at 320, b.right at 400
         self.assertEqual(400, b.node.rect.right)
 
     def test_justify_center(self):
-        a, b = self._apply_two(FlexJustify.CENTER)
+        a, _b = self._apply_two(FlexJustify.CENTER)
         # total content = 160, surplus = 240; each side gets 120
         self.assertGreater(a.node.rect.x, 0)
 

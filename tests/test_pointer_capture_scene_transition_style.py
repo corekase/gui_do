@@ -135,19 +135,19 @@ class TestPointerCaptureClamp(unittest.TestCase):
     def test_clamp_below_min_x(self):
         pc = PointerCapture()
         pc.begin("x", Rect(10, 10, 100, 80))
-        x, y = pc.clamp((0, 50))
+        x, _y = pc.clamp((0, 50))
         self.assertEqual(10, x)
 
     def test_clamp_above_max_x(self):
         pc = PointerCapture()
         pc.begin("x", Rect(10, 10, 100, 80))
-        x, y = pc.clamp((200, 50))
+        x, _y = pc.clamp((200, 50))
         self.assertEqual(109, x)  # right - 1 = 110 - 1 = 109
 
     def test_clamp_above_max_y(self):
         pc = PointerCapture()
         pc.begin("x", Rect(0, 0, 100, 80))
-        x, y = pc.clamp((50, 200))
+        _x, y = pc.clamp((50, 200))
         self.assertEqual(79, y)   # bottom - 1 = 80 - 1 = 79
 
 

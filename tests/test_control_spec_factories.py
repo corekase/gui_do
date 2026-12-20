@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import FrozenInstanceError
 from unittest.mock import MagicMock
 
 import pygame
@@ -75,7 +76,7 @@ class TestControlDefinition(unittest.TestCase):
         defn = ControlDefinition(
             name="x", label_text="X", control_height=20, row_index=0, control_factory=lambda: None
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             defn.name = "y"  # type: ignore[misc]
 
     def test_exported_from_gui_do(self):
@@ -239,7 +240,7 @@ class TestNotificationSpec(unittest.TestCase):
     def test_frozen(self):
         from gui_do.features.data_driven_runtime import NotificationSpec
         spec = NotificationSpec(message="x")
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             spec.message = "y"  # type: ignore[misc]
 
     def test_exported_from_gui_do(self):

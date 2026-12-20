@@ -39,7 +39,7 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 if TYPE_CHECKING:

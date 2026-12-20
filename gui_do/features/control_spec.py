@@ -378,11 +378,12 @@ def build_multi_column_grid_specs(
         max_bottom = max(max_bottom, bottom)
 
     # Interleave in row-major order for left-to-right focus traversal
-    all_specs: list[ControlPlacementSpec] = []
     max_len = max((len(s) for s in col_specs), default=0)
-    for row_i in range(max_len):
-        for col_i in range(n):
-            if row_i < len(col_specs[col_i]):
-                all_specs.append(col_specs[col_i][row_i])
+    all_specs: list[ControlPlacementSpec] = [
+        col_specs[col_i][row_i]
+        for row_i in range(max_len)
+        for col_i in range(n)
+        if row_i < len(col_specs[col_i])
+    ]
 
     return tuple(all_specs), max_bottom

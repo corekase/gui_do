@@ -1,7 +1,7 @@
 """SplitterControl — resizable two-pane divider control."""
 from __future__ import annotations
 
-from typing import Optional, TYPE_CHECKING, Tuple
+from typing import TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame
@@ -20,7 +20,7 @@ _DIVIDER_THICKNESS = 6
 _MIN_PANE_DEFAULT = 48
 
 
-RatioChangedCallback = Optional[Callable[[float], None]]
+RatioChangedCallback = Callable[[float], None] | None
 
 
 class SplitterControl(UiNode):
@@ -146,10 +146,7 @@ class SplitterControl(UiNode):
 
     def _ratio_from_pos(self, pos: tuple[int, int]) -> float:
         avail = max(1, self._available_size())
-        if self.is_horizontal:
-            pixel = pos[0] - self.rect.x
-        else:
-            pixel = pos[1] - self.rect.y
+        pixel = pos[0] - self.rect.x if self.is_horizontal else pos[1] - self.rect.y
         return max(0.0, min(1.0, pixel / avail))
 
     def _in_divider(self, pos: tuple[int, int]) -> bool:
@@ -177,15 +174,18 @@ class SplitterControl(UiNode):
         if not self.visible or not self.enabled:
             return False
 
-        if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
-            if self._in_divider(event.pos):
-                self._dragging = True
-                # Request pointer capture so we get motion events outside the rect
-                try:
-                    app.capture_pointer(self.control_id)
-                except Exception:
-                    pass
-                return True
+        if (
+            event.kind == EventType.MOUSE_BUTTON_DOWN
+            and event.button == 1
+            and self._in_divider(event.pos)
+        ):
+            self._dragging = True
+            # Request pointer capture so we get motion events outside the rect
+            try:
+                app.capture_pointer(self.control_id)
+            except Exception:
+                pass
+            return True
 
         if event.kind == EventType.MOUSE_MOTION:
             if self._dragging:
@@ -205,14 +205,13 @@ class SplitterControl(UiNode):
                 self.invalidate()
             return False
 
-        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1:
-            if self._dragging:
-                self._dragging = False
-                try:
-                    app.release_pointer(self.control_id)
-                except Exception:
-                    pass
-                return True
+        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._dragging:
+            self._dragging = False
+            try:
+                app.release_pointer(self.control_id)
+            except Exception:
+                pass
+            return True
 
         if event.kind == EventType.KEY_DOWN and self._focused:
             return self._handle_key(event.key, event.mod)
