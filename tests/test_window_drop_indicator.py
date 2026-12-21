@@ -3,8 +3,10 @@
 The tiler latches a ``DropIndicator`` during the drag preview, derived from the
 same plan the drop commits, so the hint can never disagree with
 the landing. ``kind`` is ``"slot"`` (a join/reorder inside an existing row: the
-window's own landing box, natural size scaled by the plan zoom) or ``"row"`` (a
-row the gesture opens: the full work-area-width strip at the new row's band).
+window's own landing box, natural size scaled by the plan zoom, painted in
+``theme.highlight``) or ``"row"`` (a row the gesture opens: a thin
+work-area-width strip centred on the new row's band -- ``row_drop_indicator_height``
+thick, not the full band -- painted in a distinct colour, ``theme.light``).
 The hint is display state for the live gesture and dies with it:
 ``reset_drag_preview`` clears it, and every preview tick recomputes it from the
 current input.
@@ -116,10 +118,18 @@ class TestDropIndicator(unittest.TestCase):
         self.assertEqual("row", indicator.kind, "a top arrival opens a row")
         self.assertEqual(WORK.left, indicator.rect.x, "the strip spans the work area")
         self.assertEqual(WORK.width, indicator.rect.width, "the strip spans the work area")
-        # Parity: the strip sits at the band the window settles into.
+        # Parity: the row pad is a thin strip centred on the band the window
+        # settles into -- thinner than the band, not the band's full height.
         h.arrange_windows_for_drop(e, (900, 50), immediate=True, promoted_windows=(e,))
-        self.assertEqual(e.rect.y, indicator.rect.y, "the strip sits at the landing band")
-        self.assertEqual(e.display_rect.height, indicator.rect.height, "the strip is the row height")
+        band_top = e.rect.y
+        band_height = e.display_rect.height
+        thin = min(band_height, h.row_drop_indicator_height)
+        self.assertEqual(thin, indicator.rect.height, "the row pad is a thin strip, not the full band")
+        self.assertEqual(
+            band_top + (band_height - thin) // 2,
+            indicator.rect.y,
+            "the thin strip is centred on the landing band",
+        )
 
     def test_bottom_arrival_hints_a_full_width_row_strip(self):
         h, _a, _b, e = make()
@@ -149,6 +159,36 @@ class TestDropIndicator(unittest.TestCase):
         e.rect.topleft = (700, WORK.top - 9)
         h.arrange_windows_during_drag(e, (900, 50))
         self.assertEqual("row", h.drag_drop_indicator().kind, "the hint follows the current gesture")
+
+    def test_edge_intent_latches_against_small_oscillation(self):
+        # LAY-063: the vertical edge row-opening intent is latched for the gesture, so a
+        # border oscillating across the activation pad does not flip the hint between the
+        # edge row and the band target on every tick. The default release margin (48 px)
+        # puts the hold zone at work.top + pad(28) + 48 = 92; the aim below sits over the
+        # peers' band, which is the target the hint falls back to once the latch releases.
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 250))  # session captures the interior body
+        # Arrive at the top edge: the edge intent latches and opens a row.
+        e.rect.topleft = (700, WORK.top - 9)  # drawn.top=7 <= work.top+pad (44): contact
+        h.arrange_windows_during_drag(e, (900, 50))
+        self.assertEqual("row", h.drag_drop_indicator().kind, "a top arrival opens a row")
+        # Oscillate just outside the activation pad but inside the release margin, aiming
+        # back over the peers' band. The latched edge intent must hold (stay a row).
+        e.rect.topleft = (700, WORK.top + 40)  # drawn.top=56: outside pad, within margin
+        h.arrange_windows_during_drag(e, (900, 250))
+        self.assertEqual(
+            "row",
+            h.drag_drop_indicator().kind,
+            "the latched edge intent persists through the oscillation",
+        )
+        # A decisive move past the release margin releases the latch: the band aim wins.
+        e.rect.topleft = (700, WORK.top + 120)  # drawn.top=136: beyond the hold zone
+        h.arrange_windows_during_drag(e, (900, 250))
+        self.assertEqual(
+            "slot",
+            h.drag_drop_indicator().kind,
+            "past the release margin the latch releases and the band aim wins",
+        )
 
     def test_disabled_tiling_shows_no_hint(self):
         h, _a, _b, e = make()
@@ -224,6 +264,25 @@ class TestPanelDropIndicatorDraw(unittest.TestCase):
             tuple(theme.highlight[:3]),
             tuple(surface.get_at((50, 50))[:3]),
             "the dashed outline carries the highlight colour",
+        )
+
+    def test_row_pad_paints_a_distinct_colour_from_the_slot_pad(self):
+        from gui_do.layout.window_layout_handler import DropIndicator
+
+        indicator = DropIndicator(Rect(50, 50, 200, 100), "row")
+        panel, surface, theme, app = self._panel_and_app(indicator)
+        panel.draw_window_phase(surface, theme, app)  # must not raise
+        # The dashed outline paints the row colour (light) solidly on the border,
+        # distinct from the window pad's highlight colour.
+        self.assertEqual(
+            tuple(theme.light[:3]),
+            tuple(surface.get_at((50, 50))[:3]),
+            "the row pad carries the light colour",
+        )
+        self.assertNotEqual(
+            tuple(theme.highlight[:3]),
+            tuple(surface.get_at((50, 50))[:3]),
+            "the row pad must not reuse the window pad's highlight colour",
         )
 
     def test_no_indicator_leaves_the_target_untouched(self):

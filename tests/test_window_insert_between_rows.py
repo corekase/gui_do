@@ -5,7 +5,8 @@ The seam between two row bands is a first-class drop target. A padded hit zone
 aiming at the bare ``gap`` strip, and anchor-side resolution guarantees a seam
 aim always opens a row at the seam -- never a join fall-through, even when the
 dragged window is the upper band's only member. While the gesture is live over
-the seam, the drop hint draws exactly the hit zone.
+the seam, the drop hint draws a thin strip centred on the hit zone (the hit
+zone itself is unchanged -- only the painted hint thins).
 """
 import unittest
 
@@ -154,9 +155,10 @@ class TestInsertBetweenRows(unittest.TestCase):
             "an aim beyond the seam pad joins the lower band",
         )
 
-    def test_gap_indicator_is_the_seam_hit_zone(self):
-        """Mid-drag over the seam the hint is a work-width strip at
-        exactly the padded hit zone -- what you see is what you hit."""
+    def test_gap_indicator_is_a_thin_strip_centred_on_the_seam_hit_zone(self):
+        """Mid-drag over the seam the hint is a thin work-width strip centred on
+        the padded hit zone: the hit zone itself is unchanged, only the painted
+        hint thins."""
         h, e, a, _b = _two_rows()
         upper_bottom = e.rect.bottom  # 400
         lower_top = a.rect.top        # 416
@@ -167,10 +169,16 @@ class TestInsertBetweenRows(unittest.TestCase):
         pad = h.row_gap_hit_pad
         zone_top = upper_bottom - pad
         zone_bottom = lower_top + pad
+        zone_height = zone_bottom - zone_top
+        thin = min(zone_height, h.row_drop_indicator_height)
         self.assertEqual(WORK.x, ind.rect.x)
         self.assertEqual(WORK.width, ind.rect.width)
-        self.assertEqual(zone_top, ind.rect.y)
-        self.assertEqual(zone_bottom - zone_top, ind.rect.height)
+        self.assertEqual(thin, ind.rect.height, "the seam hint is a thin strip, not the full hit zone")
+        self.assertEqual(
+            zone_top + (zone_height - thin) // 2,
+            ind.rect.y,
+            "the thin strip is centred on the hit zone",
+        )
 
     def test_row_gap_hit_pad_is_honoured_when_changed(self):
         """Widening ``row_gap_hit_pad`` enlarges the seam zone: an aim that joins

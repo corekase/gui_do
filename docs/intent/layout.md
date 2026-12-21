@@ -216,6 +216,11 @@ against the work area, and the logical mouse position owns the aim.
   restacked rows fit the work area.
 - **LAY-062**: An interior new row (one a gap insert opens between existing rows) SHALL
   join the row nearest the drop coordinate when it cannot fit at the floor.
+- **LAY-063**: During a drag gesture the vertical edge row-opening intent SHALL be latched
+  with hysteresis: once the dragged window's drawn border reaches a work-area edge's
+  activation pad with the arrival gate satisfied, the intent to open a row at that edge
+  SHALL persist while the border remains within a release margin beyond the pad, and SHALL
+  release only when the border moves past that margin or the opposite edge is contacted.
 
 ## 6. Relationships
 
@@ -272,3 +277,16 @@ against the work area, and the logical mouse position owns the aim.
   1 px rounding overshoot preceded the remainder rule). Edge classification (drawn borders
   vs the work area) and the arrival gate are unchanged; only the fit below the floor
   changed. Pinned by `tests/test_window_edge_row_compression.py`.
+- **Drag hint edge-intent hysteresis (2026-12-21)**: LAY-033's border-contact edge
+  classification is stateless, so a dragged window's border oscillating across a
+  work-area edge's activation pad flips the top/bottom row-opening intent every tick and
+  the drop hint bounces between the edge row and the band/gap targets (the "more than one
+  drop indicator" report). LAY-063 latches the vertical edge intent for the duration of
+  the gesture: a release margin (`row_edge_release_margin`, px beyond the activation pad)
+  holds the intent while the border lingers near the edge, and a decisive move past it --
+  or contact with the opposite edge -- re-latches. Horizontal (left/right) intent and the
+  band/gap aim stay aim-driven and are never latched, so within-row ordering and seam hits
+  still track the pointer. The latch is session-scoped: cleared on session capture,
+  `reset_drag_preview`, and the commit, so no later gesture inherits it. Because the
+  commit consumes the latched preview plan, stabilising the classification stabilises the
+  hint and the landing together. Pinned by `tests/test_window_drop_indicator.py`.

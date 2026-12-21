@@ -119,10 +119,10 @@ class DropIndicator:
 
     ``kind`` is ``"slot"`` -- a join/reorder inside an existing row, where ``rect``
     is the window's own landing box (natural size scaled by the plan zoom, top-left
-    anchored) -- or ``"row"``, a row the gesture opens, where ``rect`` is the full
-    work-area-width strip at the new row's band. Derived from the same plan the drop
-    commits, so the hint can never disagree with the landing (see
-    ``arrange_windows_during_drag``).
+    anchored) -- or ``"row"``, a row the gesture opens, where ``rect`` is a thin
+    work-area-width strip centred on the new row's band (``row_drop_indicator_height``
+    thick, not the full band). Derived from the same plan the drop commits, so the
+    hint can never disagree with the landing (see ``arrange_windows_during_drag``).
     """
 
     rect: Rect
@@ -163,6 +163,21 @@ class WindowLayoutHandler:
         #: ``lower_top + row_gap_hit_pad``, so the gesture is hittable without aiming at the
         #: bare ``gap`` strip. Tunable without touching the classification code.
         self.row_gap_hit_pad = 40
+        #: Vertical thickness (px) of a row drop pad: the ``"row"`` DropIndicator --
+        #: the strip a row-opening gesture or the seam gap shows -- is painted as a
+        #: thin work-width strip centred on the row's band instead of filling the
+        #: whole band, so the window's landing box (``"slot"``) reads as the primary
+        #: target. The seam hit zone itself is unchanged; only the painted hint
+        #: thins. A rect already thinner than this is kept as-is (never inflated).
+        self.row_drop_indicator_height = 24
+        #: Hysteresis margin (px) for the vertical edge row-opening intent during a drag
+        #: gesture (LAY-063): once the dragged window's drawn border reaches an edge's
+        #: activation pad (arrival gate satisfied), the "open a row at that edge" intent is
+        #: latched and persists while the border stays within ``pad + this margin`` of that
+        #: edge, so small pointer oscillations near the classification boundary do not flip
+        #: the drop hint between targets. A decisive move past the margin -- or contact with
+        #: the opposite edge -- re-latches the intent.
+        self.row_edge_release_margin = 48
         #: The row structure: an ordered list of rows, each a list of windows side by side.
         #: ``None`` means "not built yet" (the next layout derives it).
         self._row_rows: list[list[object]] | None = None
@@ -176,8 +191,13 @@ class WindowLayoutHandler:
         #: The visual drop hint for the live gesture (see ``drag_drop_indicator``).
         self._drag_drop_indicator: DropIndicator | None = None
         #: The insert-between-rows seam zone ``(top, height)`` latched by the gap
-        #: classification, so the drop hint can draw exactly the hit zone.
+        #: classification: the zone is the hit area, and the drop hint paints a thin
+        #: strip centred on it (see ``row_drop_indicator_height``).
         self._drag_drop_gap_zone: tuple[int, int] | None = None
+        #: The latched vertical edge intent (``"top"``/``"bottom"``) for the live drag
+        #: gesture (LAY-063 hysteresis), or ``None`` when no edge is latched. Session-scoped:
+        #: cleared when a fresh session is captured, when the gesture resets, and on commit.
+        self._drag_edge_latch: str | None = None
         # Committed positions captured when a drag session starts. The drop
         # commit resolves its slot against these, so preview positions cannot
         # move the resolved slot.
@@ -1616,6 +1636,39 @@ class WindowLayoutHandler:
             return int(start_top) > int(work.top) + pad
         return int(start_bottom) < int(work.bottom) - pad
 
+    def _apply_edge_intent_hysteresis(
+        self, drawn: Rect, work: Rect, pad: int, raw_intent: str | None
+    ) -> str | None:
+        """Hold the vertical edge row-opening intent steady across a gesture (LAY-063).
+
+        The edge intent is measured on the dragged window's drawn border, which follows the
+        pointer, so a border oscillating across an edge's activation pad would flip the drop
+        hint between "open a row at that edge" and the band/gap targets on every tick. Once a
+        vertical edge contact latches, the intent persists while the border stays within
+        ``pad + row_edge_release_margin`` of that edge; it releases only when the border moves
+        past that margin or the opposite edge is contacted. Horizontal (left/right) intent is
+        the reordering gesture and never participates: it passes through untouched so a
+        horizontal splice neither sets nor clears the vertical latch.
+        """
+        if raw_intent in ("left", "right"):
+            return raw_intent
+        if raw_intent in ("top", "bottom"):
+            # A fresh vertical contact (arrival gate satisfied): (re-)latch to it.
+            self._drag_edge_latch = raw_intent
+            return raw_intent
+        latch = self._drag_edge_latch
+        if latch is None:
+            return raw_intent
+        release = int(pad) + int(self.row_edge_release_margin)
+        if latch == "top" and int(drawn.top) <= int(work.top) + release:
+            return "top"
+        if latch == "bottom" and int(drawn.bottom) >= int(work.bottom) - release:
+            return "bottom"
+        # The border moved decisively past the release margin: the latch releases and the
+        # raw (band/gap) classification takes over again.
+        self._drag_edge_latch = None
+        return raw_intent
+
     def row_plan(
         self,
         window: object,
@@ -1686,6 +1739,11 @@ class WindowLayoutHandler:
         # classification: it survived a direction reversal within one gesture and force-opened
         # rows on a nudge.
         edge_intent = self._border_edge_intent(window, drawn, work, aim, pad)
+        if new_row is None and self._drag_session_rects is not None:
+            # LAY-063: hold the vertical edge intent steady across the live gesture, so a
+            # border oscillating across the activation pad does not flip the drop hint
+            # between the edge row and the band/gap targets on every tick.
+            edge_intent = self._apply_edge_intent_hysteresis(drawn, work, pad, edge_intent)
         at_top = new_row == "top" or (new_row is None and edge_intent == "top")
         at_bottom = new_row == "bottom" or (new_row is None and edge_intent == "bottom")
         # A horizontal contact is the reordering gesture and outranks the vertical edges:
@@ -1726,8 +1784,8 @@ class WindowLayoutHandler:
                         anchor_side = "lower" if anchor is not None else None
                     aimed_index_before = position
                     gap_between = True
-                    # Latch the seam hit zone so the drop hint draws exactly the area this
-                    # gesture hits: a work-width strip at the padded seam.
+                    # Latch the seam hit zone: the drop hint paints a thin strip centred
+                    # on this area (the zone itself is the hit area, unchanged).
                     zone_top = upper[1] - gap_hit
                     zone_bottom = lower[0] + gap_hit
                     self._drag_drop_gap_zone = (zone_top, max(1, zone_bottom - zone_top))
@@ -1985,6 +2043,7 @@ class WindowLayoutHandler:
         self._drag_preview_rows = None
         self._drag_preview_plan = None
         self._drag_drop_gap_zone = None
+        self._drag_edge_latch = None
         # The committed-geometry source must not survive the gesture: the next drag session
         # re-captures from the fresh committed rects/zooms, never a stale pre-drag snapshot.
         self._drag_session_rects = None
@@ -2089,6 +2148,8 @@ class WindowLayoutHandler:
         """Capture each window's committed position once per drag session."""
         if self._drag_session_rects is not None and set(self._drag_session_rects) == set(windows):
             return
+        # A fresh gesture: no edge intent is latched yet (LAY-063).
+        self._drag_edge_latch = None
         rects: dict[object, Rect] = {}
         for window in windows:
             target = getattr(window, "_window_tiling_target_rect", None)
@@ -2125,6 +2186,9 @@ class WindowLayoutHandler:
         # the commit consumes the plan latch, not the hint.
         self._drag_drop_indicator = None
         self._drag_drop_gap_zone = None
+        # The edge-intent latch dies with the gesture too (LAY-063): a later gesture must not
+        # inherit this one's edge classification.
+        self._drag_edge_latch = None
 
     def drag_drop_indicator(self) -> DropIndicator | None:
         """The visual drop hint for the live drag, or ``None`` when there is none.
@@ -2134,6 +2198,19 @@ class WindowLayoutHandler:
         landing. ``None`` outside a live drag session/preview.
         """
         return self._drag_drop_indicator
+
+    def _thin_row_indicator_rect(self, rect: Rect) -> Rect:
+        """Thin a row drop pad vertically: a fixed-height strip centred on *rect*.
+
+        The ``"row"`` pad shows where a new row would open without covering the whole
+        band: it keeps the rect's horizontal extent and centres a strip of
+        ``row_drop_indicator_height`` on its vertical middle. A rect already thinner
+        than the pad height is kept as-is (never inflated).
+        """
+        height = int(rect.height)
+        thin = max(1, min(height, int(self.row_drop_indicator_height)))
+        top = int(rect.y) + (height - thin) // 2
+        return Rect(int(rect.x), top, int(rect.width), thin)
 
     def _latch_drag_drop_indicator(
         self,
@@ -2145,8 +2222,9 @@ class WindowLayoutHandler:
         """Compute and latch the drop hint from the preview plan.
 
         A row that holds only the dragged window is a row the gesture opens (a join
-        always leaves the window beside at least one member): the hint is then the full
-        work-area-width strip at that row's band. Anything else lands inside an existing
+        always leaves the window beside at least one member): the hint is then a thin
+        work-area-width strip centred on that row's band (``row_drop_indicator_height``
+        thick, not the full band). Anything else lands inside an existing
         row, and the hint is the window's own landing box -- the plan rect scaled by the
         plan zoom, top-left anchored (the drawn frame, matching ``display_rect``).
         """
@@ -2154,9 +2232,9 @@ class WindowLayoutHandler:
         if not isinstance(rect, Rect):
             self._drag_drop_indicator = None
             return
-        # An insert-between-rows aim latches its seam hit zone: the hint is
-        # then exactly the area the gesture hits -- a work-width strip at the padded seam --
-        # not the window's landing box. "What you see is what you hit."
+        # An insert-between-rows aim latches its seam hit zone: the hint is then a thin
+        # strip centred on the area the gesture hits -- the hit zone itself stays the
+        # full padded seam, only the painted hint thins. "What you see is where you hit."
         gap_zone = self._drag_drop_gap_zone
         if gap_zone is not None:
             zone_top, zone_height = gap_zone
@@ -2164,7 +2242,10 @@ class WindowLayoutHandler:
             bottom = min(int(work.y + work.height), int(zone_top + zone_height))
             if bottom > top:
                 self._drag_drop_indicator = DropIndicator(
-                    Rect(int(work.x), int(top), int(work.width), int(bottom - top)), "row"
+                    self._thin_row_indicator_rect(
+                        Rect(int(work.x), int(top), int(work.width), int(bottom - top))
+                    ),
+                    "row",
                 )
                 return
         zoom = float(zooms.get(window, 1.0))
@@ -2175,7 +2256,10 @@ class WindowLayoutHandler:
         )
         if opens_row:
             self._drag_drop_indicator = DropIndicator(
-                Rect(int(work.x), int(rect.y), int(work.width), drawn_h), "row"
+                self._thin_row_indicator_rect(
+                    Rect(int(work.x), int(rect.y), int(work.width), drawn_h)
+                ),
+                "row",
             )
         else:
             self._drag_drop_indicator = DropIndicator(

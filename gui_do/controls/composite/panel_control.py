@@ -1230,16 +1230,29 @@ class PanelControl(UiNode):
         if focused_child is not None and focused_child.visible:
             focused_child.draw(surface, theme)
 
-    def _draw_drop_indicator(self, surface: "pygame.Surface", rect: Rect, theme: "ColorTheme | None") -> None:
+    def _draw_drop_indicator(
+        self,
+        surface: "pygame.Surface",
+        rect: Rect,
+        theme: "ColorTheme | None",
+        kind: str = "slot",
+    ) -> None:
         """Paint the drop-target hint: a translucent fill plus a dashed outline.
 
         Mirrors the focus visualizer's dashed-rect pattern (clip to the rect, dash 2 /
-        gap 2 / line 1, ``theme.highlight``) so the hint reads as the established
-        "target here" language. Tolerates a missing theme (no colour to draw with).
+        gap 2 / line 1) so the hint reads as the established "target here" language.
+        The window's landing box (``kind == "slot"``) keeps ``theme.highlight``; the row
+        pads (``kind == "row"``) paint in ``theme.light`` so the two target kinds are
+        tellable apart at a glance. Tolerates a missing theme (no colour to draw with).
         """
         if theme is None:
             return
-        color = getattr(theme, "highlight", None)
+        if kind == "row":
+            color = getattr(theme, "light", None)
+            if color is None:
+                color = getattr(theme, "highlight", None)
+        else:
+            color = getattr(theme, "highlight", None)
         if color is None or rect.width <= 0 or rect.height <= 0:
             return
         import pygame
@@ -1319,7 +1332,12 @@ class PanelControl(UiNode):
             read_indicator = getattr(tiling, "drag_drop_indicator", None) if tiling is not None else None
             indicator = read_indicator() if callable(read_indicator) else None
             if indicator is not None:
-                self._draw_drop_indicator(surface, indicator.rect, theme)
+                self._draw_drop_indicator(
+                    surface,
+                    indicator.rect,
+                    theme,
+                    kind=getattr(indicator, "kind", "slot"),
+                )
 
         # Draw window children in child z-order, but defer any window that is
         # currently playing a visibility (show/hide) transition so it renders
