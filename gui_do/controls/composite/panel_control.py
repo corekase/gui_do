@@ -1280,7 +1280,7 @@ class PanelControl(UiNode):
                 self._drag_window.on_titlebar_drag_update(drag_pointer, blocked=shear_suppressed)
             # The drop aims by the logical mouse position (intent LAY-033): the pointer owns
             # the aimed row, the within-row order and the gap seam (the edge gesture reads the
-            # window's border contact, decision D-3). The reconstructed drag_pointer (clamped
+            # window's border contact). The reconstructed drag_pointer (clamped
             # window position + grab offset) anchors the rescale and tracks the gesture, but a
             # clamped window must not stand in for the pointer as the aim: aiming by it dropped
             # windows into the row nearest the clamp instead of the row nearest the pointer (the

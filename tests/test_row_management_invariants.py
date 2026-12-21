@@ -89,8 +89,8 @@ class TestRowRemoval(unittest.TestCase):
         work = tiling._work_area_rect(tiling._scene_snapshot())
         other = next(window for window in windows if window.control_id == "other")
         # Move 'other' into a row of its own at the bottom edge. The edge gesture is the
-        # dragged window's border contact against the work area (decision D-3), gated on
-        # arrival (D-4): the session starts away from the edge, then the window arrives at
+        # dragged window's border contact against the work area, gated on
+        # arrival: the session starts away from the edge, then the window arrives at
         # the bottom border during the drag.
         tiling.arrange_windows_during_drag(other, (int(work.centerx), int(work.centery)))
         app.tweens.update(1.0)

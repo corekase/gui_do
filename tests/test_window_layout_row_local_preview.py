@@ -170,8 +170,8 @@ class TestRowLocalDragPreview(unittest.TestCase):
         _seed(handler, [a, b, c], [[a, b], [c]])
 
         # Drag a's body against the work-area top edge while row 0 still holds b: the border
-        # contact opens a row at that end (decision D-3), and a arrived at the edge during the
-        # drag (decision D-4). The pointer aims the row, not the edge.
+        # contact opens a row at that end, and the window arrived at the edge during the
+        # drag. The pointer aims the row, not the edge.
         _preview(handler, [a, b, c], a, (200, 0), point=(550, 10))
 
         self.assertEqual([[a], [b], [c]], handler._drag_preview_rows, "the row opens live")

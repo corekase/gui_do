@@ -8,7 +8,7 @@ outside the padded work area.
 The logical mouse position is the drop's aim coordinate (intent LAY-033): a
 pointer in the padding still aims -- it joins the band its y is over, ordered by
 its x. Edge gestures are the dragged window's border contact against the work
-area (decision D-3); the pointer alone no longer opens rows. The window's own
+area; the pointer alone no longer opens rows. The window's own
 body centre is never consulted for the aim.
 """
 import unittest
@@ -110,7 +110,7 @@ class TestBorderPaddingDrop(unittest.TestCase):
 
         The logical mouse position is the drop's aim coordinate (intent LAY-033): the same
         pointer gives the same structure for any window body. The edge gesture reads the
-        body's border contact against the work area (decision D-3); the aim owns the row,
+        body's border contact against the work area; the aim owns the row,
         the order and the gap seam.
         """
         for name, e_rect, pointer in self.CASES:

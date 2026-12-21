@@ -1,9 +1,9 @@
-"""Item 4: the insert-between-rows gesture (plans/row-drop-ux/04).
+"""The insert-between-rows gesture.
 
 The seam between two row bands is a first-class drop target. A padded hit zone
-(decision D-8, ``row_gap_hit_pad``) makes it hittable without aiming at the bare
-``gap`` strip, and anchor-side resolution (decision D-9) guarantees a seam aim
-always opens a row at the seam -- never a join fall-through, even when the
+(the named ``row_gap_hit_pad`` handler attribute) makes it hittable without
+aiming at the bare ``gap`` strip, and anchor-side resolution guarantees a seam
+aim always opens a row at the seam -- never a join fall-through, even when the
 dragged window is the upper band's only member. While the gesture is live over
 the seam, the drop hint draws exactly the hit zone.
 """
@@ -109,7 +109,7 @@ class TestInsertBetweenRows(unittest.TestCase):
         )
 
     def test_seam_aim_lower_anchor_opens_a_row_not_a_join(self):
-        """Decision D-9: the dragged window is the upper band's only member, so the
+        """The dragged window is the upper band's only member, so the
         seam anchor falls back to the lower band. A seam aim must still open a row
         at the seam -- the old guard fell through to a join of the lower row."""
         h, e, a, b = _two_rows()
@@ -155,7 +155,7 @@ class TestInsertBetweenRows(unittest.TestCase):
         )
 
     def test_gap_indicator_is_the_seam_hit_zone(self):
-        """Decision D-8: mid-drag over the seam the hint is a work-width strip at
+        """Mid-drag over the seam the hint is a work-width strip at
         exactly the padded hit zone -- what you see is what you hit."""
         h, e, a, _b = _two_rows()
         upper_bottom = e.rect.bottom  # 400

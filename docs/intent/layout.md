@@ -270,6 +270,5 @@ against the work area, and the logical mouse position owns the aim.
   (LAY-062); a boundary row compresses the whole arrangement by one uniform factor and takes
   exactly the space the other rows leave, so the restack fits by construction (a measured
   1 px rounding overshoot preceded the remainder rule). Edge classification (drawn borders
-  vs the work area, D-3) and the arrival gate (D-4) are unchanged; only the fit below the
-  floor changed. Decision D-10 in `plans/row-drop-ux/00-decisions.md`; pinned by
-  `tests/test_window_edge_row_compression.py`.
+  vs the work area) and the arrival gate are unchanged; only the fit below the floor
+  changed. Pinned by `tests/test_window_edge_row_compression.py`.

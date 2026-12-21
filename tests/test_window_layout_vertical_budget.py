@@ -137,7 +137,7 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
         self.assertLess(committed, 1.0, "the fixture must exercise a canonical shrink")
 
         # Drag a into row 1 and commit. The body stays off the work-area borders so the
-        # gesture is a band join (decision D-3): the pointer aims the row and the order.
+        # gesture is a band join: the pointer aims the row and the order.
         a.rect.topleft = (700, 300)
         handler.arrange_windows_during_drag(a, (900, 700))
         handler.row_drop(a, (900, 700), immediate=True)
@@ -162,7 +162,7 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
         _seed(handler, [a, b, c, d], [[a, b], [c, d]])
 
         # Gesture 1: a joins row 1; the cap holds the destination at the shrunk scale.
-        # The body stays off the work-area borders so the gesture is a band join (D-3).
+        # The body stays off the work-area borders so the gesture is a band join.
         a.rect.topleft = (700, 300)
         handler.arrange_windows_during_drag(a, (900, 700))
         handler.row_drop(a, (900, 700), immediate=True)

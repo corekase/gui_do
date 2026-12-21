@@ -158,7 +158,7 @@ class WindowLayoutHandler:
         )
         self.gap = 16
         self.padding = 16
-        #: Vertical padding of the insert-between-rows seam hit zone (decision D-8): the
+        #: Vertical padding of the insert-between-rows seam hit zone: the
         #: seam between two row bands is hit within ``upper_bottom - row_gap_hit_pad`` ..
         #: ``lower_top + row_gap_hit_pad``, so the gesture is hittable without aiming at the
         #: bare ``gap`` strip. Tunable without touching the classification code.
@@ -176,7 +176,7 @@ class WindowLayoutHandler:
         #: The visual drop hint for the live gesture (see ``drag_drop_indicator``).
         self._drag_drop_indicator: DropIndicator | None = None
         #: The insert-between-rows seam zone ``(top, height)`` latched by the gap
-        #: classification, so the drop hint can draw exactly the hit zone (decision D-8).
+        #: classification, so the drop hint can draw exactly the hit zone.
         self._drag_drop_gap_zone: tuple[int, int] | None = None
         # Committed positions captured when a drag session starts. The drop
         # commit resolves its slot against these, so preview positions cannot
@@ -1550,18 +1550,18 @@ class WindowLayoutHandler:
     ) -> str | None:
         """Which work-area edge the dragged window's drawn border reaches.
 
-        Contact is positional (decision D-3): the drawn box within ``pad`` of a work-area
+        Contact is positional: the drawn box within ``pad`` of a work-area
         border counts as touching that edge. The desktop rules read the window's borders
         against the work-area borders -- left/right splice at the aimed row's ends, top/bottom
         open a row at that end.
 
-        Top/bottom carry the arrival gate (decision D-4): a row band rests flush with the
+        Top/bottom carry the arrival gate: a row band rests flush with the
         work-area edge by construction, so a border merely *being* at an edge must not open a
         row -- the window must have ARRIVED there during the drag. Left/right fire on contact
         alone: a centred row strip only reaches a side when the window was pushed to it, and
         re-inserting at the end it already occupies is a fixed point.
 
-        Horizontal contact outranks vertical (decision D-5). A box contacting top and bottom
+        Horizontal contact outranks vertical. A box contacting top and bottom
         at once resolves to the nearer vertical edge; a box contacting both sides resolves by
         the aim's side (the lateral ordering the aim already owns).
         """
@@ -1593,7 +1593,7 @@ class WindowLayoutHandler:
         return edge
 
     def _edge_arrived(self, window: object, work: Rect, pad: int, edge: str) -> bool:
-        """Did the window ARRIVE at *edge* during this drag? (decision D-4)
+        """Did the window ARRIVE at *edge* during this drag?
 
         The session-start border is the window's committed position when the drag began. A
         window that started flush at the edge (the top/bottom row bands rest flush by
@@ -1630,10 +1630,10 @@ class WindowLayoutHandler:
         ``new_row`` is an explicit action rather than a gesture: ``"top"``/``"bottom"`` puts the
         window alone in a new row at that end whatever its own rect says; the snap action is that.
 
-        Edge classification is the dragged window's border contact against the work area
-        (decision D-3): left/right contact splices at the aimed row's ends, top/bottom contact
+        Edge classification is the dragged window's border contact against the work area:
+        left/right contact splices at the aimed row's ends, top/bottom contact
         opens a row at that end -- but only when the window ARRIVED at that edge during the
-        drag (decision D-4), so a row resting flush at an edge does not re-open on a nudge.
+        drag, so a row resting flush at an edge does not re-open on a nudge.
         The drop coordinate itself is the logical mouse position (intent LAY-033): it owns the
         aimed row, the within-row order and the gap seam; the window's body centre is never
         consulted.
@@ -1668,8 +1668,8 @@ class WindowLayoutHandler:
         rows = [row for row in rows if row]
 
         live = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
-        # The dragged window's DRAWN box is the body every edge rule is measured on (decision
-        # D-3): the desktop rules read the window's borders against the work-area borders, and
+        # The dragged window's DRAWN box is the body every edge rule is measured on: the
+        # desktop rules read the window's borders against the work-area borders, and
         # the drawn box is what the user sees (a scaled window's natural rect overhangs it).
         drawn = getattr(window, "display_rect", None)
         drawn = Rect(drawn) if isinstance(drawn, Rect) else Rect(live)
@@ -1679,17 +1679,17 @@ class WindowLayoutHandler:
         # Activation padding on every side: being *within* the pad of an edge counts as touching
         # it, and a row or gap is hit within the same tolerance of the drop coordinate.
         pad = max(int(self.gap), 28)
-        # Edge classification is border contact against the work area (decision D-3): left/right
+        # Edge classification is border contact against the work area: left/right
         # splice at the aimed row's ends, top/bottom open a row at that end -- but only when the
-        # window ARRIVED at that edge during the drag (decision D-4), so a row resting flush at
+        # window ARRIVED at that edge during the drag, so a row resting flush at
         # an edge does not re-open on every nudge. The latched clamp-refusal set no longer feeds
         # classification: it survived a direction reversal within one gesture and force-opened
         # rows on a nudge.
         edge_intent = self._border_edge_intent(window, drawn, work, aim, pad)
         at_top = new_row == "top" or (new_row is None and edge_intent == "top")
         at_bottom = new_row == "bottom" or (new_row is None and edge_intent == "bottom")
-        # A horizontal contact is the reordering gesture and outranks the vertical edges
-        # (decision D-5): the aim is pulled onto the nearest band so the splice has a row to go
+        # A horizontal contact is the reordering gesture and outranks the vertical edges:
+        # the aim is pulled onto the nearest band so the splice has a row to go
         # into. An explicit new_row action is not a gesture and is never overridden.
         if new_row is None and edge_intent in ("left", "right"):
             at_top = at_bottom = False
@@ -1727,7 +1727,7 @@ class WindowLayoutHandler:
                     aimed_index_before = position
                     gap_between = True
                     # Latch the seam hit zone so the drop hint draws exactly the area this
-                    # gesture hits (decision D-8): a work-width strip at the padded seam.
+                    # gesture hits: a work-width strip at the padded seam.
                     zone_top = upper[1] - gap_hit
                     zone_bottom = lower[0] + gap_hit
                     self._drag_drop_gap_zone = (zone_top, max(1, zone_bottom - zone_top))
@@ -1744,7 +1744,7 @@ class WindowLayoutHandler:
                         if gap_between:
                             # Aimed between two rows: a row of its own at the seam, never a
                             # join. The anchor side places the seam relative to the anchor's
-                            # row (decision D-9): an upper anchor inserts after the upper row,
+                            # row: an upper anchor inserts after the upper row,
                             # a lower anchor inserts before the lower row -- both land at the
                             # seam, and neither falls through to a join.
                             if anchor_side == "upper":
@@ -2082,7 +2082,7 @@ class WindowLayoutHandler:
             _work,
         )
         # The drop hint is derived from this same plan, so it can never disagree with
-        # where the drop actually lands (decision D-7).
+        # where the drop actually lands.
         self._latch_drag_drop_indicator(window, rects, zooms, _work)
 
     def _ensure_drag_session(self, windows: list[object]) -> None:
@@ -2142,7 +2142,7 @@ class WindowLayoutHandler:
         zooms: dict[object, float],
         work: Rect,
     ) -> None:
-        """Compute and latch the drop hint from the preview plan (decision D-7).
+        """Compute and latch the drop hint from the preview plan.
 
         A row that holds only the dragged window is a row the gesture opens (a join
         always leaves the window beside at least one member): the hint is then the full
@@ -2154,7 +2154,7 @@ class WindowLayoutHandler:
         if not isinstance(rect, Rect):
             self._drag_drop_indicator = None
             return
-        # An insert-between-rows aim latches its seam hit zone (decision D-8): the hint is
+        # An insert-between-rows aim latches its seam hit zone: the hint is
         # then exactly the area the gesture hits -- a work-width strip at the padded seam --
         # not the window's landing box. "What you see is what you hit."
         gap_zone = self._drag_drop_gap_zone

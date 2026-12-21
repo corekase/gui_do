@@ -1,7 +1,7 @@
-"""Item-3 drop indicator: the visual hint for where a drag would land.
+"""Drop indicator: the visual hint for where a drag would land.
 
 The tiler latches a ``DropIndicator`` during the drag preview, derived from the
-same plan the drop commits (decision D-7), so the hint can never disagree with
+same plan the drop commits, so the hint can never disagree with
 the landing. ``kind`` is ``"slot"`` (a join/reorder inside an existing row: the
 window's own landing box, natural size scaled by the plan zoom) or ``"row"`` (a
 row the gesture opens: the full work-area-width strip at the new row's band).
@@ -194,7 +194,7 @@ class _DrawWindow:
 
 
 class TestPanelDropIndicatorDraw(unittest.TestCase):
-    """The panel paints the tiler's hint during a live drag (decision D-6/D-7)."""
+    """The panel paints the tiler's hint during a live drag."""
 
     def _panel_and_app(self, indicator):
         from gui_do.controls.composite.panel_control import PanelControl

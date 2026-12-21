@@ -7,7 +7,7 @@ its pointer over the menu bar -- inside the screen but OUTSIDE the bounded area.
 The logical mouse position is the drop's aim coordinate (intent LAY-033): a
 pointer over the chrome still aims, and the menu bar takes no part in the
 classification. The edge gesture is the window's border contact against the work
-area (decision D-3): a body top within the top pad opens a row at the top.
+area: a body top within the top pad opens a row at the top.
 """
 
 import unittest
@@ -102,7 +102,7 @@ class TestTopMenuBarDrop(unittest.TestCase):
 
     The pointer is the drop's aim coordinate (intent LAY-033) and the menu bar takes no
     part in the classification. The edge gesture is the window's border contact against
-    the work area (decision D-3): a body top within the top pad opens a row at the top.
+    the work area: a body top within the top pad opens a row at the top.
     """
 
     def test_pointer_over_menu_bar_opens_a_row_at_the_top(self):

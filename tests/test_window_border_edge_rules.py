@@ -1,20 +1,20 @@
-"""Item-2 edge rules: border-contact classification and the arrival gate.
+"""Edge rules: border-contact classification and the arrival gate.
 
 While a window is dragged, its borders are compared against the work-area
-borders to derive the drop intent (D-3):
+borders to derive the drop intent:
 
 * left border at the work area's left    -> splice at the row head;
 * right border at the work area's right  -> splice at the row end;
 * top border arriving at the work area's top    -> a new row at the beginning;
 * bottom border arriving at the work area's bottom -> a new row at the end.
 
-Top/bottom are row-creating and gated by *arrival* (D-4): they fire only when
+Top/bottom are row-creating and gated by *arrival*: they fire only when
 the live border reaches the edge and the session-start border was not there, so
 a window that was already flush at an edge does not open a new row on a nudge.
 Left/right are row-joining and fire on contact alone (re-inserting at the end a
 row already occupies is a fixed point). Horizontal contact outranks vertical
 (a corner splices, never opens a row); a box taller than the work area that
-contacts both vertical edges lets the nearer edge decide (D-5). The latched
+contacts both vertical edges lets the nearer edge decide. The latched
 clamp-refusal set no longer feeds classification, so a direction reversal within
 one gesture cannot force-open or end-splice a row.
 

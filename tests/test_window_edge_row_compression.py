@@ -2,13 +2,13 @@
 
 The old fit capped a too-small new row by folding it into the nearest existing
 row, so a crowded stack never grew a row: every top/bottom drop landed in a peer
-row and the row count never exceeded the window count. The boundary rule (D-10;
-intent LAY-061) instead compresses the whole arrangement by one uniform factor -- the
-same vertical shrink the canonical solve applies -- so the dragged window lands
+row and the row count never exceeded the window count. The boundary rule
+(intent LAY-061) instead compresses the whole arrangement by one uniform factor --
+the same vertical shrink the canonical solve applies -- so the dragged window lands
 alone at the edge it aimed at instead of merging away (LAY-060 caps the fit; the
 interior gap-insert join of LAY-062 is untouched).
 
-The arrival gate (D-4) still governs: a window that started flush at an edge does
+The arrival gate still governs: a window that started flush at an edge does
 not open a row on a nudge. The top case therefore drags a window that began in an
 interior band, so the border genuinely *arrives* at the top. Each case rebuilds
 the fixture so the two directions are independent.
@@ -136,7 +136,7 @@ def _row_of(handler, window):
 
 
 def _arrive_at_edge(handler, dragged, edge) -> None:
-    """Start the session away from the edge, arrive at it, then commit the drop (D-4)."""
+    """Start the session away from the edge, arrive at it, then commit the drop."""
     snapshot = handler._scene_snapshot()
     work = handler._work_area_rect(snapshot)
     handler.arrange_windows_during_drag(dragged, (int(work.centerx), int(work.centery)))
@@ -183,7 +183,7 @@ class TestEdgeRowCompression(unittest.TestCase):
         self.assertEqual(3, len(handler._row_rows), "the fixture starts with three rows")
 
         # 'c' begins in the interior middle band; both its borders start clear of the
-        # work-area edges, so arriving at the top edge is a genuine gesture (D-4).
+        # work-area edges, so arriving at the top edge is a genuine gesture.
         _arrive_at_edge(handler, c, "top")
 
         self.assertEqual(4, len(handler._row_rows), "the stack grew a fourth row")
@@ -200,7 +200,7 @@ class TestEdgeRowCompression(unittest.TestCase):
     def test_a_flush_bottom_nudge_still_joins_without_opening_a_row(self):
         handler, _a, _b, _c, _d, e = _full_stack()
         # Park 'e' flush at the bottom from the start, then nudge: the border never
-        # arrived, so the gesture must join a band instead of opening a row (D-4).
+        # arrived, so the gesture must join a band instead of opening a row.
         drawn_h = max(1, round(e.rect.height * e.zoom))
         e.rect.topleft = (int(handler._work_area_rect(handler._scene_snapshot()).centerx)
                           - e.rect.width // 2,
