@@ -63,10 +63,11 @@ gap logic touched in (2).
 | 2 | Border edge rules (left/right/top/bottom vs work area) | `02-edge-rules.md` | **VERIFIED** | suite 4977 OK; ruff clean; typecheck 450@baseline; demo 124; audit 642 claims |
 | 3 | Visual drop indicator | `03-drop-indicator.md` | **VERIFIED** | suite 4987 OK; ruff clean; typecheck 450@baseline; demo 124; audit 642 claims |
 | 4 | Insert-between-rows gesture + padded seam + indicator | `04-insert-between-rows.md` | **VERIFIED** | suite 4993 OK; ruff clean; typecheck 450@baseline; demo 124; audit 642 claims |
+| 5 | Follow-up: boundary edge drops compress instead of joining — the aimed end row opens | D-10 in `00-decisions.md` | **VERIFIED** | suite 4996 OK; ruff clean; typecheck 450@baseline; demo 124; audit 644 claims |
 
-**Current item:** none — the plan is complete. **Next action:** items 1–4 are all VERIFIED; the
-row-drop UX rework (row invariants, border edge rules, drop indicator, insert-between-rows) is
-done. Generated-doc drift (MANUAL.md/TUTORIAL.md) is flagged for the `manual`/`guide` skills.
+**Current item:** none — the plan is complete, and follow-up item 5 (boundary-row compression) is
+VERIFIED. **Next action:** nothing pending. Generated-doc drift (MANUAL.md/TUTORIAL.md) is flagged
+for the `manual`/`guide` skills.
 
 ## Resume protocol (after context compression)
 

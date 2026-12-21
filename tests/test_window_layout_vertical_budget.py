@@ -104,8 +104,11 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
 
         # Drag a into row 1's band. The destination width-fits at 1.0, but the stack is
         # canonically shrunk: the join may only take the space the source and the untouched
-        # row leave.
-        a.rect.topleft = (700, 600)
+        # row leave. a is parked clear of the work-area bottom: the mock carries no
+        # display_rect, so the edge rule reads its natural rect, and a natural box
+        # overhanging the bottom would classify as a bottom-edge gesture (opening a row)
+        # instead of the aimed join this test pins.
+        a.rect.topleft = (700, 400)
         handler.arrange_windows_during_drag(a, (900, 700))
 
         self.assertLessEqual(

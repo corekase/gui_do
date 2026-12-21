@@ -110,3 +110,27 @@ when the upper band holds only the dragged window — a gap aim there must open 
 not join the lower row.
 **Rationale:** the lifecycle skill's "an insert seam is a pair of rows, not an ordinal index"
 rule; the fall-through is the measured defect this item fixes.
+
+## D-10 (follow-up): boundary new rows compress the whole arrangement — they never join away
+
+**Decision:** in `_local_row_geometry`, when a new row cannot fit at `min_zoom`, the entry's
+position decides the fallback. A boundary row (entry index `0` or the last entry — what a
+top/bottom edge gesture opens) compresses the whole arrangement by one uniform factor and takes
+exactly the remaining vertical space, so the requested end row opens holding the dragged window
+alone and the restack fits by construction. An interior row (gap insert) keeps the nearest-row
+join + drain + `entry.drop = True`. Edge classification (D-3 drawn borders vs the work area) and
+the arrival gate (D-4) are unchanged — only the fit below the floor changed.
+**Rationale:** measured defect (reproduced with `~/.hermes/cache/scratch/probe_edge_row.py`): a
+top/bottom edge drop in a crowded work area merged into a peer row, so the row count could never
+exceed the window count and the requested end row never opened. Centre-based aiming was considered
+and rejected: edge hits stay on the drawn border (D-3) and the aim stays the logical pointer
+(LAY-033) — the defect was in the fallback, not the classification. The compression mirrors the
+canonical solve's uniform vertical shrink (`row_layout.py::layout_rows`); the remainder rule (the
+new row takes exactly `work.height - gap_total - sum(other heights)`) absorbs per-row rounding
+drift — measured 1 px overshoot (1081 > 1080 budget) before it — so the restack fits by
+construction.
+**Constraint:** intent claims re-pointed in the same change: LAY-060 (cap statement only), new
+LAY-061 (boundary compression) and LAY-062 (interior join), reason recorded in
+`docs/intent/layout.md` section 7. Pinned by `tests/test_window_edge_row_compression.py` (bottom
+drop opens at the end, top drop opens at the beginning, flush nudge still joins). The min-1/max-rows
+invariants (D-1, item 1) and the join semantics (LAY-059) are unchanged.

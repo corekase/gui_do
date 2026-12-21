@@ -1202,11 +1202,16 @@ class WindowLayoutHandler:
         Only the rows whose membership the gesture changes are re-solved: the destination row
         grows to ``row_scale(members + dragged)`` and evicts per the engine rule when it falls
         below ``min_zoom`` (the drain previews live), the source row keeps its committed
-        scale with its band shrunk to the tallest remaining member, and a new row is
-        capped to the vertical space the other rows leave, floored at ``min_zoom``.
+        scale with its band shrunk to the tallest remaining member, and a new row is capped to
+        the vertical space the other rows leave, floored at ``min_zoom``. A boundary new row --
+        one the gesture opened at the work area's top or bottom (row index 0 or past the last
+        row) -- never joins away: when the stack overflows, the whole arrangement compresses by
+        one uniform factor (the canonical solve's vertical shrink) so the requested end row
+        always opens; an interior new row (a gap insert) joins the nearest row below the floor.
         Every other row keeps its committed band and positions byte-for-byte. Vertical
         reaction is position-only: rows below a changed band shift by the band delta; their
-        scale never changes.
+        scale never changes -- except under boundary-row compression, which rescales every row
+        by the single factor.
         """
         gap = max(0, int(self.gap))
         min_zoom = float(self.min_zoom)
@@ -1265,58 +1270,107 @@ class WindowLayoutHandler:
             entry.scale = scale
             entry.height = self._row_band_height(members, scale, sizes)
 
-        # New-row cap: the row may only take the vertical space the other rows leave,
-        # floored at min_zoom; below the floor the gesture joins the nearest row instead.
-        for entry in entries:
+        # New-row fit: the row may only take the vertical space the other rows leave,
+        # floored at min_zoom. A BOUNDARY row -- one the gesture opened at the work area's
+        # top or bottom (row index 0 or past the last row) -- never joins away: when the
+        # stack overflows, the whole arrangement compresses by one uniform factor (the
+        # canonical solve's vertical shrink), so the row the gesture asked for always opens.
+        # An interior new row (a gap insert) keeps the nearest-row join below the floor.
+        gap_total = gap * max(0, len(entries) - 1)
+        for index, entry in enumerate(entries):
             if entry.band is not None or entry.height is not None:
                 continue
+            boundary = index == 0 or index == len(entries) - 1
             dragged_height = max(1, int(sizes.get(dragged, (1, 1))[1]))
             others = sum(int(other.height or 0) for other in entries if other is not entry)
-            available = int(work.height) - others - gap * max(0, len(entries) - 1)
+            available = int(work.height) - others - gap_total
             scale = (
                 min(float(entry.scale), available / dragged_height)
                 if available > 0
                 else 0.0
             )
-            if scale < min_zoom:
-                target: _LocalRowEntry | None = None
-                best_distance: int | None = None
-                # The drop coordinate picks the row to join when the new row cannot fit:
-                # "nearest" is measured from the logical mouse position the gesture aimed by,
-                # never from the window's body centre.
-                aim_y = (
-                    int(aim[1])
-                    if aim is not None
-                    else int(getattr(dragged, "rect", Rect(0, 0, 0, 0)).centery)
+            if scale >= min_zoom:
+                entry.scale = scale
+                entry.height = max(1, round(dragged_height * scale))
+                continue
+            if boundary:
+                # Whole-arrangement compression: one uniform factor over every existing
+                # row's height, mirroring the canonical solve's vertical shrink. The new
+                # row then takes exactly the vertical space the compressed rows leave, so
+                # the restack fits by construction. Rounding each row's height
+                # independently can drift the total a few pixels over the budget; the
+                # remainder absorbs that drift. The requested end row opens instead of the
+                # gesture merging into a peer row.
+                base_scale = float(entry.scale)
+                new_height = max(1, round(dragged_height * base_scale))
+                heights_sum = others + new_height
+                factor = (
+                    float(int(work.height) - gap_total) / float(heights_sum)
+                    if heights_sum > 0
+                    else 0.0
                 )
+                factor = max(0.0, min(1.0, factor))
                 for other in entries:
-                    if other is entry or other.band is None:
+                    if other is entry:
                         continue
-                    distance = abs(
-                        int(other.band.band_top) + int(other.band.band_height) // 2
-                        - aim_y
+                    other.scale = float(other.scale) * factor
+                    other.height = max(1, round(int(other.height or 0) * factor))
+                # Named 'space_remaining', not 'remaining': the band loop above binds
+                # 'remaining' to a member list, and mypy types the whole function scope.
+                space_remaining = (
+                    int(work.height)
+                    - gap_total
+                    - sum(
+                        int(other.height or 0)
+                        for other in entries
+                        if other is not entry
                     )
-                    if best_distance is None or distance < best_distance:
-                        best_distance = distance
-                        target = other
-                if target is not None:
-                    # No fittable row is possible: join the nearest existing row instead.
-                    target_members = [*target.members, dragged]
-                    target_scale = row_scale(target_members, sizes, int(work.width), gap)
-                    while target_scale < min_zoom and len(target_members) > 1:
-                        victim = _oldest(target_members, recency)
-                        target_members.remove(victim)
-                        evicted.append(victim)
-                        target_scale = row_scale(
-                            target_members, sizes, int(work.width), gap
-                        )
-                    target.members = target_members
-                    target.scale = target_scale
-                    target.height = self._row_band_height(
-                        target_members, target_scale, sizes
+                )
+                entry.scale = (
+                    min(base_scale, float(space_remaining) / float(dragged_height))
+                    if dragged_height > 0 and space_remaining > 0
+                    else 0.0
+                )
+                entry.height = max(1, round(dragged_height * entry.scale))
+                continue
+            target: _LocalRowEntry | None = None
+            best_distance: int | None = None
+            # The drop coordinate picks the row to join when the new row cannot fit:
+            # "nearest" is measured from the logical mouse position the gesture aimed by,
+            # never from the window's body centre.
+            aim_y = (
+                int(aim[1])
+                if aim is not None
+                else int(getattr(dragged, "rect", Rect(0, 0, 0, 0)).centery)
+            )
+            for other in entries:
+                if other is entry or other.band is None:
+                    continue
+                distance = abs(
+                    int(other.band.band_top) + int(other.band.band_height) // 2
+                    - aim_y
+                )
+                if best_distance is None or distance < best_distance:
+                    best_distance = distance
+                    target = other
+            if target is not None:
+                # No fittable row is possible: join the nearest existing row instead.
+                target_members = [*target.members, dragged]
+                target_scale = row_scale(target_members, sizes, int(work.width), gap)
+                while target_scale < min_zoom and len(target_members) > 1:
+                    victim = _oldest(target_members, recency)
+                    target_members.remove(victim)
+                    evicted.append(victim)
+                    target_scale = row_scale(
+                        target_members, sizes, int(work.width), gap
                     )
-                    entry.drop = True
-                    break
+                target.members = target_members
+                target.scale = target_scale
+                target.height = self._row_band_height(
+                    target_members, target_scale, sizes
+                )
+                entry.drop = True
+                break
             entry.scale = scale
             entry.height = max(1, round(dragged_height * scale))
         entries = [entry for entry in entries if not entry.drop]

@@ -209,8 +209,13 @@ against the work area, and the logical mouse position owns the aim.
   vertical space the other rows leave; the source row SHALL keep its committed scale with
   its band shrunk to the tallest remaining member.
 - **LAY-060**: A new row opened by a drag SHALL be capped to the vertical space the other
-  rows leave, floored at `min_zoom`; below the floor the gesture SHALL join the row
-  nearest the drop coordinate instead.
+  rows leave, floored at `min_zoom`.
+- **LAY-061**: A boundary new row (one a top or bottom edge gesture opens at the beginning
+  or end of the arrangement) SHALL NOT join away below the floor; the whole arrangement
+  SHALL compress so the requested end row opens holding the dragged window alone and the
+  restacked rows fit the work area.
+- **LAY-062**: An interior new row (one a gap insert opens between existing rows) SHALL
+  join the row nearest the drop coordinate when it cannot fit at the floor.
 
 ## 6. Relationships
 
@@ -257,3 +262,14 @@ against the work area, and the logical mouse position owns the aim.
 - **Dead diagnostics**: `last_zoom`, `last_overflow` and `focus_zoom_enabled` on
   `WindowLayoutHandler` are write-only (never read). `MANUAL.md` still promises them; the
   drift is flagged for the `manual` skill regeneration, not hand-edited.
+- **Boundary-row compression amends LAY-060 (2026-12-21)**: the "below the floor, join the
+  nearest row" fallback no longer applies to boundary new rows. A top/bottom edge drop in a
+  full work area used to fold into an existing row, so the requested end row never opened,
+  and the row count could never exceed the window count (contradicting LAY-056: "an edge or
+  gap drop SHALL open a row"). The join fallback now applies only to interior gap inserts
+  (LAY-062); a boundary row compresses the whole arrangement by one uniform factor and takes
+  exactly the space the other rows leave, so the restack fits by construction (a measured
+  1 px rounding overshoot preceded the remainder rule). Edge classification (drawn borders
+  vs the work area, D-3) and the arrival gate (D-4) are unchanged; only the fit below the
+  floor changed. Decision D-10 in `plans/row-drop-ux/00-decisions.md`; pinned by
+  `tests/test_window_edge_row_compression.py`.
