@@ -91,7 +91,7 @@ def _seed(handler, windows, rows) -> None:
 def _preview(handler, windows, dragged, topleft, point=None) -> None:
     """Move the dragged window and run one live drag-preview frame.
 
-    *point* is the logical mouse position -- the sole drop coordinate (intent LAY-033).
+    *point* is the logical mouse position -- the drop's aim coordinate (intent LAY-033).
     It defaults to the window's natural centre, the aim for band gestures.
     """
     dragged.rect.topleft = topleft
@@ -169,10 +169,10 @@ class TestRowLocalDragPreview(unittest.TestCase):
         handler = _make_handler([a, b, c])
         _seed(handler, [a, b, c], [[a, b], [c]])
 
-        # Drag a's pointer against the work-area top edge while row 0 still holds b: the
-        # pointer is the sole drop coordinate, so within the top pad it opens a row (the
-        # window's own position no longer decides).
-        _preview(handler, [a, b, c], a, (500, 0), point=(550, 10))
+        # Drag a's body against the work-area top edge while row 0 still holds b: the border
+        # contact opens a row at that end (decision D-3), and a arrived at the edge during the
+        # drag (decision D-4). The pointer aims the row, not the edge.
+        _preview(handler, [a, b, c], a, (200, 0), point=(550, 10))
 
         self.assertEqual([[a], [b], [c]], handler._drag_preview_rows, "the row opens live")
         self.assertAlmostEqual(0.68, b.zoom, places=6, msg="the source keeps its scale")

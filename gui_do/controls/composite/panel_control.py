@@ -1278,11 +1278,12 @@ class PanelControl(UiNode):
             self._drag_clamped_last = bool(drag_blocked)
             if hasattr(self._drag_window, "on_titlebar_drag_update"):
                 self._drag_window.on_titlebar_drag_update(drag_pointer, blocked=shear_suppressed)
-            # The drop aims by the logical mouse position -- the sole drop coordinate
-            # (intent LAY-033). The reconstructed drag_pointer (clamped window position +
-            # grab offset) anchors the rescale and tracks the gesture, but a clamped window
-            # must not classify the drop from its own position: aiming by it dropped windows
-            # into the row nearest the clamp instead of the row nearest the pointer (the
+            # The drop aims by the logical mouse position (intent LAY-033): the pointer owns
+            # the aimed row, the within-row order and the gap seam (the edge gesture reads the
+            # window's border contact, decision D-3). The reconstructed drag_pointer (clamped
+            # window position + grab offset) anchors the rescale and tracks the gesture, but a
+            # clamped window must not stand in for the pointer as the aim: aiming by it dropped
+            # windows into the row nearest the clamp instead of the row nearest the pointer (the
             # bottom-edge overflow report). raw is the logical pointer when it is a position.
             aim_pointer = (
                 raw if isinstance(raw, tuple) and len(raw) == 2 else drag_pointer
@@ -1476,6 +1477,60 @@ class PanelControl(UiNode):
         if focused_child is not None and focused_child.visible:
             focused_child.draw(surface, theme)
 
+    def _draw_drop_indicator(self, surface: "pygame.Surface", rect: Rect, theme: "ColorTheme | None") -> None:
+        """Paint the drop-target hint: a translucent fill plus a dashed outline.
+
+        Mirrors the focus visualizer's dashed-rect pattern (clip to the rect, dash 2 /
+        gap 2 / line 1, ``theme.highlight``) so the hint reads as the established
+        "target here" language. Tolerates a missing theme (no colour to draw with).
+        """
+        if theme is None:
+            return
+        color = getattr(theme, "highlight", None)
+        if color is None or rect.width <= 0 or rect.height <= 0:
+            return
+        import pygame
+
+        rgb = tuple(color[:3])
+        previous_clip = surface.get_clip()
+        clip_rect = previous_clip.clip(rect)
+        if clip_rect.width <= 0 or clip_rect.height <= 0:
+            return
+        surface.set_clip(clip_rect)
+        try:
+            # Translucent fill: a per-pixel-alpha surface blitted onto the target (the
+            # desktop surface may not be SRCALPHA, so a plain fill would be opaque).
+            fill = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+            fill.fill((*rgb, 70))
+            surface.blit(fill, rect.topleft)
+            # Dashed outline (dash 2 / gap 2 / line 1), matching the focus hint.
+            dash_width, gap_width, line_width = 2, 2, 1
+            x, y = rect.x, rect.y
+            right, bottom = rect.right - 1, rect.bottom - 1
+
+            def draw_dashes(x1: int, y1: int, x2: int, y2: int) -> None:
+                if x1 == x2:  # Vertical line
+                    start, end = min(y1, y2), max(y1, y2)
+                    pos = start
+                    while pos <= end:
+                        next_pos = min(pos + dash_width - 1, end)
+                        pygame.draw.rect(surface, rgb, pygame.Rect(x1, pos, line_width, next_pos - pos + 1))
+                        pos = next_pos + gap_width + 1
+                else:  # Horizontal line
+                    start, end = min(x1, x2), max(x1, x2)
+                    pos = start
+                    while pos <= end:
+                        next_pos = min(pos + dash_width - 1, end)
+                        pygame.draw.rect(surface, rgb, pygame.Rect(pos, y1, next_pos - pos + 1, line_width))
+                        pos = next_pos + gap_width + 1
+
+            draw_dashes(x, y, right, y)  # Top
+            draw_dashes(right, y, right, bottom)  # Right
+            draw_dashes(right, bottom, x, bottom)  # Bottom
+            draw_dashes(x, bottom, x, y)  # Left
+        finally:
+            surface.set_clip(previous_clip)
+
     def draw_window_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
         """Draw window children (window lifecycle layer), optionally with per-window hints.
 
@@ -1502,6 +1557,16 @@ class PanelControl(UiNode):
             resolve_hint_window = getattr(app.focus_visualizer, "focused_hint_window", None)
             if callable(resolve_hint_window):
                 hint_window = resolve_hint_window()
+
+        # The drop-target hint is painted FIRST, under every window: the preview has
+        # already moved the peers away, so the target area is empty space the hint can
+        # fill. It dies with the gesture (the tiler clears it on drag end).
+        if self._drag_window is not None and app is not None:
+            tiling = getattr(app, "window_tiling", None)
+            read_indicator = getattr(tiling, "drag_drop_indicator", None) if tiling is not None else None
+            indicator = read_indicator() if callable(read_indicator) else None
+            if indicator is not None:
+                self._draw_drop_indicator(surface, indicator.rect, theme)
 
         # Draw window children in child z-order, but defer any window that is
         # currently playing a visibility (show/hide) transition so it renders

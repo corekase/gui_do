@@ -1,0 +1,244 @@
+"""Item-3 drop indicator: the visual hint for where a drag would land.
+
+The tiler latches a ``DropIndicator`` during the drag preview, derived from the
+same plan the drop commits (decision D-7), so the hint can never disagree with
+the landing. ``kind`` is ``"slot"`` (a join/reorder inside an existing row: the
+window's own landing box, natural size scaled by the plan zoom) or ``"row"`` (a
+row the gesture opens: the full work-area-width strip at the new row's band).
+The hint is display state for the live gesture and dies with it:
+``reset_drag_preview`` clears it, and every preview tick recomputes it from the
+current input.
+
+The harness mirrors tests/test_window_border_edge_rules.py: a padded work area,
+two clear peers forming a band, and the dragged window ``e``.
+"""
+import unittest
+
+import pygame
+from pygame import Rect
+
+from gui_do.layout.window_layout_handler import WindowLayoutHandler
+
+SCREEN = (0, 0, 1920, 1080)
+PADDING = 16
+WORK = Rect(PADDING, PADDING, SCREEN[2] - 2 * PADDING, SCREEN[3] - 2 * PADDING)
+
+
+class _Surface:
+    def __init__(self, rect): self._rect = Rect(rect)
+    def get_rect(self): return Rect(self._rect)
+
+
+class _Scene:
+    def __init__(self, nodes): self.nodes = list(nodes)
+
+
+class _WindowNode:
+    def __init__(self, x, y, w, h, *, visible=True):
+        self.rect = Rect(int(x), int(y), int(w), int(h))
+        self.visible = bool(visible)
+        self.children = []
+        self.parent = None
+        self.zoom = 1.0
+        self._drag_blocked_edges = set()
+    def is_window(self): return True
+    def is_task_panel(self): return False
+    def move_by(self, dx, dy): self.rect.move_ip(int(dx), int(dy))
+    @property
+    def display_rect(self):
+        if abs(self.zoom - 1.0) < 1e-6:
+            return Rect(self.rect)
+        return Rect(
+            int(self.rect.x), int(self.rect.y),
+            max(1, round(self.rect.width * self.zoom)),
+            max(1, round(self.rect.height * self.zoom)),
+        )
+
+
+class _ImmediateTweens:
+    def tween_fn(self, duration, apply_fn, *, easing=None, on_complete=None, tag=None):
+        apply_fn(1.0)
+        if on_complete:
+            on_complete()
+
+        class H:
+            is_complete = True
+        return H()
+    def cancel_all_for_tag(self, tag): return None
+
+
+class _App:
+    def __init__(self, scene, bounded=None):
+        self.surface = _Surface(SCREEN)
+        self.scene = scene
+        self.tweens = _ImmediateTweens()
+        self._bounded = bounded if bounded is not None else SCREEN
+    def bounded_area_rect(self): return Rect(self._bounded)
+
+
+def make(e_rect=(700, 400, 400, 300)):
+    """Two clear peers (a, b) forming a band, plus the dragged window e at e_rect."""
+    a = _WindowNode(0, 100, 400, 300)
+    b = _WindowNode(500, 100, 400, 300)
+    e = _WindowNode(*e_rect)
+    scene = _Scene([a, b, e])
+    app = _App(scene)
+    h = WindowLayoutHandler(app, scene=scene)
+    h.enabled = True
+    h.padding = PADDING
+    return h, a, b, e
+
+
+class TestDropIndicator(unittest.TestCase):
+    def test_no_indicator_before_a_preview(self):
+        h, _a, _b, _e = make()
+        self.assertIsNone(h.drag_drop_indicator(), "no hint before any preview tick")
+
+    def test_slot_join_lands_the_window_own_box(self):
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 550))  # session + initial layout
+        e.rect.topleft = (700, 400)  # interior body, aimed over the band: a join
+        h.arrange_windows_during_drag(e, (900, 550))
+        indicator = h.drag_drop_indicator()
+        self.assertIsNotNone(indicator, "a live preview must carry a hint")
+        self.assertEqual("slot", indicator.kind, "a join hints the window's own landing box")
+        # Parity: the hint is exactly where the drop settles the window.
+        h.arrange_windows_for_drop(e, (900, 550), immediate=True, promoted_windows=(e,))
+        self.assertEqual(indicator.rect, e.display_rect, "the hint matches the landing")
+
+    def test_top_arrival_hints_a_full_width_row_strip(self):
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 550))  # session captures the interior body
+        e.rect.topleft = (700, WORK.top - 9)  # arrive at the top
+        h.arrange_windows_during_drag(e, (900, 50))
+        indicator = h.drag_drop_indicator()
+        self.assertIsNotNone(indicator, "a live preview must carry a hint")
+        self.assertEqual("row", indicator.kind, "a top arrival opens a row")
+        self.assertEqual(WORK.left, indicator.rect.x, "the strip spans the work area")
+        self.assertEqual(WORK.width, indicator.rect.width, "the strip spans the work area")
+        # Parity: the strip sits at the band the window settles into.
+        h.arrange_windows_for_drop(e, (900, 50), immediate=True, promoted_windows=(e,))
+        self.assertEqual(e.rect.y, indicator.rect.y, "the strip sits at the landing band")
+        self.assertEqual(e.display_rect.height, indicator.rect.height, "the strip is the row height")
+
+    def test_bottom_arrival_hints_a_full_width_row_strip(self):
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 550))
+        e.rect.topleft = (700, WORK.bottom - 299)  # arrive at the bottom
+        h.arrange_windows_during_drag(e, (900, 1000))
+        indicator = h.drag_drop_indicator()
+        self.assertIsNotNone(indicator, "a live preview must carry a hint")
+        self.assertEqual("row", indicator.kind, "a bottom arrival opens a row")
+        self.assertEqual(WORK.left, indicator.rect.x, "the strip spans the work area")
+        self.assertEqual(WORK.width, indicator.rect.width, "the strip spans the work area")
+
+    def test_reset_clears_the_hint(self):
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 550))
+        self.assertIsNotNone(h.drag_drop_indicator(), "a live preview carries a hint")
+        h.reset_drag_preview()
+        self.assertIsNone(h.drag_drop_indicator(), "the hint dies with the gesture")
+
+    def test_every_preview_tick_recomputes_the_hint(self):
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 550))
+        e.rect.topleft = (700, 400)
+        h.arrange_windows_during_drag(e, (900, 550))  # slot join
+        self.assertEqual("slot", h.drag_drop_indicator().kind)
+        # Move to a top arrival: the hint must flip to a row, not stay a stale slot.
+        e.rect.topleft = (700, WORK.top - 9)
+        h.arrange_windows_during_drag(e, (900, 50))
+        self.assertEqual("row", h.drag_drop_indicator().kind, "the hint follows the current gesture")
+
+    def test_disabled_tiling_shows_no_hint(self):
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 550))
+        h.enabled = False
+        h.arrange_windows_during_drag(e, (900, 550))  # early-out tick
+        self.assertIsNone(h.drag_drop_indicator(), "a disabled tiler shows no hint")
+
+
+class _FocusVisualizerStub:
+    def focused_hint_window(self):
+        return None
+    def draw_hint_for_window(self, surface, theme, window):
+        pass
+
+
+class _IndicatorTiling:
+    def __init__(self, indicator):
+        self._indicator = indicator
+    def drag_drop_indicator(self):
+        return self._indicator
+
+
+class _DrawApp:
+    def __init__(self, tiling):
+        self.window_tiling = tiling
+        self.focus_visualizer = _FocusVisualizerStub()
+        self.logical_pointer_pos = None
+
+
+class _DrawWindow:
+    def __init__(self, rect):
+        self.rect = rect
+        self.visible = True
+        self.children = []
+        self.parent = None
+    def is_window(self):
+        return True
+    def is_task_panel(self):
+        return False
+    def draw(self, surface, theme):
+        pass  # no-op: the indicator is the thing under test
+
+
+class TestPanelDropIndicatorDraw(unittest.TestCase):
+    """The panel paints the tiler's hint during a live drag (decision D-6/D-7)."""
+
+    def _panel_and_app(self, indicator):
+        from gui_do.controls.composite.panel_control import PanelControl
+        from gui_do.theme.color_theme import ColorTheme
+
+        surface = pygame.Surface((400, 300))
+        theme = ColorTheme()
+        app = _DrawApp(_IndicatorTiling(indicator))
+        panel = PanelControl("panel", Rect(0, 0, 400, 300))
+        win = _DrawWindow(Rect(320, 220, 40, 40))  # away from the indicator rect
+        panel.children.append(win)
+        win.parent = panel
+        panel._drag_window = win
+        return panel, surface, theme, app
+
+    def test_draw_window_phase_blits_the_indicator(self):
+        from gui_do.layout.window_layout_handler import DropIndicator
+
+        indicator = DropIndicator(Rect(50, 50, 200, 100), "slot")
+        panel, surface, theme, app = self._panel_and_app(indicator)
+        before = surface.get_at((100, 80))  # a pixel inside the target rect
+        panel.draw_window_phase(surface, theme, app)  # must not raise
+        after = surface.get_at((100, 80))
+        self.assertNotEqual(before, after, "the indicator fill must paint the target area")
+        # The dashed outline paints the highlight colour solidly on the border.
+        self.assertEqual(
+            tuple(theme.highlight[:3]),
+            tuple(surface.get_at((50, 50))[:3]),
+            "the dashed outline carries the highlight colour",
+        )
+
+    def test_no_indicator_leaves_the_target_untouched(self):
+        panel, surface, theme, app = self._panel_and_app(None)
+        before = surface.get_at((100, 80))
+        panel.draw_window_phase(surface, theme, app)
+        self.assertEqual(before, surface.get_at((100, 80)), "no hint -> no paint")
+
+    def test_missing_theme_is_tolerated(self):
+        from gui_do.layout.window_layout_handler import DropIndicator
+
+        indicator = DropIndicator(Rect(50, 50, 200, 100), "slot")
+        panel, surface, _theme, app = self._panel_and_app(indicator)
+        panel.draw_window_phase(surface, None, app)  # must not raise
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,9 +4,10 @@ The bounded/draggable area EXCLUDES the menu bar (top) and task bar (bottom);
 the work area is that shrunk by `padding`. A window dragged to the top can have
 its pointer over the menu bar -- inside the screen but OUTSIDE the bounded area.
 
-The logical mouse position is the sole drop coordinate (intent LAY-033): a
-pointer over the chrome still aims -- within the pad of the work-area top it
-opens a new row at the top, whatever the window's own body says.
+The logical mouse position is the drop's aim coordinate (intent LAY-033): a
+pointer over the chrome still aims, and the menu bar takes no part in the
+classification. The edge gesture is the window's border contact against the work
+area (decision D-3): a body top within the top pad opens a row at the top.
 """
 
 import unittest
@@ -99,9 +100,9 @@ def drop_slot(e_rect, pointer):
 class TestTopMenuBarDrop(unittest.TestCase):
     """The menu bar is optional chrome: a pointer over it still aims.
 
-    The pointer is the sole drop coordinate (intent LAY-033): over the menu bar it is
-    within the pad of the work-area top, so the drop opens a new row at the top --
-    whatever the window's own body says.
+    The pointer is the drop's aim coordinate (intent LAY-033) and the menu bar takes no
+    part in the classification. The edge gesture is the window's border contact against
+    the work area (decision D-3): a body top within the top pad opens a row at the top.
     """
 
     def test_pointer_over_menu_bar_opens_a_row_at_the_top(self):

@@ -133,8 +133,9 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
         committed = a.zoom
         self.assertLess(committed, 1.0, "the fixture must exercise a canonical shrink")
 
-        # Drag a into row 1 and commit.
-        a.rect.topleft = (700, 600)
+        # Drag a into row 1 and commit. The body stays off the work-area borders so the
+        # gesture is a band join (decision D-3): the pointer aims the row and the order.
+        a.rect.topleft = (700, 300)
         handler.arrange_windows_during_drag(a, (900, 700))
         handler.row_drop(a, (900, 700), immediate=True)
 
@@ -158,7 +159,8 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
         _seed(handler, [a, b, c, d], [[a, b], [c, d]])
 
         # Gesture 1: a joins row 1; the cap holds the destination at the shrunk scale.
-        a.rect.topleft = (700, 600)
+        # The body stays off the work-area borders so the gesture is a band join (D-3).
+        a.rect.topleft = (700, 300)
         handler.arrange_windows_during_drag(a, (900, 700))
         handler.row_drop(a, (900, 700), immediate=True)
         for window in (a, b, c, d):
@@ -166,7 +168,7 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
 
         # Gesture 2: b joins the same row. The source row empties, the budget is ample,
         # so the width fit binds again -- the cap never freezes a scale in place.
-        b.rect.topleft = (700, 600)
+        b.rect.topleft = (700, 300)
         handler.arrange_windows_during_drag(b, (900, 700))
         handler.row_drop(b, (900, 700), immediate=True)
 

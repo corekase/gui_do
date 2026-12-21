@@ -5,10 +5,11 @@ can be dragged into that padding (drag limits use the un-padded bounded area),
 so on drag end the pointer can land in the padding -- inside the screen but
 outside the padded work area.
 
-The logical mouse position is the sole drop coordinate (intent LAY-033): a
-pointer in the padding still aims -- within the pad of a work-area edge it
-opens a new row at that end, otherwise it joins the band its y is over, ordered
-by its x. The window's own body centre is never consulted.
+The logical mouse position is the drop's aim coordinate (intent LAY-033): a
+pointer in the padding still aims -- it joins the band its y is over, ordered by
+its x. Edge gestures are the dragged window's border contact against the work
+area (decision D-3); the pointer alone no longer opens rows. The window's own
+body centre is never consulted for the aim.
 """
 import unittest
 from typing import ClassVar
@@ -105,10 +106,12 @@ class TestBorderPaddingDrop(unittest.TestCase):
     ]
 
     def test_padding_drop_resolves_from_the_pointer(self):
-        """A pointer in the border padding still aims; the body is never consulted.
+        """A pointer in the border padding still aims; the aim is never the body centre.
 
-        The logical mouse position is the sole drop coordinate (intent LAY-033): the same
-        pointer gives the same structure for any window body.
+        The logical mouse position is the drop's aim coordinate (intent LAY-033): the same
+        pointer gives the same structure for any window body. The edge gesture reads the
+        body's border contact against the work area (decision D-3); the aim owns the row,
+        the order and the gap seam.
         """
         for name, e_rect, pointer in self.CASES:
             with self.subTest(padding=name):
@@ -139,10 +142,12 @@ class TestBorderPaddingDrop(unittest.TestCase):
         self.assertIs(handler._row_rows[0][0], window, "the pointer decides, not the window centre")
 
     def test_genuinely_off_screen_pointer_still_aims(self):
-        # Pointer far beyond the screen: it is still the coordinate. Below every band it
-        # opens a new row at the end, and the committed layout keeps the window on screen.
-        _, e_rect, _ = self.CASES[0]
-        h, e = build(e_rect)
+        # Pointer far beyond the screen: it is still the coordinate. Item 2 moved *edge*
+        # classification to the window's borders, but the aim still owns band membership:
+        # with no work-area border touched, a pointer below every band opens a row at the
+        # end, and the committed layout keeps the window on screen.
+        interior = (700, 400, 400, 300)  # touches no work-area border
+        h, e = build(interior)
         h.arrange_windows_for_drop(e, (960, 5000), immediate=True, promoted_windows=(e,))
         self.assertLessEqual(e.rect.bottom, SCREEN[3], "off-screen drop must keep window on screen")
         self.assertGreaterEqual(e.rect.top, 0)

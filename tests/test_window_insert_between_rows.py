@@ -1,0 +1,191 @@
+"""Item 4: the insert-between-rows gesture (plans/row-drop-ux/04).
+
+The seam between two row bands is a first-class drop target. A padded hit zone
+(decision D-8, ``row_gap_hit_pad``) makes it hittable without aiming at the bare
+``gap`` strip, and anchor-side resolution (decision D-9) guarantees a seam aim
+always opens a row at the seam -- never a join fall-through, even when the
+dragged window is the upper band's only member. While the gesture is live over
+the seam, the drop hint draws exactly the hit zone.
+"""
+import unittest
+
+from pygame import Rect
+
+from gui_do.layout.window_layout_handler import WindowLayoutHandler
+
+SCREEN = (0, 0, 1920, 1080)
+PADDING = 16
+WORK = Rect(PADDING, PADDING, SCREEN[2] - 2 * PADDING, SCREEN[3] - 2 * PADDING)
+
+
+class _Surface:
+    def __init__(self, rect): self._rect = Rect(rect)
+    def get_rect(self): return Rect(self._rect)
+
+
+class _Scene:
+    def __init__(self, nodes): self.nodes = list(nodes)
+
+
+class _WindowNode:
+    def __init__(self, x, y, w, h, *, visible=True):
+        self.rect = Rect(int(x), int(y), int(w), int(h))
+        self.visible = bool(visible)
+        self.children = []
+        self.parent = None
+        self.zoom = 1.0
+        self._drag_blocked_edges = set()
+    def is_window(self): return True
+    def is_task_panel(self): return False
+    def move_by(self, dx, dy): self.rect.move_ip(int(dx), int(dy))
+    @property
+    def display_rect(self):
+        if abs(self.zoom - 1.0) < 1e-6:
+            return Rect(self.rect)
+        return Rect(int(self.rect.x), int(self.rect.y),
+                    max(1, round(self.rect.width * self.zoom)),
+                    max(1, round(self.rect.height * self.zoom)))
+
+
+class _ImmediateTweens:
+    def tween_fn(self, duration, apply_fn, *, easing=None, on_complete=None, tag=None):
+        apply_fn(1.0)
+        if on_complete:
+            on_complete()
+        class H:
+            is_complete = True
+        return H()
+    def cancel_all_for_tag(self, tag): return None
+
+
+class _App:
+    def __init__(self, scene, bounded=None):
+        self.surface = _Surface(SCREEN)
+        self.scene = scene
+        self.tweens = _ImmediateTweens()
+        self._bounded = bounded if bounded is not None else SCREEN
+    def bounded_area_rect(self): return Rect(self._bounded)
+
+
+def _two_rows():
+    """``e`` alone in the upper row; ``a``, ``b`` in the lower row 16 px below.
+
+    Band layout: ``e`` occupies 100..400, ``[a, b]`` occupies 416..716, so the
+    seam sits at 400..416 and the padded hit zone is centred on it.
+    """
+    e = _WindowNode(100, 100, 400, 300)    # band 100..400
+    a = _WindowNode(100, 416, 400, 300)    # band 416..716
+    b = _WindowNode(600, 416, 400, 300)
+    scene = _Scene([e, a, b])
+    app = _App(scene)
+    h = WindowLayoutHandler(app, scene=scene)
+    h.enabled = True
+    h.padding = PADDING
+    h._row_rows = [[e], [a, b]]
+    return h, e, a, b
+
+
+class TestInsertBetweenRows(unittest.TestCase):
+    def test_seam_aim_upper_anchor_opens_a_row_between_rows(self):
+        """Re-derivation of the pinned adapter case through the drag path: an
+        upper-band anchor inserts the new row after the upper row."""
+        top = _WindowNode(100, 100, 600, 300)     # band 100..400
+        bottom = _WindowNode(100, 416, 600, 300)  # band 416..716
+        dragged = _WindowNode(300, 400, 300, 100)
+        scene = _Scene([top, bottom, dragged])
+        app = _App(scene)
+        h = WindowLayoutHandler(app, scene=scene)
+        h.enabled = True
+        h.padding = PADDING
+        h._row_rows = [[top], [bottom]]
+        h.arrange_windows_during_drag(dragged, (300, 430))
+        h.arrange_windows_for_drop(
+            dragged, (300, 430), immediate=True, promoted_windows=(dragged,)
+        )
+        self.assertEqual(
+            [[top], [dragged], [bottom]],
+            [list(row) for row in h._row_rows],
+            "a seam aim anchored in the upper band opens a row between the rows",
+        )
+
+    def test_seam_aim_lower_anchor_opens_a_row_not_a_join(self):
+        """Decision D-9: the dragged window is the upper band's only member, so the
+        seam anchor falls back to the lower band. A seam aim must still open a row
+        at the seam -- the old guard fell through to a join of the lower row."""
+        h, e, a, b = _two_rows()
+        h.arrange_windows_during_drag(e, (300, 430))
+        self.assertTrue(
+            any(len(row) == 1 and row[0] is e for row in (h._drag_preview_rows or [])),
+            "a seam aim with the dragged window as the upper band's only member "
+            "must preview a row of its own, not a join of the lower row",
+        )
+        h.arrange_windows_for_drop(e, (300, 430), immediate=True, promoted_windows=(e,))
+        self.assertEqual(
+            [[e], [a, b]],
+            [list(row) for row in h._row_rows],
+            "the drop commits the seam row the gesture previewed",
+        )
+
+    def test_aim_within_the_pad_opens_a_row_at_the_seam(self):
+        """One pixel inside the lower band's pad still lands in the seam zone."""
+        h, e, a, _b = _two_rows()
+        pad = h.row_gap_hit_pad
+        aim_y = a.rect.top + pad - 1  # 416 + 39 = 455, inside the zone [360, 456]
+        h.arrange_windows_during_drag(e, (300, aim_y))
+        h.arrange_windows_for_drop(e, (300, aim_y), immediate=True, promoted_windows=(e,))
+        self.assertTrue(
+            any(len(row) == 1 and row[0] is e for row in h._row_rows),
+            "an aim within the seam pad opens a row at the seam",
+        )
+
+    def test_aim_beyond_the_pad_joins_the_lower_band(self):
+        """One pixel beyond the lower band's pad is inside the band: a join."""
+        h, e, a, b = _two_rows()
+        pad = h.row_gap_hit_pad
+        aim_y = a.rect.top + pad + 1  # 416 + 41 = 457, beyond the zone, inside the band
+        h.arrange_windows_during_drag(e, (300, aim_y))
+        h.arrange_windows_for_drop(e, (300, aim_y), immediate=True, promoted_windows=(e,))
+        self.assertFalse(
+            any(len(row) == 1 and row[0] is e for row in h._row_rows),
+            "an aim beyond the seam pad must not open a row",
+        )
+        self.assertTrue(
+            any(e in row and a in row and b in row for row in h._row_rows),
+            "an aim beyond the seam pad joins the lower band",
+        )
+
+    def test_gap_indicator_is_the_seam_hit_zone(self):
+        """Decision D-8: mid-drag over the seam the hint is a work-width strip at
+        exactly the padded hit zone -- what you see is what you hit."""
+        h, e, a, _b = _two_rows()
+        upper_bottom = e.rect.bottom  # 400
+        lower_top = a.rect.top        # 416
+        h.arrange_windows_during_drag(e, (300, 430))
+        ind = h.drag_drop_indicator()
+        self.assertIsNotNone(ind, "a seam aim must show a drop hint")
+        self.assertEqual("row", ind.kind)
+        pad = h.row_gap_hit_pad
+        zone_top = upper_bottom - pad
+        zone_bottom = lower_top + pad
+        self.assertEqual(WORK.x, ind.rect.x)
+        self.assertEqual(WORK.width, ind.rect.width)
+        self.assertEqual(zone_top, ind.rect.y)
+        self.assertEqual(zone_bottom - zone_top, ind.rect.height)
+
+    def test_row_gap_hit_pad_is_honoured_when_changed(self):
+        """Widening ``row_gap_hit_pad`` enlarges the seam zone: an aim that joins
+        under the default pad opens a row under the wider one."""
+        h, e, _a, _b = _two_rows()
+        h.row_gap_hit_pad = 100
+        # Default pad 40 -> zone [360, 456]; aim 466 would join. Pad 100 -> zone
+        # [300, 516]; aim 466 now opens a row.
+        h.arrange_windows_during_drag(e, (300, 466))
+        h.arrange_windows_for_drop(e, (300, 466), immediate=True, promoted_windows=(e,))
+        self.assertTrue(
+            any(len(row) == 1 and row[0] is e for row in h._row_rows),
+            "row_gap_hit_pad must widen the seam hit zone",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

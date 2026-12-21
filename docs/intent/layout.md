@@ -24,7 +24,8 @@ together to fit the work-area width, rows stacking and shrinking together when t
 stack overflows, and a row that cannot fit draining its own least-recently-focused
 member. There are no pages, workspaces or focus column. A drag gesture reflows only
 the rows it touches: rows are added and removed live during the gesture, the vertical
-reaction is position-only, and the logical mouse position is the sole drop coordinate.
+reaction is position-only, edge gestures read the dragged window's border contact
+against the work area, and the logical mouse position owns the aim.
 
 ## 2. Scope & Boundaries
 
@@ -138,12 +139,14 @@ reaction is position-only, and the logical mouse position is the sole drop coord
 - **LAY-032**: Window focus resolution SHALL use the precedence explicit request →
   newly shown window → promoted (raised) window → previously focused window that is
   still visible → scene active window → topmost visible window.
-- **LAY-033**: A drop SHALL be classified from the logical mouse position -- the sole drop
-  coordinate: a coordinate within the pad of a work-area edge SHALL open a new row at that
-  end, and otherwise the dragged window SHALL join the row whose band the coordinate is
-  over, ordered by horizontal position among the members' drawn centres. The window's body
-  centre SHALL NOT be the drop coordinate, and the optional menu bar and task panel SHALL
-  NOT influence the classification.
+- **LAY-033**: A drop SHALL be classified from the dragged window's border contact against
+  the work area: a border within the pad of a work-area edge SHALL classify the gesture at
+  that edge -- left/right splicing at the aimed row's ends, top/bottom opening a new row at
+  that end once the window arrived at that edge during the drag. The logical mouse position
+  SHALL own the aim: the row whose band the coordinate is over, the within-row order among
+  the members' drawn centres, and the gap seam. The window's body centre SHALL NOT be the
+  drop coordinate, and the optional menu bar and task panel SHALL NOT influence the
+  classification.
 - **LAY-034**: A row that would scale below `min_zoom` SHALL drain its own
   least-recently-focused member through the application's layout-drain closer until the
   row fits, and SHALL NOT drain any member of another row.
@@ -244,9 +247,11 @@ reaction is position-only, and the logical mouse position is the sole drop coord
   layer.
 - The rect-source abstraction appears in many signatures but its defining module/protocol
   should be pinned once located.
-- **Pointer-only drop coordinate (2026-12-20 directive)**: LAY-033 classifies the drop from
-  the logical mouse position alone; the window's body centre is never consulted, superseding
-  the earlier body-centre fallback. The degenerate no-pointer call
+- **Border-contact edge gestures, pointer-owned aim (2026-12-21 directive)**: LAY-033
+  classifies edge gestures from the dragged window's border contact against the work area
+  (arrival-gated for top/bottom); the logical mouse position owns the aimed row, the
+  within-row order and the gap seam. The window's body centre is never consulted for the
+  aim, superseding the earlier body-centre fallback. The degenerate no-pointer call
   (`arrange_windows_for_drop`/`row_drop` without a point) stands in the window's natural
   centre.
 - **Dead diagnostics**: `last_zoom`, `last_overflow` and `focus_zoom_enabled` on

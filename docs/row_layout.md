@@ -21,10 +21,13 @@ The layout is an **ordered list of rows**. A row is an ordered list of windows.
 
 ## Drop semantics (the whole policy)
 
-- A window dropped with **its own edge touching the work-area edge** opens a **new row at that end**
-   (top or bottom).
-- A window dropped **inside a row's band, not touching the work-area edge**, **joins that row**.
-  Order inside the row follows the drop's horizontal position.
+- A window dropped with **its own border touching the work-area edge** classifies the gesture at
+   that edge: **left/right contact splices** the window at the aimed row's head or end; **top/bottom
+   contact opens a new row at that end** -- but only when the window *arrived* at that edge during
+   the drag (a row band rests flush with the work-area edge by construction, so a nudge must not
+   re-open a row).
+- A window dropped **inside a row's band, without border contact**, **joins that row**. Order
+   inside the row follows the drop coordinate's horizontal position among the members' drawn centres.
 - The menu bar and task bar are **optional chrome**: their presence never changes which rows exist or
   where they are. The gesture is measured against the work area only, so an edge exists whether or
   not a bar is drawn there.
@@ -64,5 +67,6 @@ drain-for-drop, focus-column and pin policies.
 One engine, one path: rows are first-class, each scales its members to fit the work-area width,
 rows stack and shrink together, a row that cannot fit drains its own least-recently-focused
 member, and an emptied row disappears. `WindowLayoutHandler` is a thin adapter over
-`row_layout`; the drop policy is two rules (edge opens a row, a band joins one); the action-snap
-UX is gone from double-click, focus and the task bar.
+`row_layout`; the drop policy is border-contact edge gestures with pointer-owned aims (an edge
+opens or splices a row, a band joins one); the action-snap UX is gone from double-click, focus
+and the task bar.
