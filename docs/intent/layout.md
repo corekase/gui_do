@@ -245,10 +245,10 @@ reaction is position-only, and the logical mouse position is the sole drop coord
 - The rect-source abstraction appears in many signatures but its defining module/protocol
   should be pinned once located.
 - **Pointer-only drop coordinate (2026-12-20 directive)**: LAY-033 classifies the drop from
-  the logical mouse position alone; the window's body centre is never consulted. The plan
-  spec's body-centre fallback edge case (`plans/row-local-drag/01-specification.md`) is
-  superseded. The degenerate no-pointer call (`arrange_windows_for_drop`/`row_drop` without
-  a point) stands in the window's natural centre.
+  the logical mouse position alone; the window's body centre is never consulted, superseding
+  the earlier body-centre fallback. The degenerate no-pointer call
+  (`arrange_windows_for_drop`/`row_drop` without a point) stands in the window's natural
+  centre.
 - **Dead diagnostics**: `last_zoom`, `last_overflow` and `focus_zoom_enabled` on
   `WindowLayoutHandler` are write-only (never read). `MANUAL.md` still promises them; the
   drift is flagged for the `manual` skill regeneration, not hand-edited.

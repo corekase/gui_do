@@ -1,12 +1,12 @@
-"""Row-local drag preview: only the rows a gesture touches react (stage 2).
+"""Row-local drag preview: only the rows a gesture touches react.
 
-The model under test (plans/row-local-drag):
+The model under test:
 
 * within-row drags keep the row's scale and band; only x positions move;
 * a row-to-row join rescales the destination row only -- the source keeps its committed scale
-  (D-8) and its band shrinks to the tallest remaining member;
-* rows below a change shift position-only (scale invariant, D-2);
-* rows appear and vanish on demand while the gesture is still live (D-3 cap-to-fit);
+  and its band shrinks to the tallest remaining member;
+* rows below a change shift position-only (scale invariant);
+* rows appear and vanish on demand while the gesture is still live (cap-to-fit);
 * a nudge inside the committed slot changes nothing.
 
 Fixtures settle through the engine first (``_seed``), then the preview is exercised.
@@ -153,7 +153,7 @@ class TestRowLocalDragPreview(unittest.TestCase):
 
         self.assertEqual(0, c.rect.x, "c keeps the head slot; a joined beside it")
         self.assertAlmostEqual(
-            0.68, b.zoom, places=6, msg="the source keeps its committed scale (D-8)"
+            0.68, b.zoom, places=6, msg="the source keeps its committed scale"
         )
         self.assertAlmostEqual(0.56, c.zoom, places=6, msg="the destination rescales to fit")
         self.assertAlmostEqual(1.0, d.zoom)
@@ -175,7 +175,7 @@ class TestRowLocalDragPreview(unittest.TestCase):
         _preview(handler, [a, b, c], a, (500, 0), point=(550, 10))
 
         self.assertEqual([[a], [b], [c]], handler._drag_preview_rows, "the row opens live")
-        self.assertAlmostEqual(0.68, b.zoom, places=6, msg="the source keeps its scale (D-8)")
+        self.assertAlmostEqual(0.68, b.zoom, places=6, msg="the source keeps its scale")
         self.assertAlmostEqual(1.0, c.zoom, msg="an untouched row never rescales")
         self.assertEqual(216, b.rect.y, "rows below the new band shift down by h + gap")
         self.assertEqual(436, c.rect.y)
@@ -193,7 +193,7 @@ class TestRowLocalDragPreview(unittest.TestCase):
         self.assertAlmostEqual(1.0, b.zoom)
         self.assertAlmostEqual(1.0, c.zoom, msg="an untouched row never rescales")
         self.assertEqual(0, b.rect.y, "rows above the gap keep their committed top")
-        # The engine stacks contiguously, so the row below shifts by the full h + gap (D-9).
+        # The engine stacks contiguously, so the row below shifts by the full h + gap.
         self.assertEqual(532, c.rect.y)
 
     def test_an_emptied_source_row_disappears_live(self):
@@ -209,7 +209,7 @@ class TestRowLocalDragPreview(unittest.TestCase):
         # One strip [b, a, c]: c sits past b's drawn width plus a's, proving the merge.
         self.assertEqual(1081, c.rect.x, "a joined between b and c in the surviving row")
         self.assertAlmostEqual(0.699259, b.zoom, places=5, msg="the destination rescales")
-        self.assertAlmostEqual(0.699259, c.zoom, places=5, msg="one scale per row (S-I3)")
+        self.assertAlmostEqual(0.699259, c.zoom, places=5, msg="one scale per row")
         self.assertEqual(0, b.rect.y, "the row below shifts up by the removed band + gap")
 
     def test_a_nudge_changes_nothing(self):

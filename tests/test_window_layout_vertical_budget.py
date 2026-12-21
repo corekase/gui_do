@@ -1,13 +1,13 @@
 """The row-local vertical budget: a join may only take the space the other rows leave.
 
-The defect (reported 2026-12-20): the row-local plan capped only NEW rows (D-3). A join
+The defect (reported 2026-12-20): the row-local plan capped only NEW rows. A join
 re-scaled the destination row to its pure width fit, discarding the canonical solve's
 uniform vertical shrink -- on a shrunk stack the destination un-shrunk toward full size,
 the restack pushed rows below past the work-area bottom, and nothing re-applied the
 shrink during pure drags, so windows grew until full size and ran off the bottom.
 
 The fix caps a grown row's band to the vertical budget the untouched rows and the
-shrinking source leave (the join half of D-3). These tests pin the mechanism at preview
+shrinking source leave. These tests pin the mechanism at preview
 and commit level, plus the no-ratchet guarantee: when the budget allows, a later join
 still rescales freely downward.
 
@@ -113,7 +113,7 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
             "the destination never exceeds the committed shrunk scale",
         )
         self.assertAlmostEqual(
-            b.zoom, committed, places=6, msg="the source keeps its committed scale (D-8)"
+            b.zoom, committed, places=6, msg="the source keeps its committed scale"
         )
         self.assertEqual(before_e[0], e.rect, "an untouched row keeps its rect byte-for-byte")
         self.assertAlmostEqual(e.zoom, before_e[1], places=6, msg="an untouched row never rescales")

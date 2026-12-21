@@ -1,15 +1,15 @@
-"""Row-local drop commit: the latch is the single source, drain stays per-row (stage 3).
+"""Row-local drop commit: the latch is the single source, drain stays per-row.
 
-The model under test (plans/row-local-drag):
+The model under test:
 
-* a previewed drop commits exactly the previewed structure and geometry (S-I4) -- no engine
+* a previewed drop commits exactly the previewed structure and geometry -- no engine
   solve runs on the commit path, so the drop cannot disagree with what the gesture showed;
-* a drop without a preview derives the local reaction from the committed geometry (D-7/D-8);
+* a drop without a preview derives the local reaction from the committed geometry;
 * drain evicts per-row through the existing closer path (LAY-034) and the plan geometry
   already excludes the victims, so no re-solve follows the drain;
 * the committed-geometry source never survives the gesture: the next session re-captures
   from the fresh committed rects/zooms;
-* a repeated identical drop changes nothing (S-I9 change detection).
+* a repeated identical drop changes nothing (change detection).
 
 Fixtures settle through the engine first (``_seed``), then the gesture is exercised.
 """
@@ -131,13 +131,13 @@ class TestRowLocalDropCommit(unittest.TestCase):
         _seed(handler, [a, b, c], [[a, b], [c]])
 
         # A snap action is a drop without a preview: the local reaction derives from the
-        # committed geometry, and the source row keeps its committed scale (D-8).
+        # committed geometry, and the source row keeps its committed scale.
         handler.row_drop(b, b.rect.center, new_row="top", immediate=True)
 
         self.assertEqual([[b], [a], [c]], handler._row_rows)
         self.assertAlmostEqual(1.0, b.zoom, msg="the new row fits at full scale")
         self.assertAlmostEqual(
-            0.68, a.zoom, places=6, msg="the source keeps its committed scale (D-8)"
+            0.68, a.zoom, places=6, msg="the source keeps its committed scale"
         )
         self.assertAlmostEqual(
             0.96, c.zoom, places=6, msg="an untouched row never rescales"
@@ -199,7 +199,7 @@ class TestRowLocalDropCommit(unittest.TestCase):
         settled = (Rect(b.rect), b.zoom, Rect(c.rect), c.zoom)
 
         # The same drop again: the structure and geometry are already committed, so the
-        # change detection skips every window and no tween restarts (S-I9).
+        # change detection skips every window and no tween restarts.
         handler.row_drop(a, a.rect.center, immediate=True)
 
         self.assertEqual(settled, (Rect(b.rect), b.zoom, Rect(c.rect), c.zoom))

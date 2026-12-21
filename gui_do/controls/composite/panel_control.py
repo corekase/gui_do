@@ -118,7 +118,7 @@ class PanelControl(UiNode):
             # The drag session and the preview diagnostics must not outlive the gesture -- a
             # stale session is exactly what makes the next drag stop following the pointer. The
             # latched preview may: the drop runs right after this reset and commits exactly the
-            # plan the preview was showing (S-I4); the commit consumes the latch and the next
+            # plan the preview was showing; the commit consumes the latch and the next
             # gesture's press clears any leftover.
             reset_preview()
         self._drag_pointer_sync_pending = False

@@ -1,4 +1,4 @@
-"""Committed row geometry is derived, never stored (row-local-drag stage 1, decision D-1).
+"""Committed row geometry is derived, never stored.
 
 These pin the derivation: a row's band is the vertical extent of its members' drawn boxes and
 the row shares one scale. During a drag session the committed rects/zooms captured at session
