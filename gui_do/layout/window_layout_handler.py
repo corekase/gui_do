@@ -2,38 +2,43 @@
 
 Layout model
 ------------
-* **One grid, no overlap.** Windows are packed into rows (new row when the next
-  window does not fit the work area width); rows stack with ``gap`` and never
-  overlap. The grid is centred vertically when it fits and top-aligned when it
-  does not.
-* **Focus zoom.** The currently focused window is the *main* window: it keeps
-  its natural (100%) size. Every other window is packed at a smaller scale --
-  the largest scale that still fits. Rows/shelves are preferred whenever they
-  can fit; a main-window-plus-stacked-column arrangement is only a fallback for
-  sets whose rows would force peers below ``min_zoom``. When the set already
-  fits at natural sizes nothing shrinks. If peers would have to drop below
-  ``min_zoom`` the solver falls back to the uniform fit / workspace model below.
-  Edge drops first retry at ``drop_min_zoom`` before any automatic drain,
-  because a forced top/bottom row is more constrained than a normal raise.
-* **Zoom to fit (fallback).** When a focused solution cannot fit, windows keep
-  their *natural* sizes for packing and the whole grid is uniformly scaled by
-  one factor (``last_zoom``). The scale is applied through the graphics
-  pipeline, so window contents and chrome scale with the boxes.
-* **Overflow.** A grid taller than the work area top-aligns and extends below it;
-  ``last_overflow`` reports the excess so the application can scroll or zoom
-  instead of the layout silently overlapping rows.
-* **Workspaces.** Only when a fitted collection would zoom below ``min_zoom``
-  (0.35) are rows split into workspaces. Each workspace is an independent grid;
-  one is current, and windows outside it are marked ``_workspace_hidden`` so the
-  scene neither draws nor hit-tests them. A window that becomes visible joins the
-  *current* workspace.
+* **Row model.** Windows are packed into rows (a new row opens when the next
+  window does not fit the work-area width); rows stack from the work-area top
+  separated by ``gap`` and never overlap. Each row scales its members by one
+  shared factor (never above 1.0) until the strip fits the width, and shares one
+  band so its titlebars align; a row's height is its tallest member at that
+  scale. There are no pages or workspaces (LAY-035).
+* **Canonical solve.** Open/close/visibility reflow re-solve every row with
+  ``row_layout``: when the stack overflows the work area every row shrinks by
+  the same factor rather than being dropped or redistributed (LAY-019). A row
+  that would scale below ``min_zoom`` drains its own least-recently-focused
+  member through the application's layout-drain closer (LAY-034); edge drops
+  retry at ``drop_min_zoom`` before any drain (LAY-039).
+* **Drag reactions are row-local.** A drag gesture reflows only the rows it
+  touches: the dragged window reorders within its row (scale/band invariant),
+  joins and rescales one destination row, or opens a new row live at an edge/gap
+  aim. Rows are added and removed during the gesture (LAY-056); the vertical
+  reaction is position-only -- rows below a changed band shift by the band delta
+  and never rescale -- and windows outside the affected rows keep their
+  committed rect and zoom byte-for-byte (LAY-019/057).
+* **The logical mouse position is the sole drop coordinate** (LAY-033): within
+  the pad of a work-area edge it opens a row at that end, otherwise the drop
+  joins the row whose band the coordinate is over, ordered by horizontal
+  position among the members' drawn centres. The window's body centre is never
+  consulted; a degenerate call without a pointer stands in the window's natural
+  centre. The optional menu bar and task panel do not influence classification.
+* **Commit parity.** The latched drag preview is the single source at release:
+  the committed structure equals the previewed structure; session state and
+  latches clear at commit. Repeating an unchanged drop is a fixed point (no
+  tween restart).
 * **Ordering.** The packing order is the scene order. Lowering a window moves it
-  to the front of that order; dropping resolves an insertion anchor and splices
+  to the front of that order; a drop resolves an insertion anchor and splices
   the dragged window into the existing order, so peers keep their relative order.
-* **Spaces.** Screen space is what the OS, pointer capture and cursor use; window
-  space is the natural coordinates a window lays out in. Every conversion goes
-  through ``app/view_transform.py`` (``ViewTransform``); nothing else may apply a
-  zoom by hand.
+* **Spaces.** Screen space is what the OS, pointer capture and cursor use;
+  window space is the natural coordinates a window lays out in; ``display_rect``
+  is the on-screen box (natural size x zoom). Every conversion goes through
+  ``app/view_transform.py`` (``ViewTransform``) and the theme's graphics factory;
+  nothing else may apply a zoom by hand.
 
 Animation: drags/drops use ``WINDOW_TILING_ANIMATION_DURATION_SECONDS``; open and
 close re-solves use the shorter visibility duration.
@@ -49,7 +54,7 @@ from time import monotonic
 
 from pygame import Rect
 
-from .row_layout import layout_rows
+from .row_layout import _oldest, layout_rows, row_scale
 
 WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
 # Opening/closing re-solves the whole grid: a short tween keeps the overlap
@@ -72,19 +77,49 @@ class _SceneSnapshot:
     z_rank: dict[object, int]
 
 
-class WindowLayoutHandler:
-    """Arrange window-like scene nodes into a non-overlapping, centered tiling.
+@dataclass
+class _DragRow:
+    """One row's committed geometry: membership order, band extent, shared scale.
 
-    The layout is a *level-oriented shelf packing* (Coffman et al. 1980,
-    "Performance Bounds for Level-Oriented Two-Dimensional Packing Algorithms";
-    Baker & Schwarz 1983, "Shelf Algorithms for Two-Dimensional Packing").
-    Windows keep their own size; they are packed left-to-right into rows
-    (shelves). When a row no longer fits horizontally a new shelf is opened, and
-    when a shelf no longer fits vertically within the work area a new *page*
-    (bin) is started. Pages share the same centered region of the work area and
-    are stacked in z-order, giving the "layers on top of each other" behaviour
-    used for overflow. Each shelf is centered horizontally and each page is
-    centered vertically, producing balanced rows/columns.
+    Derived on demand (plans/row-local-drag decision D-1), never stored: a row's band is the
+    vertical extent of its members' drawn boxes (``band_top`` .. ``band_top + band_height``)
+    and ``scale`` is the render zoom the row shares. Mixed member zooms (tween residue) report
+    the lowest, because a row shares one scale.
+    """
+
+    members: list[object]
+    band_top: int
+    band_height: int
+    scale: float
+
+
+@dataclass
+class _LocalRowEntry:
+    """One final row of a row-local drag plan: its committed band, members and geometry.
+
+    ``band`` is None for a row the gesture opens on demand (decision D-3); ``height`` and
+    ``top`` are filled in as the plan is solved and stay None/unset until then. ``drop`` marks
+    a row discarded while solving (the D-3 floor fallback redirects the dragged window into
+    the nearest row instead).
+    """
+
+    band: _DragRow | None
+    members: list[object]
+    scale: float = 1.0
+    height: int | None = None
+    top: int = 0
+    drop: bool = False
+
+
+class WindowLayoutHandler:
+    """Arrange window-like scene nodes into a non-overlapping row-model tiling.
+
+    Windows are packed left-to-right into rows (shelves); when a row no longer
+    fits the work-area width a new shelf opens below it, and rows stack from the
+    work-area top separated by ``gap``. Each row scales its members by one shared
+    factor (never above 1.0) until the strip fits, and shares one band so its
+    titlebars align. Overflow is paid for by scaling and, below ``min_zoom``, by
+    per-row eviction -- there are no pages or workspaces (LAY-035).
 
     Packing consumes window *sizes* only, never positions, so a plain re-tile is
     position independent and therefore idempotent. Windows tween to their
@@ -105,13 +140,11 @@ class WindowLayoutHandler:
         )
         self.gap = 16
         self.padding = 16
-        #: The row structure of the replacement engine: an ordered list of rows, each a list of
-        #: windows side by side. ``None`` means "not built yet" (the next layout derives it).
+        #: The row structure: an ordered list of rows, each a list of windows side by side.
+        #: ``None`` means "not built yet" (the next layout derives it).
         self._row_rows: list[list[object]] | None = None
-        #: The row layout engine (see docs/row_layout.md). Rows are first-class: each scales its
-        #: members to fit the work-area width, and a row that cannot fit drains its own oldest
+        #: Whether the work area avoids the task panel (shrinks above it).
         self.avoid_task_panel = True
-        # Most recent committed page layering, exposed for diagnostics/tests.
         # Latched drag-preview slot (see ``arrange_windows_during_drag``).
         self._drag_preview_window: object | None = None
         self._drag_preview_plan: tuple | None = None
@@ -123,8 +156,6 @@ class WindowLayoutHandler:
         self._drag_session_rects: dict[object, Rect] | None = None
         # Render zoom captured at drag start, restored by an undone preview.
         self._drag_session_zooms: dict[object, float] | None = None
-        # The committed layer layout at drag start, restored by a drop that
-        # lands on the dragged window's own slot.
         # Windows visible at the previous solve, for the visibility delta.
         self._last_visible_windows: set[object] = set()
         # Windows whose row was established by a show and that have not been
@@ -132,35 +163,37 @@ class WindowLayoutHandler:
         # reflows and drag/drop solves, so a later set change re-tiles them.
         self._recently_shown: set[object] = set()
         # Focus recency, oldest first: layout drain closes from the front.
+        # (Never written today -- ``_record_focus`` is undefined; eviction falls
+        # back to the row's first member. Recorded in the plan's observations,
+        # out of scope.)
         self._focus_history: list[object] = []
-        # Automatic drain: when the focused layout cannot fit, close the oldest
-        # focused task-bar windows until it does.
+        # Automatic drain: when a row's scale would fall below ``min_zoom``,
+        # close its least-recently-focused member through the application's
+        # layout-drain closer until the row fits (LAY-034/048).
         self.auto_drain_enabled: bool = True
-        # Pixels by which the single row grid exceeds the work area (0 when it
-        # fits). The layout never overlaps rows; the app can scroll/zoom the
-        # overflow instead.
+        # Diagnostic placeholder: never updated by the row engine (MANUAL.md
+        # still promises it; drift flagged for the ``manual`` skill).
         self.last_overflow: int = 0
-        # Scale applied to the non-focused windows in a focused solve, or the
-        # uniform factor in the fallback solve (1.0 = natural). The focused
-        # window itself is always 1.0.
+        # Diagnostic placeholder: never updated by the row engine (MANUAL.md
+        # still promises it; drift flagged for the ``manual`` skill).
         self.last_zoom: float = 1.0
-        # The main (focused) window: 100% size, peers shrink around it. Resolved
-        # from explicit raise/visibility intent, then the scene's active window.
+        # The window the tiler resolves focus for (LAY-032): set by raise/drop
+        # intent and the focus manager. It marks the drop target, not general UI
+        # focus.
         self.focused_window: object | None = None
-        # Focus zoom is the default layout model; disable to restore uniform
-        # zoom-to-fit for every window.
+        # Configuration surface kept for compatibility; no longer read (the row
+        # model has no focus-zoom mode).
         self.focus_zoom_enabled: bool = True
-        # Master switch for fitting: when off, windows keep natural sizes and
-        # overflow instead of shrinking. Focus zoom also requires it.
+        # Master switch for scaling: when off, windows keep natural sizes and
+        # overflow instead of shrinking.
         self.zoom_to_fit: bool = True
-        # Lowest scale a non-focused window may be shrunk to (focused tiling).
-        # Below this the layout falls back to workspace pagination.
+        # Lowest scale a row may be shrunk to. Below this the row drains its own
+        # least-recently-focused member (LAY-034) -- no workspace pagination.
         self.min_zoom: float = 0.35
         # Edge drops may shrink peers further than normal tiling before they are
         # allowed to drain windows: a top/bottom drop constrains the arrangement
         # much more than a raise, and shrinking is less destructive than closing.
         self.drop_min_zoom: float = 0.15
-        # Workspaces: fitted row groups when one grid would zoom too small.
 
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
@@ -710,6 +743,21 @@ class WindowLayoutHandler:
         return {window: self._layout_reference_rect(window) for window in windows}
 
     @staticmethod
+    def _is_mid_animation(window: object) -> bool:
+        """True while a layout tween *or* a visibility transition is running.
+
+        Both mechanisms leave the live rect in flight while the committed target
+        stays stable, and they are independent: a fade does not set the tiling
+        flag, and a tile tween does not start a transition.
+        """
+        if bool(getattr(window, "_window_tiling_animating", False)):
+            return True
+        checker = getattr(window, "is_visibility_transition_active", None)
+        if callable(checker):
+            return bool(checker())
+        return False
+
+    @staticmethod
     def _layout_reference_rect(window: object) -> Rect:
         """Return the window's committed position for reasoning about layout.
 
@@ -954,8 +1002,8 @@ class WindowLayoutHandler:
     ) -> None:
         """Commit a drop using the row rules (edge opens a row, a band joins one).
 
-        Without a drop point the window's own centre is used, which is the same reading the row
-        rules apply when the pointer is not a usable aim.
+        The logical mouse position is the sole drop coordinate (intent LAY-033). Without one --
+        a degenerate call with no pointer -- the window's own centre stands in.
         """
         if window is None or (not self.enabled and not force):
             return
@@ -1008,6 +1056,313 @@ class WindowLayoutHandler:
         self._row_rows = rows
         return rows
 
+    def _committed_row_geometry(
+        self, windows: list[object], dragged: object | None = None
+    ) -> list[_DragRow]:
+        """Per-row committed geometry in row order: band top/height and the shared scale.
+
+        The source of truth is the committed layout, not the live scene: during a drag session
+        the rects and zooms captured at session start (``_drag_session_rects`` /
+        ``_drag_session_zooms``), otherwise each window's committed reference rect and live
+        zoom. Rows are repaired against *windows* first, so a hidden or departed member holds
+        no band. The band of a row is the vertical extent of its members' drawn boxes; the
+        scale is the lowest member zoom, because a row shares one scale and tween residue may
+        leave members a hair apart.
+
+        *dragged* is the window in flight. The drop aims by the logical mouse position, never by
+        the in-flight window's position, so without a session rect the window contributes its zoom
+        to the row scale but not its position to the band extent; a row whose only member is the
+        dragged window then holds no band at all (the row empties when the window leaves). Drop
+        classification uses this reading; the plan geometry keeps every member (its anchor is
+        clamped to the work area instead).
+        """
+        rows = self.row_state_for(list(windows))
+        session_rects = self._drag_session_rects
+        session_zooms = self._drag_session_zooms
+        geometry: list[_DragRow] = []
+        for row in rows:
+            tops: list[int] = []
+            bottoms: list[int] = []
+            scales: list[float] = []
+            for member in row:
+                zoom = float(getattr(member, "zoom", 1.0) or 1.0)
+                committed = session_rects.get(member) if session_rects is not None else None
+                if isinstance(committed, Rect):
+                    top = int(committed.y)
+                    if session_zooms is not None:
+                        zoom = float(session_zooms.get(member, 1.0))
+                elif member is dragged:
+                    # In flight without a session rect: the drop aims by the pointer, not by this
+                    # position, so it is not a committed band position. The zoom still counts.
+                    scales.append(zoom)
+                    continue
+                else:
+                    rect = self._layout_reference_rect(member)
+                    top = int(rect.y)
+                natural_height = self._natural_size(member)[1]
+                tops.append(top)
+                bottoms.append(top + round(natural_height * zoom))
+                scales.append(zoom)
+            if not tops:
+                # Every member is the dragged window in flight: the row empties when the window
+                # leaves, so it holds no band to classify against.
+                continue
+            geometry.append(
+                _DragRow(
+                    members=list(row),
+                    band_top=min(tops),
+                    band_height=max(bottoms) - min(tops),
+                    scale=min(scales),
+                )
+            )
+        return geometry
+
+    @staticmethod
+    def _row_band_height(
+        members: list[object], scale: float, sizes: dict[object, tuple[int, int]]
+    ) -> int:
+        """A row's band height: its tallest member drawn at *scale* (the engine's rule)."""
+        tallest = max(
+            max(1, int(sizes.get(member, (1, 1))[1])) * scale for member in members
+        )
+        return max(1, round(tallest))
+
+    def _plan_geometry(
+        self,
+        windows: list[object],
+        rows: list[list[object]],
+        work: Rect,
+        sizes: dict[object, tuple[int, int]],
+        *,
+        dragged: object,
+        recency: dict[object, int] | None,
+        aim: tuple[int, int] | None = None,
+    ) -> tuple[dict[object, Rect], dict[object, float], list[list[object]], list[object]]:
+        """Geometry for a drop plan: the row-local reaction (plans/row-local-drag).
+
+        A drop plan derives its geometry from the committed layout; the canonical solve
+        (``commit_row_layout``/``row_layout``/``arrange_windows``) keeps the engine (D-4).
+        """
+        committed = self._committed_row_geometry(list(windows))
+        return self._local_row_geometry(
+            rows, committed, work, sizes, dragged=dragged, recency=recency, aim=aim
+        )
+
+    def _local_row_geometry(
+        self,
+        rows: list[list[object]],
+        committed: list[_DragRow],
+        work: Rect,
+        sizes: dict[object, tuple[int, int]],
+        *,
+        dragged: object,
+        recency: dict[object, int] | None = None,
+        aim: tuple[int, int] | None = None,
+    ) -> tuple[dict[object, Rect], dict[object, float], list[list[object]], list[object]]:
+        """Row-local geometry for a drag preview (plans/row-local-drag stage 2).
+
+        Only the rows whose membership the gesture changes are re-solved: the destination row
+        grows to ``row_scale(members + dragged)`` and evicts per the engine rule when it falls
+        below ``min_zoom`` (D-6 previews the drain live), the source row keeps its committed
+        scale with its band shrunk to the tallest remaining member (D-8), and a new row is
+        capped to the vertical space the other rows leave, floored at ``min_zoom`` (D-3).
+        Every other row keeps its committed band and positions byte-for-byte. Vertical
+        reaction is position-only: rows below a changed band shift by the band delta; their
+        scale never changes (D-2).
+        """
+        gap = max(0, int(self.gap))
+        min_zoom = float(self.min_zoom)
+        evicted: list[object] = []
+
+        # Match each final row to the committed band it came from. Classification preserves row
+        # order and only ever inserts the dragged window, so membership identifies the band; a
+        # row with no committed match is a new row holding the dragged window alone.
+        pending: list[tuple[_DragRow, list[object]]] = [
+            (band, [member for member in band.members if member is not dragged])
+            for band in committed
+        ]
+        entries: list[_LocalRowEntry] = []
+        for row in rows:
+            members = list(row)
+            non_dragged = [member for member in members if member is not dragged]
+            match = None
+            if non_dragged:
+                for index, (_band, remaining) in enumerate(pending):
+                    if remaining == non_dragged:
+                        match = index
+                        break
+            if match is None:
+                entries.append(_LocalRowEntry(band=None, members=members))
+            else:
+                band, _remaining = pending.pop(match)
+                entries.append(_LocalRowEntry(band=band, members=members))
+
+        # Per-entry scale and band height.
+        for entry in entries:
+            band = entry.band
+            members = entry.members
+            if band is None:
+                # A new row's width scale is provisional; the vertical cap (D-3) comes below.
+                entry.scale = row_scale(members, sizes, int(work.width), gap)
+                continue
+            if set(members) == set(band.members):
+                # Within-row reorder: scale and band are invariant.
+                entry.scale = band.scale
+                entry.height = band.band_height
+                continue
+            if set(members) < set(band.members):
+                # Source row: a member left. It keeps its committed scale (D-8); the band
+                # shrinks to the tallest remaining member and rows below shift up.
+                entry.scale = band.scale
+                entry.height = self._row_band_height(members, band.scale, sizes)
+                continue
+            # Destination row: membership grew -- re-scale to fit, evicting per the engine
+            # rule when the row falls below the floor (D-6 previews the drain live).
+            scale = row_scale(members, sizes, int(work.width), gap)
+            while scale < min_zoom and len(members) > 1:
+                victim = _oldest(members, recency)
+                members.remove(victim)
+                evicted.append(victim)
+                scale = row_scale(members, sizes, int(work.width), gap)
+            entry.scale = scale
+            entry.height = self._row_band_height(members, scale, sizes)
+
+        # New-row cap (D-3): the row may only take the vertical space the other rows leave,
+        # floored at min_zoom; below the floor the gesture joins the nearest row instead.
+        for entry in entries:
+            if entry.band is not None or entry.height is not None:
+                continue
+            dragged_height = max(1, int(sizes.get(dragged, (1, 1))[1]))
+            others = sum(int(other.height or 0) for other in entries if other is not entry)
+            available = int(work.height) - others - gap * max(0, len(entries) - 1)
+            scale = (
+                min(float(entry.scale), available / dragged_height)
+                if available > 0
+                else 0.0
+            )
+            if scale < min_zoom:
+                target: _LocalRowEntry | None = None
+                best_distance: int | None = None
+                # The drop coordinate picks the row to join when the new row cannot fit (D-3):
+                # "nearest" is measured from the logical mouse position the gesture aimed by,
+                # never from the window's body centre.
+                aim_y = (
+                    int(aim[1])
+                    if aim is not None
+                    else int(getattr(dragged, "rect", Rect(0, 0, 0, 0)).centery)
+                )
+                for other in entries:
+                    if other is entry or other.band is None:
+                        continue
+                    distance = abs(
+                        int(other.band.band_top) + int(other.band.band_height) // 2
+                        - aim_y
+                    )
+                    if best_distance is None or distance < best_distance:
+                        best_distance = distance
+                        target = other
+                if target is not None:
+                    # No fittable row is possible: join the nearest existing row instead.
+                    target_members = [*target.members, dragged]
+                    target_scale = row_scale(target_members, sizes, int(work.width), gap)
+                    while target_scale < min_zoom and len(target_members) > 1:
+                        victim = _oldest(target_members, recency)
+                        target_members.remove(victim)
+                        evicted.append(victim)
+                        target_scale = row_scale(
+                            target_members, sizes, int(work.width), gap
+                        )
+                    target.members = target_members
+                    target.scale = target_scale
+                    target.height = self._row_band_height(
+                        target_members, target_scale, sizes
+                    )
+                    entry.drop = True
+                    break
+            entry.scale = scale
+            entry.height = max(1, round(dragged_height * scale))
+        entries = [entry for entry in entries if not entry.drop]
+
+        # The stack starts at the committed top, floored at the work area (a polluted band
+        # top must not pull a new row above it).
+        anchor = (
+            max(int(committed[0].band_top), int(work.top))
+            if committed
+            else int(work.top)
+        )
+
+        # Vertical budget for a grown row (the join half of D-3): a row whose membership
+        # grew may only take the vertical space the other rows leave. The width fit alone
+        # ignores the stack height -- on a canonically shrunk stack a join re-scales the row
+        # to its width fit, un-shrinking it toward full size, and the restack then pushes the
+        # rows below past the work area's bottom (reported: windows grow until full size and
+        # run off the bottom). Cap the band to the remaining space: untouched rows keep their
+        # committed bands byte-for-byte (S-I1), the source keeps its committed scale (D-8),
+        # and the stack fits by construction. There is no eviction floor here: vertical fit
+        # is absolute, mirroring the canonical solve's uniform shrink, which carries no floor.
+        for entry in entries:
+            cap_band = entry.band
+            if cap_band is None:
+                continue
+            # Membership alone does not mark an untouched row: the D-3 floor fallback can
+            # merge the dragged window back into its own row, so the membership equals the
+            # committed band while the merge re-solved the row to its width fit --
+            # un-shrinking it exactly like a join (the reported overflow). A row keeps its
+            # committed band only when it neither grew nor re-scaled upward.
+            if set(entry.members) <= set(cap_band.members) and float(entry.scale) <= float(
+                cap_band.scale
+            ):
+                continue
+            others = sum(int(other.height or 0) for other in entries if other is not entry)
+            available = int(work.bottom) - anchor - gap * max(0, len(entries) - 1) - others
+            tallest = self._row_band_height(entry.members, 1.0, sizes)
+            cap_scale = (
+                float(available) / float(tallest)
+                if available > 0 and tallest > 0
+                else 0.0
+            )
+            if cap_scale < float(entry.scale):
+                entry.scale = cap_scale
+                entry.height = self._row_band_height(entry.members, cap_scale, sizes)
+
+        # Vertical restack: contiguous from the anchor. Rows above every change keep their
+        # committed top; rows below a changed band shift by the band delta -- position only,
+        # their scale never changes (D-2).
+        cursor = anchor
+        for entry in entries:
+            entry.top = cursor
+            cursor += int(entry.height or 0) + gap
+
+        # Horizontal strips mirror the engine: a centred strip, members centred in the band.
+        rects: dict[object, Rect] = {}
+        zooms: dict[object, float] = {}
+        for entry in entries:
+            scale = float(entry.scale)
+            members = entry.members
+            drawn = [
+                max(1, round(max(1, int(sizes.get(member, (1, 1))[0])) * scale))
+                for member in members
+            ]
+            strip = sum(drawn) + gap * max(0, len(drawn) - 1)
+            left = int(work.left) + max(0, (int(work.width) - strip) // 2)
+            top = int(entry.top)
+            height = int(entry.height or 0)
+            for index, member in enumerate(members):
+                natural_w = max(1, int(sizes.get(member, (1, 1))[0]))
+                natural_h = max(1, int(sizes.get(member, (1, 1))[1]))
+                drawn_h = max(1, round(natural_h * scale))
+                rects[member] = Rect(
+                    left,
+                    top + max(0, (height - drawn_h) // 2),
+                    natural_w,
+                    natural_h,
+                )
+                zooms[member] = scale
+                left += drawn[index] + gap
+
+        surviving = [list(entry.members) for entry in entries if entry.members]
+        return rects, zooms, surviving, evicted
+
     def row_layout(
         self,
         windows: list[object],
@@ -1047,6 +1402,30 @@ class WindowLayoutHandler:
         Returns the windows the engine drained; the caller owns whatever draining them means.
         """
         rects, zooms, evicted = self.row_layout(windows, work, recency=recency)
+        self._commit_geometry(
+            rects,
+            zooms,
+            snapshot,
+            immediate=immediate,
+            immediate_windows=immediate_windows,
+        )
+        return list(evicted)
+
+    def _commit_geometry(
+        self,
+        rects: dict[object, Rect],
+        zooms: dict[object, float],
+        snapshot: object | None,
+        *,
+        immediate: bool = False,
+        immediate_windows: Iterable[object] | None = None,
+    ) -> None:
+        """Move windows to a solved geometry; unchanged ones are skipped (S-I9).
+
+        Only windows whose position or scale actually changes are moved: re-committing an
+        identical layout would restart every tween, which made a no-op drop look like a
+        re-layout. The engine solve and the row-local commit share this single placement path.
+        """
         placements: dict[object, tuple[int, int]] = {}
         changed_zooms: dict[object, float] = {}
         for member, rect in rects.items():
@@ -1071,7 +1450,6 @@ class WindowLayoutHandler:
                 immediate_windows=immediate_windows,
                 zooms=changed_zooms,
             )
-        return list(evicted)
 
     def row_plan(
         self,
@@ -1087,10 +1465,11 @@ class WindowLayoutHandler:
         ``new_row`` is an explicit action rather than a gesture: ``"top"``/``"bottom"`` puts the
         window alone in a new row at that end whatever its own rect says; the snap action is that.
 
-        The gesture itself is measured on the window's own body against the work area:
+        The gesture aims by the logical mouse position -- the sole drop coordinate (intent
+        LAY-033); the window's body centre is never consulted:
 
-        * an edge touching a work-area edge opens a new row at that end;
-        * anywhere else it joins the row whose band it is over, ordered by the drop's x.
+        * a coordinate within the pad of a work-area edge opens a new row at that end;
+        * anywhere else it joins the row whose band the coordinate is over, ordered by its x.
 
         The menu bar and task bar are optional chrome and take no part in it. With ``commit`` the
         resulting structure is stored; otherwise the caller is only previewing.
@@ -1107,8 +1486,13 @@ class WindowLayoutHandler:
         self.row_state_for(list(windows))
         # Remember which row the user is aiming at *before* the dragged window is pulled out: taking
         # it out removes its row, which re-flows every band below, so a post-removal band lookup no
-        # longer matches the layout the user is looking at.
-        bands_before = self.row_bands(list(windows), work)
+        # longer matches the layout the user is looking at. The aim is the logical mouse position,
+        # never the in-flight window's position, so classification measures the committed geometry
+        # with it taken out: a row holding only it then holds no band at all.
+        bands_before = [
+            (band.band_top, band.band_top + band.band_height, list(band.members))
+            for band in self._committed_row_geometry(list(windows), dragged=window)
+        ]
 
         # Take the window out of its row first: a drop moves it between rows, never duplicates it.
         rows = [list(row) for row in (self._row_rows or []) if row]
@@ -1117,18 +1501,16 @@ class WindowLayoutHandler:
         rows = [row for row in rows if row]
 
         live = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
-        # Everything is judged on the window **as drawn**: the natural rect is what the layout
-        # stores, not what the user sees or points at. A scaled window's natural rect extends far
-        # past its drawn box, which is why edge and row decisions landed somewhere unexpected.
+        # The drawn box judges the blocked-edge clamp validation below (a blocked direction only
+        # counts if the clamp actually left the window against that edge); the natural rect is
+        # the fallback for a window without a display rect.
         drawn = getattr(window, "display_rect", None)
         drawn = Rect(drawn) if isinstance(drawn, Rect) else Rect(live)
-        # Drop position for anything that is not an edge move: the centre of the drawn window.
-        # The pointer stays locked in the titlebar, so it is a poor thing to aim with.
-        aim = (int(drawn.centerx), int(drawn.centery))
-        if not work.collidepoint(aim):
-            aim = (int(drawn.centerx), int(drawn.centery))
+        # The logical mouse position is the sole drop coordinate (intent LAY-033): where the user
+        # released is where the drop aims -- the window's body centre is never consulted.
+        aim = (int(drop_point[0]), int(drop_point[1]))
         # Activation padding on every side: being *within* the pad of an edge counts as touching
-        # it, and a row or gap is hit within the same tolerance of the drawn centre.
+        # it, and a row or gap is hit within the same tolerance of the drop coordinate.
         pad = max(int(self.gap), 28)
         blocked_edges = {
             edge
@@ -1141,10 +1523,10 @@ class WindowLayoutHandler:
             or (edge == "right" and int(drawn.right) >= int(work.right) - pad)
         }
         at_top = new_row == "top" or "top" in blocked_edges or (
-            new_row is None and int(drawn.top) <= int(work.top) + pad
+            new_row is None and int(aim[1]) <= int(work.top) + pad
         )
         at_bottom = new_row == "bottom" or "bottom" in blocked_edges or (
-            new_row is None and int(drawn.bottom) >= int(work.bottom) - pad
+            new_row is None and int(aim[1]) >= int(work.bottom) - pad
         )
         # A blocked left/right drag is a *horizontal* gesture: it reorders inside a row and must
         # never open one. Left/right therefore outranks the vertical edges (a window pushed
@@ -1226,43 +1608,77 @@ class WindowLayoutHandler:
                 else:
                     rows.insert(max(0, min(len(rows), aimed_index_before or 0)), [window])
                 sizes = {member: self._natural_size(member) for member in windows}
-                rects, zooms, surviving, evicted = layout_rows(
-                    rows, sizes, work, gap=int(self.gap),
-                    min_zoom=float(self.min_zoom), recency=recency,
+                rects, zooms, surviving, evicted = self._plan_geometry(
+                    windows, rows, work, sizes,
+                    dragged=window, recency=recency, aim=aim,
                 )
                 if commit:
                     self._row_rows = surviving
                     # Consumed here too: this early return used to leave the gesture's blocked
                     # edges on the window, so the next drop inherited them and force-opened rows.
                     window._drag_blocked_edges = set()
+                else:
+                    # The local model latches the previewed structure on every classification
+                    # path, not just the probe path, so a drop commits exactly what the gesture
+                    # showed (S-I4).
+                    self._drag_preview_rows = [list(row) for row in surviving]
                 return rects, zooms, evicted, work
             # Not aimed at a row: measure the surviving rows *after* removing the dragged window,
             # so band indices and row indices line up. Then classify the aim:
             #   inside a band      -> join that row, ordered by x;
             #   between two bands  -> a new row in that gap;
             #   below the last row -> a new row at the end.
-            sizes_so_far = {member: self._natural_size(member) for member in windows}
-            probe_rects, probe_zooms, _rows, _evicted = layout_rows(
-                rows, sizes_so_far, work, gap=int(self.gap), min_zoom=float(self.min_zoom)
-            )
-            bands_now: list[tuple[int, int, int]] = []
+            bands_now: list[tuple[int, int, int]]
+            probe_rects: dict[object, Rect]
+            probe_zooms: dict[object, float]
+            # The local model classifies against the committed layout: a fresh solve would
+            # re-flow the bands on every pointer motion and the aim target would dance
+            # under the gesture. Bands come from the committed geometry with the dragged
+            # window taken out, aligned to the post-removal rows.
+            geometry = self._committed_row_geometry(list(windows))
+            session_rects = self._drag_session_rects
+            session_zooms = self._drag_session_zooms
+            probe_rects = {}
+            probe_zooms = {}
+            bands_now = []
+            pending = [
+                (band, [m for m in band.members if m is not window])
+                for band in geometry
+            ]
             for index, row in enumerate(rows):
-                extents = [
+                match = next(
                     (
-                        int(probe_rects[member].top),
-                        int(probe_rects[member].top)
-                        + round(
-                            float(probe_rects[member].height)
-                            * float(probe_zooms.get(member, 1.0))
-                        ),
+                        band_index
+                        for band_index, (_band, remaining) in enumerate(pending)
+                        if remaining and remaining == list(row)
+                    ),
+                    None,
+                )
+                if match is None:
+                    continue
+                _band, remaining = pending.pop(match)
+                tops: list[int] = []
+                bottoms: list[int] = []
+                for member in remaining:
+                    rect = (
+                        session_rects.get(member)
+                        if session_rects is not None
+                        else None
                     )
-                    for member in row
-                    if member in probe_rects
-                ]
-                if extents:
-                    bands_now.append(
-                        (min(top for top, _ in extents), max(bottom for _, bottom in extents), index)
+                    if not isinstance(rect, Rect):
+                        rect = self._layout_reference_rect(member)
+                    if session_zooms is not None:
+                        zoom = float(session_zooms.get(member, 1.0))
+                    else:
+                        zoom = float(getattr(member, "zoom", 1.0) or 1.0)
+                    probe_rects[member] = Rect(rect)
+                    probe_zooms[member] = zoom
+                    tops.append(int(rect.top))
+                    bottoms.append(
+                        int(rect.top)
+                        + max(1, round(max(1, int(rect.height)) * zoom))
                     )
+                bands_now.append((min(tops), max(bottoms), index))
             aim_y = int(aim[1])
             joined = False
             for band_top, band_bottom, index in bands_now:
@@ -1290,13 +1706,14 @@ class WindowLayoutHandler:
                 rows.insert(insert_at, [window])
 
         sizes = {member: self._natural_size(member) for member in windows}
-        rects, zooms, surviving, evicted = layout_rows(
+        rects, zooms, surviving, evicted = self._plan_geometry(
+            windows,
             rows,
-            sizes,
             work,
-            gap=int(self.gap),
-            min_zoom=float(self.min_zoom),
+            sizes,
+            dragged=window,
             recency=recency,
+            aim=aim,
         )
         if commit:
             self._row_rows = surviving
@@ -1312,28 +1729,18 @@ class WindowLayoutHandler:
     def row_bands(
         self, windows: list[object], work: Rect
     ) -> list[tuple[int, int, list[object]]]:
-        """Each row as ``(top, bottom, members)``, measured on the *drawn* boxes."""
-        rects, zooms, _evicted = self.row_layout(list(windows), work)
-        result: list[tuple[int, int, list[object]]] = []
-        for row in self._row_rows or []:
-            extents: list[tuple[int, int]] = []
-            for member in row:
-                rect = rects.get(member)
-                if rect is None:
-                    continue
-                bottom = int(rect.top) + round(
-                    float(rect.height) * float(zooms.get(member, 1.0))
-                )
-                extents.append((int(rect.top), bottom))
-            if extents:
-                result.append(
-                    (
-                        min(start for start, _end in extents),
-                        max(end for _start, end in extents),
-                        list(row),
-                    )
-                )
-        return result
+        """Each row as ``(top, bottom, members)``, measured on the *drawn* boxes.
+
+        Bands come from the committed layout: they must not dance while the preview re-solves
+        on every pointer motion, and a drop without a preview must read the same committed
+        bands the gesture saw. With no session active the committed geometry falls back to
+        reference rects + live zoom.
+        """
+        geometry = self._committed_row_geometry(list(windows))
+        return [
+            (band.band_top, band.band_top + band.band_height, list(band.members))
+            for band in geometry
+        ]
 
     def row_drop(
         self,
@@ -1361,45 +1768,62 @@ class WindowLayoutHandler:
         if drop_point is None:
             rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
             drop_point = (int(rect.centerx), int(rect.centery))
-        plan = None
-        previewed = self._drag_preview_rows
+        return self._commit_row_drop_local(
+            window,
+            drop_point,
+            recency=recency,
+            immediate=immediate,
+            new_row=new_row,
+            snapshot=snapshot,
+        )
+
+    def _commit_row_drop_local(
+        self,
+        window: object,
+        drop_point: tuple[int, int],
+        *,
+        recency: dict[object, int] | None,
+        immediate: bool,
+        new_row: str | None,
+        snapshot: _SceneSnapshot | None,
+    ) -> list[object]:
+        """Commit a drop with the row-local reaction; returns what was drained.
+
+        The latch is the single source (S-I4): when the preview was showing a plan, the drop
+        commits exactly its structure and geometry -- no engine solve runs on this path, so a
+        drop cannot disagree with what the gesture displayed. Without a preview the local
+        reaction derives from the committed geometry (``row_state_for`` bootstraps a fresh
+        scene, D-7). Drain stays per-row through the existing closer path (LAY-034); the plan
+        geometry already excludes evicted members, so no re-solve follows the drain.
+        """
         work = self._work_area_rect(snapshot)
+        plan: tuple[dict[object, Rect], dict[object, float], list[object], Rect] | None = None
+        previewed = self._drag_preview_rows
         if previewed and new_row is None and work.width > 0 and work.height > 0:
-            # Commit the arrangement the preview was showing. Re-deriving it here (with the
-            # dragged window already pulled out of its row, bands re-flowed) produced a different
-            # answer from the preview, so the drop visibly disagreed with what was on screen.
-            sizes = {member: self._natural_size(member) for member in windows}
-            rects, zooms, surviving, evicted = layout_rows(
-                [list(row) for row in previewed],
-                sizes,
-                work,
-                gap=int(self.gap),
-                min_zoom=float(self.min_zoom),
-                recency=recency,
-            )
-            self._row_rows = surviving
-            plan = (rects, zooms, evicted, work)
+            latched = self._drag_preview_plan
+            if latched is not None:
+                rects, zooms, evicted, latched_work = latched
+                self._row_rows = [list(row) for row in previewed]
+                plan = (rects, zooms, evicted, latched_work)
         if plan is None:
             plan = self.row_plan(
                 window, drop_point, new_row=new_row, recency=recency, commit=True
             )
         if plan is None:
             return []
-        _rects, _zooms, evicted, work = plan
+        rects, zooms, evicted, work = plan
         self._drag_preview_rows = None
-        evicted = self.commit_row_layout(
-            list(windows), work, snapshot, immediate=immediate, recency=recency
-        )
+        self._drag_preview_plan = None
+        # The committed-geometry source must not survive the gesture: the next drag session
+        # re-captures from the fresh committed rects/zooms, never a stale pre-drag snapshot.
+        self._drag_session_rects = None
+        self._drag_session_zooms = None
+        self._commit_geometry(rects, zooms, snapshot, immediate=immediate)
         if evicted and bool(getattr(self, "auto_drain_enabled", False)):
             closer = getattr(self.app, "close_window_for_layout_drain", None)
             if callable(closer):
                 for victim in evicted:
                     closer(victim)
-                remaining = [member for member in windows if member not in set(evicted)]
-                if len(remaining) > 1:
-                    self.commit_row_layout(
-                        remaining, work, self._scene_snapshot(), immediate=immediate
-                    )
         return evicted
 
     def arrange_windows_during_drag(
@@ -1421,6 +1845,10 @@ class WindowLayoutHandler:
         windows = self._ordered_windows(bool(include_hidden), snapshot)
         if not windows or window not in set(windows):
             self.reset_drag_preview()
+            # The dragged window left the scene: no gesture can end in a drop, so no
+            # latched preview may survive for a later gesture to inherit.
+            self._drag_preview_rows = None
+            self._drag_preview_plan = None
             return
         work = self._work_area_rect(snapshot)
         if work.width <= 0 or work.height <= 0:
@@ -1469,6 +1897,14 @@ class WindowLayoutHandler:
         self._drag_preview_rects = {
             member: Rect(rect) for member, rect in rects.items() if member is not window
         }
+        # The local model commits the previewed geometry as-is (S-I4): the latch carries
+        # structure *and* geometry into the drop, so no engine solve can diverge from it.
+        self._drag_preview_plan = (
+            {member: Rect(rect) for member, rect in rects.items()},
+            {member: float(zoom) for member, zoom in zooms.items()},
+            list(_evicted),
+            _work,
+        )
 
     def _ensure_drag_session(self, windows: list[object]) -> None:
         """Capture each window's committed position once per drag session."""
@@ -1489,12 +1925,21 @@ class WindowLayoutHandler:
         }
 
     def reset_drag_preview(self) -> None:
-        """Forget the drag session and any latched preview slot."""
+        """Forget the drag session and the preview diagnostics.
+
+        The session must not outlive the gesture: a stale session is what makes the next
+        drag stop following the pointer. The latched preview (rows *and* plan) deliberately
+        survives: the drop runs right after this reset and commits exactly the plan the
+        preview was showing (S-I4). Clearing the plan here left the commit with rows but
+        no plan, so it re-planned over preview-moved geometry and the drop disagreed with
+        the gesture. The commit consumes the latch; the next gesture's press clears any
+        leftover (a gesture that ended without a drop).
+        """
         self._drag_preview_window = None
-        self._drag_preview_plan = None
         self._drag_preview_rects = None
-        # _drag_preview_rows is deliberately NOT cleared here: the drop runs after this reset and
-        # commits the plan the preview was showing. It is cleared when the next drag begins.
+        # _drag_preview_rows and _drag_preview_plan are deliberately NOT cleared here (see
+        # the docstring): they are consumed by the commit and cleared when the next drag
+        # begins.
         self._drag_session_rects = None
         self._drag_session_zooms = None
 

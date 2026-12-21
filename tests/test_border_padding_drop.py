@@ -5,13 +5,10 @@ can be dragged into that padding (drag limits use the un-padded bounded area),
 so on drag end the pointer can land in the padding -- inside the screen but
 outside the padded work area.
 
-The drop slot must be resolved from the pointer clamped into the work area (so
-an edge drop snaps to that edge slot). The old code fell back to the dragged
-window's CENTER whenever the pointer was outside the work area; for a wide or
-tall window that center is still inside the work area, so the slot resolved
-from the middle of a row instead of the edge. Genuinely off-screen pointers
-(beyond the bounded area) are different: the window can't be there, so the
-slot resolves from the window's position clamped into the work area.
+The logical mouse position is the sole drop coordinate (intent LAY-033): a
+pointer in the padding still aims -- within the pad of a work-area edge it
+opens a new row at that end, otherwise it joins the band its y is over, ordered
+by its x. The window's own body centre is never consulted.
 """
 import unittest
 from typing import ClassVar
@@ -92,17 +89,9 @@ def build(e_rect):
     return h, e
 
 
-def drop_slot(e_rect, pointer):
-    """Drop e and return its resulting rect (top, left, right, bottom)."""
-    h, e = build(e_rect)
-    h.arrange_windows_for_drop(e, pointer, immediate=True, promoted_windows=(e,))
-    r = e.rect
-    return (r.top, r.left, r.right, r.bottom)
-
-
-def clamp_to_work(point):
-    return (min(max(int(point[0]), WORK.left), WORK.right),
-            min(max(int(point[1]), WORK.top), WORK.bottom))
+def shifted_body(e_rect):
+    """The same window body at a different place: classification must not read it."""
+    return (e_rect[0] + 300, e_rect[1] + 100, e_rect[2], e_rect[3])
 
 
 class TestBorderPaddingDrop(unittest.TestCase):
@@ -115,60 +104,49 @@ class TestBorderPaddingDrop(unittest.TestCase):
         ("corner", (8, 8, 400, 300), (8, 8)),            # top-left corner padding
     ]
 
-    def test_padding_drop_resolves_from_the_window_body(self):
-        """A pointer outside the work area cannot say which row the window belongs in.
+    def test_padding_drop_resolves_from_the_pointer(self):
+        """A pointer in the border padding still aims; the body is never consulted.
 
-        Under the row model the window's own body decides: a drop with the pointer in the border
-        padding resolves exactly like a drop aimed at the body's own (live) centre.
+        The logical mouse position is the sole drop coordinate (intent LAY-033): the same
+        pointer gives the same structure for any window body.
         """
         for name, e_rect, pointer in self.CASES:
             with self.subTest(padding=name):
                 self.assertFalse(WORK.collidepoint(pointer), f"{name}: pointer not in padding")
                 self.assertTrue(Rect(SCREEN).collidepoint(pointer), f"{name}: pointer off-screen")
-                handler, window = build(e_rect)
-                body = (int(window.rect.centerx), int(window.rect.centery))
-                handler.arrange_windows_for_drop(
-                    window, pointer, immediate=True, promoted_windows=(window,)
-                )
-                padding_result = tuple(window.rect)
-                ref_handler, ref_window = build(e_rect)
-                ref_handler.arrange_windows_for_drop(
-                    ref_window, body, immediate=True, promoted_windows=(ref_window,)
-                )
+                # Same pointer, two different bodies: the structure follows the pointer.
+                structures = []
+                for rect in (e_rect, shifted_body(e_rect)):
+                    handler, window = build(rect)
+                    handler.arrange_windows_for_drop(
+                        window, pointer, immediate=True, promoted_windows=(window,)
+                    )
+                    structures.append(
+                        [member is window for row in handler._row_rows for member in row]
+                    )
                 self.assertEqual(
-                    padding_result,
-                    tuple(ref_window.rect),
-                    f"{name}: a padding drop must resolve from the window's own body",
+                    structures[0],
+                    structures[1],
+                    f"{name}: the pointer decides, the body does not",
                 )
 
     def test_padding_drop_is_not_window_center(self):
         # A left-padding drop of the wide window must NOT resolve from the
-        # window center (mid-row); it lands at the left edge like the clamped
-        # pointer. Guards against reintroducing a window-center fallback.
+        # window center (mid-row): the pointer's x puts it at the front of the row.
         _, e_rect, pointer = self.CASES[0]
-        # The body decides when the pointer is outside the work area; the clamped-pointer rule
-        # belonged to the retired solver.
         handler, window = build(e_rect)
-        body = (int(window.rect.centerx), int(window.rect.centery))
         handler.arrange_windows_for_drop(window, pointer, immediate=True, promoted_windows=(window,))
-        padding_result = tuple(window.rect)
-        ref_handler, ref_window = build(e_rect)
-        ref_handler.arrange_windows_for_drop(ref_window, body, immediate=True, promoted_windows=(ref_window,))
-        self.assertEqual(padding_result, tuple(ref_window.rect), "the body decides, not the pointer")
+        self.assertIs(handler._row_rows[0][0], window, "the pointer decides, not the window centre")
 
-    def test_genuinely_off_screen_uses_window_position_clamped(self):
-        # Pointer far beyond the screen (not padding, not a real drop point):
-        # resolve from the window's position clamped into the work area, and
-        # it must stay on screen and not be treated as a padding clamp.
+    def test_genuinely_off_screen_pointer_still_aims(self):
+        # Pointer far beyond the screen: it is still the coordinate. Below every band it
+        # opens a new row at the end, and the committed layout keeps the window on screen.
         _, e_rect, _ = self.CASES[0]
         h, e = build(e_rect)
         h.arrange_windows_for_drop(e, (960, 5000), immediate=True, promoted_windows=(e,))
         self.assertLessEqual(e.rect.bottom, SCREEN[3], "off-screen drop must keep window on screen")
         self.assertGreaterEqual(e.rect.top, 0)
-        # Equivalent to dropping at the window position clamped into the work area.
-        win_center = (e_rect[0] + e_rect[2] // 2, e_rect[1] + e_rect[3] // 2)
-        expected = drop_slot(e_rect, clamp_to_work(win_center))
-        self.assertEqual((e.rect.top, e.rect.left, e.rect.right, e.rect.bottom), expected)
+        self.assertEqual(h._row_rows[-1], [e], "a pointer below every band opens a row at the end")
 
 
 if __name__ == "__main__":

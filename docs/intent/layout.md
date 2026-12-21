@@ -22,7 +22,9 @@ guides for dragging, and window tiling for window-like scenes. Window tiling is 
 **row model**: the layout is an ordered list of rows, each row scaling its members
 together to fit the work-area width, rows stacking and shrinking together when the
 stack overflows, and a row that cannot fit draining its own least-recently-focused
-member. There are no pages, workspaces or focus column.
+member. There are no pages, workspaces or focus column. A drag gesture reflows only
+the rows it touches: rows are added and removed live during the gesture, the vertical
+reaction is position-only, and the logical mouse position is the sole drop coordinate.
 
 ## 2. Scope & Boundaries
 
@@ -79,9 +81,8 @@ member. There are no pages, workspaces or focus column.
 - **LAY-011**: The snap system (`SnapGrid`, `AlignmentGuide`, `SnapTarget`, `SnapComposer`)
   SHALL provide grid snapping and edge/center alignment detection for dragging.
 - **LAY-012**: `WindowLayoutHandler` SHALL arrange window-like scene nodes into a
-  centered tiling with no same-page overlaps, whose focused window keeps its natural size
-  and whose peers are scaled, with live drag-preview reflow, drop insertion, and
-  workspace/pagination fallbacks.
+  row-model tiling with no same-row overlaps, every member of a row sharing that row's
+  scale, with live drag-preview reflow and drop insertion.
 - **LAY-013**: `CellCaretLayout` SHALL place variable-size items in cells, advancing a
   caret and overflowing by cell.
 - **LAY-014**: `LayoutRegistry` SHALL be a registry for named layout handler classes
@@ -95,9 +96,10 @@ member. There are no pages, workspaces or focus column.
   its members by one shared factor until the strip fits the work-area width, never above
   1.0, and a row SHALL share one band so its titlebars align.
 - **LAY-019**: A row's height SHALL be its tallest member at that scale; rows SHALL
-  stack from the work-area top separated by `gap`, and when the stack overflows the work
-  area every row SHALL shrink by the same factor rather than being dropped or
-  redistributed.
+  stack from the work-area top separated by `gap`. When a canonical solve (open/close/
+  visibility reflow) overflows the work area, every row SHALL shrink by the same factor
+  rather than being dropped or redistributed; a drag gesture's vertical reaction is
+  position-only -- rows below a changed band shift by the band delta without rescaling.
 
 ## 4. Operations
 
@@ -125,19 +127,23 @@ member. There are no pages, workspaces or focus column.
   optional anchor), screen↔local coordinate conversion, `visible_rect`, and `subscribe`.
 - **LAY-029**: `SnapComposer.snap(rect, threshold_px)` SHALL return a snapped copy combining
   grid snapping and alignment-guide targets.
-- **LAY-030**: `WindowLayoutHandler.arrange_windows(...)` SHALL produce a centered tiling
-  with no same-page overlaps; `arrange_windows_during_drag(...)` SHALL provide a live
-  drag-preview reflow; `reset_drag_preview()` SHALL forget the latched preview slot.
+- **LAY-030**: `WindowLayoutHandler.arrange_windows(...)` SHALL produce a row-model tiling
+  with no same-row overlaps; `arrange_windows_during_drag(...)` SHALL provide a **row-local**
+  live drag-preview reflow -- only the affected rows react and untouched windows stay
+  byte-equal; `reset_drag_preview()` SHALL forget the drag session and preview diagnostics
+  while the latched preview plan survives the release reset until the drop commit consumes
+  it, and a new gesture SHALL clear any leftover latch.
 - **LAY-031**: `LayoutAnimator.apply_constraint`/`apply_targets` SHALL animate nodes to
   target rects; `cancel()` SHALL cancel all in-flight layout tweens immediately.
 - **LAY-032**: Window focus resolution SHALL use the precedence explicit request →
   newly shown window → promoted (raised) window → previously focused window that is
   still visible → scene active window → topmost visible window.
-- **LAY-033**: A drop SHALL be classified from the dragged window's own body: an edge
-  touching the work-area top or bottom SHALL open a new row at that end, and otherwise
-  the window SHALL join the row whose band it is over, ordered by the drop's horizontal
-  position. The optional menu bar and task panel SHALL NOT influence the classification,
-  and a pointer outside the work area SHALL fall back to the window's own centre.
+- **LAY-033**: A drop SHALL be classified from the logical mouse position -- the sole drop
+  coordinate: a coordinate within the pad of a work-area edge SHALL open a new row at that
+  end, and otherwise the dragged window SHALL join the row whose band the coordinate is
+  over, ordered by horizontal position among the members' drawn centres. The window's body
+  centre SHALL NOT be the drop coordinate, and the optional menu bar and task panel SHALL
+  NOT influence the classification.
 - **LAY-034**: A row that would scale below `min_zoom` SHALL drain its own
   least-recently-focused member through the application's layout-drain closer until the
   row fits, and SHALL NOT drain any member of another row.
@@ -189,6 +195,19 @@ member. There are no pages, workspaces or focus column.
 - **LAY-055**: There SHALL be no snap-to-top action: no open path, focus change, double
   click or task-bar click SHALL re-place or rescale the layout. A window only changes row
   when the user drags it or when a drop targets it.
+- **LAY-056**: A drag gesture SHALL add and remove rows live: an edge or gap drop SHALL
+  open a row during the gesture, and a source row left without members SHALL be removed
+  during the gesture.
+- **LAY-057**: During a drag gesture, windows outside the affected rows SHALL keep their
+  committed rect and zoom byte-for-byte, and no tween SHALL fire for them.
+- **LAY-058**: A within-row reorder SHALL leave the row's scale and band invariant; only
+  that row's member positions SHALL move.
+- **LAY-059**: A row-to-row join SHALL rescale only the destination row, capped to the
+  vertical space the other rows leave; the source row SHALL keep its committed scale with
+  its band shrunk to the tallest remaining member.
+- **LAY-060**: A new row opened by a drag SHALL be capped to the vertical space the other
+  rows leave, floored at `min_zoom`; below the floor the gesture SHALL join the row
+  nearest the drop coordinate instead.
 
 ## 6. Relationships
 
@@ -225,3 +244,11 @@ member. There are no pages, workspaces or focus column.
   layer.
 - The rect-source abstraction appears in many signatures but its defining module/protocol
   should be pinned once located.
+- **Pointer-only drop coordinate (2026-12-20 directive)**: LAY-033 classifies the drop from
+  the logical mouse position alone; the window's body centre is never consulted. The plan
+  spec's body-centre fallback edge case (`plans/row-local-drag/01-specification.md`) is
+  superseded. The degenerate no-pointer call (`arrange_windows_for_drop`/`row_drop` without
+  a point) stands in the window's natural centre.
+- **Dead diagnostics**: `last_zoom`, `last_overflow` and `focus_zoom_enabled` on
+  `WindowLayoutHandler` are write-only (never read). `MANUAL.md` still promises them; the
+  drift is flagged for the `manual` skill regeneration, not hand-edited.

@@ -115,8 +115,11 @@ class PanelControl(UiNode):
         tiling = getattr(app, "window_tiling", None) if app is not None else None
         reset_preview = getattr(tiling, "reset_drag_preview", None)
         if callable(reset_preview):
-            # Nothing about a drag may outlive it: a stale session or latched preview is exactly
-            # the state that makes the next drag stop following the pointer.
+            # The drag session and the preview diagnostics must not outlive the gesture -- a
+            # stale session is exactly what makes the next drag stop following the pointer. The
+            # latched preview may: the drop runs right after this reset and commits exactly the
+            # plan the preview was showing (S-I4); the commit consumes the latch and the next
+            # gesture's press clears any leftover.
             reset_preview()
         self._drag_pointer_sync_pending = False
         self._drag_blocked_last = False
@@ -1275,7 +1278,16 @@ class PanelControl(UiNode):
             self._drag_clamped_last = bool(drag_blocked)
             if hasattr(self._drag_window, "on_titlebar_drag_update"):
                 self._drag_window.on_titlebar_drag_update(drag_pointer, blocked=shear_suppressed)
-            self._preview_window_tiling_during_drag(self._drag_window, drag_pointer, app)
+            # The drop aims by the logical mouse position -- the sole drop coordinate
+            # (intent LAY-033). The reconstructed drag_pointer (clamped window position +
+            # grab offset) anchors the rescale and tracks the gesture, but a clamped window
+            # must not classify the drop from its own position: aiming by it dropped windows
+            # into the row nearest the clamp instead of the row nearest the pointer (the
+            # bottom-edge overflow report). raw is the logical pointer when it is a position.
+            aim_pointer = (
+                raw if isinstance(raw, tuple) and len(raw) == 2 else drag_pointer
+            )
+            self._preview_window_tiling_during_drag(self._drag_window, aim_pointer, app)
             event.prevent_default()
             event.stop_propagation()
             return True
@@ -1334,9 +1346,15 @@ class PanelControl(UiNode):
                         window._drag_blocked_edges = set()
                         _tiling = getattr(app, "window_tiling", None)
                         if _tiling is not None:
-                            # A new gesture starts with no plan from the previous one; the plan is
-                            # kept until the drop consumes it, which is after the drag-end reset.
+                            # A new gesture starts with no latched preview or session from the
+                            # previous one. The latch survives the drag-end reset because the drop
+                            # consumes it right after; this clears the leftovers of a gesture that
+                            # ended without a drop (a click without movement, or a window
+                            # invalidated mid-gesture).
                             _tiling._drag_preview_rows = None
+                            _tiling._drag_preview_plan = None
+                            _tiling._drag_session_rects = None
+                            _tiling._drag_session_zooms = None
                         self._drag_last_pos = raw
                         self._drag_zoom_seen = float(getattr(window, "zoom", 1.0) or 1.0)
                         self._drag_clamped_last = False

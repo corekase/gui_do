@@ -3,16 +3,12 @@
 The bounded/draggable area EXCLUDES the menu bar (top) and task bar (bottom);
 the work area is that shrunk by `padding`. A window dragged to the top can have
 its pointer over the menu bar -- inside the screen but OUTSIDE the bounded area.
-The old helper classified that as "genuinely off-screen" and fell back to the
-window's CENTER (which for a tall window is mid-screen), routing the drop to
-the middle instead of the top. Left/right have no side chrome, so those still
-worked.
 
-Correct behavior: a pointer anywhere ON the screen but outside the padded work
-area (side 16px padding, or the menu bar / task bar chrome) should snap to the
-nearest work-area edge. Only a pointer genuinely off the *screen* should fall
-back to the window position.
+The logical mouse position is the sole drop coordinate (intent LAY-033): a
+pointer over the chrome still aims -- within the pad of the work-area top it
+opens a new row at the top, whatever the window's own body says.
 """
+
 import unittest
 
 from pygame import Rect
@@ -101,21 +97,19 @@ def drop_slot(e_rect, pointer):
 
 
 class TestTopMenuBarDrop(unittest.TestCase):
-    """The menu bar is optional chrome: a pointer over it is not a work-area gesture.
+    """The menu bar is optional chrome: a pointer over it still aims.
 
-    An outside pointer cannot say which row the window belongs to, so the window's own body
-    decides -- the same rule the border-padding drops follow.
+    The pointer is the sole drop coordinate (intent LAY-033): over the menu bar it is
+    within the pad of the work-area top, so the drop opens a new row at the top --
+    whatever the window's own body says.
     """
 
-    def test_pointer_over_menu_bar_resolves_from_the_window_body(self):
+    def test_pointer_over_menu_bar_opens_a_row_at_the_top(self):
         e_rect = (400, MENU_H, 400, 600)   # tall, top at menu bottom, center mid-screen
         over_menu = (960, 8)                # pointer over the menu bar, outside the work area
-        body = (e_rect[0] + e_rect[2] // 2, e_rect[1] + e_rect[3] // 2)
-        self.assertEqual(
-            drop_slot(e_rect, over_menu),
-            drop_slot(e_rect, body),
-            "a drop over the menu bar must resolve from the window's own body",
-        )
+        handler, window = build(e_rect)
+        handler.arrange_windows_for_drop(window, over_menu, immediate=True, promoted_windows=(window,))
+        self.assertEqual(handler._row_rows[0], [window], "a pointer over the menu bar aims the top edge")
 
     def test_pointer_over_menu_bar_keeps_the_window_inside_the_work_area(self):
         e_rect = (400, MENU_H, 400, 600)
@@ -149,29 +143,16 @@ def build_taskbar(e_rect):
     return h, e
 
 
-def drop_slot_taskbar(e_rect, pointer):
-    h, e = build_taskbar(e_rect)
-    h.arrange_windows_for_drop(e, pointer, immediate=True, promoted_windows=(e,))
-    r = e.rect
-    return (r.top, r.left, r.right, r.bottom)
-
-
 class TestBottomTaskBarDrop(unittest.TestCase):
-    def test_pointer_over_task_bar_snaps_to_bottom(self):
-        # The task bar is optional chrome: a pointer out over it aims past the work area and keeps
-        # the default behaviour of snapping the window to the bottom. A pointer just *inside* the
-        # work area's bottom edge is a different gesture now -- it asks for a new row below
-        # everything -- so the two intentionally resolve differently.
-        e_rect = (400, 400, 400, 600)   # tall, center mid-screen
-        over_task = (960, SCREEN[3] - 8)  # pointer in the task bar (bottom)
-        # A pointer outside the work area cannot say where the window belongs: the window's own
-        # body decides, so the task-bar drop resolves exactly like a body-aimed drop.
-        body = (e_rect[0] + e_rect[2] // 2, e_rect[1] + e_rect[3] // 2)
-        self.assertEqual(
-            drop_slot_taskbar(e_rect, over_task),
-            drop_slot_taskbar(e_rect, body),
-            "a pointer over the task bar must resolve from the window's own body",
-        )
+    def test_pointer_over_task_bar_opens_a_row_at_the_bottom(self):
+        # The task bar is optional chrome: a pointer out over it is still the coordinate --
+        # below the work area's bottom pad it opens a new row at the end. A pointer just
+        # *inside* the work area's bottom edge asks for the same thing: the coordinate rules.
+        e_rect = (400, 400, 400, 600)
+        over_task = (960, SCREEN[3] - 8)
+        handler, window = build_taskbar(e_rect)
+        handler.arrange_windows_for_drop(window, over_task, immediate=True, promoted_windows=(window,))
+        self.assertEqual(handler._row_rows[-1], [window], "a pointer past the work area's bottom opens a row at the end")
 
 
 if __name__ == "__main__":

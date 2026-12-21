@@ -160,8 +160,13 @@ class TestRowDropPolicy(unittest.TestCase):
         b = _WindowNode(0, 0, 600, 400)
         handler = self._handler([filler, a, b])
         handler._row_rows = [[filler], [b]]
-        work = handler._work_area_rect(handler._scene_snapshot())
-        bands = handler.row_bands([filler, a, b], work)
+        # Settle the committed layout through the engine: classification reads committed
+        # bands, and a fixture left at the natural origin would collapse every band onto
+        # the origin (the stale-baseline trap).
+        snapshot = handler._scene_snapshot()
+        work = handler._work_area_rect(snapshot)
+        handler.commit_row_layout([filler, b], work, snapshot, immediate=True)
+        bands = handler.row_bands([filler, b], work)
         band_top, band_bottom, _row = bands[1]
         # The drop is decided by the DRAWN WINDOW's centre, so put its centre in that band.
         a.rect = Rect(0, 0, 600, 400)
@@ -177,9 +182,12 @@ class TestRowDropPolicy(unittest.TestCase):
         dragged = _WindowNode(0, 0, 300, 200)
         handler = self._handler([top, bottom, dragged])
         handler._row_rows = [[top], [bottom]]
-        # Measure the bands in the handler's own (padded) work area -- the drop is classified
-        # against that rect, so a gap computed from the unpadded screen lands inside a row.
-        work = handler._work_area_rect(handler._scene_snapshot())
+        # Settle the committed layout through the engine, then measure the bands in the
+        # handler's own (padded) work area -- the drop is classified against that rect,
+        # so a gap computed from the unpadded screen lands inside a row.
+        snapshot = handler._scene_snapshot()
+        work = handler._work_area_rect(snapshot)
+        handler.commit_row_layout([top, bottom], work, snapshot, immediate=True)
         bands = handler.row_bands([top, bottom], work)
         self.assertEqual(2, len(bands), "setup: two rows to drop between")
         gap = (bands[0][1] + bands[1][0]) // 2
@@ -200,12 +208,16 @@ class TestRowDropPolicy(unittest.TestCase):
         last = _WindowNode(0, 0, 400, 300)
         handler = self._handler([first, middle, last])
         handler._row_rows = [[first], [middle], [last]]
-        work = handler._work_area_rect(handler._scene_snapshot())
+        # Settle the committed layout through the engine: the middle row's drawn centre
+        # then sits at x 960, so the aim lands right of it and the join keeps its order.
+        snapshot = handler._scene_snapshot()
+        work = handler._work_area_rect(snapshot)
+        handler.commit_row_layout([first, middle, last], work, snapshot, immediate=True)
         bands = handler.row_bands([first, middle, last], work)
         self.assertEqual(3, len(handler._row_rows), "setup: three rows")
-        aim = (700, (bands[1][0] + bands[1][1]) // 2)  # the middle row's band
+        aim = (1200, (bands[1][0] + bands[1][1]) // 2)  # the middle row's band
         last.rect = Rect(0, 0, 400, 300)
-        last.rect.center = (700, aim[1])  # the drop is decided by the drawn centre
+        last.rect.center = (1200, aim[1])  # the drop is decided by the drawn centre
         handler.row_drop(last, aim, immediate=True)
         self.assertEqual(
             [[first], [middle, last]],
@@ -228,7 +240,11 @@ class TestRowDropPolicy(unittest.TestCase):
         b = _WindowNode(0, 0, 600, 300)
         handler = self._handler([filler, a, b])
         handler._row_rows = [[filler], [a], [b]]
-        work = handler._work_area_rect(handler._scene_snapshot())
+        # Settle the committed layout through the engine: with every window at the natural
+        # origin the bands collapse onto it and the aim lands on the top edge instead.
+        snapshot = handler._scene_snapshot()
+        work = handler._work_area_rect(snapshot)
+        handler.commit_row_layout([filler, a, b], work, snapshot, immediate=True)
         bands = handler.row_bands([filler, a, b], work)
         target = bands[-1]  # b's row
         a.rect = Rect(0, 0, 600, 300)
@@ -256,9 +272,18 @@ class TestRowEviction(unittest.TestCase):
     def test_a_row_below_the_floor_drains_its_oldest_member(self):
         members = [_WindowNode(0, 0, 600, 400) for _ in range(4)]
         handler, closed = self._handler(members)
-        handler._row_rows = [list(members)]
+        handler._row_rows = [list(members[:3]), [members[3]]]
         recency = {member: index for index, member in enumerate(members)}
-        members[-1].rect = Rect(100, 100, 600, 400)  # dropped inside its own row band
+        # Settle the committed layout through the engine: the three-member row fits at full
+        # scale and the fourth member holds its own row below. The floor can only fall below
+        # it by a drop growing the destination -- a committed layout always respects the
+        # floor, so the drain must be driven by the merge, not by a pre-committed overflow.
+        snapshot = handler._scene_snapshot()
+        work = handler._work_area_rect(snapshot)
+        handler.commit_row_layout(members, work, snapshot, immediate=True)
+        # The lone fourth member drops into the three-member row: the destination grows
+        # past the floor and drains its least-recently focused member.
+        members[-1].rect = Rect(400, 100, 600, 400)  # its drawn centre sits inside the row band
         handler.row_drop(members[-1], (500, 200), immediate=True, recency=recency)
         self.assertEqual([members[0]], closed, "only the least-recently focused member is drained")
 
