@@ -114,8 +114,9 @@ telemetry together. It is the integration point where every other subsystem meet
   padding, task-panel avoidance, and automatic-drain behavior; it SHALL delegate to the
   active scene's `WindowLayoutHandler`.
 - **APP-035**: RETIRED — window titlebar middle-click snapping was removed. Middle-button
-  presses are reserved for the command-palette action (see `FEAT-028`); the top-snap action
-  is reached through double-click on a window or its titlebar.
+  presses are reserved for the command-palette action (see `FEAT-028`). The top-snap action
+  is gone with the row layout (see `docs/row_layout.md`), and double-click window activation
+  was retired too (see CTL-167): window activation is a single click.
 
 ## 5. Invariants
 

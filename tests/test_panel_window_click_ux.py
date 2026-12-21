@@ -1,13 +1,14 @@
-"""Window click navigation: controls win, otherwise a scaled window grows.
+"""Window click navigation: controls operate immediately, otherwise focus.
 
 * A press on a scaled-down window is offered to its content controls first.
-  If a control consumes it, the control's release-based click is held for the
-  double-click interval. A second click within 400 ms and 8 px cancels that
-  pending control action and focuses/grows the window instead.
-* If no control consumes the press, it is consumed as navigation input: the
-  window is focused and grows to 100%.
+  If a control consumes it, the control operates immediately — the press and
+  the release register without any hold. If no control consumes it, the press
+  is consumed as navigation input: the window is focused and does not grow.
 * A press on a full-scale (focused) window keeps normal behaviour: titlebar
   drags start, content clicks reach the controls, and no re-tile happens.
+* Double-click is not an activation gesture: a second click is an ordinary
+  click (over a control it operates the control again; over the body or
+  titlebar it repeats the single-click gesture).
 """
 
 from __future__ import annotations
@@ -165,6 +166,18 @@ class GuiControlRoot(PanelControl):
         return False
 
 
+def _dispatch(panel: PanelControl, event: GuiEvent, app: GuiApplication) -> bool:
+    """Drive one event through the panel the way ``Scene.dispatch`` does.
+
+    The panel routes window gestures in its capture phase; whatever it does
+    not consume there falls through to the target phase, where the window
+    maps the event into its natural space and delivers it to its content.
+    """
+    if panel.on_event_capture(event, app):
+        return True
+    return panel.handle_event(event, app)
+
+
 def _attach_probe(window: WindowControl, *, consume: bool = True) -> _Probe:
     probe = _Probe(window, consume=consume)
     window.add(probe)
@@ -236,16 +249,78 @@ class TestWindowClickNavigation(unittest.TestCase):
         original_focus = app.window_tiling.focused_window
         point = life.display_rect.center
 
-        self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+        self.assertTrue(_dispatch(panel, _mouse_down(point), app))
         self.assertTrue(button.pressed, "the button receives the press")
-        self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
-        self.assertEqual(clicks, [], "the single click is held for the double-click window")
-        panel.update(panel.SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S + 0.05)
+        self.assertTrue(_dispatch(panel, _mouse_up(point), app))
+        self.assertEqual(clicks, ["run"], "the first click operates the control immediately")
         app.tweens.update(1.0)
 
-        self.assertEqual(clicks, ["run"])
         self.assertIs(app.window_tiling.focused_window, original_focus)
         self.assertLess(life.zoom, 1.0)
+
+    def test_second_click_on_a_scaled_window_control_is_a_second_control_click(self):
+        """Double-click is not an activation gesture: each click operates the control."""
+        app, panel, windows = _build()
+        life = windows["life"]
+        clicks: list[str] = []
+        button = ButtonControl(
+            "scaled_cta",
+            Rect(
+                life.rect.x + 10,
+                life.rect.y + 10,
+                life.rect.width - 20,
+                life.rect.height - 40,
+            ),
+            "Run",
+            on_click=lambda: clicks.append("run"),
+        )
+        life.add(button)
+        original_focus = app.window_tiling.focused_window
+        point = life.display_rect.center
+
+        for _ in range(2):
+            self.assertTrue(_dispatch(panel, _mouse_down(point), app))
+            self.assertTrue(_dispatch(panel, _mouse_up(point), app))
+
+        app.tweens.update(1.0)
+        self.assertEqual(clicks, ["run", "run"], "each click operates the control immediately")
+        self.assertIs(app.window_tiling.focused_window, original_focus)
+        self.assertLess(life.zoom, 1.0, "double-click must not grow the window")
+
+    def test_double_click_on_a_scaled_window_body_does_not_grow(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        probe = _attach_probe(life, consume=False)
+        original_focus = app.window_tiling.focused_window
+        self.assertLess(life.zoom, 1.0)
+        point = life.display_rect.center
+
+        for _ in range(2):
+            self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+            self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+
+        app.tweens.update(1.0)
+        self.assertLess(life.zoom, 1.0, "double-click must not grow the window")
+        self.assertIs(app.window_tiling.focused_window, original_focus)
+        self.assertEqual(probe.presses, 2, "both presses reach the window as navigation presses")
+        self.assertEqual(probe.releases, 0, "navigation releases stay swallowed")
+        self.assertTrue(life.active, "the clicks still focus the window")
+
+    def test_titlebar_double_click_does_not_grow_the_window(self):
+        app, panel, windows = _build()
+        life = windows["life"]
+        self.assertLess(life.zoom, 1.0)
+        before_layout = _layout_state(windows)
+        titlebar = life.display_rect
+        point = (titlebar.left + 4, titlebar.top + 2)
+
+        for _ in range(2):
+            self.assertTrue(panel.on_event_capture(_mouse_down(point), app))
+            self.assertTrue(panel.on_event_capture(_mouse_up(point), app))
+
+        self.assertEqual(before_layout, _layout_state(windows))
+        self.assertLess(life.zoom, 1.0, "double-click must not grow the window")
+        self.assertTrue(life.active, "the clicks still focus the window")
 
     def test_navigation_focus_clears_hovered_controls(self):
         app, panel, windows = _build()
@@ -290,9 +365,11 @@ class TestWindowClickNavigation(unittest.TestCase):
         # scaled window focuses it in the panel without moving that marker.
         self.assertIs(app.window_tiling.focused_window, original_focus)
         self.assertTrue(life.active, "the swallowed press still focuses the window")
+        # A second press is an ordinary click: it reaches the window contents
+        # again (double-click is no longer an activation gesture).
         panel.on_event_capture(_mouse_down(life.display_rect.center), app)
         app.tweens.update(1.0)
-        self.assertEqual(probe.presses, 1)
+        self.assertEqual(probe.presses, 2, "the second press is an ordinary press, not a window gesture")
         self.assertTrue(life.active, "the second press still focuses the window")
 
     def test_press_on_scaled_window_titlebar_starts_drag(self):

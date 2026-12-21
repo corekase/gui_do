@@ -219,20 +219,6 @@ class TaskBarRightClickFocus(unittest.TestCase):
                     return node
         return None
 
-class ListDoubleClickInAScaledWindow(unittest.TestCase):
-    """A double-click on a control selects the row *and* still grows the window."""
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        pygame.init()
-        cls.app, cls.demo = _boot()
-
-    @staticmethod
-    def _settle(app, frames: int = 8) -> None:
-        for _ in range(frames):
-            app.update(1 / 60)
-            app.draw()
-
 class WindowCloseKeepsTheRows(unittest.TestCase):
     """Closing a window removes it from its row; the survivors keep their rows."""
 

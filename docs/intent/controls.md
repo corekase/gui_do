@@ -182,20 +182,18 @@ important thing this subsystem pins down.
 - **CTL-165**: `ErrorBoundary` SHALL be a transparent wrapper that isolates errors from its child
   (`has_error`, `error`, `recover`) so a failing child does not crash the scene.
 - **CTL-166**: `PanelControl` SHALL route a left press on a scaled-down window to the window
-  content controls first; when a control consumes it, the control operates, the window
-  becomes active, and the window SHALL NOT grow; when no control consumes it, the window
-  SHALL consume the press and become active without growing (a deliberate double-click
-  performs the top-snap action instead). A titlebar press SHALL fall through to the chrome
+  content controls first; when a control consumes it, the control operates immediately
+  (press and release register without a hold), the window becomes active, and the window
+  SHALL NOT grow; when no control consumes it, the window SHALL consume the press and
+  become active without growing. A titlebar press SHALL fall through to the chrome
   drag path so a scaled window remains draggable for reordering; a titlebar press SHALL
   focus/activate the window immediately, but SHALL only raise and reorder once pointer
   movement passes the drag threshold, so a titlebar click leaves the layout and z-order
   unchanged.
-- **CTL-167**: `PanelControl` SHALL recognize a double left click on the same scaled-down
-  window within `SCALED_WINDOW_DOUBLE_CLICK_INTERVAL_S` (0.4 s) and
-  `SCALED_WINDOW_DOUBLE_CLICK_SLOP_PX` (8 px); a first control-consuming click SHALL be
-  held for that interval so a second click can cancel it and focus/grow over the control.
-  A double-click on a window's titlebar SHALL run the same top-snap action for any window,
-  regardless of whether it is scaled.
+- **CTL-167**: RETIRED — double-click window activation was removed. No click sequence grows
+  or top-snaps a window: a second click within the old interval is an ordinary click
+  (over a control it operates the control again; over the body or titlebar it repeats the
+  single-click gesture). Window activation is single-click only (see CTL-166).
 
 ### 3.6 Data controls & virtualization (`controls/data`)
 
@@ -233,9 +231,8 @@ important thing this subsystem pins down.
   `handle_routed_event`; controls whose `accepts_focus()` is false SHALL NOT receive keyboard
   routing.
 - **CTL-025**: For a control-consuming press on a scaled-down window, `PanelControl` SHALL
-  withhold the matching release until the double-click interval expires; on timeout it
-  SHALL deliver the release to the control; on a qualifying second press it SHALL cancel
-  the pending click and consume the gesture as window focus/grow input.
+  deliver the matching release immediately through the normal capture → target dispatch
+  route; the release SHALL NOT be withheld for any disambiguation interval.
 
 ## 5. Invariants
 
@@ -288,11 +285,10 @@ important thing this subsystem pins down.
   controls may be historical.
 - Virtualization (`VirtualizationCore`/`RecyclePool`/`MeasurePolicy`) is a reusable engine; confirm
   it is shared by `DataGridControl`/`ListViewControl`/`TreeControl` rather than reimplemented.
-- Scaled-window click arbitration intentionally delays a control's activation by up to
-  the double-click interval when the window is scaled. That delay is the price of a
-  single-click/double-click distinction that cannot be known in advance; attempts to fire
-  the control immediately make double-click focus ambiguous and can trigger the control
-  once before the window grows. Keep the delay only for the scaled-window path.
+- Scaled-window clicks operate controls immediately: the double-click window-gesture
+  arbitration was retired (CTL-167), so a control-consuming press is never held for
+  disambiguation and its release flows through the normal capture → target dispatch route
+  like a full-scale window click.
 - Window chrome scales through the canvas `render_zoom` during buffered animation. Controls
   that still draw design-pixel text or geometry directly (instead of resolving through the
   scaled theme/factory) can render oversized inside a scaled window; audit those controls
