@@ -214,8 +214,10 @@ against the work area, and the logical mouse position owns the aim.
   or end of the arrangement) SHALL NOT join away below the floor; the whole arrangement
   SHALL compress so the requested end row opens holding the dragged window alone and the
   restacked rows fit the work area.
-- **LAY-062**: An interior new row (one a gap insert opens between existing rows) SHALL
-  join the row nearest the drop coordinate when it cannot fit at the floor.
+- **LAY-062**: An interior new row (one a gap insert opens between existing rows) SHALL NOT
+  join away below the floor; when the stack overflows the whole arrangement SHALL compress
+  by one uniform factor so the row opens holding the dragged window alone and the restacked
+  rows fit the work area.
 - **LAY-063**: During a drag gesture the vertical edge row-opening intent SHALL be latched
   with hysteresis: once the dragged window's drawn border reaches a work-area edge's
   activation pad with the arrival gate satisfied, the intent to open a row at that edge
@@ -271,12 +273,13 @@ against the work area, and the logical mouse position owns the aim.
   nearest row" fallback no longer applies to boundary new rows. A top/bottom edge drop in a
   full work area used to fold into an existing row, so the requested end row never opened,
   and the row count could never exceed the window count (contradicting LAY-056: "an edge or
-  gap drop SHALL open a row"). The join fallback now applies only to interior gap inserts
-  (LAY-062); a boundary row compresses the whole arrangement by one uniform factor and takes
-  exactly the space the other rows leave, so the restack fits by construction (a measured
-  1 px rounding overshoot preceded the remainder rule). Edge classification (drawn borders
-  vs the work area) and the arrival gate are unchanged; only the fit below the floor
-  changed. Pinned by `tests/test_window_edge_row_compression.py`.
+  gap drop SHALL open a row"). A boundary row compresses the whole arrangement by one
+  uniform factor and takes exactly the space the other rows leave, so the restack fits by
+  construction (a measured 1 px rounding overshoot preceded the remainder rule). Edge
+  classification (drawn borders vs the work area) and the arrival gate are unchanged; only
+  the fit below the floor changed. The join fallback this note left for interior gap inserts
+  (LAY-062) was removed the same day -- see "Interior gap-insert compression amends
+  LAY-062" below. Pinned by `tests/test_window_edge_row_compression.py`.
 - **Drag hint edge-intent hysteresis (2026-12-21)**: LAY-033's border-contact edge
   classification is stateless, so a dragged window's border oscillating across a
   work-area edge's activation pad flips the top/bottom row-opening intent every tick and
@@ -290,3 +293,13 @@ against the work area, and the logical mouse position owns the aim.
   `reset_drag_preview`, and the commit, so no later gesture inherits it. Because the
   commit consumes the latched preview plan, stabilising the classification stabilises the
   hint and the landing together. Pinned by `tests/test_window_drop_indicator.py`.
+- **Interior gap-insert compression amends LAY-062 (2026-12-21)**: a gap insert in a full
+  work area used to dissolve the row the classification opened. The join-nearest fallback
+  folded the dragged window into the nearest peer row below the floor, so the drop hint
+  painted the seam strip while the commit appended the window to a peer row -- an
+  untruthful hint and a direct contradiction of LAY-056 ("an edge or gap drop SHALL open a
+  row"). The fallback is removed for interior inserts as well: any new row that cannot fit
+  at the floor compresses the whole arrangement by one uniform factor (LAY-060's cap with
+  LAY-061's compression) and holds the dragged window alone, so the seam hint, the preview
+  plan and the landing agree by construction. LAY-062 amended in the same change. Pinned by
+  the full-work-area seam test in `tests/test_window_insert_between_rows.py`.

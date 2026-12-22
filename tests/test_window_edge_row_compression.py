@@ -5,8 +5,9 @@ row, so a crowded stack never grew a row: every top/bottom drop landed in a peer
 row and the row count never exceeded the window count. The boundary rule
 (intent LAY-061) instead compresses the whole arrangement by one uniform factor --
 the same vertical shrink the canonical solve applies -- so the dragged window lands
-alone at the edge it aimed at instead of merging away (LAY-060 caps the fit; the
-interior gap-insert join of LAY-062 is untouched).
+alone at the edge it aimed at instead of merging away (LAY-060 caps the fit;
+the interior gap-insert compression of LAY-062 follows the same rule since
+2026-12-21 -- the join fallback no longer exists anywhere).
 
 The arrival gate still governs: a window that started flush at an edge does
 not open a row on a nudge. The top case therefore drags a window that began in an

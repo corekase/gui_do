@@ -7,6 +7,11 @@ aim always opens a row at the seam -- never a join fall-through, even when the
 dragged window is the upper band's only member. While the gesture is live over
 the seam, the drop hint draws a thin strip centred on the hit zone (the hit
 zone itself is unchanged -- only the painted hint thins).
+
+A seam aim in a work area too full to fit the new row at the floor still opens
+the row (intent LAY-062, amended 2026-12-21): the whole arrangement compresses
+by one uniform factor instead of dissolving the row into the nearest peer, so
+the hint, the preview and the landing agree.
 """
 import unittest
 
@@ -193,6 +198,48 @@ class TestInsertBetweenRows(unittest.TestCase):
             any(len(row) == 1 and row[0] is e for row in h._row_rows),
             "row_gap_hit_pad must widen the seam hit zone",
         )
+
+    def test_seam_insert_in_a_full_work_area_compresses_instead_of_joining(self):
+        """A seam aim in a work area too full to fit the new row at the floor
+        opens the row anyway (intent LAY-062, amended 2026-12-21): the whole
+        arrangement compresses by one uniform factor, so the seam row the hint
+        promised persists instead of dissolving into the nearest peer row. The
+        old join-nearest fallback merged the window into the lower band here."""
+        upper = _WindowNode(100, 16, 400, 360)      # band 16..376
+        life = _WindowNode(100, 392, 400, 330)      # band 392..722
+        dragged = _WindowNode(600, 392, 300, 330)   # row 2's second member
+        lower = _WindowNode(100, 738, 400, 340)     # band 738..1078 (overflows)
+        scene = _Scene([upper, life, dragged, lower])
+        app = _App(scene)
+        h = WindowLayoutHandler(app, scene=scene)
+        h.enabled = True
+        h.padding = PADDING
+        h._row_rows = [[upper], [life, dragged], [lower]]
+        # With the dragged window pulled out, the bands total 1030 px and the
+        # seam insert needs 3 gaps: 1030 + 48 = 1078 > the 1048 px work area,
+        # so the new row cannot fit at the floor -- the arrangement must
+        # compress and the seam row must still open.
+        h.arrange_windows_during_drag(dragged, (300, 400))
+        self.assertTrue(
+            any(len(row) == 1 and row[0] is dragged for row in (h._drag_preview_rows or [])),
+            "a seam aim must preview the seam row even in a full work area",
+        )
+        ind = h.drag_drop_indicator()
+        self.assertIsNotNone(ind, "the seam hint must show while the gesture is live")
+        self.assertEqual("row", ind.kind)
+        h.arrange_windows_for_drop(
+            dragged, (300, 400), immediate=True, promoted_windows=(dragged,)
+        )
+        self.assertEqual(
+            [[upper], [dragged], [life], [lower]],
+            [list(row) for row in h._row_rows],
+            "the seam row persists through the commit instead of joining away",
+        )
+        for window in (upper, dragged, life, lower):
+            self.assertLessEqual(
+                window.display_rect.bottom, WORK.bottom,
+                "the compressed restack fits the work area",
+            )
 
 
 if __name__ == "__main__":
