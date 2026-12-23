@@ -992,6 +992,16 @@ class WindowControl(UiNode):
         # own filtering and painted it at its stale, overlapping position).
         if bool(getattr(self, "_workspace_hidden", False)):
             return
+        # A visibility transition owns the draw: render it directly in screen space.
+        # Routing through the zoom canvas would composite the transition's
+        # screen-space ``painted_rect`` into the local-space canvas, clipping the
+        # grow/fade. The transition's ``render`` already accounts for the live zoom
+        # via ``painted_rect`` (``progress * zoom`` scaling around the slot centre),
+        # so the zoom tween's visual effect is preserved without the zoom canvas.
+        controller = self.visibility_transition_controller
+        if controller is not None and controller.should_render():
+            self._draw_at_native(surface, theme)
+            return
         zoom = float(getattr(self, "zoom", 1.0) or 1.0)
         # A zoom tween must stay on the animation path even as it approaches 1.0,
         # otherwise it snaps to a full native rebuild for the last frames.

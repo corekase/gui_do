@@ -676,24 +676,6 @@ def set_window_visible_state(
         if callable(app_tile_windows):
             tile_windows = app_tile_windows
 
-    tile_windows_supports_immediate_windows = False
-    if callable(tile_windows):
-        try:
-            params = inspect.signature(tile_windows).parameters.values()
-            tile_windows_supports_immediate_windows = any(
-                (p.kind == inspect.Parameter.VAR_KEYWORD) or (p.name == "immediate_windows")
-                for p in params
-            )
-        except (TypeError, ValueError):
-            tile_windows_supports_immediate_windows = False
-
-    transition_show_immediate_window = False
-
-    def _transition_tiling_kwargs() -> dict[str, tuple[object, ...]]:
-        if transition_show_immediate_window and tile_windows_supports_immediate_windows and window is not None:
-            return {"immediate_windows": (window,)}
-        return {}
-
     def _center_single_window_without_tiling() -> bool:
         if app is None or window is None:
             return False
@@ -758,7 +740,6 @@ def set_window_visible_state(
         and (window_effects["hide_show_enabled"] or window_effects["grow_shrink_enabled"])
         and hasattr(window, "begin_visibility_transition")
     )
-    transition_show_immediate_window = bool(use_transition and is_visible)
     if use_transition and hasattr(window, "ensure_visibility_transition_controller"):
         window.ensure_visibility_transition_controller()
     if becoming_visible and window is not None and app is not None:
@@ -802,13 +783,11 @@ def set_window_visible_state(
                         newly_visible=(window,),
                         raised_windows=(window,),
                         as_visibility_event=True,
-                        **_transition_tiling_kwargs(),
                     )
                 else:
                     tile_windows(
                         newly_visible=(window,),
                         as_visibility_event=True,
-                        **_transition_tiling_kwargs(),
                     )
             except TypeError:
                 tile_windows()
