@@ -15,6 +15,7 @@ from ..actions.action_manager import ActionManager
 from ..events.event_bus import EventBus
 from ..data.invalidation import InvalidationTracker
 from . import view_transform
+from .display import detect_display_refresh_rate
 from .scene import Scene
 from .renderer import Renderer
 from .frame_governor import FrameQualityGovernor
@@ -1507,7 +1508,7 @@ class GuiApplication:
 
     def run(
         self,
-        target_fps: int = 120,
+        target_fps: int | None = None,
         *,
         WORKSPACE_SAVE: bool = False,
         workspace_manager: WorkspacePersistenceManager | None = None,
@@ -1519,7 +1520,13 @@ class GuiApplication:
         routed through gui_do's nonfatal error reporting and returned as a non-zero
         exit code, and pygame is shut down on the way out. The frame loop itself is
         :meth:`_run_loop`.
+
+        *target_fps* defaults to the monitor's refresh rate: when omitted (``None``)
+        the display's current refresh rate is detected
+        (:func:`~gui_do.app.display.detect_display_refresh_rate`), falling back to
+        60 when it cannot be determined. Pass an explicit value to override.
         """
+        resolved_fps = detect_display_refresh_rate() if target_fps is None else int(target_fps)
         save_workspace = bool(WORKSPACE_SAVE)
         manager = workspace_manager if workspace_manager is not None else WorkspacePersistenceManager()
         exit_code = 0
@@ -1530,7 +1537,7 @@ class GuiApplication:
                 except Exception:
                     # Missing/invalid workspace state should not block app startup.
                     pass
-            self._run_loop(target_fps=target_fps)
+            self._run_loop(target_fps=resolved_fps)
         except Exception as exc:
             report_nonfatal_error(
                 "top-level application run failed",
@@ -1538,7 +1545,7 @@ class GuiApplication:
                 subsystem="app",
                 operation="run",
                 cause=exc,
-                details={"target_fps": int(target_fps)},
+                details={"target_fps": int(resolved_fps)},
             )
             exit_code = 1
         finally:

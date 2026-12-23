@@ -7,6 +7,33 @@ import warnings
 import pygame
 
 
+DEFAULT_DISPLAY_REFRESH_RATE = 60
+
+
+def detect_display_refresh_rate(fallback: int = DEFAULT_DISPLAY_REFRESH_RATE) -> int:
+    """Return the current display's refresh rate, falling back to *fallback*.
+
+    Prefers the live window's rate (:func:`pygame.display.get_current_refresh_rate`);
+    falls back to the desktop rates (:func:`pygame.display.get_desktop_refresh_rates`)
+    when the window rate is unknown (0) or unavailable (no open window).  Returns
+    *fallback* when nothing positive can be determined (e.g. headless drivers).
+    """
+    try:
+        rate = pygame.display.get_current_refresh_rate()
+    except (pygame.error, AttributeError):
+        rate = 0
+    if rate > 0:
+        return int(rate)
+    try:
+        rates = pygame.display.get_desktop_refresh_rates()
+    except (pygame.error, AttributeError):
+        rates = []
+    positive = [int(rate) for rate in rates if int(rate) > 0]
+    if positive:
+        return max(positive)
+    return int(fallback)
+
+
 def create_display(
     size: tuple[int, int],
     *,

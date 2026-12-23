@@ -40,9 +40,10 @@ telemetry together. It is the integration point where every other subsystem meet
   `switch_scene(name)`, `remove_scene(name)`, `has_scene(name)`, `scene_names()`,
   `active_scene_name()`.
 - **APP-003**: `GuiApplication` SHALL expose ONE public run entrypoint, `run(target_fps, ...)`,
-  which owns final-layer exception handling and pygame cleanup and delegates the frame loop to a
-  private `_run_loop(target_fps, max_frames)` over `UiEngine`; alongside it `update(dt_seconds)`,
-  `shutdown()`, `quit()`.
+  where `target_fps` defaults to the detected monitor refresh rate (60 fallback) unless an
+  explicit value is passed; it owns final-layer exception handling and pygame cleanup and
+  delegates the frame loop to a private `_run_loop(target_fps, max_frames)` over `UiEngine`;
+  alongside it `update(dt_seconds)`, `shutdown()`, `quit()`.
 - **APP-004**: `GuiApplication` SHALL process events: `process_event(event)` (normalize + scene
   dispatch) and `process_events(events)` (batch, returns consumed count); screen lifecycle via
   `set_screen_lifecycle`, `chain_screen_lifecycle`, `chain_screen_fallthrough`.
