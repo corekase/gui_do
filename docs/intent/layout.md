@@ -341,3 +341,16 @@ against the work area, and the logical mouse position owns the aim.
   already-satisfied edge intent and a band/seam aim. Shorter row members (not flush) still
   arrive and open the row; a flush window is reordered within its row or moved via a gap
   insert instead. Pinned by `tests/test_window_border_edge_rules.py`.
+- **Inset lateral landings sharpen the drop hint (2026-12-23)**: the left/right splice
+  gesture lands the window at the aimed row's strip end, not at the pushed screen edge --
+  a centred strip only reaches the side when it fills the work width, so after the source
+  row lost a member the landing can sit hundreds of px short of the edge the user dragged
+  against (the "window does not reach the right side" report: the slot ghost sat at the
+  strip end while the pointer was at the border). The classification is unchanged and the
+  hint was already truthful; the cue now makes the shortfall legible. When a lateral intent
+  fires for a slot landing inset from the pushed work-area side, the landing outline
+  thickens to 2 px and a connector spans the gap from the landing edge to the pushed side
+  (with a tick at that edge), painted under the panel clip. The lateral intent is recorded
+  per preview tick alongside the vertical latch and cleared with the gesture (session
+  capture, `reset_drag_preview`, commit). Paint-only: layout semantics, the row model and
+  the commit are untouched. Pinned by `tests/test_window_drop_indicator.py`.

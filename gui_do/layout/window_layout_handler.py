@@ -120,10 +120,20 @@ class DropIndicator:
     work-area-width strip centred on the new row's band (``row_drop_indicator_height``
     thick, not the full band). Derived from the same plan the drop commits, so the
     hint can never disagree with the landing (see ``arrange_windows_during_drag``).
+
+    ``inset_edge`` / ``inset_px`` sharpen the cue for the lateral-splice case: when
+    the gesture pushed toward a work-area side (``"left"``/``"right"``) but the aimed
+    row's centred strip leaves the landing box short of that side, the landing is
+    inset by ``inset_px`` from it. The panel paints an emphasized outline plus a
+    connector across the gap, so the shortfall reads as the intended landing instead
+    of a missed target. ``None``/``0`` when the landing reaches the pushed side, or
+    the gesture is not a lateral splice.
     """
 
     rect: Rect
     kind: str
+    inset_edge: str | None = None
+    inset_px: int = 0
 
 
 class WindowLayoutHandler:
@@ -195,6 +205,12 @@ class WindowLayoutHandler:
         #: gesture (LAY-063 hysteresis), or ``None`` when no edge is latched. Session-scoped:
         #: cleared when a fresh session is captured, when the gesture resets, and on commit.
         self._drag_edge_latch: str | None = None
+        #: The lateral edge intent (``"left"``/``"right"``) classified on the current
+        #: preview tick, or ``None`` when the gesture is not a lateral splice. Drives the
+        #: drop hint's inset cue (see ``_latch_drag_drop_indicator``): a lateral splice
+        #: whose landing box falls short of the pushed work-area side paints a connector
+        #: across the gap. Session-scoped: cleared with the gesture.
+        self._drag_lateral_edge: str | None = None
         # Committed positions captured when a drag session starts. The drop
         # commit resolves its slot against these, so preview positions cannot
         # move the resolved slot.
@@ -1787,6 +1803,13 @@ class WindowLayoutHandler:
             # the edge gesture (open a row there), so the yield applies only away from it.
             # Without this the join hint never appears for the row the user points at.
             edge_intent = None
+        # Record the lateral splice intent for the drop hint's inset cue: when the gesture
+        # pushed toward a work-area side, the aimed row's centred strip may leave the landing
+        # box short of that side. The latch reads this to paint a connector across the gap
+        # (see ``_latch_drag_drop_indicator``) -- the layout is unchanged; only the cue sharpens.
+        self._drag_lateral_edge = (
+            edge_intent if (new_row is None and edge_intent in ("left", "right")) else None
+        )
         at_top = new_row == "top" or (new_row is None and edge_intent == "top")
         at_bottom = new_row == "bottom" or (new_row is None and edge_intent == "bottom")
         # A horizontal contact is the reordering gesture and outranks the vertical edges:
@@ -2086,6 +2109,7 @@ class WindowLayoutHandler:
         self._drag_preview_plan = None
         self._drag_drop_gap_zone = None
         self._drag_edge_latch = None
+        self._drag_lateral_edge = None
         # The committed-geometry source must not survive the gesture: the next drag session
         # re-captures from the fresh committed rects/zooms, never a stale pre-drag snapshot.
         self._drag_session_rects = None
@@ -2192,6 +2216,7 @@ class WindowLayoutHandler:
             return
         # A fresh gesture: no edge intent is latched yet (LAY-063).
         self._drag_edge_latch = None
+        self._drag_lateral_edge = None
         rects: dict[object, Rect] = {}
         for window in windows:
             target = getattr(window, "_window_tiling_target_rect", None)
@@ -2231,6 +2256,7 @@ class WindowLayoutHandler:
         # The edge-intent latch dies with the gesture too (LAY-063): a later gesture must not
         # inherit this one's edge classification.
         self._drag_edge_latch = None
+        self._drag_lateral_edge = None
 
     def drag_drop_indicator(self) -> DropIndicator | None:
         """The visual drop hint for the live drag, or ``None`` when there is none.
@@ -2269,6 +2295,11 @@ class WindowLayoutHandler:
         thick, not the full band). Anything else lands inside an existing
         row, and the hint is the window's own landing box -- the plan rect scaled by the
         plan zoom, top-left anchored (the drawn frame, matching ``display_rect``).
+
+        When the landing is a slot and the gesture pushed toward a lateral work-area
+        side (``_drag_lateral_edge``), the hint also reports how far the landing box
+        falls short of that side (``inset_edge``/``inset_px``), so the panel can paint
+        a connector across the gap and the shortfall reads as intended.
         """
         rect = rects.get(window)
         if not isinstance(rect, Rect):
@@ -2304,14 +2335,30 @@ class WindowLayoutHandler:
                 "row",
             )
         else:
+            landing = Rect(
+                int(rect.x),
+                int(rect.y),
+                max(1, round(float(rect.width) * zoom)),
+                drawn_h,
+            )
+            # Sharpen the lateral-splice cue (Option C of the right-edge-splice analysis):
+            # the gesture pushed toward a work-area side, but the aimed row's centred strip
+            # leaves the landing box short of it. Report the inset so the panel paints a
+            # connector across the gap -- the shortfall reads as the intended landing, not a
+            # missed target. The layout is unchanged; only the cue sharpens.
+            inset_edge: str | None = None
+            inset_px = 0
+            lateral = self._drag_lateral_edge
+            if lateral == "right":
+                inset_px = int(work.right) - int(landing.right)
+                if inset_px > 0:
+                    inset_edge = "right"
+            elif lateral == "left":
+                inset_px = int(landing.left) - int(work.left)
+                if inset_px > 0:
+                    inset_edge = "left"
             self._drag_drop_indicator = DropIndicator(
-                Rect(
-                    int(rect.x),
-                    int(rect.y),
-                    max(1, round(float(rect.width) * zoom)),
-                    drawn_h,
-                ),
-                "slot",
+                landing, "slot", inset_edge, max(0, inset_px)
             )
 
     # ------------------------------------------------------------------

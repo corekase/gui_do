@@ -209,6 +209,36 @@ class TestDropIndicator(unittest.TestCase):
         h.arrange_windows_during_drag(e, (900, 550))  # early-out tick
         self.assertIsNone(h.drag_drop_indicator(), "a disabled tiler shows no hint")
 
+    def test_right_splice_inset_landing_reports_the_gap(self):
+        # Option C cue: the right intent fires but the aimed row's centred strip
+        # leaves the landing box short of the work area's right edge. The hint must
+        # report the inset so the panel can paint a connector across the gap -- the
+        # shortfall reads as the intended landing, not a missed target. The layout is
+        # unchanged; only the cue sharpens.
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 250))  # session captures the interior body
+        e.rect.topleft = (WORK.right - 400 + 8, 100)  # right border >= work.right - pad
+        h.arrange_windows_during_drag(e, (1800, 250))  # preview at the right edge
+        indicator = h.drag_drop_indicator()
+        self.assertIsNotNone(indicator, "a live preview must carry a hint")
+        self.assertEqual("slot", indicator.kind, "the right splice lands inside the aimed row")
+        self.assertEqual("right", indicator.inset_edge, "the landing is inset from the pushed side")
+        self.assertGreater(indicator.inset_px, 0, "the landing falls short of the work area's right edge")
+        # Parity: the reported inset is exactly the gap between the landing box and the edge.
+        self.assertEqual(WORK.right - indicator.rect.right, indicator.inset_px)
+
+    def test_no_lateral_intent_leaves_the_landing_cue_unset(self):
+        # A plain band join (no lateral push) must not paint the inset cue: the
+        # landing is not short of a pushed side, so there is nothing to connect.
+        h, _a, _b, e = make()
+        h.arrange_windows_during_drag(e, (900, 550))
+        e.rect.topleft = (700, 400)  # interior body, aimed over the band: a join
+        h.arrange_windows_during_drag(e, (900, 550))
+        indicator = h.drag_drop_indicator()
+        self.assertEqual("slot", indicator.kind)
+        self.assertIsNone(indicator.inset_edge, "a band join is not a lateral splice")
+        self.assertEqual(0, indicator.inset_px)
+
 
 class _FocusVisualizerStub:
     def focused_hint_window(self):
@@ -316,6 +346,36 @@ class TestPanelDropIndicatorDraw(unittest.TestCase):
         indicator = DropIndicator(Rect(50, 50, 200, 100), "slot")
         panel, surface, _theme, app = self._panel_and_app(indicator)
         panel.draw_window_phase(surface, None, app)  # must not raise
+
+    def test_inset_landing_paints_a_gap_connector(self):
+        # Option C cue: an inset lateral-splice landing paints a connector across
+        # the gap to the pushed work-area side, so the shortfall reads as the
+        # intended landing instead of a missed target.
+        from gui_do.layout.window_layout_handler import DropIndicator
+
+        indicator = DropIndicator(Rect(50, 50, 200, 100), "slot", "right", 100)
+        panel, surface, theme, app = self._panel_and_app(indicator)
+        before = surface.get_at((300, 100))  # mid-connector, between landing and edge
+        panel.draw_window_phase(surface, theme, app)  # must not raise
+        after = surface.get_at((300, 100))
+        self.assertNotEqual(before, after, "the gap connector must paint across the inset")
+        # The connector carries the highlight colour.
+        self.assertEqual(
+            tuple(theme.highlight[:3]),
+            tuple(after[:3]),
+            "the gap connector carries the highlight colour",
+        )
+
+    def test_flush_landing_paints_no_connector(self):
+        # A landing with no inset (inset_edge None) paints the base cue only -- no
+        # connector beyond the landing box.
+        from gui_do.layout.window_layout_handler import DropIndicator
+
+        indicator = DropIndicator(Rect(50, 50, 200, 100), "slot")
+        panel, surface, theme, app = self._panel_and_app(indicator)
+        before = surface.get_at((300, 100))  # beyond the landing box: no connector here
+        panel.draw_window_phase(surface, theme, app)
+        self.assertEqual(before, surface.get_at((300, 100)), "no inset -> no connector paint")
 
 
 if __name__ == "__main__":

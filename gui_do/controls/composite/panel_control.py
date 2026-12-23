@@ -1238,6 +1238,8 @@ class PanelControl(UiNode):
         surface: "pygame.Surface",
         rect: Rect,
         theme: "ColorTheme | None",
+        inset_edge: str | None = None,
+        inset_px: int = 0,
     ) -> None:
         """Paint the drop-target hint: a translucent fill plus a solid outline.
 
@@ -1248,6 +1250,12 @@ class PanelControl(UiNode):
         ``theme.highlight`` outline (1 px, the former dashed hint's line weight)
         around a translucent highlight fill. Tolerates a missing theme (no colour
         to draw with).
+
+        When the landing box is inset from the work-area side the gesture pushed
+        toward (``inset_edge`` set, ``inset_px`` > 0 -- a lateral splice whose centred
+        row strip falls short of the side), the cue sharpens: the outline thickens to
+        2 px and a connector is painted across the gap to the work-area edge, so the
+        shortfall reads as the intended landing instead of a missed target.
         """
         if theme is None:
             return
@@ -1257,6 +1265,7 @@ class PanelControl(UiNode):
         import pygame
 
         rgb = tuple(color[:3])
+        inset = inset_edge in ("left", "right") and inset_px > 0
         previous_clip = surface.get_clip()
         clip_rect = previous_clip.clip(rect)
         if clip_rect.width <= 0 or clip_rect.height <= 0:
@@ -1269,9 +1278,44 @@ class PanelControl(UiNode):
             fill.fill((*rgb, 70))
             surface.blit(fill, rect.topleft)
             # Solid outline in the highlight colour, drawn inside the rect's edges.
-            pygame.draw.rect(surface, rgb, rect, width=1)
+            # Thickened when the landing is inset from the pushed side so the
+            # emphasized box reads as "here, short of the edge you pushed toward".
+            pygame.draw.rect(surface, rgb, rect, width=2 if inset else 1)
         finally:
             surface.set_clip(previous_clip)
+        if inset and inset_edge is not None:
+            self._draw_inset_gap_connector(surface, rect, rgb, inset_edge, inset_px)
+
+    def _draw_inset_gap_connector(
+        self,
+        surface: "pygame.Surface",
+        rect: Rect,
+        rgb: tuple[int, ...],
+        inset_edge: str,
+        inset_px: int,
+    ) -> None:
+        """Paint the connector across the gap between an inset landing and the pushed side.
+
+        A horizontal line runs from the landing box's edge toward the work-area side
+        the gesture pushed toward, with a short vertical tick marking that edge. The
+        connector makes the shortfall legible: the landing is here, the side is there,
+        and the gap between them is the inset. Drawn under the panel's own clip, so it
+        never spills outside the panel.
+        """
+        import pygame
+
+        cy = rect.centery
+        tick = max(8, min(24, rect.height))
+        if inset_edge == "right":
+            start_x = rect.right
+            end_x = rect.right + inset_px
+        else:
+            start_x = rect.left
+            end_x = rect.left - inset_px
+        pygame.draw.line(surface, rgb, (start_x, cy), (end_x, cy), width=2)
+        pygame.draw.line(
+            surface, rgb, (end_x, cy - tick // 2), (end_x, cy + tick // 2), width=2
+        )
 
     def draw_window_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
         """Draw window children (window lifecycle layer), optionally with per-window hints.
@@ -1312,6 +1356,8 @@ class PanelControl(UiNode):
                     surface,
                     indicator.rect,
                     theme,
+                    inset_edge=getattr(indicator, "inset_edge", None),
+                    inset_px=int(getattr(indicator, "inset_px", 0)),
                 )
 
         # Draw window children in child z-order, but defer any window that is
