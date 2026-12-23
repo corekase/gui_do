@@ -252,14 +252,13 @@ After generating README.md and TUTORIAL.md, verify and fix:
 5. Cross-reference links to MANUAL.md and TUTORIAL.md/README.md where required, and every MANUAL.md deep link resolves against MANUAL.md's current headings.
 6. No MANUAL placeholders or stale scaffolding tokens.
 7. No from gui_do.<submodule> imports in examples.
-8. Replace any occurrence of pygame-ce with pygame.
-9. Normalize double-underscore identifiers with inline code formatting.
-10. Installation commands in both files use `python -m pip install -e . --no-deps` when describing editable installation.
-11. Installation sections in both files include a dependency list discovered from repository dependency files for manual installation.
-12. Installation sections in both files explain the Windows binary dependency rationale for manual dependency installation with `--no-deps`.
-13. TUTORIAL.md sections include introspected examples wherever evidence allows.
-14. Any inferred examples are explicitly labeled and justified by nearby verified patterns.
-15. TUTORIAL.md progression remains continuous with no forward references to not-yet-introduced code.
+8. Normalize double-underscore identifiers with inline code formatting.
+9. Installation commands in both files use `python -m pip install -e . --no-deps` when describing editable installation.
+10. Installation sections in both files include a dependency list discovered from repository dependency files for manual installation.
+11. Installation sections in both files explain the Windows binary dependency rationale for manual dependency installation with `--no-deps`.
+12. TUTORIAL.md sections include introspected examples wherever evidence allows.
+13. Any inferred examples are explicitly labeled and justified by nearby verified patterns.
+14. TUTORIAL.md progression remains continuous with no forward references to not-yet-introduced code.
 
 ### Final enrichment pass (required and single)
 
@@ -282,12 +281,11 @@ Before finishing, verify:
 4. TUTORIAL includes complete project flow and final full listing.
 5. All code examples use verified public APIs.
 6. MANUAL.md links are present where deeper detail is expected.
-7. pygame-ce is absent.
-8. Double-underscore identifiers are correctly formatted.
-9. TUTORIAL.md includes introspected, validated examples for all major API/system sections where discoverable evidence exists.
-10. Any inferred tutorial examples are clearly labeled and behaviorally consistent with discovered patterns.
-11. TUTORIAL.md maintains a continuous, runnable project narrative from first feature to complete listing.
-12. All mechanical verification gates below pass.
+7. Double-underscore identifiers are correctly formatted.
+8. TUTORIAL.md includes introspected, validated examples for all major API/system sections where discoverable evidence exists.
+9. Any inferred tutorial examples are clearly labeled and behaviorally consistent with discovered patterns.
+10. TUTORIAL.md maintains a continuous, runnable project narrative from first feature to complete listing.
+11. All mechanical verification gates below pass.
 
 ### Mechanical verification gates
 
@@ -297,7 +295,7 @@ The gates above are judgment checks. These are deterministic checks; run them be
 2. README header contract, machine-checked: line 1 is the exact badge line from the contract above, line 2 is `# gui_do`, no blank line between them, and the media block contains the discovered `__demo__` value in both the anchor href and the image src.
 3. Section order: README.md and TUTORIAL.md headings match their required section order exactly.
 4. Install contract: both installation sections contain `python -m pip install -e . --no-deps` verbatim and list the dependencies discovered from repository dependency files.
-5. Forbidden strings: `pygame-ce` does not appear, no placeholder markers remain, and double-underscore identifiers use inline code formatting.
+5. Forbidden strings: no placeholder markers remain, and double-underscore identifiers use inline code formatting.
 6. Path existence: every repo path named in either file exists on disk.
 
 ## Input List

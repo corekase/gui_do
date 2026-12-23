@@ -56,7 +56,7 @@ python -m pip install -e . --no-deps
 
 Then install the discovered dependencies manually:
 
-- `pygame`
+- `pygame-ce`
 - `numpy`
 - `coverage` if you plan to run the test and coverage workflow
 
@@ -70,7 +70,7 @@ python gui_do_demo.py
 
 Expected runtime outcome: the demo opens using the configuration assembled in `features/config.py`.
 
-Troubleshooting: if the app fails before opening a window, check that `pygame` and `numpy` are installed in the active environment and that the editable install was done from the repository root.
+Troubleshooting: if the app fails before opening a window, check that `pygame-ce` and `numpy` are installed in the active environment and that the editable install was done from the repository root.
 
 Why this section now: once the environment can launch the demo, every later step becomes easy to verify against a real runtime instead of a hypothetical one.
 

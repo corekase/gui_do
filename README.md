@@ -74,7 +74,7 @@ python -m pip install -e . --no-deps
 
 Then install the repository’s runtime and development dependencies manually. The discovered dependencies are:
 
-- `pygame`
+- `pygame-ce`
 - `numpy`
 - `coverage` for test and coverage workflows
 

@@ -10,7 +10,9 @@ readme = "README.md"
 license = "LGPL-2.1"
 requires-python = ">=3.11"
 dependencies = [
-    "pygame>=2.0",
+    # pygame-ce (Community Edition) provides the `pygame` import name; declare
+    # the package name here, not the import name.
+    "pygame-ce>=2.0",
     "numpy>=1.24",
 ]
 

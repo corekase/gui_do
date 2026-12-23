@@ -45,7 +45,7 @@ The `docs/intent/` directory is a separate, newer system-level map: the **normat
 
 ## Verification
 
-Requirements: Python >= 3.11, `pygame>=2.0`, `numpy>=1.24`, `coverage`. The suite is `unittest`-based end to end: CI, the Makefile, and the contract docs all use unittest invocation forms; pytest is not part of the toolchain.
+Requirements: Python >= 3.11, `pygame-ce>=2.0`, `numpy>=1.24`, `coverage`. The suite is `unittest`-based end to end: CI, the Makefile, and the contract docs all use unittest invocation forms; pytest is not part of the toolchain.
 
 ```bash
 # One-time editable install (intentionally --no-deps; install deps manually)

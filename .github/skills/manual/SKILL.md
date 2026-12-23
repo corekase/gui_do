@@ -290,10 +290,9 @@ Appendix D is mandatory as a true API coverage index and must include:
 ### Special normalization and cleanup
 
 1. Normalize markdown display for double-underscore names by using inline code formatting.
-2. Replace all occurrences of pygame-ce with pygame.
-3. Remove obsolete, stale, or superseded content.
-4. Ensure no placeholder markers remain.
-5. Normalize terminology across chapters so the same concept is named consistently.
+2. Remove obsolete, stale, or superseded content.
+3. Ensure no placeholder markers remain.
+4. Normalize terminology across chapters so the same concept is named consistently.
 
 ### Final enrichment pass (mandatory and single)
 
@@ -321,16 +320,15 @@ Before finishing, verify:
 6. Spec-heavy sections link to Appendix F.
 7. Appendix F covers discovered specs and subspecs.
 8. Obsolete content removed.
-9. pygame-ce string no longer appears.
-10. Every currently exported root-package public API family discovered from `gui_do.__all__` is documented somewhere in the manual.
-11. Appendix D includes a complete current API quick index and tier-to-chapter mapping.
-12. Public systems introduced in tiers beyond the core chapter names are not omitted.
-13. Every major chapter includes both conceptual explanation and verified operational guidance.
-14. No section primarily repeats content already established elsewhere without adding new context.
-15. Every chapter and topical item includes code examples wherever discovered evidence allows.
-16. All examples are introspected against current implementation and use current symbol names and fields.
-17. Any inferred examples are explicitly labeled as inferred and justified by nearby verified patterns.
-18. All mechanical verification gates below pass.
+9. Every currently exported root-package public API family discovered from `gui_do.__all__` is documented somewhere in the manual.
+10. Appendix D includes a complete current API quick index and tier-to-chapter mapping.
+11. Public systems introduced in tiers beyond the core chapter names are not omitted.
+12. Every major chapter includes both conceptual explanation and verified operational guidance.
+13. No section primarily repeats content already established elsewhere without adding new context.
+14. Every chapter and topical item includes code examples wherever discovered evidence allows.
+15. All examples are introspected against current implementation and use current symbol names and fields.
+16. Any inferred examples are explicitly labeled as inferred and justified by nearby verified patterns.
+17. All mechanical verification gates below pass.
 
 ### Mechanical verification gates
 
@@ -340,7 +338,7 @@ The gates above are judgment checks. These are deterministic checks; run them be
 2. Anchor resolution: every TOC entry and back-to-TOC link resolves against a heading actually present in MANUAL.md.
 3. Path existence: every repo path named in the manual (evidence notes, docs table rows, project-structure listings) exists on disk.
 4. Version facts: every `__version__` / `__demo__` value quoted in the manual matches gui_do/_version.py exactly.
-5. Forbidden strings: `pygame-ce` does not appear and no placeholder markers remain.
+5. Forbidden strings: no placeholder markers remain.
 
 ## Input List (Section-by-Section Targets)
 
