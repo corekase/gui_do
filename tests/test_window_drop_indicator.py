@@ -162,24 +162,35 @@ class TestDropIndicator(unittest.TestCase):
 
     def test_edge_intent_latches_against_small_oscillation(self):
         # LAY-063: the vertical edge row-opening intent is latched for the gesture, so a
-        # border oscillating across the activation pad does not flip the hint between the
-        # edge row and the band target on every tick. The default release margin (48 px)
-        # puts the hold zone at work.top + pad(28) + 48 = 92; the aim below sits over the
-        # peers' band, which is the target the hint falls back to once the latch releases.
+        # border oscillating across the activation pad does not flip the hint on every
+        # tick. The default release margin (48 px) puts the hold zone at work.top +
+        # pad(28) + 48 = 92. LAY-033 amends the latch: the pointer owns the aim, so the
+        # vertical edge intent yields whenever the aim's coordinate is inside a row band
+        # or a gap seam hit zone -- the join/insert target the user points at wins. The
+        # latch still holds the edge intent while the aim names no band or seam.
         h, _a, _b, e = make()
         h.arrange_windows_during_drag(e, (900, 250))  # session captures the interior body
-        # Arrive at the top edge: the edge intent latches and opens a row.
+        # Arrive at the top edge with the aim above the band (no band, no seam): the edge
+        # intent latches and opens a row.
         e.rect.topleft = (700, WORK.top - 9)  # drawn.top=7 <= work.top+pad (44): contact
         h.arrange_windows_during_drag(e, (900, 50))
         self.assertEqual("row", h.drag_drop_indicator().kind, "a top arrival opens a row")
         # Oscillate just outside the activation pad but inside the release margin, aiming
-        # back over the peers' band. The latched edge intent must hold (stay a row).
+        # back over the peers' band. The aim owns the target: the join hint wins (LAY-033).
         e.rect.topleft = (700, WORK.top + 40)  # drawn.top=56: outside pad, within margin
         h.arrange_windows_during_drag(e, (900, 250))
         self.assertEqual(
+            "slot",
+            h.drag_drop_indicator().kind,
+            "a band aim yields the latched edge intent (LAY-033)",
+        )
+        # Oscillate again inside the hold zone, but with the aim back above the band (no
+        # band, no seam): the latched edge intent still holds -- anti-flicker intact.
+        h.arrange_windows_during_drag(e, (900, 50))
+        self.assertEqual(
             "row",
             h.drag_drop_indicator().kind,
-            "the latched edge intent persists through the oscillation",
+            "the latched edge intent persists while the aim names no target",
         )
         # A decisive move past the release margin releases the latch: the band aim wins.
         e.rect.topleft = (700, WORK.top + 120)  # drawn.top=136: beyond the hold zone

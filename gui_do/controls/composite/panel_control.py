@@ -55,8 +55,6 @@ class PanelControl(UiNode):
         self._drag_window = None
         self._drag_last_pos = None
         self._drag_offset = None
-        self._drag_zoom_seen: float | None = None
-        self._drag_clamped_last = False
         self._drag_moved: bool | None = None
         self._drag_raised = False
         # Button of a navigation press that was consumed with its window, so the
@@ -937,34 +935,34 @@ class PanelControl(UiNode):
             attempted_dx = 0
             attempted_dy = 0
             if isinstance(raw, tuple) and len(raw) == 2:
-                if self._drag_offset is None:
+                # The grab offset tracks the live zoom: the grabbed titlebar point is a
+                # fraction of the drawn box, so a rescale slides it unless the offset
+                # follows. The layout's anchored rescale re-anchors the window with the
+                # same fraction model, so computing the offset here -- instead of holding
+                # the press-time constant or re-measuring it against the previous pointer
+                # -- keeps the two writers in agreement: the title stays under the hand
+                # through a zoom change, clamped or not, and there is no per-rescale
+                # measurement to drift.
+                fraction = getattr(self._drag_window, "_drag_grab_fraction", None)
+                shown = getattr(self._drag_window, "display_rect", None)
+                if (
+                    isinstance(fraction, tuple)
+                    and len(fraction) == 2
+                    and isinstance(shown, Rect)
+                    and shown.width > 0
+                    and shown.height > 0
+                ):
+                    self._drag_offset = (
+                        round(float(fraction[0]) * int(shown.width)),
+                        round(float(fraction[1]) * int(shown.height)),
+                    )
+                elif self._drag_offset is None:
                     self._drag_offset = (
                         int(raw[0] - self._drag_window.rect.left),
                         int(raw[1] - self._drag_window.rect.top),
                     )
                 current_left = int(self._drag_window.rect.left)
                 current_top = int(self._drag_window.rect.top)
-                drag_zoom = float(getattr(self._drag_window, "zoom", 1.0) or 1.0)
-                if (
-                    self._drag_zoom_seen is not None
-                    and abs(drag_zoom - self._drag_zoom_seen) > 1e-4
-                    # Only while the window is actually following the pointer: a clamped window
-                    # did not move, so its grab mapping is still right and re-measuring it nudged
-                    # the window a few pixels back and forth at the edge.
-                    and not self._drag_clamped_last
-                ):
-                    # The window was rescaled since the last motion. The layout has already moved it
-                    # so the grabbed point is under the pointer again, so re-measure the offset here
-                    # (once per rescale, never per motion -- per-motion re-measuring is what drifted)
-                    # and the plain path keeps that corrected position.
-                    # Measured against the *previous* pointer so this step's movement still
-                    # applies (measuring against the current one pinned the window for a step).
-                    previous = self._drag_last_pos if isinstance(self._drag_last_pos, tuple) else raw
-                    self._drag_offset = (
-                        int(previous[0] - current_left),
-                        int(previous[1] - current_top),
-                    )
-                self._drag_zoom_seen = drag_zoom
                 target_x = int(raw[0] - self._drag_offset[0])
                 target_y = int(raw[1] - self._drag_offset[1])
                 attempted_dx = int(target_x - current_left)
@@ -1053,18 +1051,25 @@ class PanelControl(UiNode):
                     int(drag_pointer[1]),
                 )
             self._drag_blocked_last = shear_suppressed
-            self._drag_clamped_last = bool(drag_blocked)
             if hasattr(self._drag_window, "on_titlebar_drag_update"):
                 self._drag_window.on_titlebar_drag_update(drag_pointer, blocked=shear_suppressed)
-            # The drop aims by the logical mouse position (intent LAY-033): the pointer owns
+            # The drop aims by the mouse position (intent LAY-033): the pointer owns
             # the aimed row, the within-row order and the gap seam (the edge gesture reads the
             # window's border contact). The reconstructed drag_pointer (clamped
             # window position + grab offset) anchors the rescale and tracks the gesture, but a
             # clamped window must not stand in for the pointer as the aim: aiming by it dropped
             # windows into the row nearest the clamp instead of the row nearest the pointer (the
-            # bottom-edge overflow report). raw is the logical pointer when it is a position.
+            # bottom-edge overflow report). In relative-motion capture the logical pointer is a
+            # virtual cursor the panel re-anchors to the clamped titlebar on every motion tick
+            # (the drag pointer sync), so it never travels past the titlebar; the aim must read
+            # the hardware pointer position (raw_pos) to reach the low target zones. raw_pos
+            # first, then the logical pointer, then the reconstructed drag point.
             aim_pointer = (
-                raw if isinstance(raw, tuple) and len(raw) == 2 else drag_pointer
+                event.raw_pos
+                if isinstance(event.raw_pos, tuple) and len(event.raw_pos) == 2
+                else raw
+                if isinstance(raw, tuple) and len(raw) == 2
+                else drag_pointer
             )
             self._preview_window_tiling_during_drag(self._drag_window, aim_pointer, app)
             event.prevent_default()
@@ -1122,8 +1127,6 @@ class PanelControl(UiNode):
                             _tiling._drag_session_rects = None
                             _tiling._drag_session_zooms = None
                         self._drag_last_pos = raw
-                        self._drag_zoom_seen = float(getattr(window, "zoom", 1.0) or 1.0)
-                        self._drag_clamped_last = False
                         # Remember the grab on the window itself: the layout keeps the window
                         # under the pointer when a drop preview rescales it, and it must not need
                         # a reference to this panel to do that.

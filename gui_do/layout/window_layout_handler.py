@@ -746,6 +746,24 @@ class WindowLayoutHandler:
             return
         target_left = float(pointer[0]) - float(fraction[0]) * rect.width * float(target_zoom)
         target_top = float(pointer[1]) - float(fraction[1]) * rect.height * float(target_zoom)
+        # Keep the re-anchor inside the drag bounds: the panel clamps the window to the
+        # bounded area, so an unclamped re-anchor at an edge fought the clamp every frame
+        # -- the window bounced off the edge and the grabbed point slid off the titlebar.
+        # The same rect the panel's limits read, sized at the target zoom so both writers
+        # settle on the same edge.
+        bounds = getattr(self.app, "bounded_area_rect", None)
+        if callable(bounds):
+            area = Rect(bounds())
+            drawn_w = max(1, round(rect.width * float(target_zoom)))
+            drawn_h = max(1, round(rect.height * float(target_zoom)))
+            target_left = min(
+                max(target_left, float(area.left)),
+                float(max(area.left, area.right - drawn_w)),
+            )
+            target_top = min(
+                max(target_top, float(area.top)),
+                float(max(area.top, area.bottom - drawn_h)),
+            )
         move_by(round(target_left - rect.left), round(target_top - rect.top))
 
     def _animate_dragged_zoom_at_grab(
@@ -1545,8 +1563,18 @@ class WindowLayoutHandler:
             if at_left and at_right:
                 # The box spans the work width: the aim's side picks the end (the lateral
                 # ordering the aim already owns everywhere else).
-                return "left" if int(aim[0]) < int(work.centerx) else "right"
-            return "left" if at_left else "right"
+                edge = "left" if int(aim[0]) < int(work.centerx) else "right"
+            else:
+                edge = "left" if at_left else "right"
+            # Arrival gate, the same principle as the vertical edges: a row that fits the
+            # work width rests flush at both sides by construction, so a border merely
+            # *being* at a side is not the push gesture -- and splicing a window back to the
+            # end it already occupies is a fixed point that would blind the whole gesture
+            # to the seam and band targets. The window must have ARRIVED at the side during
+            # the drag; a construction-flush side falls through so a vertical contact can
+            # still classify.
+            if self._edge_arrived(window, work, pad, edge):
+                return edge
         if not (at_top or at_bottom):
             return None
         if at_top and at_bottom:
@@ -1569,8 +1597,9 @@ class WindowLayoutHandler:
 
         The session-start border is the window's committed position when the drag began. A
         window that started flush at the edge (the top/bottom row bands rest flush by
-        construction) has not arrived anywhere -- nudging it must not open a row. Without a
-        session (a direct programmatic drop), contact counts as arrived.
+        construction, and a row that fits the work width rests flush at both sides) has not
+        arrived anywhere -- nudging it must not open a row or re-splice a fixed point.
+        Without a session (a direct programmatic drop), contact counts as arrived.
         """
         session = self._drag_session_rects
         if session is None:
@@ -1580,13 +1609,19 @@ class WindowLayoutHandler:
             return True
         zooms = self._drag_session_zooms
         zoom = float(zooms.get(window, 1.0)) if zooms else 1.0
-        natural_h = self._natural_size(window)[1]
+        natural_w, natural_h = self._natural_size(window)
         # ``display_rect`` is top-left anchored: the session-start drawn box.
         start_top = int(committed.y)
         start_bottom = int(committed.y) + max(1, round(float(natural_h) * zoom))
+        start_left = int(committed.x)
+        start_right = int(committed.x) + max(1, round(float(natural_w) * zoom))
         if edge == "top":
             return int(start_top) > int(work.top) + pad
-        return int(start_bottom) < int(work.bottom) - pad
+        if edge == "bottom":
+            return int(start_bottom) < int(work.bottom) - pad
+        if edge == "left":
+            return int(start_left) > int(work.left) + pad
+        return int(start_right) < int(work.right) - pad
 
     def _apply_edge_intent_hysteresis(
         self, drawn: Rect, work: Rect, pad: int, raw_intent: str | None
@@ -1620,6 +1655,47 @@ class WindowLayoutHandler:
         # raw (band/gap) classification takes over again.
         self._drag_edge_latch = None
         return raw_intent
+
+    def _aim_names_a_band_or_seam(
+        self, aim_y: int, bands_before: list[tuple[int, int, list[object]]]
+    ) -> bool:
+        """Is the aim's y inside a row band or a seam hit zone?
+
+        LAY-033 gives the logical mouse position ownership of the aim: the row whose band
+        the coordinate is over, and the gap seam. This is the pure predicate that lets the
+        vertical edge rule yield to a band/seam aim; the classification scan itself (which
+        latches the gap zone and resolves anchors as side effects) runs afterwards in
+        :meth:`row_plan`.
+        """
+        gap_hit = int(self.row_gap_hit_pad)
+        count = len(bands_before)
+        for position in range(count):
+            band_top, band_bottom, _members = bands_before[position]
+            if band_top <= aim_y <= band_bottom:
+                return True
+            if position + 1 < count:
+                lower_top = bands_before[position + 1][0]
+                if band_bottom - gap_hit <= aim_y <= lower_top + gap_hit:
+                    return True
+        return False
+
+    def _aim_within_edge_pad(
+        self, aim_y: int, edge: str, work: Rect, pad: int
+    ) -> bool:
+        """Is the aim inside the activation pad of the contacted vertical edge?
+
+        The edge gesture's activation zone is also where the pointer confirms the edge: an
+        aim within the contacted edge's pad signals "open a row here", while an aim
+        decisively inside a band or seam away from the pad names the join/insert target and
+        the vertical rule yields to it (LAY-033 amends LAY-063). This keeps the edge
+        row-opening gesture hittable at the edge (an aim a pad's width from the border is
+        still an edge aim) while letting a deep band aim own the target -- the size-driven
+        border contact of a tall window no longer hides the join highlight the pointer is
+        asking for.
+        """
+        if edge == "top":
+            return int(aim_y) <= int(work.top) + pad
+        return int(aim_y) >= int(work.bottom) - pad
 
     def row_plan(
         self,
@@ -1696,6 +1772,21 @@ class WindowLayoutHandler:
             # border oscillating across the activation pad does not flip the drop hint
             # between the edge row and the band/gap targets on every tick.
             edge_intent = self._apply_edge_intent_hysteresis(drawn, work, pad, edge_intent)
+        if (
+            new_row is None
+            and edge_intent in ("top", "bottom")
+            and bands_before
+            and self._aim_names_a_band_or_seam(int(aim[1]), bands_before)
+            and not self._aim_within_edge_pad(int(aim[1]), edge_intent, work, pad)
+        ):
+            # LAY-033: the aim owns the target. The drawn box follows the pointer, so a
+            # tall window's border rests on the vertical edge pad while the pointer is
+            # still inside a row band or the seam zone -- the coordinate names the join/
+            # insert target, and the vertical rule opens rows only when the aim does not
+            # name one. An aim inside the contacted edge's activation pad still confirms
+            # the edge gesture (open a row there), so the yield applies only away from it.
+            # Without this the join hint never appears for the row the user points at.
+            edge_intent = None
         at_top = new_row == "top" or (new_row is None and edge_intent == "top")
         at_bottom = new_row == "bottom" or (new_row is None and edge_intent == "bottom")
         # A horizontal contact is the reordering gesture and outranks the vertical edges:

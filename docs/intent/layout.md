@@ -223,6 +223,11 @@ against the work area, and the logical mouse position owns the aim.
   activation pad with the arrival gate satisfied, the intent to open a row at that edge
   SHALL persist while the border remains within a release margin beyond the pad, and SHALL
   release only when the border moves past that margin or the opposite edge is contacted.
+  The vertical edge intent SHALL yield to the pointer-owned aim (LAY-033) whenever the aim's
+  coordinate is inside a row band or a gap seam hit zone AND outside the contacted edge's
+  activation pad: the band/gap target the pointer names wins, and no row opens at the edge.
+  An aim within the contacted edge's activation pad SHALL still confirm the edge row-opening
+  gesture.
 
 ## 6. Relationships
 
@@ -303,3 +308,25 @@ against the work area, and the logical mouse position owns the aim.
   LAY-061's compression) and holds the dragged window alone, so the seam hint, the preview
   plan and the landing agree by construction. LAY-062 amended in the same change. Pinned by
   the full-work-area seam test in `tests/test_window_insert_between_rows.py`.
+- **Aim ownership yields the edge latch (2026-12-23)**: LAY-063's latch held the vertical
+  edge intent even when the pointer aimed at a row band, so a tall window whose drawn
+  border rests on the edge pad -- a size/clamping side effect of following the pointer, not
+  a deliberate edge gesture -- hid the join highlight for the row the user was pointing at
+  (the "no landing drop highlight" report; touching a horizontal edge flipped the
+  classification to a splice and the highlight appeared). LAY-033's pointer-owned aim now
+  amends the latch: when the aim's coordinate is inside a row band or a gap seam hit zone
+  AND outside the contacted edge's activation pad, the vertical edge intent yields and the
+  band/gap target wins. An aim within the contacted edge's pad still confirms the edge
+  gesture (the edge-row tests aim within a pad's width of the border), and the latch still
+  holds the edge intent while the aim names no band or seam, so anti-flicker is intact.
+  Horizontal (left/right) intent is unaffected -- it never participates in the latch.
+  Pinned by `tests/test_window_drop_indicator.py` and the edge-row compression suite.
+- **Drop aim reads the hardware pointer under relative-motion capture (2026-12-23)**:
+  LAY-033's pointer-owned aim read the logical pointer, which under relative-motion
+  titlebar capture is a virtual cursor the panel re-anchors to the clamped titlebar on
+  every motion tick (the drag pointer sync). A tall window clamped at a screen edge
+  therefore pinned the aim to the titlebar, so the bottom activation pad and the append
+  zone below the last band were unreachable and the drag-to-bottom never fired. The
+  drop aim now reads the hardware pointer position (`raw_pos`) first: the pointer truly
+  owns the aim and reaches the low zones, while the warped virtual cursor still anchors
+  the gesture and the release sync.
