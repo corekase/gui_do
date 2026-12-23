@@ -330,3 +330,14 @@ against the work area, and the logical mouse position owns the aim.
   drop aim now reads the hardware pointer position (`raw_pos`) first: the pointer truly
   owns the aim and reaches the low zones, while the warped virtual cursor still anchors
   the gesture and the release sync.
+- **Flush-start windows cannot open a row at their flush edge (2026-12-23 decision)**:
+  the arrival gate (LAY-033) rejects a top/bottom row-opening gesture at an edge the window
+  started flush against -- a border merely *being* at the edge is not the push gesture.
+  Confirmed as intended behaviour after the drag-to-bottom report: the controls demo is the
+  tallest member of its row, so its drawn bottom rests flush on `work.bottom` from the
+  session start; dragging it downward can never open a bottom row -- the gate rejects the
+  classification before the aim is ever consulted, and the clamped border cannot travel.
+  The LAY-063 pad exception does NOT bypass the arrival gate; it only arbitrates between an
+  already-satisfied edge intent and a band/seam aim. Shorter row members (not flush) still
+  arrive and open the row; a flush window is reordered within its row or moved via a gap
+  insert instead. Pinned by `tests/test_window_border_edge_rules.py`.
