@@ -122,7 +122,6 @@ BOOTSTRAP = build_host_application_config(
             CursorBindingSpec("hand", "features/data/cursors/hand.png", (12, 12)),
         ),
         telemetry=TelemetryConfig(enabled=False),
-        target_fps=60,
         palette_spec=PaletteBindingSpec(
             enable_builtin_entries=True,
             include_scene_entries=True,

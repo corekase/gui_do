@@ -94,8 +94,10 @@ class GuiDo:
 
 
 if __name__ == "__main__":
-    GuiDo().app.run(target_fps=BOOTSTRAP.target_fps)
+    GuiDo().app.run()
 ```
+
+Note the frame-rate choice: `run()` is called with no `target_fps`, so the loop follows the detected monitor refresh rate (falling back to 60 when it cannot be determined); pass `target_fps=` to `run()` to pin a fixed rate instead. Follow the display, or pin — an application decision, not a framework default.
 
 The main feature itself is built as a normal `Feature` subclass. In the repo, [features/main/main_feature.py](features/main/main_feature.py) does two things that matter for this tutorial:
 

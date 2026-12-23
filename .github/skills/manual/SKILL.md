@@ -250,6 +250,11 @@ The generated manual must include and correctly cross-link:
 36. Schema-driven form runtime APIs, including field graph schemas, validation policies, and schema runtime behaviors
 37. Portable snapshot and migration APIs, including schema versions, versioned snapshots, migration registries, migration steps, and snapshot migrator workflows
 38. Infrastructure and internal caution guidance for exports that are public but not recommended as normal application entry points, such as low-level runtime engine helpers
+39. Application run entry point and frame-rate default:
+    `GuiApplication.run(target_fps, ...)` — omitting `target_fps` follows the detected monitor
+    refresh rate (60 fallback when undeterminable); an explicit `target_fps=` keyword pins a
+    fixed rate. Document the follow-the-display vs pin-a-fixed-rate decision in the
+    Application Bootstrap and Host Configuration chapter.
 
 For each required topical item above, provide:
 1. Scope definition and motivation.

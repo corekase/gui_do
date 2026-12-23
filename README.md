@@ -44,10 +44,10 @@ class GuiDo:
 
 
 if __name__ == "__main__":
-    GuiDo().app.run(target_fps=BOOTSTRAP.target_fps)
+    GuiDo().app.run()
 ```
 
-Expected result: the host is bootstrapped from the demo config, then the app enters the configured runtime loop at the demo target frame rate.
+Expected result: the host is bootstrapped from the demo config, then the app enters the runtime loop paced at the detected monitor refresh rate; pass `target_fps=` to `run()` to pin a fixed rate instead.
 
 ## Documentation
 

@@ -168,6 +168,7 @@ README.md content rules:
 6. In Installation, list the discovered dependencies users must install manually because `--no-deps` skips dependency installation.
 7. In Installation, state that manual dependency installation is required because building binary dependencies can be problematic on Windows.
 8. Keep code examples minimal and orientation-focused; defer deep implementation to TUTORIAL.md and MANUAL.md.
+9. When showing the application entry point, document the frame-rate default: `run()` with no `target_fps` follows the detected monitor refresh rate (60 fallback when undeterminable); pass `target_fps=` to pin a fixed rate. Present the choice so readers can decide what they want.
 
 ### TUTORIAL.md contract
 
@@ -197,6 +198,7 @@ TUTORIAL.md content rules:
 7. In Installation and Setup, explicitly use `python -m pip install -e . --no-deps` and avoid virtual environment creation steps unless the repository itself requires them.
 8. In Installation and Setup, list the discovered dependencies users must install manually because `--no-deps` skips dependency installation.
 9. In Installation and Setup, state that manual dependency installation is required because building binary dependencies can be problematic on Windows.
+10. When the tutorial project starts its loop, document the `run(target_fps, ...)` frame-rate default: omitting `target_fps` follows the detected monitor refresh rate (60 fallback when undeterminable); an explicit `target_fps=` keyword pins a fixed rate. Present the follow-the-display vs pin choice so readers can decide what they want.
 
 TUTORIAL.md depth contract:
 1. Each major section must include purpose, implementation steps, and expected runtime outcome.

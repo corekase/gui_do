@@ -100,7 +100,7 @@ class GuiDo:
         bootstrap(self, BOOTSTRAP)
 ```
 
-Expected behavior: the host object receives an `app` and the full configured runtime during construction, and `run()` later drives the event/update/draw loop.
+Expected behavior: the host object receives an `app` and the full configured runtime during construction, and `run()` later drives the event/update/draw loop. `run()` defaults its frame rate to the detected monitor refresh rate (falling back to 60 when it cannot be determined); pass `target_fps=` to pin a fixed rate.
 
 Caution: keep bootstrap-facing concerns in `config.py` or an equivalent host config module. Do not spread scene registration and runtime wiring across arbitrary feature modules; that weakens traceability and makes contract tests less meaningful.
 
