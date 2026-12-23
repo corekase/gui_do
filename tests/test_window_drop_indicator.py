@@ -1,12 +1,13 @@
 """Drop indicator: the visual hint for where a drag would land.
 
-The tiler latches a ``DropIndicator`` during the drag preview, derived from the
-same plan the drop commits, so the hint can never disagree with
-the landing. ``kind`` is ``"slot"`` (a join/reorder inside an existing row: the
-window's own landing box, natural size scaled by the plan zoom, painted in
-``theme.highlight``) or ``"row"`` (a row the gesture opens: a thin
-work-area-width strip centred on the new row's band -- ``row_drop_indicator_height``
-thick, not the full band -- painted in a distinct colour, ``theme.light``).
+The tiler latches a ``DropIndicator`` during the drag preview, derived from
+the same plan the drop commits, so the hint can never disagree with the
+landing. ``kind`` is ``"slot"`` (a join/reorder inside an existing row: the
+window's own landing box, natural size scaled by the plan zoom) or ``"row"`` (a
+row the gesture opens between rows: a thin work-area-width strip centred on the
+new row's band -- ``row_drop_indicator_height`` thick, not the full band).
+Both kinds share one look: a solid ``theme.highlight`` outline around a
+translucent highlight fill.
 The hint is display state for the live gesture and dies with it:
 ``reset_drag_preview`` clears it, and every preview tick recomputes it from the
 current input.
@@ -270,30 +271,37 @@ class TestPanelDropIndicatorDraw(unittest.TestCase):
         panel.draw_window_phase(surface, theme, app)  # must not raise
         after = surface.get_at((100, 80))
         self.assertNotEqual(before, after, "the indicator fill must paint the target area")
-        # The dashed outline paints the highlight colour solidly on the border.
+        # The solid outline paints the highlight colour on the border.
         self.assertEqual(
             tuple(theme.highlight[:3]),
             tuple(surface.get_at((50, 50))[:3]),
-            "the dashed outline carries the highlight colour",
+            "the solid outline carries the highlight colour",
         )
 
-    def test_row_pad_paints_a_distinct_colour_from_the_slot_pad(self):
+    def test_row_and_slot_indicators_share_one_look(self):
         from gui_do.layout.window_layout_handler import DropIndicator
 
-        indicator = DropIndicator(Rect(50, 50, 200, 100), "row")
-        panel, surface, theme, app = self._panel_and_app(indicator)
-        panel.draw_window_phase(surface, theme, app)  # must not raise
-        # The dashed outline paints the row colour (light) solidly on the border,
-        # distinct from the window pad's highlight colour.
+        def render(kind: str):
+            indicator = DropIndicator(Rect(50, 50, 200, 100), kind)
+            panel, surface, theme, app = self._panel_and_app(indicator)
+            panel.draw_window_phase(surface, theme, app)  # must not raise
+            return surface, theme
+
+        slot_surface, theme = render("slot")
+        row_surface, _ = render("row")
+        # Identical pixels on the outline corners and the translucent interior:
+        # the between-rows row pad and the inside-row landing box look the same.
+        for point in ((50, 50), (249, 50), (50, 149), (249, 149), (150, 100)):
+            self.assertEqual(
+                slot_surface.get_at(point),
+                row_surface.get_at(point),
+                f"the slot and row hints must look identical at {point}",
+            )
+        # The outline carries the highlight colour (no longer a distinct light).
         self.assertEqual(
-            tuple(theme.light[:3]),
-            tuple(surface.get_at((50, 50))[:3]),
-            "the row pad carries the light colour",
-        )
-        self.assertNotEqual(
             tuple(theme.highlight[:3]),
-            tuple(surface.get_at((50, 50))[:3]),
-            "the row pad must not reuse the window pad's highlight colour",
+            tuple(row_surface.get_at((50, 50))[:3]),
+            "both hints paint a solid highlight outline",
         )
 
     def test_no_indicator_leaves_the_target_untouched(self):

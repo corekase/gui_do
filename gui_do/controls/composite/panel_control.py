@@ -1238,24 +1238,20 @@ class PanelControl(UiNode):
         surface: "pygame.Surface",
         rect: Rect,
         theme: "ColorTheme | None",
-        kind: str = "slot",
     ) -> None:
-        """Paint the drop-target hint: a translucent fill plus a dashed outline.
+        """Paint the drop-target hint: a translucent fill plus a solid outline.
 
-        Mirrors the focus visualizer's dashed-rect pattern (clip to the rect, dash 2 /
-        gap 2 / line 1) so the hint reads as the established "target here" language.
-        The window's landing box (``kind == "slot"``) keeps ``theme.highlight``; the row
-        pads (``kind == "row"``) paint in ``theme.light`` so the two target kinds are
-        tellable apart at a glance. Tolerates a missing theme (no colour to draw with).
+        Both target kinds share one look -- the window's landing box (``kind ==
+        "slot"``, a join/reorder inside an existing row) and the row pad (``kind
+        == "row"``, a row the gesture opens between rows) -- so the target reads
+        as the same "here" language regardless of which kind it is: a solid
+        ``theme.highlight`` outline (1 px, the former dashed hint's line weight)
+        around a translucent highlight fill. Tolerates a missing theme (no colour
+        to draw with).
         """
         if theme is None:
             return
-        if kind == "row":
-            color = getattr(theme, "light", None)
-            if color is None:
-                color = getattr(theme, "highlight", None)
-        else:
-            color = getattr(theme, "highlight", None)
+        color = getattr(theme, "highlight", None)
         if color is None or rect.width <= 0 or rect.height <= 0:
             return
         import pygame
@@ -1272,31 +1268,8 @@ class PanelControl(UiNode):
             fill = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
             fill.fill((*rgb, 70))
             surface.blit(fill, rect.topleft)
-            # Dashed outline (dash 2 / gap 2 / line 1), matching the focus hint.
-            dash_width, gap_width, line_width = 2, 2, 1
-            x, y = rect.x, rect.y
-            right, bottom = rect.right - 1, rect.bottom - 1
-
-            def draw_dashes(x1: int, y1: int, x2: int, y2: int) -> None:
-                if x1 == x2:  # Vertical line
-                    start, end = min(y1, y2), max(y1, y2)
-                    pos = start
-                    while pos <= end:
-                        next_pos = min(pos + dash_width - 1, end)
-                        pygame.draw.rect(surface, rgb, pygame.Rect(x1, pos, line_width, next_pos - pos + 1))
-                        pos = next_pos + gap_width + 1
-                else:  # Horizontal line
-                    start, end = min(x1, x2), max(x1, x2)
-                    pos = start
-                    while pos <= end:
-                        next_pos = min(pos + dash_width - 1, end)
-                        pygame.draw.rect(surface, rgb, pygame.Rect(pos, y1, next_pos - pos + 1, line_width))
-                        pos = next_pos + gap_width + 1
-
-            draw_dashes(x, y, right, y)  # Top
-            draw_dashes(right, y, right, bottom)  # Right
-            draw_dashes(right, bottom, x, bottom)  # Bottom
-            draw_dashes(x, bottom, x, y)  # Left
+            # Solid outline in the highlight colour, drawn inside the rect's edges.
+            pygame.draw.rect(surface, rgb, rect, width=1)
         finally:
             surface.set_clip(previous_clip)
 
@@ -1339,7 +1312,6 @@ class PanelControl(UiNode):
                     surface,
                     indicator.rect,
                     theme,
-                    kind=getattr(indicator, "kind", "slot"),
                 )
 
         # Draw window children in child z-order, but defer any window that is
