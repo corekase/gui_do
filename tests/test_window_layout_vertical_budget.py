@@ -183,6 +183,45 @@ class TestRowLocalVerticalBudget(unittest.TestCase):
         for window in (a, b, c, d):
             self.assertLessEqual(_drawn_bottom(window), SCREEN[3])
 
+    def test_an_overpacked_join_compresses_the_other_rows_to_fit(self):
+        # When the space the other rows leave cannot hold the destination at the commit
+        # zoom floor, the floored band overflows the work area unless the non-destination
+        # rows compress by one uniform factor (mirroring the new-row compression).
+        # Reported: the landed window's row pushed the row below past the work area.
+        a = _WindowNode(0, 0, 600, 600)
+        b = _WindowNode(0, 0, 600, 600)
+        c = _WindowNode(0, 0, 200, 80)
+        d = _WindowNode(0, 0, 600, 600)
+        handler = _make_handler([a, b, c, d])
+        _seed(handler, [a, b, c, d], [[a, b], [c], [d]])
+        committed = a.zoom
+        self.assertLess(committed, 1.0, "the fixture must exercise a canonical shrink")
+
+        # Drag b (tall) into row 1, which leaves only a sliver of vertical space: the
+        # destination floors and the other rows must compress for the stack to fit.
+        b.rect.topleft = (700, 500)
+        handler.arrange_windows_during_drag(b, (960, 540))
+        handler.row_drop(b, (960, 540), immediate=True)
+
+        self.assertEqual([[a], [b, c], [d]], handler._row_rows)
+        # The destination sits at the commit zoom floor.
+        self.assertAlmostEqual(0.15, b.zoom, places=6)
+        self.assertAlmostEqual(0.15, c.zoom, places=6)
+        # The source and the untouched row compress by the single uniform factor.
+        self.assertLess(a.zoom, committed, "the source row compresses to make room")
+        self.assertLess(d.zoom, committed, "the untouched row compresses to make room")
+        self.assertAlmostEqual(a.zoom, d.zoom, places=6, msg="one uniform factor")
+        # The whole stack fits the work area; the landed window does not cover the row below.
+        for window in (a, b, c, d):
+            self.assertLessEqual(
+                _drawn_bottom(window), SCREEN[3],
+                f"{window.control_id} stays inside the work area",
+            )
+        self.assertLessEqual(
+            _drawn_bottom(b), d.rect.y,
+            "the landed window does not overlap the row below",
+        )
+
 
 def committed_scale(window) -> float:
     """The zoom the canonical solve committed for the fixture's shrunk stack."""

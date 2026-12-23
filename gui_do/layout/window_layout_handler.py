@@ -169,7 +169,17 @@ class WindowLayoutHandler:
         #: seam between two row bands is hit within ``upper_bottom - row_gap_hit_pad`` ..
         #: ``lower_top + row_gap_hit_pad``, so the gesture is hittable without aiming at the
         #: bare ``gap`` strip. Tunable without touching the classification code.
+        #: The extension into a band is clamped by that band's height (see
+        #: ``row_join_minimum_hit_height``) so short bands stay joinable.
         self.row_gap_hit_pad = 40
+        #: Minimum vertical hit region (px) a row band keeps for the join gesture when the
+        #: seam zones of its neighbouring rows would otherwise consume it. The seam hit
+        #: extension into a band is clamped to
+        #: ``min(row_gap_hit_pad, (band_height - this) // 2)``, so a short band (a small
+        #: window alone in its row, e.g. the demo's Non-Menu window) stays joinable instead
+        #: of turning every aim inside it into a row-opening seam gesture. Bands tall enough
+        #: for the full pad are unaffected.
+        self.row_join_minimum_hit_height = 32
         #: Vertical thickness (px) of a row drop pad: the ``"row"`` DropIndicator --
         #: the strip a row-opening gesture or the seam gap shows -- is painted as a
         #: thin work-width strip centred on the row's band instead of filling the
@@ -534,6 +544,11 @@ class WindowLayoutHandler:
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
         if callable(cancel_for_tag):
             cancel_for_tag(tag)
+            # The drag-preview zoom tween must not survive the commit: left running it
+            # keeps driving the window toward the preview scale and fights the committed
+            # placement (an immediate commit landed the window at the preview zoom
+            # instead of the committed one).
+            cancel_for_tag(f"window_zoom_preview:{id(window)}")
 
         start_rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         start_zoom = float(getattr(window, "zoom", 1.0) or 1.0)
@@ -682,6 +697,7 @@ class WindowLayoutHandler:
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
         if callable(cancel_for_tag):
             cancel_for_tag(f"window_tiling:{id(window)}")
+            cancel_for_tag(f"window_zoom_preview:{id(window)}")
         # A cancelled size tween leaves the live scale where it stopped; draw it
         # natively again rather than through the animation buffer.
         self._clear_zoom_animation_state(window)
@@ -1258,8 +1274,10 @@ class WindowLayoutHandler:
         (the canonical solve's vertical shrink) so the row the gesture asked for always opens
         and the restack fits by construction. Every other row keeps its committed band and
         positions byte-for-byte. Vertical reaction is position-only: rows below a changed band
-        shift by the band delta; their scale never changes -- except under new-row compression,
-        which rescales every row by the single factor.
+        shift by the band delta; their scale never changes -- except under compression: new-row
+        compression rescales every row by the single factor, and a join whose vertical cap
+        would squeeze the destination below the commit floor compresses the non-destination
+        rows by that same single factor so the floored band still fits the work area.
         """
         gap = max(0, int(self.gap))
         min_zoom = float(self.min_zoom)
@@ -1419,9 +1437,38 @@ class WindowLayoutHandler:
                 if available > 0 and tallest > 0
                 else 0.0
             )
+            # The commit floors every zoom at min(min_zoom, drop_min_zoom) so a fit
+            # never squeezes a window into a sliver. When the cap would squeeze the
+            # destination below that floor, the committed window draws taller than
+            # this band and overshoots the indicator onto the row below (reported:
+            # the landed window covers the next row). Floor the band at the same
+            # floor so the plan and the commit agree on the drawn height -- and
+            # compress the non-destination rows by one uniform factor (the canonical
+            # solve's vertical shrink, mirroring the new-row compression above) so the
+            # floored band still fits the work area; without it the restack pushes the
+            # rows below past the work area's bottom on an over-packed stack.
+            commit_floor = min(float(self.min_zoom), float(self.drop_min_zoom))
+            floored = cap_scale < commit_floor
+            if floored:
+                cap_scale = commit_floor
             if cap_scale < float(entry.scale):
                 entry.scale = cap_scale
                 entry.height = self._row_band_height(entry.members, cap_scale, sizes)
+                if floored:
+                    shortfall = int(entry.height or 0) - available
+                    if shortfall > 0 and others > shortfall:
+                        factor = float(others - shortfall) / float(others)
+                        for other in entries:
+                            if other is entry:
+                                continue
+                            other.scale = float(other.scale) * factor
+                            # Recompute from the new scale (the destination's own height uses
+                            # the same rule) rather than scaling the already-rounded band
+                            # height: the extra rounding step can drift the restack a pixel
+                            # past the work area's bottom on an over-packed stack.
+                            other.height = self._row_band_height(
+                                other.members, other.scale, sizes
+                            )
 
         # Vertical restack: contiguous from the anchor. Rows above every change keep their
         # committed top; rows below a changed band shift by the band delta -- position only,
@@ -1672,6 +1719,26 @@ class WindowLayoutHandler:
         self._drag_edge_latch = None
         return raw_intent
 
+    def _seam_hit_extension(self, band_height: int) -> int:
+        """How far the seam hit zone may reach into a band of ``band_height`` px.
+
+        ``row_gap_hit_pad`` extends the seam hit zone into the bands above and below the
+        gap so the insert-between-rows gesture is hittable without aiming at the bare
+        ``gap`` strip. A band shorter than twice the pad would otherwise be consumed
+        entirely by its neighbouring seams: every aim inside it would open a new row
+        instead of joining it, so the join indicator (``"slot"``) could never be hit for
+        a small window alone in its row. Clamping the extension keeps a minimum hittable
+        join region (``row_join_minimum_hit_height``) around the band's centre; bands
+        tall enough for the full pad are unchanged.
+        """
+        pad = int(self.row_gap_hit_pad)
+        if pad <= 0:
+            return 0
+        budget = int(band_height) - int(self.row_join_minimum_hit_height)
+        if budget <= 0:
+            return 0
+        return min(pad, budget // 2)
+
     def _aim_names_a_band_or_seam(
         self, aim_y: int, bands_before: list[tuple[int, int, list[object]]]
     ) -> bool:
@@ -1683,15 +1750,18 @@ class WindowLayoutHandler:
         latches the gap zone and resolves anchors as side effects) runs afterwards in
         :meth:`row_plan`.
         """
-        gap_hit = int(self.row_gap_hit_pad)
         count = len(bands_before)
         for position in range(count):
             band_top, band_bottom, _members = bands_before[position]
             if band_top <= aim_y <= band_bottom:
                 return True
             if position + 1 < count:
-                lower_top = bands_before[position + 1][0]
-                if band_bottom - gap_hit <= aim_y <= lower_top + gap_hit:
+                lower_top, lower_bottom, _lower_members = bands_before[position + 1]
+                if (
+                    band_bottom - self._seam_hit_extension(band_bottom - band_top)
+                    <= aim_y
+                    <= lower_top + self._seam_hit_extension(lower_bottom - lower_top)
+                ):
                     return True
         return False
 
@@ -1837,12 +1907,15 @@ class WindowLayoutHandler:
             # Gap first, with its padding: a band is hundreds of pixels tall, so testing the band
             # first meant the padded gap only applied inside the bare 16 px strip. Aiming near the
             # join between two rows now inserts there, which is what makes the gesture hittable.
-            gap_hit = int(self.row_gap_hit_pad)
+            # The extension into each band is clamped by that band's height so a short band keeps
+            # a hittable join region instead of being consumed by its neighbouring seams.
             anchor_side: str | None = None
             for position in range(len(bands_before) - 1):
                 upper = bands_before[position]
                 lower = bands_before[position + 1]
-                if upper[1] - gap_hit <= aim_y_before <= lower[0] + gap_hit:
+                upper_ext = self._seam_hit_extension(upper[1] - upper[0])
+                lower_ext = self._seam_hit_extension(lower[1] - lower[0])
+                if upper[1] - upper_ext <= aim_y_before <= lower[0] + lower_ext:
                     anchor = next((m for m in reversed(upper[2]) if m is not window), None)
                     anchor_side = "upper" if anchor is not None else None
                     if anchor is None:
@@ -1852,8 +1925,8 @@ class WindowLayoutHandler:
                     gap_between = True
                     # Latch the seam hit zone: the drop hint paints a thin strip centred
                     # on this area (the zone itself is the hit area, unchanged).
-                    zone_top = upper[1] - gap_hit
-                    zone_bottom = lower[0] + gap_hit
+                    zone_top = upper[1] - upper_ext
+                    zone_bottom = lower[0] + lower_ext
                     self._drag_drop_gap_zone = (zone_top, max(1, zone_bottom - zone_top))
                     break
             if anchor is None:

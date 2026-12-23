@@ -206,8 +206,10 @@ against the work area, and the logical mouse position owns the aim.
 - **LAY-058**: A within-row reorder SHALL leave the row's scale and band invariant; only
   that row's member positions SHALL move.
 - **LAY-059**: A row-to-row join SHALL rescale only the destination row, capped to the
-  vertical space the other rows leave; the source row SHALL keep its committed scale with
-  its band shrunk to the tallest remaining member.
+  vertical space the other rows leave and floored at the commit zoom floor; the source row
+  SHALL keep its committed scale with its band shrunk to the tallest remaining member. When
+  the floored band still does not fit the work area, every non-destination row SHALL
+  compress by one uniform factor so the restacked rows fit (the source row included).
 - **LAY-060**: A new row opened by a drag SHALL be capped to the vertical space the other
   rows leave, floored at `min_zoom`.
 - **LAY-061**: A boundary new row (one a top or bottom edge gesture opens at the beginning
@@ -354,3 +356,27 @@ against the work area, and the logical mouse position owns the aim.
   per preview tick alongside the vertical latch and cleared with the gesture (session
   capture, `reset_drag_preview`, commit). Paint-only: layout semantics, the row model and
   the commit are untouched. Pinned by `tests/test_window_drop_indicator.py`.
+- **Short bands keep a hittable join region (2026-12-23)**: the seam hit zone extends
+  `row_gap_hit_pad` into the bands above and below the gap, so a band shorter than twice
+  the pad was consumed entirely by its neighbouring seams: every aim inside it opened a
+  new row instead of joining it, and the join indicator ("slot") could never be hit for a
+  small window alone in its row (the demo's Non-Menu window -- the "cannot hit the
+  indicator to join a short row" report). The seam extension into a band is now clamped by
+  that band's height -- `min(row_gap_hit_pad, (band_height - row_join_minimum_hit_height)
+  // 2)` -- so every band keeps a minimum hittable join region around its centre while the
+  insert-between-rows gesture keeps working near short bands. Tall bands (the common case)
+  are unchanged, and LAY-033's "the row whose band the coordinate is over" owns the aim
+  again for short bands. Pinned by `tests/test_window_insert_between_rows.py`.
+- **Overpacked join landings floor and compress (2026-12-23)**: LAY-059's vertical cap had
+  no floor, so an overpacked join previewed a destination band below the commit zoom floor
+  while the commit floored every zoom at `drop_min_zoom` -- the landed drawn box was taller
+  than the indicator and covered the row below (the "lands larger than the indicator and
+  overlaps the next row" report), and an uncancelled `window_zoom_preview` tween could
+  still drive the window toward the preview scale at the landing. The destination cap is
+  now floored at the commit floor (`min(min_zoom, drop_min_zoom)`) so the plan band and
+  the landing agree by construction, the commit cancels the preview zoom tween, and when
+  the floored band still overflows the work area the non-destination rows compress by one
+  uniform factor -- the LAY-061/062 mechanism -- with band heights recomputed from the
+  compressed scales so the restack lands exactly on `work.bottom`. Rows above the
+  destination keep their committed tops. LAY-059 amended in the same change. Pinned by
+  `tests/test_window_layout_vertical_budget.py`.

@@ -242,5 +242,68 @@ class TestInsertBetweenRows(unittest.TestCase):
             )
 
 
+class TestShortBandJoin(unittest.TestCase):
+    """A band shorter than the seam pad must stay joinable.
+
+    The demo bug: the Non-Menu window alone in its row has a band shorter than
+    ``2 * row_gap_hit_pad``, so the seam zones of its neighbouring rows consumed
+    the whole band -- every aim inside it opened a new row and the join indicator
+    (``"slot"``) could never be hit. The seam extension into a band is clamped by
+    that band's height (``_seam_hit_extension``) so a minimum join region survives
+    while the insert-between-rows gesture keeps working near short bands.
+    """
+
+    def _three_rows_with_short_middle(self):
+        upper = _WindowNode(100, 100, 400, 300)     # band 100..400 (h=300, ext=40)
+        short = _WindowNode(100, 416, 200, 54)      # band 416..470 (h=54, ext=11)
+        lower = _WindowNode(100, 486, 400, 300)     # band 486..786 (h=300, ext=40)
+        dragged = _WindowNode(600, 100, 400, 300)   # member of the upper row
+        scene = _Scene([upper, short, lower, dragged])
+        app = _App(scene)
+        h = WindowLayoutHandler(app, scene=scene)
+        h.enabled = True
+        h.padding = PADDING
+        h._row_rows = [[upper, dragged], [short], [lower]]
+        return h, upper, short, lower, dragged
+
+    def test_short_band_centre_aim_joins_instead_of_opening_a_seam_row(self):
+        h, _upper, short, _lower, dragged = self._three_rows_with_short_middle()
+        # 443 is the short band's join-region centre: outside both clamped seam
+        # zones ([360, 427] above, [459, 526] below), inside the band itself.
+        aim_y = (416 + 470) // 2
+        h.arrange_windows_during_drag(dragged, (300, aim_y))
+        self.assertTrue(
+            any(short in row and dragged in row for row in (h._drag_preview_rows or [])),
+            "an aim inside a short band's join region must preview a join, not a seam row",
+        )
+        ind = h.drag_drop_indicator()
+        self.assertIsNotNone(ind, "the join hint must show for a short band")
+        self.assertEqual("slot", ind.kind)
+        h.arrange_windows_for_drop(
+            dragged, (300, aim_y), immediate=True, promoted_windows=(dragged,)
+        )
+        self.assertTrue(
+            any(short in row and dragged in row for row in h._row_rows),
+            "the committed drop must join the short band",
+        )
+
+    def test_short_band_edge_aim_still_opens_a_seam_row(self):
+        h, _upper, _short, _lower, dragged = self._three_rows_with_short_middle()
+        # 420 is inside the short band but within the clamped seam zone of the
+        # upper seam ([360, 427]): the insert-between-rows gesture still fires.
+        aim_y = 420
+        h.arrange_windows_during_drag(dragged, (300, aim_y))
+        ind = h.drag_drop_indicator()
+        self.assertIsNotNone(ind, "a seam aim near a short band must show a drop hint")
+        self.assertEqual("row", ind.kind)
+        h.arrange_windows_for_drop(
+            dragged, (300, aim_y), immediate=True, promoted_windows=(dragged,)
+        )
+        self.assertTrue(
+            any(len(row) == 1 and row[0] is dragged for row in h._row_rows),
+            "an aim within the clamped seam zone still opens a row at the seam",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
