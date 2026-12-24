@@ -144,10 +144,12 @@ This section explains how the demo keeps values reactive instead of manually cop
 The direct pattern in [features/showcase/showcase_feature.py](features/showcase/showcase_feature.py) is:
 
 ```python
-from gui_do import ObservableValue, ObservableEffectSpec, RoutedRuntimeSpec
+from gui_do import Feature, ObservableEffectSpec, ObservableValue, RoutedRuntimeSpec
 
 
-class ShowcaseFeature(...):
+class ShowcaseFeature(Feature):
+    SLIDER_DEFAULT_VALUE = 25.0
+
     def __init__(self, rect=None) -> None:
         ...
         self._live_slider_value = ObservableValue(float(self.SLIDER_DEFAULT_VALUE))
@@ -166,7 +168,12 @@ class ShowcaseFeature(...):
                 ),
             ),
         )
+
+    def _on_live_slider_value(self, value: object) -> None:
+        ...
 ```
+
+In the repository, `_CONTROLS_RUNTIME_SPEC` is a package-level runtime spec constant defined in [features/showcase/showcase_specs.py](features/showcase/showcase_specs.py); the excerpt omits its definition and the handler body.
 
 That tells the runtime to re-run the handler when the observable value changes, and it also requests an immediate first invocation so the UI starts from a consistent state.
 
@@ -267,16 +274,18 @@ class LifeFeature(RoutedFeature):
 
     def message_handlers(self):
         return {
-            "life.logic": self._handle_life_logic_message,
+            "life_logic": self._handle_life_logic_message,
         }
 
     def _handle_life_logic_message(self, _host, message: FeatureMessage) -> None:
-        if message.event != "life.state":
+        if message.event != "state":
             return
-        cells = message.get("cells")
+        cells = message.get("life_cells")
         if cells is not None:
             self.life_cells = set(cells)
 ```
+
+The repository centralizes these strings as named constants — `LIFE_LOGIC_TOPIC`, `LIFE_EVENT_STATE`, `LIFE_KEY_CELLS` — in [features/life/life_specs.py](features/life/life_specs.py); the excerpt inlines the values, and the real handler normalizes the cell payload before storing it.
 
 The companion logic feature in [features/mandelbrot/mandelbrot_logic_feature.py](features/mandelbrot/mandelbrot_logic_feature.py) shows the other side of the split: a `LogicFeature` registers runnable work during `bind_runtime()` and keeps the computational heavy lifting separate from presentation.
 
@@ -419,12 +428,16 @@ from gui_do import (
     CursorBindingSpec,
     HostApplicationBindingSpec,
     RuntimeSceneBindingSpec,
-    SceneBundleBindingSpec,
     SceneTransitionStyle,
     TelemetryConfig,
     WindowToggleBindingSpec,
     build_host_application_config,
 )
+
+
+def _make_main_feature():
+    """Stand-in for the demo's real feature constructor."""
+    ...
 
 
 config = build_host_application_config(
@@ -434,9 +447,9 @@ config = build_host_application_config(
         fonts={"default": {"file": "font.ttf", "size": 12}},
         initial_scene_name="main",
         scene_entries=(("main", "Main"),),
-        feature_entries=(("_main_feature", object()),),
+        feature_entries=(("_main_feature", _make_main_feature),),
         window_entries=(WindowToggleBindingSpec("main", "_main_feature", task_panel_slot_index=1),),
-        runtime_scene_entries=(RuntimeSceneBindingSpec("main", "asset.png", True, False),),
+        runtime_scene_entries=(RuntimeSceneBindingSpec("main", "asset.png", True),),
         action_entries=(ActionBindingSpec(kind="exit", action_id="exit", label="Exit"),),
         static_accessibility_entries=(("exit_button", "Exit"),),
         font_role_entries=(("title", 14, "default"),),

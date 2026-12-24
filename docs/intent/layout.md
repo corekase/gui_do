@@ -274,8 +274,9 @@ against the work area, and the logical mouse position owns the aim.
   (`arrange_windows_for_drop`/`row_drop` without a point) stands in the window's natural
   centre.
 - **Dead diagnostics**: `last_zoom`, `last_overflow` and `focus_zoom_enabled` on
-  `WindowLayoutHandler` are write-only (never read). `MANUAL.md` still promises them; the
-  drift is flagged for the `manual` skill regeneration, not hand-edited.
+  `WindowLayoutHandler` are write-only (never read). The `MANUAL.md` drift was resolved by
+  the `manual` skill regeneration (2026-12-24): the manual no longer promises them.
+  Removing the dead attributes from the handler is a separate `cruft` pass.
 - **Boundary-row compression amends LAY-060 (2026-12-21)**: the "below the floor, join the
   nearest row" fallback no longer applies to boundary new rows. A top/bottom edge drop in a
   full work area used to fold into an existing row, so the requested end row never opened,

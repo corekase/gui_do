@@ -548,6 +548,7 @@ Automatic window layout contract:
 
 - `set_window_layout_enabled()`, `is_window_layout_enabled()`, and `toggle_window_layout_enabled()` are the primary API names.
 - `set_window_tiling_enabled()`, `is_window_tiling_enabled()`, and `toggle_window_tiling_enabled()` remain compatibility aliases.
+- `configure_window_tiling()` is the scene-scoped geometry entry point (`gap`, `padding`, `avoid_task_panel`, `auto_drain_enabled`) and relayouts when layout is enabled;
 - layout enablement is scene-scoped;
 - when layout handling is disabled, automatic relayout and automatic window interference stop;
 - when enabled, `raise_window()` routes through the layout handler and relayouts all windows via the forced path; the built-in visibility surfaces (menu-strip Windows menu, task-panel toggles) raise with `relayout=False` and leave reflow to visibility events;
@@ -572,34 +573,51 @@ Evidence: direct, from `gui_do/app/gui_application.py`, `gui_do/layout/window_la
 #### Window tiling model
 [Back to Table of Contents](#table-of-contents)
 
-The window layout handler (`app.window_tiling`) is a single non-overlapping grid solver. It never layers windows on top of one another and never resizes a window definition to fit; it fits the *grid* instead. The operating model has four parts:
+The window layout handler (`app.window_tiling`) arranges window-like scene nodes into a non-overlapping **row model**. It never layers windows on top of one another and never resizes a window definition to fit; it fits the windows instead. There are no pages and no workspaces: the whole arrangement is an ordered list of rows. The drop policy is documented in `docs/row_layout.md` and pinned by the layout intent claims in `docs/intent/layout.md`. The operating model has four parts:
 
-1. **Packing** — windows keep their natural (declared) sizes. The handler packs them into rows, opening a new row when the next window does not fit the work-area width, and stacking rows with a fixed gap. The grid is centred vertically when it fits and top-aligned when it does not.
-2. **Zoom to fit** — the whole grid is scaled by one uniform factor so it fits the bounded work area. The factor is reported as `last_zoom`, and window contents/chrome scale with it because the scale is applied in the graphics pipeline rather than per-control.
-3. **Overflow** — when a grid cannot fit even at the legibility floor, `last_overflow` reports how far rows extend past the work area instead of the layout silently clamping or overlapping them.
-4. **Workspaces** — only when the fitted grid would zoom below `min_zoom` (default `0.35`) are rows split into workspaces. Each workspace is an independent grid; one is current (`current_workspace`, `last_workspace_count`) and windows outside it are render-suppressed rather than hidden (`window.visible` stays user-owned for task-panel and transition state).
+1. **Rows** — windows keep their natural (declared) sizes. The handler packs them into rows in scene order: a new row opens when the next window does not fit the work-area width. Rows stack from the work-area top separated by `gap` and never overlap. Each row scales its members by one shared factor (never above 1.0) until the strip fits the work-area width, and shares one band so its titlebars align; a row's height is its tallest member at that scale. Window contents/chrome scale with the row factor because the scale is applied in the graphics pipeline rather than per-control.
+2. **Canonical solve** — open/close/visibility reflow re-solves every row. When the stack overflows the work area, every row shrinks by the same factor rather than being dropped or redistributed. A row that would scale below `min_zoom` (default `0.35`) drains its own least-recently-focused member through the application's layout-drain closer (`GuiApplication.close_window_for_layout_drain()`); an edge drop retries at `drop_min_zoom` (default `0.15`) before any drain.
+3. **Drag reactions are row-local** — a drag gesture reflows only the rows it touches: the dragged window reorders within its row (the row's scale and band stay invariant), joins and rescales one destination row, or opens a new row live at an edge/gap aim. Rows are added and removed during the gesture; the vertical reaction is position-only — rows below a changed band shift by the band delta and never rescale — and windows outside the affected rows keep their committed rect and zoom byte-for-byte.
+4. **Commit parity** — the latched drag preview is the single source at release: the committed structure equals the previewed structure, and session state clears at commit. Repeating an unchanged drop is a fixed point (no tween restart), so a drop on the window's own slot does not re-tile.
+
+Drop classification is **border contact with pointer-owned aim**: the dragged window's drawn border against the work area classifies the gesture — left/right contact splices the window at the aimed row's head or end, and top/bottom contact opens a new row at that end, but only when the window *arrived* at that edge during the drag (a row band rests flush with the work-area edge by construction, so a nudge must not re-open a row). The logical mouse position owns the aim: the row whose band the coordinate is over, the within-row order among the members' drawn centres, and the gap seam between rows. The window's body centre is never consulted for the aim, and the optional menu bar and task panel never influence classification; a degenerate call without a pointer stands in the window's natural centre. The vertical edge intent is latched with hysteresis (`row_edge_release_margin`) so a border oscillating across an edge pad does not flip the drop hint between targets.
+
+The live gesture paints a drop hint derived from the same plan the drop commits, so the hint can never disagree with the landing: `drag_drop_indicator()` exposes it — `kind` is `"slot"` for a join/reorder landing box or `"row"` for the thin strip a row-opening gesture or seam gap shows (`row_drop_indicator_height` thick, with `inset_edge`/`inset_px` sharpening lateral-splice cues). `PanelControl` consumes it for painting; application code can call it for diagnostics or custom hints. It is display state for the live gesture and dies with it (`reset_drag_preview()` clears it).
+
+Scene-scoped configuration: `configure_window_tiling(gap=..., padding=..., avoid_task_panel=..., auto_drain_enabled=...)` is the app-level entry point; the handler also exposes `min_zoom`, `drop_min_zoom`, `row_gap_hit_pad`, `row_join_minimum_hit_height`, `row_drop_indicator_height`, and `row_edge_release_margin` as tunable attributes, and `row_state_for()` reports the committed row structure.
+
+Direct example adapted from the row-layout test harness (`tests/test_row_management_invariants.py`):
 
 ```python
-# After any show/hide/drag, the handler leaves these diagnostics on the instance.
-tiling = app.window_tiling
-print(tiling.last_zoom, tiling.last_overflow, tiling.last_workspace_count)
+import pygame
 
-# Workspace navigation only matters when the set had to be split.
-window = next(w for w in app.scene.nodes if getattr(w, "is_window", lambda: False)())
-if tiling.last_workspace_count > 1:
-    print(tiling.workspace_of(window))
-    tiling.set_workspace(1)
+from gui_do import GuiApplication, WindowControl
+
+
+app = GuiApplication(pygame.Surface((1920, 1080)))
+for control_id, size in (("editor", (640, 480)), ("logs", (320, 240))):
+    window = WindowControl(control_id, size, control_id)
+    window.visible = True
+    app.scene.add(window)
+
+app.set_window_layout_enabled(True)
+app.configure_window_tiling(gap=16, padding=16, avoid_task_panel=True)
+
+tiling = app.window_tiling
+tiling.arrange_windows(force=True, immediate=True)
+app.tweens.update(1.0)
+
+# Outside a live drag the hint is None; during one, it carries the landing plan.
+assert tiling.drag_drop_indicator() is None
 ```
 
-Expected behavior: `last_zoom` moves toward 1.0 for small sets and drops as the set grows; `last_workspace_count` stays `1` until the fitted grid would go below `min_zoom`.
+Expected behavior: the two windows pack into rows that scale to the work-area width; `configure_window_tiling()` applies scene-scoped geometry knobs and relayouts when layout is enabled; `drag_drop_indicator()` returns `None` outside a drag session and a `DropIndicator` (`rect`, `kind`, `inset_edge`, `inset_px`) while a preview is latched.
 
-Caution: do not read window rectangles as screen geometry while a zoom is active. Windows keep their natural rect and expose the presented rect (`display_rect`) for drawing and hit-testing; every conversion belongs to `ViewTransform` (`gui_do/app/view_transform.py`).
+Caution: do not read window rectangles as screen geometry while a row zoom is active. Windows keep their natural rect and expose the presented rect (`display_rect`) for drawing and hit-testing; every conversion belongs to `ViewTransform` (`gui_do/app/view_transform.py`). Row diagnostics are plan/state surfaces (`row_state_for()`, `drag_drop_indicator`), not legacy per-grid counters — the old `last_zoom`/`last_overflow`/workspace fields were removed with the grid-and-workspace model and must not be reintroduced by consumers.
 
-Spatial drop semantics: dragging a window resolves an insertion anchor from the pointer and *splices* the dragged window into the existing order, so peers keep their relative order and only the dragged window's slot changes; a drop on the window's own slot is a no-op that does not re-tile. The handler's demotion model is spatial too — a demoted window joins the back of the scene draw order instead of floating at an arbitrary position (see the demotion note in the contract above).
+Layout is caller-driven. `tile_windows(...)` and `raise_window(...)` are the layout/z-order entry points (there is no public demotion entry point — see the contract above); the framework registers no layout hotkey and no built-in `tile_now` action, so a scene decides its own affordances. Demotion is handler-internal: `demoted_windows` moves a window to the back of the scene draw order instead of floating it at an arbitrary position (see the demotion note in the contract above).
 
-Layout is caller-driven. `tile_windows(...)` and `raise_window(...)` are the layout/z-order entry points (there is no public demotion entry point — see the contract above); the framework registers no layout hotkey and no built-in `tile_now` action, so a scene decides its own affordances.
-
-Evidence: direct, from the module docstring of `gui_do/layout/window_layout_handler.py` (shelf-packing, zoom-to-fit, and workspace model), `tests/test_window_layout_nudge_and_lower.py`, `tests/test_window_layout_visibility_and_drag_scale.py`, `tests/test_window_layout_z_order_stability.py`, and `tests/test_render_zoom_input_mapping.py`.
+Evidence: direct, from the module docstring of `gui_do/layout/window_layout_handler.py` (row model, canonical solve, row-local drag reactions, border-contact classification, commit parity), `docs/row_layout.md`, `docs/intent/layout.md` (LAY-012, LAY-017–020, LAY-030, LAY-033–035, LAY-056–063), and the layout tests `tests/test_row_management_invariants.py`, `tests/test_window_layout_row_local_preview.py`, `tests/test_window_layout_row_local_commit.py`, `tests/test_window_layout_vertical_budget.py`, `tests/test_window_edge_row_compression.py`, `tests/test_window_insert_between_rows.py`, `tests/test_window_drop_indicator.py`, `tests/test_border_padding_drop.py`, `tests/test_row_layout_adapter.py`, `tests/test_top_menu_bar_drop.py`, and `tests/test_window_layout_committed_geometry.py`. The example is direct, adapted from the `_build()` harness of `tests/test_row_management_invariants.py`.
 
 Adaptive constraint layout v2 guidance: choose it when priorities, viewport-adaptive constraints, and policy resolution matter more than simple linear or grid placement. Use flex or grid for straightforward content arrangement; use adaptive constraints for responsive panels whose size/placement policy changes with available space.
 
@@ -748,7 +766,7 @@ Automatic layout and z-order interactions:
   register any keyboard shortcut of its own;
 - when layout is disabled, direct parent raise behavior applies and automatic interference stops.
 
-This operating contract is important because window z-order and layout are intentionally unified when automatic layout is active. You are not merely changing stacking order; you are potentially asking the handler to recompute the scene's window arrangement.
+This operating contract is important because window z-order and layout are intentionally unified when automatic layout is active. You are not merely changing stacking order; you are potentially asking the handler to recompute the scene's window arrangement. The row geometry it recomputes — packing, row-local drag preview, and border-contact drop classification — is documented in the [Window tiling model](#window-tiling-model) subsection of Layout Systems.
 
 Verification touchpoints: `docs/public_api_spec.md`, `docs/runtime_operating_contracts.md`, `tests/test_scene_chrome_contracts.py`, `tests/test_window_visibility_transition_and_window_list_routing.py`, `tests/test_gui_application_wheel_pointer_sync.py`, and the `features/main/` scene specs and feature methods.
 
@@ -1028,7 +1046,7 @@ Validation checklist for the reference app:
 1. Launch the demo and confirm the main scene appears.
 2. Press `F5` and confirm the command palette opens regardless of focus.
 3. Use the palette, task panel, and menu strip to show and hide managed windows and verify they stay synchronized.
-4. Drag a window to a new position and confirm the grid re-solves spatially without overlapping peers.
+4. Drag a window to a new position and confirm the row layout re-solves with border-contact drop classification (band join, row splice, or row opening) and no overlapping peers.
 5. Toggle several windows from the task panel in sequence and confirm every reopened window returns to its solved slot.
 6. Press `F1` to raise or lower task-panel focus.
 7. Switch scenes and confirm transitions, scene-specific facilities, and bounded-area behavior remain stable.
@@ -1155,6 +1173,10 @@ Window presentation: the shared model that lets task panel, menu strip, and comm
 Bounded area: the scene rect after subtracting top and bottom scene chrome such as menu strip and task panel reserved height.
 
 Scene chrome: scene-level UI furniture such as task panel, menu strip, and related bounded-area participants.
+
+Row model: the window-layout model — an ordered list of rows, each row scaling its members by one shared factor to fit the work-area width; there are no pages or workspaces.
+
+Drop hint: the visual indicator (`drag_drop_indicator`) showing where the dragged window would land if the drag were released now, derived from the same plan the drop commits.
 
 Direct example: an example adapted from a verified source file in the repository.
 

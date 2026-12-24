@@ -223,12 +223,24 @@ The generated manual must include and correctly cross-link:
    `set_window_layout_enabled()`, `is_window_layout_enabled()`, `toggle_window_layout_enabled()`
    and the compatibility `*_window_tiling_enabled()` aliases, with scene-scoped behavior
 16. Unified window z-order API and forced relayout behavior:
-   `raise_window()`, `lower_window()`, `tile_windows(..., force=True)` and how they interact
-   with automatic layout enablement
+   `raise_window()`, `tile_windows(..., force=True)` and how they interact
+   with automatic layout enablement; demotion is handler-internal (`demoted_windows`),
+   with no public `lower_window()` entry point
+16a. Row-layout window model (`docs/row_layout.md`, `docs/intent/layout.md` LAY-012,
+   LAY-017–020, LAY-030, LAY-033–035, LAY-056–063): row packing and per-row shared
+   scale with no pages/workspaces, canonical-solve uniform shrink with the `min_zoom`
+   drain through `GuiApplication.close_window_for_layout_drain()` and the
+   `drop_min_zoom` retry, row-local drag reactions (position-only vertical,
+   byte-equal untouched windows), border-contact edge-gesture classification with
+   pointer-owned aim and the arrival gate, commit parity (the latched preview is the
+   single source at release), the drop hint (`drag_drop_indicator`/`DropIndicator`,
+   `row_drop_indicator_height`, `row_edge_release_margin` hysteresis), and
+   `configure_window_tiling()` knobs
 17. Window layout handler operating contract:
    when layout handling is disabled, automatic relayout and automatic window interference stop;
-   when enabled, raise/lower events relayout all windows through the handler; explicit one-time
-   relayout requests still run through the handler via the forced path
+   when enabled, raise events relayout all windows through the handler (demotion is
+   handler-internal via `demoted_windows`); explicit one-time relayout requests still run
+   through the handler via the forced path
 18. Public API tier coverage derived from current `gui_do.__all__`, including all currently exported tiers and system families
 19. Per-scene optional facilities and bounded-area APIs, including unified window visibility management, task panel, scene menu strip, command palette, and `GuiApplication.bounded_area_rect()`
 20. Text and localization APIs, including formatter, text-flow, text-search, string-table, and locale-registry systems
@@ -368,7 +380,7 @@ For each item, include introspected code examples whenever possible, and include
 10. Systems: Controls and Control Composition through Overlays, Dialogs, Notifications, and Command Surfaces (include command palette two-bind model in Overlays, Dialogs, Notifications, and Command Surfaces)
 11. Systems: Scene, Window, and Task-Panel Presentation Models through Theme, Styling, and Visual Systems (include unified window-visibility guidance and automatic-layout API guidance in Scene, Window, and Task-Panel Presentation Models)
 11a. In Scene, Window, and Task-Panel Presentation Models, explicitly document task-panel window-toggle placement and geometry reporting APIs with verified demo usage examples
-11b. In Layout Systems and Scene, Window, and Task-Panel Presentation Models, explicitly document automatic layout enable/disable semantics, handler-controlled raise/lower relayout behavior, compatibility tiling aliases, and the caller-driven one-time relayout path using `tile_windows(..., force=True)` (no keyboard shortcut is registered for layout)
+11b. In Layout Systems and Scene, Window, and Task-Panel Presentation Models, explicitly document automatic layout enable/disable semantics, handler-controlled raise relayout behavior (demotion is handler-internal), compatibility tiling aliases, the caller-driven one-time relayout path using `tile_windows(..., force=True)` (no keyboard shortcut is registered for layout), and the row-layout window model of required topical item 16a (row packing, border-contact drop classification, row-local drag preview, drop hint)
 12. Systems: Text, Input, Forms, and Validation Systems through Telemetry, Introspection, and Operational Hooks
 12a. Within the existing system chapters, explicitly cover the remaining exported public tiers that may not be obvious from chapter names: text/localization, advanced data/collections, graphics/rendering, introspection/inspection, advanced runtime/bootstrap helpers, audio, accessibility, theme invalidation, undo-context routing, async form validation, scoped service graph, cancelable dataflow pipeline, transactional app state store, adaptive constraint layout v2, virtualization core, interaction state machines, schema-driven form runtime, and snapshot/migration APIs
 13. Integration patterns and composition recipes
