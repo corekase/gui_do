@@ -46,6 +46,30 @@ class TestDiscoverMaxDisplaySize(unittest.TestCase):
         ):
             self.assertIsNone(discover_max_display_size())
 
+    def test_initializes_video_system_on_demand(self):
+        # Regression: bootstrap resolves the session size *before*
+        # create_display() runs pygame.init(). Without on-demand display
+        # init, list_modes/get_desktop_sizes raise "video system not
+        # initialized", discovery silently degrades to None, and real
+        # displays get pinned to the declared display_size floor instead
+        # of their session maximum.
+        with (
+            mock.patch.object(pygame.display, "get_init", return_value=False),
+            mock.patch.object(pygame.display, "init") as init_mock,
+            mock.patch.object(pygame.display, "list_modes", return_value=[(3840, 2160)]),
+        ):
+            self.assertEqual(discover_max_display_size(), (3840, 2160))
+        init_mock.assert_called_once()
+
+    def test_skips_init_when_video_system_already_up(self):
+        with (
+            mock.patch.object(pygame.display, "get_init", return_value=True),
+            mock.patch.object(pygame.display, "init") as init_mock,
+            mock.patch.object(pygame.display, "list_modes", return_value=[(1280, 720)]),
+        ):
+            self.assertEqual(discover_max_display_size(), (1280, 720))
+        init_mock.assert_not_called()
+
 
 class TestResolveSessionDisplaySize(unittest.TestCase):
     def test_fullscreen_uses_discovered_maximum(self):

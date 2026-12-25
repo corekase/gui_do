@@ -13,7 +13,7 @@ import unittest
 
 import pygame
 
-from gui_do import VirtualResolution, WindowControl, bootstrap
+from gui_do import GuiApplication, VirtualResolution, WindowControl, bootstrap
 from gui_do.app.virtual_resolution import (
     IDENTITY,
     resolve_virtual_metric,
@@ -250,6 +250,58 @@ class TestDemoGeometryAtFourK(unittest.TestCase):
         opt_out = windows["opt_out_test_window"]
         self.assertGreater(opt_out.rect.width, 162)
         self.assertGreater(opt_out.rect.height, 58)
+
+
+class TestTitlebarStabilityAtDisplayScale(unittest.TestCase):
+    """Regression: the titlebar height is a *physical* pixel count, but the
+    chrome factory resolves sizes through the display scale. Feeding the
+    resolved bar height back in as design pixels (dividing only by the window
+    zoom) doubled it on every rebuild at display scales above 1 — the window
+    grew taller every frame (24 -> 49 -> 98 -> 196 ...) and the app thrashed
+    at startup on 4K displays."""
+
+    @classmethod
+    def setUpClass(cls):
+        pygame.init()
+        if pygame.display.get_surface() is None:
+            pygame.display.set_mode((1, 1))
+
+    def _settle_heights(self, reference, display, frames=6):
+        app = GuiApplication(
+            pygame.Surface((900, 700)),
+            virtual_resolution=VirtualResolution.for_display(display, reference),
+        )
+        for role in ("title", "body"):
+            app.register_font_role(role, size=14)
+        window = WindowControl("probe", (360, 240), "Probe")
+        window.rect.topleft = (10, 10)
+        window.visible = True
+        surface = pygame.Surface((900, 700))
+        heights: list[int] = []
+        for _ in range(frames):
+            window.draw(surface, app.theme)
+            heights.append(int(window.titlebar_height))
+        return heights
+
+    def test_titlebar_settles_at_display_scale(self):
+        heights = self._settle_heights((1920, 1080), (3840, 2160))
+        self.assertEqual(
+            len(set(heights[1:])),
+            1,
+            f"titlebar height must settle after the first chrome build, got {heights}",
+        )
+        identity = self._settle_heights((1920, 1080), (1920, 1080))
+        self.assertGreater(
+            heights[0],
+            identity[0],
+            "the 4K titlebar must scale with the display scale, not stay at design pixels",
+        )
+
+    def test_titlebar_settles_at_identity(self):
+        heights = self._settle_heights((1920, 1080), (1920, 1080))
+        self.assertEqual(
+            len(set(heights)), 1, f"identity titlebar must not drift, got {heights}"
+        )
 
 
 if __name__ == "__main__":

@@ -953,7 +953,14 @@ class WindowControl(UiNode):
         factory = factory_for(1.0) if callable(factory_for) else theme.graphics_factory
         font_revision = factory.font_revision()
         design_width = max(1, round(int(self.rect.width) / zoom))
-        design_bar = max(1, round(int(self.titlebar_height) / zoom))
+        # ``titlebar_height`` is a physical pixel count, but the factory
+        # resolves sizes through its scale (the display scale for the
+        # assigned factory). Feed *design* pixels in, or the resolved bar
+        # height written back below doubles on every rebuild at display
+        # scales above 1 — an unbounded titlebar growth loop that grows
+        # the window taller every frame.
+        factory_scale = max(0.05, float(getattr(factory, "scale", 1.0)))
+        design_bar = max(1, round(int(self.titlebar_height) / (zoom * factory_scale)))
         chrome_key = (design_width, design_bar, self.title, self.title_font_role, font_revision)
         if self._chrome is not None and self._chrome_size == chrome_key:
             return

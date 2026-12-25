@@ -31,7 +31,19 @@ def discover_max_display_size() -> tuple[int, int] | None:
     Queries ``pygame.display.list_modes()`` (largest by area) and falls back
     to ``pygame.display.get_desktop_sizes()``. Headless drivers with no
     meaningful mode list yield ``None``.
+
+    The video system is initialized on demand: callers such as bootstrap
+    resolve the session size *before* ``create_display`` runs ``pygame.init``,
+    and every mode query raises ``video system not initialized`` without it —
+    which would silently degrade discovery to ``None`` and pin real displays
+    to the declared ``display_size`` floor.
     """
+    try:
+        if not pygame.display.get_init():
+            pygame.display.init()
+    except (pygame.error, AttributeError):
+        # No video system available; the queries below degrade to None.
+        pass
     sizes: list[tuple[int, int]] = []
     try:
         sizes = [(int(mode[0]), int(mode[1])) for mode in pygame.display.list_modes()]
