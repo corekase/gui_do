@@ -303,3 +303,38 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   (`_calendar_dims(fonts)`) shared by panel sizing, draw and hit. Pinned by
   `tests/test_date_picker_popup.py` (10 tests: registration, opaque top-most pixel probe,
   outside-click/ESC/field dismiss, selection, nav, reopen reset, 2x geometry + day hit).
+- PD-25 (user-reported, **fixed**): the date picker's calendar-icon glyph painted at raw design
+  size at every resolution — the 12×10 icon box, its tab/divider offsets (+3/+8/+11/+4), the -6
+  centering, the 1px field/button hairlines, the 2px focus ring and the 6px text inset were all
+  unpainted-resolved inside `draw`, so the icon stayed design-sized while the button around it
+  doubled at 4K. All chrome metrics now resolve through `draw_ratio(theme)` (identity stays
+  byte-exact); pinned by `TestDatePickerChromeAtDisplayScale` (icon bbox 12→24, border hairline
+  1→2).
+- PD-26 (**fixed**): the scrollbar's press path called the themeless `handle_rect()` /
+  `_press_hits_handle(pointer)` — the pre-draw fallback resolved the thumb at design size while
+  paint resolves `_MIN_THUMB_PX` through the factory, so a press over the painted thumb missed
+  before the first draw. Now mirrors the slider's theme-aware pattern (`handle_rect(theme)`,
+  `_press_hits_handle(pointer, theme=None)` with a theme-resolving fallback). Pinned by
+  `TestScrollbarPressFallbackAtDisplayScale` (pre-draw 2x press over the painted thumb latches
+  dragging; `_handle_length` 24 at scale 2).
+- PD-27 (**fixed**): the notification panel's chrome hairlines were raw design inside `draw` —
+  the 1px panel border, the 1px row separator, the 2px title/message gap and the 2px handle
+  corner radius stayed design-sized at 4K while the geometry channels around them (metrics,
+  projected scroll, theme-aware hit paths) were already resolved. Chrome metrics now resolve
+  through `draw_ratio(theme)`; the separator draws at `bottom - hairline` with `width=hairline`
+  so the resolved line stays inside the rect. Identity stays byte-identical. Pinned by
+  `TestNotificationPanelChromeAtDisplayScale` (border band 2→4).
+- PD-28 (**fixed**): the menu strip's bottom border hairline stayed raw design inside `draw` —
+  the 1px line remained 1px while the bar doubled at 4K. Resolved through `draw_ratio(theme)`
+  (drawn at `bottom - hairline` with `width=hairline`; identity byte-exact). Pinned by
+  `TestMenuBarBottomHairlineAtDisplayScale` (bottom band 1→2). The menu bar's font channels were
+  audited clean in the same pass: strip/entry fonts resolve through `scaled_size` → verbatim
+  `font_instance`, and the three flyout min-width measurement helpers measure at design size
+  intentionally — `_FlyoutPanel.measure` resolves `min_width * ratio` and measures text at the
+  scaled point size (PD-15/PD-17 pattern).
+- Panel drag logic (**investigated, clean — no change**): the drag is resolution-independent by
+  design — `_grab_fraction` measures the grab against `display_rect` (the rect the renderer and
+  titlebar hit-test share), the drag offset tracks live zoom via fraction × drawn size, and
+  `_window_drag_limits` clamps in display space. The drop-indicator paint already resolves through
+  `draw_ratio` (PD-20). `_drag_shear_gutter_px = 5` is an input-sensitivity threshold in physical
+  space, not painted chrome — intentionally raw.

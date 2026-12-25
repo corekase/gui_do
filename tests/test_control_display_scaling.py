@@ -25,7 +25,7 @@ from features.controls_demo.controls_demo_composite_page import CompositePage
 from gui_do.app.virtual_resolution import VirtualResolution
 from gui_do.controls.base._hit_space import draw_ratio
 from gui_do.controls.chrome.menu_bar_control import MenuEntry, MenuStripControl
-from gui_do.controls.chrome.notification_panel_control import NotificationPanelControl
+from gui_do.controls.chrome.notification_panel_control import NotificationPanelControl, _c
 from gui_do.controls.chrome.property_inspector_panel import PropertyInspectorPanel, _InspectorRow
 from gui_do.controls.chrome.status_bar_control import StatusBarControl, StatusSlot
 from gui_do.controls.composite.dock_workspace_panel import DockWorkspacePanel
@@ -259,6 +259,41 @@ class TestNotificationThumbProjectionAtDisplayScale(unittest.TestCase):
         # the physical rect)
         self.assertGreater(panel._scroll_offset, 0)
         self.assertLessEqual(panel._scroll_offset, 932)
+
+
+class TestNotificationPanelChromeAtDisplayScale(unittest.TestCase):
+    """PD-27: the notification panel's chrome hairlines are design pixels —
+    the 1px panel border, the 1px row separator, the 2px title/message gap
+    and the 2px handle corner radius. At display scale 2 the hairlines must
+    paint 2x weight (PD-20..23 class)."""
+
+    def _drawn(self, theme):
+        center = NotificationCenter()
+        center.add(NotificationRecord(message="note 0"))
+        panel = NotificationPanelControl("np", Rect(0, 0, 300, 200), center)
+        surface = pygame.Surface((300, 200))
+        surface.fill((5, 5, 5))
+        panel.draw(surface, theme)
+        return surface
+
+    def _border_band(self, surface, theme) -> int:
+        # Column x=10: clear of the severity stripe (x < pad // 2), the text
+        # glyphs (x >= pad + pad // 2) and the right-aligned timestamp. The
+        # column crosses the row separator band and the panel bottom border.
+        border3 = tuple(_c(theme, "border", (70, 70, 85))[:3])
+        return sum(
+            1
+            for y in range(surface.get_height())
+            if tuple(surface.get_at((10, y))[:3]) == border3
+        )
+
+    def test_separator_and_border_resolve_with_display_scale(self):
+        band_id = self._border_band(self._drawn(probe.theme()), probe.theme())
+        band_4k = self._border_band(self._drawn(scaled_theme()), scaled_theme())
+        # Identity: 1px separator + 1px bottom border.
+        self.assertEqual(band_id, 2)
+        # 4K: 2px separator + 2px bottom border.
+        self.assertEqual(band_4k, 4)
 
 
 class TestScrollViewThumbAtDisplayScale(unittest.TestCase):
@@ -682,6 +717,37 @@ class TestMenuStripFlyoutScaleAtDisplayScale(unittest.TestCase):
         rect = strip._open_flyout_rect
         self.assertIsNotNone(rect)
         self.assertLess(rect.height, 2 * 52)
+
+
+class TestMenuBarBottomHairlineAtDisplayScale(unittest.TestCase):
+    """PD-28: the menu strip's bottom border is a design hairline; at display
+    scale 2 it must paint 2px (the raw width left a half-weight line at 4K,
+    PD-20..27 class)."""
+
+    def _drawn(self, theme, bar_h: int):
+        strip = MenuStripControl("mb", [MenuEntry("File", items=[ContextMenuItem("New")])])
+        strip.set_rect(Rect(0, 0, 400, bar_h))
+        surface = pygame.Surface((400, bar_h))
+        surface.fill((5, 5, 5))
+        strip.draw(surface, theme)
+        return surface
+
+    def _bottom_band(self, surface, theme) -> int:
+        # Column x=350: right of every entry rect (the hover fill would cover
+        # the hairline there), so the column crosses only the bar background
+        # and the bottom border.
+        border3 = tuple(getattr(theme, "border", (60, 60, 70))[:3])
+        return sum(
+            1
+            for y in range(surface.get_height())
+            if tuple(surface.get_at((350, y))[:3]) == border3
+        )
+
+    def test_bottom_hairline_resolves_with_display_scale(self):
+        band_id = self._bottom_band(self._drawn(probe.theme(), 28), probe.theme())
+        band_4k = self._bottom_band(self._drawn(scaled_theme(), 56), scaled_theme())
+        self.assertEqual(band_id, 1)
+        self.assertEqual(band_4k, 2)
 
 
 class TestCompositePageFontChannelAtDisplayScale(unittest.TestCase):

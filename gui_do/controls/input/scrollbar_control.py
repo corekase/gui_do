@@ -282,8 +282,8 @@ class ScrollbarControl(_AxisDragControlBase):
         # control's logical space, while the app pointer is screen-space.
         pointer = event_pointer if event_pointer is not None else app.pointer_position_for(self)
         if event.is_mouse_down(1) and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle = self.handle_rect()
-            if self._press_hits_handle(pointer):
+            handle = self.handle_rect(theme)
+            if self._press_hits_handle(pointer, theme):
                 if self.axis == LayoutAxis.HORIZONTAL:
                     self._drag_anchor_offset = pointer[0] - handle.x
                 else:
@@ -369,17 +369,19 @@ class ScrollbarControl(_AxisDragControlBase):
         if "offset" in state:
             self._set_offset(int(state["offset"]))
 
-    def _press_hits_handle(self, pointer) -> bool:
+    def _press_hits_handle(self, pointer, theme=None) -> bool:
         """True when *pointer* lands on the thumb as it was painted.
 
         The press must match the paint (a zoomed draw puts the thumb somewhere the
         design-space rect does not describe); the drag maths below still runs in
-        window space, so only the hit decision uses the drawn rect.
+        window space, so only the hit decision uses the drawn rect. The fallback
+        resolves the thumb at *theme*'s ratio: a design-size thumb rect tested
+        against a physical pointer misses the painted thumb at display scale != 1.
         """
         point = to_drawn_space(self, pointer, self._drawn_zoom)
         if point is not None and self._drawn_handle is not None:
             return self._drawn_handle.collidepoint(point)
-        return self.handle_rect().collidepoint(pointer)
+        return self.handle_rect(theme).collidepoint(pointer)
 
     def drawn_handle_rect(self, pos) -> Rect | None:
         """The painted thumb, if the click space still matches the last draw."""

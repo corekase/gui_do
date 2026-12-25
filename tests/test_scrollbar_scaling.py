@@ -116,5 +116,25 @@ class TestScrollbarDragAtZoom(unittest.TestCase):
         self.assertAlmostEqual(offset_before, bar.offset, delta=max(2, offset_before * 0.05))
 
 
+class TestScrollbarPressFallbackAtDisplayScale(unittest.TestCase):
+    """PD-26: the press-path handle and the press fallback resolved the thumb at
+    DESIGN size while the paint resolves the minimum at the display scale —
+    a pre-draw press over the painted thumb missed (the slider already carries
+    the theme-aware pattern; the scrollbar lagged)."""
+
+    def test_pre_draw_press_hits_the_resolved_thumb(self):
+        theme_ = probe.scaled_theme(2.0)
+        # viewport 10 of content 1000: the ratio thumb (4px) is shorter than the
+        # minimum floor, so the resolved minimum (24 at 2x) decides the geometry.
+        bar = _bar(rect=Rect(0, 0, 400, 18), content=1000, viewport=10)
+        app = probe.StubApp()
+        pressed = bar.handle_event(
+            probe.event(EventType.MOUSE_BUTTON_DOWN, (20, 9)), app, theme_
+        )
+        self.assertTrue(pressed, "pre-draw press over the painted thumb must latch")
+        self.assertTrue(bar.dragging)
+        self.assertEqual(bar._handle_length(theme_), 24)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -31,7 +31,7 @@ import pygame
 from pygame import Rect
 
 from ..base.ui_node import UiNode
-from ..base._hit_space import display_rect, display_scale
+from ..base._hit_space import display_rect, display_scale, draw_ratio
 from ...events.gui_event import EventType, GuiEvent
 
 if TYPE_CHECKING:
@@ -519,6 +519,13 @@ class DatePickerControl(UiNode):
         font_size = fonts.scaled_size(_FONT_SCALE)
         field_h, btn_w = self._field_dims(fonts)
         field_w = r.width - btn_w
+        # Chrome metrics are design pixels (PD-25): hairlines, the focus ring,
+        # the text inset and the calendar-icon glyph resolve through the draw
+        # ratio so they scale with the display. Identity stays raw/byte-exact.
+        ratio = draw_ratio(theme)
+        hairline = max(1, round(1 * ratio))
+        ring = max(1, round(2 * ratio))
+        text_inset = round(6 * ratio)
 
         # Field background
         field_rect = Rect(r.left, r.top, field_w, field_h)
@@ -530,33 +537,47 @@ class DatePickerControl(UiNode):
             bg = theme.medium
         pygame.draw.rect(surface, bg, field_rect)
         border_color = theme.highlight if self._focused else theme.dark
-        pygame.draw.rect(surface, border_color, field_rect, 1)
+        pygame.draw.rect(surface, border_color, field_rect, hairline)
 
         # Focus ring
         if self._focused:
             full = Rect(r.left, r.top, r.width, field_h)
-            pygame.draw.rect(surface, theme.highlight, full, 2)
+            pygame.draw.rect(surface, theme.highlight, full, ring)
 
         # Value text
         val_color = theme.dark if not self.enabled else theme.text
         font = theme.fonts.font_instance(self._font_role, size=font_size)
         val_surf = self._get_cached_text_surface(font, self._value.isoformat(), val_color)
         ty = field_rect.top + (field_h - val_surf.get_height()) // 2
-        surface.blit(val_surf, (field_rect.left + 6, ty))
+        surface.blit(val_surf, (field_rect.left + text_inset, ty))
 
         # Calendar icon button
         btn_rect = Rect(r.right - btn_w, r.top, btn_w, field_h)
         btn_bg = theme.dark if not self.enabled else (theme.light if self._btn_hovered else theme.medium)
         pygame.draw.rect(surface, btn_bg, btn_rect)
-        pygame.draw.rect(surface, theme.dark, btn_rect, 1)
-        # Tiny calendar icon
-        ic_x = btn_rect.left + btn_rect.width // 2 - 6
-        ic_y = btn_rect.top + btn_rect.height // 2 - 6
+        pygame.draw.rect(surface, theme.dark, btn_rect, hairline)
+        # Tiny calendar icon — the 12×10 design box and its tab/divider offsets
+        # resolve from the draw ratio; centering keeps the identity formula.
+        icon_w = max(1, round(12 * ratio))
+        icon_h = max(1, round(10 * ratio))
+        tab_up = max(1, round(2 * ratio))
+        tab_down = max(1, round(1 * ratio))
+        ic_x = btn_rect.left + btn_rect.width // 2 - icon_w // 2
+        ic_y = btn_rect.top + btn_rect.height // 2 - (icon_h + tab_up) // 2
         ico_color = theme.dark if not self.enabled else theme.text
-        pygame.draw.rect(surface, ico_color, Rect(ic_x, ic_y, 12, 10), 1)
-        pygame.draw.line(surface, ico_color, (ic_x + 3, ic_y - 2), (ic_x + 3, ic_y + 1))
-        pygame.draw.line(surface, ico_color, (ic_x + 8, ic_y - 2), (ic_x + 8, ic_y + 1))
-        pygame.draw.line(surface, ico_color, (ic_x, ic_y + 4), (ic_x + 11, ic_y + 4))
+        pygame.draw.rect(surface, ico_color, Rect(ic_x, ic_y, icon_w, icon_h), hairline)
+        tab1_x = ic_x + round(3 * ratio)
+        tab2_x = ic_x + round(8 * ratio)
+        pygame.draw.line(
+            surface, ico_color, (tab1_x, ic_y - tab_up), (tab1_x, ic_y + tab_down), width=hairline
+        )
+        pygame.draw.line(
+            surface, ico_color, (tab2_x, ic_y - tab_up), (tab2_x, ic_y + tab_down), width=hairline
+        )
+        div_y = ic_y + round(4 * ratio)
+        pygame.draw.line(
+            surface, ico_color, (ic_x, div_y), (ic_x + round(11 * ratio), div_y), width=hairline
+        )
 
     # ------------------------------------------------------------------
     # Internal helpers

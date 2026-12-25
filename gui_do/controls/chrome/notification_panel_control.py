@@ -327,8 +327,16 @@ class NotificationPanelControl(OverlayPanelControl):
 
         row_height, header_height, pad, _sb_w = self._metrics(theme)
 
+        # PD-27: chrome hairlines and insets are design pixels; resolve them
+        # through the draw ratio so a 4K session paints 2x weight. Identity
+        # stays byte-identical (ratio 1.0).
+        ratio = draw_ratio(theme)
+        hairline = max(1, round(1 * ratio))
+        title_gap = max(1, round(2 * ratio))
+        corner = max(1, round(2 * ratio))
+
         pygame.draw.rect(surface, bg, self.rect)
-        pygame.draw.rect(surface, border_col, self.rect, 1)
+        pygame.draw.rect(surface, border_col, self.rect, hairline)
 
         # Header bar
         header_rect = Rect(self.rect.x, self.rect.y, self.rect.width, header_height)
@@ -400,7 +408,7 @@ class NotificationPanelControl(OverlayPanelControl):
                     if rec.title:
                         ttxt = self._render_cached_text(title_font, rec.title, text_col)
                         surface.blit(ttxt, (tx, rr.y + pad))
-                        msg_y = rr.y + pad + ttxt.get_height() + 2
+                        msg_y = rr.y + pad + ttxt.get_height() + title_gap
                     else:
                         msg_y = rr.y + pad
                     msg = self._fit_message(body_font, rec.message, rr.width - tx - pad * 2)
@@ -410,7 +418,11 @@ class NotificationPanelControl(OverlayPanelControl):
                     ts_txt = self._render_cached_text(ts_font, rec.timestamp, muted_col)
                     surface.blit(ts_txt, (rr.right - ts_txt.get_width() - pad, rr.y + pad))
                 # Separator
-                pygame.draw.line(surface, border_col, (rr.x, rr.bottom - 1), (rr.right, rr.bottom - 1))
+                pygame.draw.line(
+                    surface, border_col,
+                    (rr.x, rr.bottom - hairline), (rr.right, rr.bottom - hairline),
+                    width=hairline,
+                )
         finally:
             surface.set_clip(old_clip)
 
@@ -423,7 +435,7 @@ class NotificationPanelControl(OverlayPanelControl):
         self._drawn_sb = Rect(sb_rect) if sb_rect is not None else None
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)
-            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=corner)
 
         # Empty state
         if not self._center.all_records:

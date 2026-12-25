@@ -15,6 +15,7 @@ from ...theme.design_metrics import resolve_design_size
 from ...app.error_handling import logical_error
 from ...overlays.context_menu_manager import ContextMenuItem
 from ...overlays.menu_overlay_panel_base import _MenuOverlayPanelBase
+from ..base._hit_space import draw_ratio
 from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
@@ -499,7 +500,15 @@ class MenuStripControl(UiNode):
         font = theme.fonts.font_instance(self._draw_font_role, size=font_size)
 
         pygame.draw.rect(surface, bar_bg, self.rect)
-        pygame.draw.line(surface, border_col, (self.rect.left, self.rect.bottom - 1), (self.rect.right, self.rect.bottom - 1))
+        # PD-28: the bottom border is a design hairline; resolve it through the
+        # draw ratio so a 4K session paints 2x weight (identity byte-exact).
+        hairline = max(1, round(1 * draw_ratio(theme)))
+        pygame.draw.line(
+            surface, border_col,
+            (self.rect.left, self.rect.bottom - hairline),
+            (self.rect.right, self.rect.bottom - hairline),
+            width=hairline,
+        )
 
         er = self._entry_rects(theme)
         if self._last_app is not None and hasattr(self._last_app, "logical_pointer_pos"):
