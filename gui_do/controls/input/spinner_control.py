@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 _BTN_W = 20
 _H_PAD = 4
+_BTN_GAP = 1    # design-pixel inset between/around the step buttons (PD-22)
 
 
 class SpinnerControl(_TextEditFocusBase):
@@ -176,22 +177,28 @@ class SpinnerControl(_TextEditFocusBase):
             return
         r = self.rect
 
+        # Design-pixel chrome resolves with the theme (PD-22): corner radii,
+        # the border hairline and the button insets. Identity keeps the raw values.
+        corner = resolve_design_size(theme, 3)
+        btn_corner = resolve_design_size(theme, 2)
+        hairline = resolve_design_size(theme, 1)
+
         # Background
         if self._focused:
             bg = getattr(theme, "input_focused", getattr(theme, "input_bg", (45, 45, 60)))
         else:
             bg = getattr(theme, "input_bg", (40, 40, 40))
-        pygame.draw.rect(surface, bg, r, border_radius=3)
+        pygame.draw.rect(surface, bg, r, border_radius=corner)
 
         border_color = getattr(theme, "border", (80, 80, 80))
-        pygame.draw.rect(surface, border_color, r, width=1, border_radius=3)
+        pygame.draw.rect(surface, border_color, r, width=hairline, border_radius=corner)
 
         up_rect, down_rect = self._button_rects(theme)
 
         # Button backgrounds
         btn_bg = getattr(theme, "button_bg", (60, 60, 70))
-        pygame.draw.rect(surface, btn_bg, up_rect, border_radius=2)
-        pygame.draw.rect(surface, btn_bg, down_rect, border_radius=2)
+        pygame.draw.rect(surface, btn_bg, up_rect, border_radius=btn_corner)
+        pygame.draw.rect(surface, btn_bg, down_rect, border_radius=btn_corner)
 
         # Arrow symbols
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
@@ -229,7 +236,8 @@ class SpinnerControl(_TextEditFocusBase):
         text_y = r.centery - val_surf.get_height() // 2
         # Clip text area
         clip = surface.get_clip()
-        text_rect = Rect(r.x, r.y, r.width - btn_w * 2 - 2, r.height)
+        text_gap = resolve_design_size(theme, 2)
+        text_rect = Rect(r.x, r.y, r.width - btn_w * 2 - text_gap, r.height)
         surface.set_clip(text_rect.clip(clip) if clip else text_rect)
         surface.blit(val_surf, (text_x, text_y))
         surface.set_clip(clip)
@@ -243,12 +251,14 @@ class SpinnerControl(_TextEditFocusBase):
 
         The draw and the hit path must resolve the button width the same way, or
         the painted buttons and their hit zones disagree once the display scale
-        departs from 1.0.
+        departs from 1.0. The 1px insets between/around the buttons are design
+        chrome too (PD-22) and resolve with the width.
         """
         r = self.rect
         btn_w = _BTN_W if theme is None else resolve_design_size(theme, _BTN_W)
-        up = Rect(r.right - btn_w * 2, r.y + 1, btn_w - 1, r.height // 2 - 1)
-        dn = Rect(r.right - btn_w * 2, r.y + r.height // 2, btn_w - 1, r.height - r.height // 2 - 1)
+        gap = _BTN_GAP if theme is None else resolve_design_size(theme, _BTN_GAP)
+        up = Rect(r.right - btn_w * 2, r.y + gap, btn_w - gap, r.height // 2 - gap)
+        dn = Rect(r.right - btn_w * 2, r.y + r.height // 2, btn_w - gap, r.height - r.height // 2 - gap)
         return up, dn
 
     def _get_arrow_surface(self, font, color, label: str) -> pygame.Surface:

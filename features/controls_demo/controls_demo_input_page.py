@@ -66,7 +66,10 @@ _ROWS: tuple[tuple[str, str, int], ...] = (
     ("Chip input", "chip_input", 32),
     ("Split button", "split_button", 30),
     ("Image button", "image_button", 32),
-    ("Colour", "color_picker", 30),
+    # The color picker's design layout needs its 48px bottom strip (preview 20 +
+    # hex 24) plus two 4px pads and a usable SV square; a 30px slot overflows the
+    # hex field into the next row at every resolution (PD-21).
+    ("Colour", "color_picker", 76),
     ("Date", "date_picker", 30),
     ("Time", "time_picker", 30),
     ("Window toggle", "window_toggle", 30),

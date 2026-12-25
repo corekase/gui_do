@@ -10,6 +10,7 @@ from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -110,7 +111,7 @@ class ColorPickerControl(UiNode):
         if not self.visible or not self.enabled:
             return False
 
-        sv_rect, hue_rect, _preview_rect, hex_rect = self._layout_rects()
+        sv_rect, hue_rect, _preview_rect, hex_rect = self._layout_rects(theme)
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             pos = event.pos
@@ -186,60 +187,83 @@ class ColorPickerControl(UiNode):
         if not self.visible:
             return
 
-        sv_rect, hue_rect, preview_rect, hex_rect = self._layout_rects()
+        sv_rect, hue_rect, preview_rect, hex_rect = self._layout_rects(theme)
+
+        # Design-pixel chrome resolves with the theme (PD-21): cursor radii,
+        # stroke weights, borders, the hex inset and the corner radii. The
+        # themeless layout keeps the raw design contract for probes.
+        cursor_r = resolve_design_size(theme, 5)
+        cursor_outer = resolve_design_size(theme, 6)
+        hairline = resolve_design_size(theme, 1)
+        corner = resolve_design_size(theme, 2)
 
         # SV gradient square
         self._draw_sv_gradient(surface, sv_rect)
         # Draw SV cursor
         cx = sv_rect.x + int(self._sat * (sv_rect.width - 1))
         cy = sv_rect.y + int((1.0 - self._val) * (sv_rect.height - 1))
-        pygame.draw.circle(surface, (255, 255, 255), (cx, cy), 5, width=2)
-        pygame.draw.circle(surface, (0, 0, 0), (cx, cy), 6, width=1)
+        pygame.draw.circle(surface, (255, 255, 255), (cx, cy), cursor_r, width=resolve_design_size(theme, 2))
+        pygame.draw.circle(surface, (0, 0, 0), (cx, cy), cursor_outer, width=hairline)
 
         # Hue strip
         self._draw_hue_strip(surface, hue_rect)
         # Hue cursor line
         hy = hue_rect.y + int(self._hue * (hue_rect.height - 1))
-        pygame.draw.line(surface, (255, 255, 255), (hue_rect.x, hy), (hue_rect.right - 1, hy), 2)
+        pygame.draw.line(surface, (255, 255, 255), (hue_rect.x, hy), (hue_rect.right - 1, hy), resolve_design_size(theme, 2))
 
         # Color preview
         pygame.draw.rect(surface, self._hsv_to_rgb(), preview_rect)
         border = getattr(theme, "border", (80, 80, 80))
-        pygame.draw.rect(surface, border, preview_rect, width=1)
+        pygame.draw.rect(surface, border, preview_rect, width=hairline)
 
         # Hex input
         hex_bg = getattr(theme, "input_bg", (40, 40, 40))
         if self._hex_editing:
             hex_bg = getattr(theme, "input_focused", (45, 45, 60))
-        pygame.draw.rect(surface, hex_bg, hex_rect, border_radius=2)
+        pygame.draw.rect(surface, hex_bg, hex_rect, border_radius=corner)
         hex_border = (200, 50, 50) if self._hex_error else border
-        pygame.draw.rect(surface, hex_border, hex_rect, width=1, border_radius=2)
+        pygame.draw.rect(surface, hex_border, hex_rect, width=hairline, border_radius=corner)
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
             raise RuntimeError("ColorPickerControl requires a non-None theme with a valid 'fonts' attribute. Ensure theme is passed everywhere this control is used.")
         font = theme.fonts.font_instance(self._draw_font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
         text_color = theme.text
         display_hex = self._hex_text + ("|" if self._hex_editing else "")
         hex_surf = font.render(display_hex, True, text_color)
-        surface.blit(hex_surf, (hex_rect.x + 3, hex_rect.centery - hex_surf.get_height() // 2))
+        surface.blit(hex_surf, (hex_rect.x + resolve_design_size(theme, 3), hex_rect.centery - hex_surf.get_height() // 2))
 
         # Focus ring
         if self._focused:
             focus_color = getattr(theme, "focus_ring", (0, 150, 255))
-            pygame.draw.rect(surface, focus_color, self.rect, width=1, border_radius=2)
+            pygame.draw.rect(surface, focus_color, self.rect, width=hairline, border_radius=corner)
 
     # ------------------------------------------------------------------
     # Layout
     # ------------------------------------------------------------------
 
-    def _layout_rects(self) -> tuple[Rect, Rect, Rect, Rect]:
+    def _layout_rects(self, theme=None) -> tuple[Rect, Rect, Rect, Rect]:
+        """Component rects in the caller's space (design with no theme).
+
+        The layout constants are design pixels (PD-21): the draw and the hit
+        path resolve them through the theme's factory, or the bottom strip
+        stays design-sized inside a resolved (physical) rect and the hex field
+        overflows the slot once the display scale departs from 1.0.
+        """
         r = self.rect
-        bottom_strip_h = _PREVIEW_H + _PAD + _HEX_H
-        sv_h = max(1, r.height - bottom_strip_h - _PAD)
-        sv_w = max(1, r.width - _HUE_W - _PAD)
+        if theme is None:
+            hue_w, preview_h, hex_h, pad, hex_w = _HUE_W, _PREVIEW_H, _HEX_H, _PAD, _HEX_W
+        else:
+            hue_w = resolve_design_size(theme, _HUE_W)
+            preview_h = resolve_design_size(theme, _PREVIEW_H)
+            hex_h = resolve_design_size(theme, _HEX_H)
+            pad = resolve_design_size(theme, _PAD)
+            hex_w = resolve_design_size(theme, _HEX_W)
+        bottom_strip_h = preview_h + pad + hex_h
+        sv_h = max(1, r.height - bottom_strip_h - pad)
+        sv_w = max(1, r.width - hue_w - pad)
         sv_rect = Rect(r.x, r.y, sv_w, sv_h)
-        hue_rect = Rect(r.x + sv_w + _PAD, r.y, _HUE_W, sv_h)
-        preview_rect = Rect(r.x, r.y + sv_h + _PAD, r.width, _PREVIEW_H)
-        hex_rect = Rect(r.x, r.y + sv_h + _PAD + _PREVIEW_H + _PAD, _HEX_W, _HEX_H)
+        hue_rect = Rect(r.x + sv_w + pad, r.y, hue_w, sv_h)
+        preview_rect = Rect(r.x, r.y + sv_h + pad, r.width, preview_h)
+        hex_rect = Rect(r.x, r.y + sv_h + pad + preview_h + pad, hex_w, hex_h)
         return sv_rect, hue_rect, preview_rect, hex_rect
 
     # ------------------------------------------------------------------

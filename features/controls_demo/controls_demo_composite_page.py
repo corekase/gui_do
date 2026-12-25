@@ -78,7 +78,10 @@ class CompositePage(ControlsDemoPage):
         self._panel_inset_span = resolve_virtual_metric(host, 16)
         self._overlay_inset = resolve_virtual_offset(host, 6)
         self._overlay_inset_span = resolve_virtual_metric(host, 12)
-        self._expander_body_h = resolve_virtual_metric(host, 48)
+        # Design channel: ExpanderControl.body_height is resolved once by the
+        # control's draw via draw_ratio (PD-19). Pre-resolving it here doubled
+        # the scale and the 4K body overflowed its slot.
+        self._expander_body_h = 48
         self._rows = tuple(
             (cap, attr, resolve_virtual_metric(host, height)) for cap, attr, height in _ROWS
         )

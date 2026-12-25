@@ -48,7 +48,10 @@ def extended_defs(feature: ShowcaseFeature, col_w: int, host) -> list[ControlDef
     status_h = resolve(24)
     slot_status_w = resolve(80)
     slot_line_w = resolve(50)
-    expander_body_h = resolve(50)
+    # Design channel: ExpanderControl.body_height is resolved once by the
+    # control's draw via draw_ratio (PD-19 class); pre-resolving doubled the
+    # scale at 4K and the body overflowed its slot.
+    expander_body_h = 50
     boundary_h = resolve(90)
     boundary_pad = resolve(16)
     boundary_label_h = resolve(24)

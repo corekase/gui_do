@@ -218,15 +218,19 @@ class RangeSliderControl(_FocusActivatableControlBase):
         border = getattr(theme, "border", (120, 120, 120))
         if hasattr(border, "value"):
             border = border.value
-        pygame.draw.circle(surface, border, (lx, cy), handle_r, width=1)
-        pygame.draw.circle(surface, border, (hx, cy), handle_r, width=1)
+        # Handle borders and the focus ring are design hairlines (PD-23):
+        # resolve the stroke weight with the theme or the frame stays
+        # hairline-thin inside resolved chrome at display scale != 1.
+        hairline = resolve_design_size(theme, 1)
+        pygame.draw.circle(surface, border, (lx, cy), handle_r, width=hairline)
+        pygame.draw.circle(surface, border, (hx, cy), handle_r, width=hairline)
 
         # Focus ring
         if self._focused:
             focus_color = getattr(theme, "focus_ring", (0, 150, 255))
             if hasattr(focus_color, "value"):
                 focus_color = focus_color.value
-            pygame.draw.rect(surface, focus_color, self.rect, width=1, border_radius=corner + 1)
+            pygame.draw.rect(surface, focus_color, self.rect, width=hairline, border_radius=corner + 1)
 
     # ------------------------------------------------------------------
     # Internal helpers

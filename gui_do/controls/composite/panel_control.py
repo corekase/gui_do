@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from pygame import Rect
 
 from ...events.gui_event import GuiEvent, EventType
+from ..base._hit_space import draw_ratio
 from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
@@ -1271,6 +1272,11 @@ class PanelControl(UiNode):
         if clip_rect.width <= 0 or clip_rect.height <= 0:
             return
         surface.set_clip(clip_rect)
+        # Chrome hairlines are design pixels (PD-20): resolve the outline weight
+        # through the draw ratio so the hint frame matches the resolved chrome
+        # around it at display scale != 1. Identity keeps the raw 1px/2px.
+        ratio = draw_ratio(theme)
+        outline = max(1, round((2 if inset else 1) * ratio))
         try:
             # Translucent fill: a per-pixel-alpha surface blitted onto the target (the
             # desktop surface may not be SRCALPHA, so a plain fill would be opaque).
@@ -1280,11 +1286,11 @@ class PanelControl(UiNode):
             # Solid outline in the highlight colour, drawn inside the rect's edges.
             # Thickened when the landing is inset from the pushed side so the
             # emphasized box reads as "here, short of the edge you pushed toward".
-            pygame.draw.rect(surface, rgb, rect, width=2 if inset else 1)
+            pygame.draw.rect(surface, rgb, rect, width=outline)
         finally:
             surface.set_clip(previous_clip)
         if inset and inset_edge is not None:
-            self._draw_inset_gap_connector(surface, rect, rgb, inset_edge, inset_px)
+            self._draw_inset_gap_connector(surface, rect, rgb, inset_edge, inset_px, ratio)
 
     def _draw_inset_gap_connector(
         self,
@@ -1293,6 +1299,7 @@ class PanelControl(UiNode):
         rgb: tuple[int, ...],
         inset_edge: str,
         inset_px: int,
+        ratio: float = 1.0,
     ) -> None:
         """Paint the connector across the gap between an inset landing and the pushed side.
 
@@ -1301,20 +1308,27 @@ class PanelControl(UiNode):
         connector makes the shortfall legible: the landing is here, the side is there,
         and the gap between them is the inset. Drawn under the panel's own clip, so it
         never spills outside the panel.
+
+        ``ratio`` is the draw ratio of the active theme (PD-20): the line weight and
+        tick bounds are design chrome and resolve with it; identity keeps the raw
+        2px/8-24px values.
         """
         import pygame
 
         cy = rect.centery
-        tick = max(8, min(24, rect.height))
+        tick_lo = max(1, round(8 * ratio))
+        tick_hi = max(1, round(24 * ratio))
+        tick = max(tick_lo, min(tick_hi, rect.height))
+        weight = max(1, round(2 * ratio))
         if inset_edge == "right":
             start_x = rect.right
             end_x = rect.right + inset_px
         else:
             start_x = rect.left
             end_x = rect.left - inset_px
-        pygame.draw.line(surface, rgb, (start_x, cy), (end_x, cy), width=2)
+        pygame.draw.line(surface, rgb, (start_x, cy), (end_x, cy), width=weight)
         pygame.draw.line(
-            surface, rgb, (end_x, cy - tick // 2), (end_x, cy + tick // 2), width=2
+            surface, rgb, (end_x, cy - tick // 2), (end_x, cy + tick // 2), width=weight
         )
 
     def draw_window_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:

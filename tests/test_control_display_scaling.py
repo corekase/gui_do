@@ -23,11 +23,13 @@ from pygame import Rect
 
 from features.controls_demo.controls_demo_composite_page import CompositePage
 from gui_do.app.virtual_resolution import VirtualResolution
+from gui_do.controls.base._hit_space import draw_ratio
 from gui_do.controls.chrome.menu_bar_control import MenuEntry, MenuStripControl
 from gui_do.controls.chrome.notification_panel_control import NotificationPanelControl
 from gui_do.controls.chrome.property_inspector_panel import PropertyInspectorPanel, _InspectorRow
 from gui_do.controls.chrome.status_bar_control import StatusBarControl, StatusSlot
 from gui_do.controls.composite.dock_workspace_panel import DockWorkspacePanel
+from gui_do.controls.composite.panel_control import PanelControl
 from gui_do.controls.composite.scroll_view_control import ScrollViewControl
 from gui_do.controls.data.data_grid_control import DataGridControl, GridColumn, GridRow
 from gui_do.controls.data.list_view_control import ListItem, ListViewControl
@@ -35,7 +37,10 @@ from gui_do.controls.data.tab_control import TabControl, TabItem
 from gui_do.controls.data.tree_control import TreeControl, TreeNode
 from gui_do.controls.display.rich_label_control import RichLabelControl
 from gui_do.controls.input.chip_input_control import ChipInputControl
+from gui_do.controls.input.color_picker_control import ColorPickerControl
+from gui_do.controls.input.range_slider_control import RangeSliderControl
 from gui_do.controls.input.slider_control import LayoutAxis, SliderControl
+from gui_do.controls.input.spinner_control import SpinnerControl
 from gui_do.controls.input.text_area_control import TextAreaControl
 from gui_do.controls.input.text_input_control import TextInputControl
 from gui_do.events.gui_event import EventType
@@ -700,6 +705,212 @@ class TestCompositePageFontChannelAtDisplayScale(unittest.TestCase):
         self.assertGreater(
             page_4k.scroll_rows[0].rect.height, page_identity.scroll_rows[0].rect.height
         )
+
+
+class TestExpanderBodyChannelAtDisplayScale(unittest.TestCase):
+    """PD-19: ExpanderControl.body_height is a DESIGN channel — the control's
+    draw projects it once via draw_ratio. The demo page pre-resolved it
+    through the host virtual resolution, so the draw resolved twice and the
+    4K body painted at 4x the intended height (overflowing the slot).
+    """
+
+    def test_expander_body_height_is_design_valued_at_4k(self):
+        host = SimpleNamespace(
+            virtual_resolution=VirtualResolution.for_display((3840, 2160), (1920, 1080))
+        )
+        page_4k = CompositePage(Rect(0, 0, 1200, 800), caption="Composite", host=host)
+        page_identity = CompositePage(Rect(0, 0, 1200, 800), caption="Composite")
+        # the design channel stays design-valued at every display scale
+        self.assertEqual(
+            page_4k.expander.body_height, page_identity.expander.body_height
+        )
+        # the control resolves once at draw: design 48 × ratio 2.0 = 96, not 192
+        theme = scaled_theme()
+        self.assertEqual(round(page_4k.expander.body_height * draw_ratio(theme)), 96)
+
+
+class TestDropIndicatorHairlinesAtDisplayScale(unittest.TestCase):
+    """PD-20: the panel's drop-target outline and gap connector are chrome
+    hairlines authored in design pixels (1px outline, 2px thickened inset
+    outline, 2px connector line, 8-24px tick). At display scale 2 they must
+    paint at 2x weight; the raw widths left a half-size hint frame at 4K
+    (PD-14 class, paint side).
+    """
+
+    def _draw_indicator(self, scale: float, *, inset: bool):
+        theme = scaled_theme(scale)
+        surface = pygame.Surface((400, 200))
+        surface.fill((0, 0, 0))
+        panel = PanelControl("probe_panel", Rect(0, 0, 400, 200))
+        rect = Rect(120, 60, 160, 100)
+        panel._draw_drop_indicator(
+            surface,
+            rect,
+            theme,
+            inset_edge="left" if inset else None,
+            inset_px=40 if inset else 0,
+        )
+        return surface, rect, tuple(theme.highlight[:3])
+
+    @staticmethod
+    def _band_at(surface, x, y0, y1, highlight) -> int:
+        return sum(
+            1 for y in range(y0, y1) if tuple(surface.get_at((x, y))[:3]) == highlight
+        )
+
+    def test_outline_thickness_resolves_with_display_scale(self):
+        # Plain landing box: design 1px outline -> 1px at identity, 2px at 4K.
+        surf1, rect1, hl1 = self._draw_indicator(1.0, inset=False)
+        band1 = sum(
+            1
+            for x in range(rect1.left, rect1.left + 8)
+            if tuple(surf1.get_at((x, rect1.centery))[:3]) == hl1
+        )
+        surf2, rect2, hl2 = self._draw_indicator(2.0, inset=False)
+        band2 = sum(
+            1
+            for x in range(rect2.left, rect2.left + 8)
+            if tuple(surf2.get_at((x, rect2.centery))[:3]) == hl2
+        )
+        self.assertEqual(band1, 1)
+        self.assertEqual(band2, 2)
+
+    def test_inset_outline_thickens_with_display_scale(self):
+        # Inset landing: design 2px outline -> 2px at identity, 4px at 4K.
+        # Scan the top edge, away from the connector (left edge, at centery).
+        surf1, rect1, hl1 = self._draw_indicator(1.0, inset=True)
+        band1 = self._band_at(surf1, rect1.centerx, rect1.top, rect1.top + 8, hl1)
+        surf2, rect2, hl2 = self._draw_indicator(2.0, inset=True)
+        band2 = self._band_at(surf2, rect2.centerx, rect2.top, rect2.top + 8, hl2)
+        self.assertEqual(band1, 2)
+        self.assertEqual(band2, 4)
+
+    def test_connector_and_tick_scale_with_display_scale(self):
+        # Connector line weight and tick are design chrome: the 4K session
+        # paints both at 2x the identity session.
+        surf1, rect1, hl1 = self._draw_indicator(1.0, inset=True)
+        surf2, rect2, hl2 = self._draw_indicator(2.0, inset=True)
+        # Line weight: a column inside the connector span (rect.left - 40 .. rect.left).
+        weight1 = self._band_at(
+            surf1, rect1.left - 20, rect1.centery - 4, rect1.centery + 4, hl1
+        )
+        weight2 = self._band_at(
+            surf2, rect2.left - 20, rect2.centery - 4, rect2.centery + 4, hl2
+        )
+        self.assertEqual(weight2, 2 * weight1)
+        # Tick: vertical extent at the tick column (end_x = rect.left - 40).
+        tick1 = self._band_at(
+            surf1, rect1.left - 40, rect1.centery - 60, rect1.centery + 60, hl1
+        )
+        tick2 = self._band_at(
+            surf2, rect2.left - 40, rect2.centery - 60, rect2.centery + 60, hl2
+        )
+        # The tick spans tick//2 rows each side of the centreline (+1 endpoint
+        # row): design 24px -> 25 rows at identity, 48px -> 49 rows at 4K.
+        self.assertEqual(tick1, 25)
+        self.assertEqual(tick2, 2 * tick1 - 1)
+
+
+class TestColorPickerLayoutAtDisplayScale(unittest.TestCase):
+    """PD-21: ColorPickerControl sliced its (physical) rect with raw design
+    constants and the hit path shared the same themeless layout, so at display
+    scale 2 the bottom strip stayed design-sized while the rect doubled. The
+    layout must resolve with the theme and the hit path must mirror it.
+    """
+
+    def _hex_band(self, surface, x, bg3) -> int:
+        return sum(
+            1
+            for y in range(surface.get_height())
+            if tuple(surface.get_at((x, y))[:3]) == bg3
+        )
+
+    def test_hex_field_resolves_with_display_scale(self):
+        # Identity slot: the control's design height (76px). 4K slot: the same
+        # design height resolved through the display scale (152px).
+        # Probe columns sit inside the field, past the left border AND outside
+        # the corner-radius zone, and before the hex glyphs: identity radius 2 /
+        # inset 3 -> column 2; 4K radius 4 / inset 6 -> column 4.
+        theme_id = probe.theme()
+        picker_id = ColorPickerControl("cp_id", Rect(0, 0, 200, 76))
+        surf_id = pygame.Surface((200, 76))
+        picker_id.draw(surf_id, theme_id)
+        band_id = self._hex_band(
+            surf_id, 2, tuple(getattr(theme_id, "input_bg", (40, 40, 40))[:3])
+        )
+
+        theme_4k = scaled_theme()
+        picker_4k = ColorPickerControl("cp_4k", Rect(0, 0, 200, 152))
+        surf_4k = pygame.Surface((200, 152))
+        picker_4k.draw(surf_4k, theme_4k)
+        band_4k = self._hex_band(
+            surf_4k, 4, tuple(getattr(theme_4k, "input_bg", (40, 40, 40))[:3])
+        )
+
+        # Design 24px field with a 1px border top+bottom -> 22 interior rows at
+        # identity; the resolved 48px field with 2px borders -> 44 at 4K.
+        self.assertEqual(band_id, 22)
+        self.assertEqual(band_4k, 2 * band_id)
+
+    def test_hex_hit_mirrors_resolved_layout_at_4k(self):
+        # The resolved layout puts the hex field at y 104..152 in a 152px slot;
+        # a press there must enter hex editing (the themeless layout would miss).
+        picker = ColorPickerControl("cp", Rect(0, 0, 200, 152))
+        pressed = picker.handle_event(
+            probe.event(EventType.MOUSE_BUTTON_DOWN, (10, 120)),
+            probe.StubApp(),
+            scaled_theme(),
+        )
+        self.assertTrue(pressed)
+        self.assertTrue(picker._hex_editing)
+
+
+class TestSpinnerHairlinesAtDisplayScale(unittest.TestCase):
+    """PD-22: the spinner's border and corner radii are design chrome; at
+    display scale 2 the border must paint 2px (the raw width=1 left a
+    hairline-thin frame at 4K)."""
+
+    def test_border_resolves_with_display_scale(self):
+        def border_band(rect, theme):
+            spinner = SpinnerControl("sp", rect, value=3)
+            surface = pygame.Surface(rect.size)
+            spinner.draw(surface, theme)
+            border3 = tuple(getattr(theme, "border", (80, 80, 80))[:3])
+            return sum(
+                1
+                for x in range(rect.left, rect.left + 5)
+                if tuple(surface.get_at((x, rect.centery))[:3]) == border3
+            )
+
+        band_id = border_band(Rect(0, 0, 200, 30), probe.theme())
+        band_4k = border_band(Rect(0, 0, 200, 60), scaled_theme())
+        self.assertEqual(band_id, 1)
+        self.assertEqual(band_4k, 2)
+
+
+class TestRangeSliderFocusRingAtDisplayScale(unittest.TestCase):
+    """PD-23: the range slider's handle borders and focus ring are design
+    hairlines; at display scale 2 the ring must paint 2px."""
+
+    def test_focus_ring_resolves_with_display_scale(self):
+        def ring_band(rect, theme):
+            slider = RangeSliderControl(
+                "rs", rect, min_value=0, max_value=100, low_value=0, high_value=100,
+            )
+            slider._focused = True
+            surface = pygame.Surface(rect.size)
+            slider.draw(surface, theme)
+            focus3 = tuple(getattr(theme, "focus_ring", (0, 150, 255))[:3])
+            return sum(
+                1
+                for x in range(rect.left, rect.left + 5)
+                if tuple(surface.get_at((x, rect.centery))[:3]) == focus3
+            )
+
+        band_id = ring_band(Rect(0, 0, 200, 24), probe.theme())
+        band_4k = ring_band(Rect(0, 0, 200, 48), scaled_theme())
+        self.assertEqual(band_id, 1)
+        self.assertEqual(band_4k, 2)
 
 
 if __name__ == "__main__":

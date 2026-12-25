@@ -254,3 +254,38 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   scroll-row text painted at 4x the 1080p point size ("scroll view list items font is different in
   1080p than in 4K"). Fixed by assigning the design constant directly; row rects stay resolved
   (rects are physical). Pinned by `TestCompositePageFontChannelAtDisplayScale`.
+- PD-19 (sweep-found, **fixed**): `ExpanderControl.body_height` is a design channel — the control's
+  draw projects it once via `draw_ratio(theme)` ("the body extent is a design-pixel model value") —
+  but both demo builders pre-resolved it with the host virtual resolution (`resolve_virtual_metric
+  (host, 48)` / `resolve(50)`), so the draw resolved twice: the 4K body painted at 2x the intended
+  height (192px/200px inside a 160px slot — header plus body overflowed into the next row). Fixed by
+  assigning the design constants directly in both builders; pinned by
+  `TestExpanderBodyChannelAtDisplayScale` (design-channel identity at 4K + single-projection check).
+- PD-20 (sweep-found, **fixed**): the panel's drop-target hint paints chrome hairlines at raw design
+  widths — outline `width=2 if inset else 1`, connector line `width=2`, tick `max(8, min(24, h))`
+  (`panel_control._draw_drop_indicator` / `_draw_inset_gap_connector`). The tiler side resolved its
+  strip thickness through `_chrome` (PD-14), but the paint side stayed raw: a 4K session drew the
+  hint frame at half weight around resolved chrome. Fixed by resolving the outline weight, connector
+  weight and tick bounds through `draw_ratio(theme)` (identity keeps the raw values byte-identical);
+  pinned by `TestDropIndicatorHairlinesAtDisplayScale` (pixel-band probes on outline, inset outline,
+  connector weight and tick extent at scale 1.0 vs 2.0).
+- PD-21 (sweep-found, **fixed**): `ColorPickerControl._layout_rects` sliced the control's (physical)
+  rect with raw design constants (`_HUE_W`/`_PREVIEW_H`/`_HEX_H`/`_PAD`/`_HEX_W`) and `handle_event`
+  shared the same themeless layout — at display scale 2 the bottom strip stayed design-sized while
+  the rect doubled, and the hit path missed the painted hex field. The demo builder also gave the
+  picker a 30px design slot — smaller than the control's 48px design bottom strip, so the hex field
+  overflowed into the next row at every resolution. Fixed by resolving the layout constants through
+  `resolve_design_size(theme, ...)` (themeless keeps the design contract), threading the theme
+  through `handle_event`, resolving the draw's cursor radii/strokes/borders/inset/corner radii, and
+  raising the demo slot to 76px design; pinned by `TestColorPickerLayoutAtDisplayScale` (hex-field
+  band 22 identity vs 44 at 4K + hit-mirrors-resolved-layout press).
+- PD-22 (sweep-found, **fixed**): `SpinnerControl` painted raw design chrome — border `width=1`,
+  corner radii 3/2, button insets `+1`/`-1` in `_button_rects`, text-clip gap 2. At display scale 2
+  the frame stayed hairline-thin inside resolved chrome. Fixed by resolving the radii, border
+  weight, button gap (new `_BTN_GAP` constant) and text gap through `resolve_design_size(theme, ...)`
+  (draw and hit share `_button_rects(theme)`, so paint and hit stay consistent); pinned by
+  `TestSpinnerHairlinesAtDisplayScale` (border band 1 vs 2).
+- PD-23 (sweep-found, **fixed**): `RangeSliderControl` resolved its handle radius/track/corner but
+  left the handle border circles and the focus ring at raw `width=1`. Fixed by resolving the stroke
+  weight through `resolve_design_size(theme, 1)`; pinned by
+  `TestRangeSliderFocusRingAtDisplayScale` (ring band 1 vs 2).
