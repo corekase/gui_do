@@ -143,7 +143,9 @@ class ContextMenuManager:
         # are physical pixels matching the rest of the UI on a 4K display.
         scale = self._display_scale()
         metrics = _context_menu_metrics(scale)
-        w, h = _ContextMenuPanel.measure(items, **metrics)
+        # Measure with the same theme the panel draws under, so the measured
+        # font metrics and the resolved width insets match the paint (PD-32).
+        w, h = _ContextMenuPanel.measure(items, theme=getattr(self._app, "theme", None), **metrics)
 
         # Clamp to screen
         x = min(pos[0], screen.right - w - 4)

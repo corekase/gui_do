@@ -381,3 +381,26 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   layout now reserves the title-bar strip. Pinned by `tests/test_overlay_display_scaling.py`
   (fitted help-panel height grows at 2x; file-dialog breadcrumb/button/input bands resolve;
   breadcrumb below the title bar; title-bar band 24→48). Suite 5234 OK.
+|- PD-32 (remaining-items scan after the 1080p/4K user confirmation, **fixed**): a full
+  `pygame.draw.` scan of `gui_do/overlays` (55 sites) found two genuine raw-chrome sites — every
+  other site was already resolved (PD-29/30/31). `_MenuOverlayPanelBase.draw` — shared by context
+  menus and menu-bar flyouts — painted a 1px border, 8px separator inset, 3px shadow offset, 4px
+  checkbox pad and 3px checkbox/scene insets at raw design while both callers already resolved the
+  row geometry and font size through the display scale: at 4K the menus painted hairline chrome
+  inside 2x geometry. The base now resolves every painted chrome value through `draw_ratio(theme)`,
+  and `measure()` resolves its width insets (3/4/5/16) through the same ratio when a theme is
+  present (themeless keeps the design contract, ratio 1.0). `ContextMenuManager.show` now measures
+  with the panel's draw theme, so the measured font metrics match the paint — previously SysFont
+  measured text while the theme font painted it. `_CommandPaletteListView.draw` reserved the
+  scrollbar with a raw 12px and painted the handle at raw `border_radius=2`; it now uses the
+  base's `_row_draw_width(theme)` / `_scrollbar_rect(theme)` / `_scrollbar_handle_rect(theme)` and
+  resolves the handle corner through `draw_ratio`, matching `ListViewControl`. Identity stays
+  byte-exact. Pinned by `TestMenuOverlayPanelChromeScaling` (border band 1→2, separator inset
+  8→16) and `TestCommandPaletteScrollbarChromeScaling` (handle radius 2→4). Suite 5237 OK, ruff
+  clean, typecheck 448 at baseline.
+|- Tooltip finding (dead code, **no fix**): `TooltipManager.update`/`draw` are wired into no
+  rendering pipeline — they are referenced only from their own docstring, and
+  `register_tooltip_attr_specs` only calls `register()`. `draw` also reads `theme.surface` /
+  `theme.outline`, which `ColorTheme` does not define, so it would `AttributeError` if ever
+  called. Recorded here; if tooltips are revived, their chrome must be authored with resolved
+  metrics and existing theme roles rather than raw design pixels.

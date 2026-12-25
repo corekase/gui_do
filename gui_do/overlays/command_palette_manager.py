@@ -172,10 +172,10 @@ class _CommandPaletteListView(ListViewControl):
             first_row = scroll_draw // row_h
             last_row = min(len(self._items), first_row + vh // row_h + 2)
 
-        content_w = r.width
-        if self._scrollbar_rect() is not None:
-            content_w = max(1, content_w - 12)
-        content_rect = Rect(r.x, r.y, content_w, r.height)
+        # PD-32: the row band must reach the bar exactly as drawn. The base list
+        # resolves the bar width through the theme; a raw 12px reservation left
+        # the rows overlapping (or gapped against) the bar at display scale != 1.
+        content_rect = Rect(r.x, r.y, self._row_draw_width(theme), r.height)
 
         clip = surface.get_clip()
         surface.set_clip(content_rect.clip(clip) if clip else content_rect)
@@ -217,11 +217,16 @@ class _CommandPaletteListView(ListViewControl):
 
         surface.set_clip(clip)
 
-        sb_rect = self._scrollbar_rect()
-        handle_rect = self._scrollbar_handle_rect()
+        sb_rect = self._scrollbar_rect(theme)
+        handle_rect = self._scrollbar_handle_rect(theme)
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.medium, sb_rect)
-            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+            pygame.draw.rect(
+                surface,
+                theme.medium,
+                handle_rect,
+                border_radius=max(1, round(2 * draw_ratio(theme))),
+            )
 
     def _refresh_live_command_toggle_entries(self) -> None:
         # Keep command-toggle rows in sync when external keybinds mutate state

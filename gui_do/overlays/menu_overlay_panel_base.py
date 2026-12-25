@@ -7,6 +7,7 @@ from collections.abc import Callable
 import pygame
 from pygame import Rect
 
+from ..controls.base._hit_space import draw_ratio
 from ..controls.composite.overlay_panel_control import OverlayPanelControl
 from ..events.gui_event import EventType, GuiEvent
 from ..graphics.built_in_factory import BuiltInGraphicsFactory
@@ -70,6 +71,15 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                 if not pygame.font.get_init():
                     pygame.font.init()
                 font = pygame.font.SysFont(None, int(font_size))
+            # PD-32: the width insets are design pixels — resolve them through
+            # the same draw ratio the panel paints its chrome at, or a 4K menu
+            # measures design-sized around resolved rows and clips the text it
+            # draws. A themeless measure keeps the design contract (ratio 1.0).
+            ratio = draw_ratio(theme)
+            pad3 = max(1, round(3 * ratio))
+            pad4 = max(1, round(4 * ratio))
+            pad5 = max(1, round(5 * ratio))
+            pad16 = max(1, round(16 * ratio))
             item_text_padding = int(text_padding) * 2
             widths = []
             for item in items:
@@ -78,15 +88,15 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                 text = str(getattr(item, "label", ""))
                 label_width = font.text_size(text)[0] if hasattr(font, "text_size") else font.size(text)[0]
                 if bool(getattr(item, "_menu_window_checkbox", False)):
-                    # 3px left inset + checkbox + 3px gap + text + 3px right padding.
+                    # Left inset + checkbox + gap + text + right padding.
                     line_h = int(item_height)
-                    checkbox_size = max(1, line_h - 4)
-                    widths.append(3 + checkbox_size + 3 + label_width + 3)
+                    checkbox_size = max(1, line_h - pad4)
+                    widths.append(pad3 + checkbox_size + pad3 + label_width + pad3)
                 elif bool(getattr(item, "_menu_scene_compact", False)):
-                    # 3px left inset + text + 5px end gutter.
-                    widths.append(3 + label_width + 5)
+                    # Left inset + text + end gutter.
+                    widths.append(pad3 + label_width + pad5)
                 else:
-                    widths.append(label_width + item_text_padding + 16)
+                    widths.append(label_width + item_text_padding + pad16)
             if widths:
                 return max(int(min_width), max(widths)), h
         except Exception:
@@ -198,10 +208,21 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
             self._shadow_surface = pygame.Surface(shadow_size, pygame.SRCALPHA)
             self._shadow_surface.fill((0, 0, 0, 75))
             self._shadow_size = shadow_size
-        surface.blit(self._shadow_surface, (self.rect.x + 3, self.rect.y + 3))
+        # PD-32: painted chrome is design pixels; resolve it through the draw
+        # ratio so a 4K session paints 2x weight (identity keeps the raw values
+        # byte-exact). The panel geometry (rows, padding, font size) is already
+        # resolved by the caller — only this chrome stayed raw.
+        ratio = draw_ratio(theme)
+        shadow_offset = max(1, round(3 * ratio))
+        border_w = max(1, round(1 * ratio))
+        separator_inset = max(1, round(8 * ratio))
+        checkbox_pad = max(1, round(4 * ratio))
+        inset_3 = max(1, round(3 * ratio))
+
+        surface.blit(self._shadow_surface, (self.rect.x + shadow_offset, self.rect.y + shadow_offset))
 
         pygame.draw.rect(surface, bg, self.rect)
-        pygame.draw.rect(surface, border_col, self.rect, 1)
+        pygame.draw.rect(surface, border_col, self.rect, border_w)
 
         rects = self._item_rects()
         pointer_pos = None
@@ -215,7 +236,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         for i, (item, r) in enumerate(zip(self._items, rects)):
             if bool(getattr(item, "separator", False)):
                 sy = r.y + r.height // 2
-                pygame.draw.line(surface, border_col, (r.x + 8, sy), (r.right - 8, sy))
+                pygame.draw.line(surface, border_col, (r.x + separator_inset, sy), (r.right - separator_inset, sy))
                 continue
             if i == draw_hovered_index:
                 pygame.draw.rect(surface, hover_col, r)
@@ -223,9 +244,9 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
             label = str(getattr(item, "label", ""))
             ts = font.render(label, True, col)
             if bool(getattr(item, "_menu_window_checkbox", False)):
-                checkbox_area_size = max(1, int(r.height) - 4)
+                checkbox_area_size = max(1, int(r.height) - checkbox_pad)
                 checkbox_size = max(1, round(checkbox_area_size * 0.85))
-                checkbox_area_x = int(r.x) + 3
+                checkbox_area_x = int(r.x) + inset_3
                 checkbox_area_y = int(r.y) + (int(r.height) - checkbox_area_size) // 2
                 checkbox_x = checkbox_area_x + (checkbox_area_size - checkbox_size) // 2
                 checkbox_y = checkbox_area_y + (checkbox_area_size - checkbox_size) // 2
@@ -236,9 +257,9 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                     checkbox_state = "armed"
                 checkbox_bitmap = graphics_factory.draw_checkbox_bitmap(checkbox_state, checkbox_size)
                 surface.blit(checkbox_bitmap, (checkbox_x, checkbox_y))
-                text_x = checkbox_area_x + checkbox_area_size + 3
+                text_x = checkbox_area_x + checkbox_area_size + inset_3
                 surface.blit(ts, (text_x, r.y + (r.height - ts.get_height()) // 2))
             elif bool(getattr(item, "_menu_scene_compact", False)):
-                surface.blit(ts, (int(r.x) + 3, r.y + (r.height - ts.get_height()) // 2))
+                surface.blit(ts, (int(r.x) + inset_3, r.y + (r.height - ts.get_height()) // 2))
             else:
                 surface.blit(ts, (r.x + self._text_padding, r.y + (r.height - ts.get_height()) // 2))
