@@ -289,3 +289,17 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   left the handle border circles and the focus ring at raw `width=1`. Fixed by resolving the stroke
   weight through `resolve_design_size(theme, 1)`; pinned by
   `TestRangeSliderFocusRingAtDisplayScale` (ring band 1 vs 2).
+- PD-24 (sweep-found, **fixed** — behavior, not scaling): `DatePickerControl` painted its calendar
+  inline in its own `draw` (the control's z-order position — later siblings covered it) and relied
+  on dispatch order for outside-click dismissal, so a sibling consuming the click left the popup
+  open; the field toggle also reopened the popup immediately after outside-click routing had
+  dismissed it. Migrated the popup to an `OverlayManager` scene-level overlay: an
+  `OverlayPanelControl` (opaque panel behind the contents — nothing that sat where the popup
+  appears remains visible under it) hosts a new `DatePickerCalendarControl` anchored below the
+  field, drawn/routed through the scaled theme (display × zoom) with `dismiss_on_outside_click` +
+  `dismiss_on_escape` + `dismiss_on_focus_lost`. Selection inside dismisses; navigation modifies
+  and keeps the popup active; the field toggle consumes the very click that dismissed it
+  (dismiss-position match) instead of reopening. Popup geometry resolves from one authority
+  (`_calendar_dims(fonts)`) shared by panel sizing, draw and hit. Pinned by
+  `tests/test_date_picker_popup.py` (10 tests: registration, opaque top-most pixel probe,
+  outside-click/ESC/field dismiss, selection, nav, reopen reset, 2x geometry + day hit).

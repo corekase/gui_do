@@ -1,4 +1,24 @@
-"""DatePickerControl — date entry field with inline calendar popup."""
+"""DatePickerControl — date entry field with a top-most calendar popup.
+
+The field displays the selected date in ISO format (YYYY-MM-DD). Clicking the
+calendar icon (or the field) opens the popup as a scene-level overlay: it is
+drawn above the whole scene graph on an opaque panel, and stays active until
+either a click outside the popup or a selection inside it dismisses it. A click
+inside the popup may dismiss it (day selection) or modify it (month
+navigation); a click outside always dismisses it.
+
+Popup geometry resolves from the popup's scaled theme (display scale × window
+zoom) — the same source its draw and hit paths use — so the calendar paints at
+the size it is hit-tested at on any resolution.
+
+Usage::
+
+    picker = DatePickerControl(
+        "birthday", Rect(0, 0, 180, 30),
+        value=date(2026, 1, 1),
+        on_change=lambda d: print(d),
+    )
+"""
 from __future__ import annotations
 
 import calendar
@@ -11,6 +31,7 @@ import pygame
 from pygame import Rect
 
 from ..base.ui_node import UiNode
+from ..base._hit_space import display_rect, display_scale
 from ...events.gui_event import EventType, GuiEvent
 
 if TYPE_CHECKING:
@@ -30,21 +51,214 @@ _CAL_NAV_BTN_W_RATIO: float = 1.5 # prev/next navigation button width ratio
 
 _DAY_NAMES = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 _TEXT_CACHE_LIMIT = 256
+_OVERLAY_ID_PREFIX = "__datepicker_overlay__"
+
+
+def _overlay_id(control_id: str) -> str:
+    return f"{_OVERLAY_ID_PREFIX}{control_id}"
+
+
+def _calendar_dims(fonts) -> tuple[int, int, int, int, int]:
+    """Resolve (header_h, day_lbl_h, cell_w, cell_h, font_size) from *fonts*.
+
+    Single geometry authority shared by the popup panel sizing, the calendar
+    draw and the calendar hit paths, so paint and hit agree at any scale.
+    ``fonts`` None keeps the design-estimate contract for themeless callers.
+    """
+    font_size = fonts.scaled_size(_FONT_SCALE) if fonts is not None else 14
+    header_h = max(20, round(font_size * _CAL_HEADER_H_RATIO))
+    day_lbl_h = max(14, round(font_size * _DAY_LABEL_H_RATIO))
+    cell_w = max(16, round(font_size * _CELL_W_RATIO))
+    cell_h = max(14, round(font_size * _CELL_H_RATIO))
+    return header_h, day_lbl_h, cell_w, cell_h, font_size
+
+
+class DatePickerCalendarControl(UiNode):
+    """The calendar grid content hosted inside the date-picker popup overlay.
+
+    Owns the shown-month navigation state and the day hover; selection is
+    delegated to the owning :class:`DatePickerControl` (which clamps, notifies
+    and dismisses the popup). Geometry resolves from the theme the overlay
+    draws/routes with — the same scaled theme used for the panel sizing — so
+    paint and hit agree at any display scale.
+    """
+
+    def __init__(self, control_id: str, rect: Rect, *, owner: DatePickerControl) -> None:
+        super().__init__(control_id, rect)
+        self._owner = owner
+        self._nav_year = owner.value.year
+        self._nav_month = owner.value.month
+        self._hovered_day: int | None = None
+        self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
+        # The popup is mouse-driven; the field owns keyboard focus.
+        self.tab_index = -1
+
+    def accepts_focus(self) -> bool:
+        return False
+
+    def sync_nav(self, year: int, month: int) -> None:
+        """Follow an external value change while the popup is showing."""
+        self._nav_year = year
+        self._nav_month = month
+        self.invalidate()
+
+    # ------------------------------------------------------------------
+    # UiNode overrides
+    # ------------------------------------------------------------------
+
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+        if not self.visible or not self.enabled:
+            return False
+        pos = event.pos
+        if event.is_mouse_motion() and pos is not None:
+            self._update_hover(pos, theme)
+            return False
+        if event.is_mouse_down(1) and pos is not None and self.rect.collidepoint(pos):
+            fonts = theme.fonts if (theme is not None and hasattr(theme, "fonts")) else None
+            header_h, _day_lbl_h, _cell_w, _cell_h, font_size = _calendar_dims(fonts)
+            nav_w = max(16, round(font_size * _CAL_NAV_BTN_W_RATIO))
+            prev_rect = Rect(self.rect.left, self.rect.top, nav_w, header_h)
+            next_rect = Rect(self.rect.right - nav_w, self.rect.top, nav_w, header_h)
+            if prev_rect.collidepoint(pos):
+                self._nav_prev()
+                return True
+            if next_rect.collidepoint(pos):
+                self._nav_next()
+                return True
+            day = self._pos_to_day(pos, theme)
+            if day is not None:
+                try:
+                    self._owner._select_date(date(self._nav_year, self._nav_month, day))
+                except ValueError:
+                    pass
+            return True
+        return False
+
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+        if not self.visible:
+            return
+        header_h, day_lbl_h, cell_w, cell_h, font_size = _calendar_dims(theme.fonts)
+        cr = Rect(self.rect)
+        pygame.draw.rect(surface, theme.background, cr)
+        pygame.draw.rect(surface, theme.dark, cr, 1)
+
+        # Header with month/year and navigation
+        hdr_rect = Rect(cr.left, cr.top, cr.width, header_h)
+        pygame.draw.rect(surface, theme.medium, hdr_rect)
+        lbl = f"< {calendar.month_abbr[self._nav_month]} {self._nav_year} >"
+        font = theme.fonts.font_instance(self._owner._font_role, size=font_size)
+        hdr_surf = self._get_cached_text_surface(font, lbl, theme.text)
+        hx = cr.left + (cr.width - hdr_surf.get_width()) // 2
+        hy = cr.top + (header_h - hdr_surf.get_height()) // 2
+        surface.blit(hdr_surf, (hx, hy))
+
+        # Day-name row
+        for col, name in enumerate(_DAY_NAMES):
+            dn_surf = self._get_cached_text_surface(font, name, theme.dark)
+            dx = cr.left + col * cell_w + (cell_w - dn_surf.get_width()) // 2
+            dy = cr.top + header_h + (day_lbl_h - dn_surf.get_height()) // 2
+            surface.blit(dn_surf, (dx, dy))
+
+        # Day cells
+        owner_value = self._owner.value
+        grid_top = cr.top + header_h + day_lbl_h
+        cal_matrix = calendar.monthcalendar(self._nav_year, self._nav_month)
+        today = date.today()
+        for row, week in enumerate(cal_matrix):
+            for col, day in enumerate(week):
+                if day == 0:
+                    continue
+                cell_rect = Rect(cr.left + col * cell_w, grid_top + row * cell_h, cell_w, cell_h)
+                is_selected = (day == owner_value.day and
+                               self._nav_year == owner_value.year and
+                               self._nav_month == owner_value.month)
+                is_today = (date(self._nav_year, self._nav_month, day) == today)
+                is_hovered = day == self._hovered_day
+
+                if is_selected:
+                    pygame.draw.rect(surface, theme.highlight, cell_rect)
+                elif is_hovered:
+                    pygame.draw.rect(surface, theme.light, cell_rect)
+
+                if is_selected:
+                    day_color = theme.background
+                elif is_today:
+                    day_color = theme.dark
+                else:
+                    day_color = theme.text
+                day_surf = self._get_cached_text_surface(font, str(day), day_color)
+                dx = cell_rect.left + (cell_rect.width - day_surf.get_width()) // 2
+                dy = cell_rect.top + (cell_rect.height - day_surf.get_height()) // 2
+                surface.blit(day_surf, (dx, dy))
+                if is_today and not is_selected:
+                    pygame.draw.rect(surface, theme.highlight, cell_rect, 1)
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _update_hover(self, pos: tuple, theme) -> None:
+        day = self._pos_to_day(pos, theme)
+        if day != self._hovered_day:
+            self._hovered_day = day
+            self.invalidate()
+
+    def _nav_prev(self) -> None:
+        if self._nav_month == 1:
+            self._nav_month = 12
+            self._nav_year -= 1
+        else:
+            self._nav_month -= 1
+        self.invalidate()
+
+    def _nav_next(self) -> None:
+        if self._nav_month == 12:
+            self._nav_month = 1
+            self._nav_year += 1
+        else:
+            self._nav_month += 1
+        self.invalidate()
+
+    def _pos_to_day(self, pos: tuple, theme) -> int | None:
+        """Return the 1-based day under ``pos``, or ``None``."""
+        fonts = theme.fonts if (theme is not None and hasattr(theme, "fonts")) else None
+        header_h, day_lbl_h, cell_w, cell_h, _font_size = _calendar_dims(fonts)
+        grid_top = self.rect.top + header_h + day_lbl_h
+        rel_x = pos[0] - self.rect.left
+        rel_y = pos[1] - grid_top
+        if rel_x < 0 or rel_y < 0:
+            return None
+        col = rel_x // cell_w
+        row = rel_y // cell_h
+        if col >= 7 or row >= 6:
+            return None
+        cal_matrix = calendar.monthcalendar(self._nav_year, self._nav_month)
+        if row >= len(cal_matrix):
+            return None
+        day = cal_matrix[row][col]
+        return day if day != 0 else None
+
+    def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
+        cache_key = (font.point_size, text, color)
+        cached = self._text_cache.get(cache_key)
+        if cached is not None:
+            self._text_cache.move_to_end(cache_key)
+            return cached
+        rendered = font.render(text, True, color)
+        self._text_cache[cache_key] = rendered
+        if len(self._text_cache) > _TEXT_CACHE_LIMIT:
+            self._text_cache.popitem(last=False)
+        return rendered
 
 
 class DatePickerControl(UiNode):
-    """Date input field with an inline calendar popup.
+    """Date input field with a top-most calendar popup overlay.
 
-    The field displays the selected date in ISO format (YYYY-MM-DD).
-    Clicking the calendar icon (or the field) opens the popup inline below.
-
-    Usage::
-
-        picker = DatePickerControl(
-            "birthday", Rect(0, 0, 180, 30),
-            value=date(2026, 1, 1),
-            on_change=lambda d: print(d),
-        )
+    The field displays the selected date in ISO format (YYYY-MM-DD). Clicking
+    the calendar icon (or the field) opens the popup as a scene-level overlay
+    (``OverlayManager``): it paints above the whole scene graph on an opaque
+    panel, and stays active until a click outside the popup or a selection
+    inside it dismisses it.
     """
 
     def __init__(
@@ -64,13 +278,17 @@ class DatePickerControl(UiNode):
         self._on_change = on_change
         self._font_role = font_role
         self._open = False
-        # Calendar nav state — shown month
-        self._nav_year = self._value.year
-        self._nav_month = self._value.month
+        # Popup overlay state — the panel is rebuilt on every open.
+        self._popup_app: GuiApplication | None = None
+        self._popup_cal: DatePickerCalendarControl | None = None
+        #: Position of the click that dismissed the popup via outside-click
+        #: routing, so the field toggle can consume that same click instead of
+        #: immediately reopening the popup.
+        self._popup_dismiss_pos: tuple[int, int] | None = None
+        self._closing_internally = False
         # Hover state
         self._btn_hovered = False
         self._field_hovered = False
-        self._cal_hovered_day: int | None = None   # 1-based or None
         self._text_cache: OrderedDict[tuple, pygame.Surface] = OrderedDict()
         self.tab_index = 0
 
@@ -90,24 +308,126 @@ class DatePickerControl(UiNode):
         if self._value == v:
             return
         self._value = v
-        self._nav_year = v.year
-        self._nav_month = v.month
+        cal = self._popup_cal
+        if cal is not None:
+            cal.sync_nav(v.year, v.month)
         self.invalidate()
 
     def set_value(self, v: date) -> None:
         self.value = v
 
-    def close(self) -> None:
-        if self._open:
-            self._open = False
-            self.invalidate()
+    @property
+    def is_open(self) -> bool:
+        return self._open
 
-    def open(self) -> None:
-        if not self._open:
-            self._open = True
-            self._nav_year = self._value.year
-            self._nav_month = self._value.month
-            self.invalidate()
+    def open(self, app: GuiApplication | None = None) -> None:
+        """Open the popup. *app* hosts the overlay; without one the open state
+        is recorded but no overlay is shown (field-only fallback)."""
+        target = app if app is not None else self._popup_app
+        if target is None or getattr(target, "overlay", None) is None:
+            if not self._open:
+                self._open = True
+                self.invalidate()
+            return
+        oid = _overlay_id(self.control_id)
+        if self._open and target.overlay.has_overlay(oid):
+            return
+        self._popup_app = target
+        self._popup_dismiss_pos = None
+        self._open = True
+        self.invalidate()
+        self._show_popup(target)
+
+    def close(self, app: GuiApplication | None = None) -> None:
+        target = app if app is not None else self._popup_app
+        self._open = False
+        self._popup_dismiss_pos = None
+        self._popup_cal = None
+        self._popup_app = None
+        if target is not None and getattr(target, "overlay", None) is not None:
+            self._closing_internally = True
+            try:
+                target.overlay.hide(_overlay_id(self.control_id))
+            finally:
+                self._closing_internally = False
+        self.invalidate()
+
+    # ------------------------------------------------------------------
+    # Popup overlay
+    # ------------------------------------------------------------------
+
+    def _show_popup(self, app: GuiApplication) -> None:
+        from ..composite.overlay_panel_control import OverlayPanelControl
+
+        overlay = getattr(app, "overlay", None)
+        if overlay is None:
+            return
+        # The popup belongs to the window/display that opened it: geometry and
+        # text resolve through the scaled theme handed to ``show`` (the same
+        # theme the overlay draws and routes clicks with), so the panel is
+        # sized to exactly what the calendar paints at.
+        scale = display_scale(self)
+        theme_obj = getattr(app, "theme", None)
+        popup_theme: object | None
+        if theme_obj is None:
+            popup_theme = None
+        elif hasattr(theme_obj, "scaled"):
+            popup_theme = theme_obj.scaled(scale)
+        else:
+            popup_theme = theme_obj
+        fonts = getattr(popup_theme, "fonts", None) if popup_theme is not None else None
+        header_h, day_lbl_h, cell_w, cell_h, _font_size = _calendar_dims(fonts)
+        cal_w = cell_w * 7
+        cal_h = header_h + day_lbl_h + cell_h * 6
+        field_h, _btn_w = self._field_dims(fonts)
+
+        dr = display_rect(self)
+        anchor = Rect(dr.left, dr.top, dr.width, max(1, field_h))
+        pos = overlay.anchor_position((cal_w, cal_h), anchor, side="below", align="left")
+        panel_rect = Rect(int(pos[0]), int(pos[1]), cal_w, cal_h)
+
+        panel = OverlayPanelControl(_overlay_id(self.control_id) + "_panel", panel_rect)
+        cal = DatePickerCalendarControl(
+            _overlay_id(self.control_id) + "_cal", panel_rect, owner=self
+        )
+        panel.children.append(cal)
+        cal.parent = panel
+        self._popup_cal = cal
+
+        overlay.show(
+            _overlay_id(self.control_id),
+            panel,
+            theme=popup_theme,
+            dismiss_on_outside_click=True,
+            dismiss_on_escape=True,
+            dismiss_on_focus_lost=True,
+            focus_owner_id=self.control_id,
+            on_dismiss=self._on_overlay_dismiss,
+        )
+
+    def _on_overlay_dismiss(self) -> None:
+        if self._closing_internally:
+            self._open = False
+            return
+        # Manager-driven dismissal (outside click / escape / focus loss).
+        self._open = False
+        self._popup_cal = None
+        pos = None
+        app = self._popup_app
+        if app is not None:
+            pointer = getattr(getattr(app, "input_state", None), "pointer_pos", None)
+            if isinstance(pointer, tuple) and len(pointer) == 2:
+                pos = (int(pointer[0]), int(pointer[1]))
+        self._popup_dismiss_pos = pos
+        self.invalidate()
+
+    def _select_date(self, d: date) -> None:
+        """Apply a calendar selection: clamp, notify, dismiss the popup."""
+        old = self._value
+        self.value = d
+        if old != self._value and self._on_change is not None:
+            self._on_change(self._value)
+        self.close()
 
     # ------------------------------------------------------------------
     # UiNode overrides
@@ -127,27 +447,26 @@ class DatePickerControl(UiNode):
     def on_focus_changed(self, is_focused: bool) -> None:
         if is_focused:
             return
-        changed = self._open or self._cal_hovered_day is not None
-        self._open = False
-        self._cal_hovered_day = None
+        changed = self._open
+        self.close()
         if changed:
             self.invalidate()
 
     def _on_enabled_changed(self, old_enabled: bool, new_enabled: bool) -> None:
         self._btn_hovered = False
         self._field_hovered = False
-        self._open = False
+        self.close()
         super()._on_enabled_changed(old_enabled, new_enabled)
 
     def _on_visibility_changed(self, old_visible: bool, new_visible: bool) -> None:
         self._btn_hovered = False
         self._field_hovered = False
-        self._open = False
+        self.close()
         super()._on_visibility_changed(old_visible, new_visible)
 
     def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if not self.visible or not self.enabled:
-            self._open = False
+            self.close(app)
             return False
 
         fonts = theme.fonts if (theme is not None and hasattr(theme, "fonts")) else None
@@ -159,8 +478,6 @@ class DatePickerControl(UiNode):
         if event.is_mouse_motion() and pos is not None:
             new_fld = field_rect.collidepoint(pos)
             new_btn = btn_rect.collidepoint(pos)
-            if self._open:
-                self._update_cal_hover(pos, fonts)
             if new_fld != self._field_hovered or new_btn != self._btn_hovered:
                 self._field_hovered = new_fld
                 self._btn_hovered = new_btn
@@ -170,25 +487,28 @@ class DatePickerControl(UiNode):
         if event.is_mouse_down(1) and pos is not None:
             if btn_rect.collidepoint(pos) or field_rect.collidepoint(pos):
                 if self._open:
-                    self.close()
-                else:
-                    self.open()
+                    self.close(app)
+                    return True
+                if (
+                    self._popup_dismiss_pos is not None
+                    and tuple(pos) == self._popup_dismiss_pos
+                ):
+                    # The outside-click routing already dismissed the popup
+                    # for this very click (the field sits outside the popup
+                    # rect). Consume it so the toggle does not immediately
+                    # reopen the popup.
+                    self._popup_dismiss_pos = None
+                    return True
+                self.open(app)
                 return True
-
-            if self._open:
-                cal_rect = self._calendar_rect(fonts)
-                if cal_rect.collidepoint(pos):
-                    return self._handle_cal_click(pos, cal_rect, fonts)
-                else:
-                    self.close()
             return False
 
         if event.kind == EventType.KEY_DOWN and self._focused:
             if event.key == pygame.K_ESCAPE and self._open:
-                self.close()
+                self.close(app)
                 return True
             if event.key == pygame.K_RETURN and not self._open:
-                self.open()
+                self.open(app)
                 return True
 
         return False
@@ -238,10 +558,6 @@ class DatePickerControl(UiNode):
         pygame.draw.line(surface, ico_color, (ic_x + 8, ic_y - 2), (ic_x + 8, ic_y + 1))
         pygame.draw.line(surface, ico_color, (ic_x, ic_y + 4), (ic_x + 11, ic_y + 4))
 
-        # Calendar popup
-        if self._open:
-            self._draw_calendar(surface, theme, fonts)
-
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
@@ -261,168 +577,8 @@ class DatePickerControl(UiNode):
         btn_w = max(20, fonts.scaled_size(_BTN_W_RATIO))
         return field_h, btn_w
 
-    def _calendar_rect(self, fonts) -> Rect:
-        font_size = fonts.scaled_size(_FONT_SCALE) if fonts is not None else 14
-        cell_w = max(16, round(font_size * _CELL_W_RATIO))
-        cal_w = cell_w * 7
-        header_h = max(20, round(font_size * _CAL_HEADER_H_RATIO))
-        day_lbl_h = max(14, round(font_size * _DAY_LABEL_H_RATIO))
-        cell_h = max(14, round(font_size * _CELL_H_RATIO))
-        cal_h = header_h + day_lbl_h + cell_h * 6
-        field_h, _ = self._field_dims(fonts)
-        return Rect(self.rect.left, self.rect.top + field_h, cal_w, cal_h)
-
-    def _update_cal_hover(self, pos: tuple, fonts) -> None:
-        cr = self._calendar_rect(fonts)
-        if not cr.collidepoint(pos):
-            if self._cal_hovered_day is not None:
-                self._cal_hovered_day = None
-                self.invalidate()
-            return
-        day = self._pos_to_day(pos, cr, fonts)
-        if day != self._cal_hovered_day:
-            self._cal_hovered_day = day
-            self.invalidate()
-
-    def _handle_cal_click(self, pos: tuple, cal_rect: Rect, fonts) -> bool:
-        font_size = fonts.scaled_size(_FONT_SCALE) if fonts else 14
-        header_h = max(20, round(font_size * _CAL_HEADER_H_RATIO))
-        nav_w = max(16, round(font_size * _CAL_NAV_BTN_W_RATIO))
-        prev_rect = Rect(cal_rect.left, cal_rect.top, nav_w, header_h)
-        next_rect = Rect(cal_rect.right - nav_w, cal_rect.top, nav_w, header_h)
-        if prev_rect.collidepoint(pos):
-            self._nav_prev()
-            return True
-        if next_rect.collidepoint(pos):
-            self._nav_next()
-            return True
-        day = self._pos_to_day(pos, cal_rect, fonts)
-        if day is not None:
-            try:
-                new_date = self._clamp(date(self._nav_year, self._nav_month, day))
-                old = self._value
-                self._value = new_date
-                self._nav_year = new_date.year
-                self._nav_month = new_date.month
-                self._open = False
-                self.invalidate()
-                if old != new_date and self._on_change:
-                    self._on_change(new_date)
-                return True
-            except ValueError:
-                pass
-        return True
-
-    def _nav_prev(self) -> None:
-        if self._nav_month == 1:
-            self._nav_month = 12
-            self._nav_year -= 1
-        else:
-            self._nav_month -= 1
-        self.invalidate()
-
-    def _nav_next(self) -> None:
-        if self._nav_month == 12:
-            self._nav_month = 1
-            self._nav_year += 1
-        else:
-            self._nav_month += 1
-        self.invalidate()
-
-    def _pos_to_day(self, pos: tuple, cal_rect: Rect, fonts) -> int | None:
-        """Return the 1-based day under ``pos``, or ``None``."""
-        font_size = fonts.scaled_size(_FONT_SCALE) if fonts else 14
-        header_h = max(20, round(font_size * _CAL_HEADER_H_RATIO))
-        day_lbl_h = max(14, round(font_size * _DAY_LABEL_H_RATIO))
-        cell_w = max(16, round(font_size * _CELL_W_RATIO))
-        cell_h = max(14, round(font_size * _CELL_H_RATIO))
-        grid_top = cal_rect.top + header_h + day_lbl_h
-        rel_x = pos[0] - cal_rect.left
-        rel_y = pos[1] - grid_top
-        if rel_x < 0 or rel_y < 0:
-            return None
-        col = rel_x // cell_w
-        row = rel_y // cell_h
-        if col >= 7 or row >= 6:
-            return None
-        cal_matrix = calendar.monthcalendar(self._nav_year, self._nav_month)
-        if row >= len(cal_matrix):
-            return None
-        day = cal_matrix[row][col]
-        return day if day != 0 else None
-
-    def _draw_calendar(self, surface: pygame.Surface, theme: ColorTheme, fonts) -> None:
-        font_size = fonts.scaled_size(_FONT_SCALE)
-        cr = self._calendar_rect(fonts)
-        header_h = max(20, round(font_size * _CAL_HEADER_H_RATIO))
-        day_lbl_h = max(14, round(font_size * _DAY_LABEL_H_RATIO))
-        cell_w = max(16, round(font_size * _CELL_W_RATIO))
-        cell_h = max(14, round(font_size * _CELL_H_RATIO))
-
-        pygame.draw.rect(surface, theme.background, cr)
-        pygame.draw.rect(surface, theme.dark, cr, 1)
-
-        # Header with month/year and navigation
-        hdr_rect = Rect(cr.left, cr.top, cr.width, header_h)
-        pygame.draw.rect(surface, theme.medium, hdr_rect)
-        lbl = f"< {calendar.month_abbr[self._nav_month]} {self._nav_year} >"
-        font = theme.fonts.font_instance(self._font_role, size=font_size)
-        hdr_surf = self._get_cached_text_surface(font, lbl, theme.text)
-        hx = cr.left + (cr.width - hdr_surf.get_width()) // 2
-        hy = cr.top + (header_h - hdr_surf.get_height()) // 2
-        surface.blit(hdr_surf, (hx, hy))
-
-        # Day-name row
-        for col, name in enumerate(_DAY_NAMES):
-            dn_surf = self._get_cached_text_surface(font, name, theme.dark)
-            dx = cr.left + col * cell_w + (cell_w - dn_surf.get_width()) // 2
-            dy = cr.top + header_h + (day_lbl_h - dn_surf.get_height()) // 2
-            surface.blit(dn_surf, (dx, dy))
-
-        # Day cells
-        grid_top = cr.top + header_h + day_lbl_h
-        cal_matrix = calendar.monthcalendar(self._nav_year, self._nav_month)
-        today = date.today()
-        for row, week in enumerate(cal_matrix):
-            for col, day in enumerate(week):
-                if day == 0:
-                    continue
-                cell_rect = Rect(cr.left + col * cell_w, grid_top + row * cell_h, cell_w, cell_h)
-                is_selected = (day == self._value.day and
-                               self._nav_year == self._value.year and
-                               self._nav_month == self._value.month)
-                is_today = (date(self._nav_year, self._nav_month, day) == today)
-                is_hovered = day == self._cal_hovered_day
-
-                if is_selected:
-                    pygame.draw.rect(surface, theme.highlight, cell_rect)
-                elif is_hovered:
-                    pygame.draw.rect(surface, theme.light, cell_rect)
-
-                if is_selected:
-                    day_color = theme.background
-                elif is_today:
-                    day_color = theme.dark
-                else:
-                    day_color = theme.text
-                day_surf = self._get_cached_text_surface(font, str(day), day_color)
-                dx = cell_rect.left + (cell_rect.width - day_surf.get_width()) // 2
-                dy = cell_rect.top + (cell_rect.height - day_surf.get_height()) // 2
-                surface.blit(day_surf, (dx, dy))
-                if is_today and not is_selected:
-                    pygame.draw.rect(surface, theme.highlight, cell_rect, 1)
-
     def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
-        cache_key = (
-            self._font_role,
-            font.point_size,
-            self._value.year,
-            self._value.month,
-            self._nav_year,
-            self._nav_month,
-            text,
-            color,
-        )
+        cache_key = (self._font_role, font.point_size, text, color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:
             self._text_cache.move_to_end(cache_key)
