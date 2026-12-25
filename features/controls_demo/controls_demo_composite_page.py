@@ -73,7 +73,6 @@ class CompositePage(ControlsDemoPage):
         self._column_gap = resolve_virtual_metric(host, _COLUMN_GAP)
         self._status_h = resolve_virtual_metric(host, _STATUS_H)
         self._line_pitch = resolve_virtual_metric(host, _LINE_PITCH)
-        self._label_font_size = resolve_virtual_metric(host, _LABEL_FONT_SIZE)
         self._inner_label_h = resolve_virtual_metric(host, 18)
         self._panel_inset = resolve_virtual_offset(host, 8)
         self._panel_inset_span = resolve_virtual_metric(host, 16)
@@ -115,7 +114,9 @@ class CompositePage(ControlsDemoPage):
                 f"Row {index:02d} of scrollable content",
                 align="left",
             )
-            row.font_size = self._label_font_size
+            # Design channel: LabelControl.font_size is resolved once by the
+            # control's draw (PD-18). Pre-resolving it here doubled the scale.
+            row.font_size = _LABEL_FONT_SIZE
             self.scroll_view.add(row, 0, (index - 1) * self._line_pitch)
             self.scroll_rows.append(row)
 

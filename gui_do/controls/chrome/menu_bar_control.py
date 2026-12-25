@@ -627,6 +627,22 @@ class MenuStripControl(UiNode):
             self._open_flyout_rect = None
             self.invalidate()
 
+    def _resolve_strip_scale(self, app: GuiApplication | None) -> float:
+        """Display scale for flyout geometry, resolved at call time.
+
+        ``_strip_scale`` is read from the app's virtual resolution at
+        construction; a strip built app-less (embedded chrome such as the
+        controls demo tab) keeps 1.0 there. The flyout is a scene-level
+        overlay that must match the resolved bar, so prefer the live app's
+        scale when one is reachable (PD-17).
+        """
+        virtual_resolution = (
+            getattr(app, "virtual_resolution", None) if app is not None else None
+        )
+        if virtual_resolution is not None:
+            return float(virtual_resolution.scale_factor)
+        return self._strip_scale
+
     def _open_flyout(self, index: int, app: GuiApplication, er: list[Rect]) -> None:
         if index < 0 or index >= len(self._entries):
             return
@@ -640,7 +656,9 @@ class MenuStripControl(UiNode):
         # physical pixels. Compose the window render zoom (display_scale(self),
         # 1.0 for scene chrome) with the strip's display scale so the flyout
         # matches the bar instead of staying at design pixels on a 4K display.
-        scale = display_scale(self) * self._strip_scale
+        # The scale is resolved at call time: an app-less strip keeps 1.0 in
+        # ``_strip_scale`` (see ``_resolve_strip_scale``).
+        scale = display_scale(self) * self._resolve_strip_scale(app)
         # The entry rect is in this control's space; the flyout is a scene-level
         # overlay, so it is anchored where the entry is *painted* and sized at the
         # window's ratio (a design-space anchor opened it far below the bar).

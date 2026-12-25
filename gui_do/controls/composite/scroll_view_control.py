@@ -316,11 +316,15 @@ class ScrollViewControl(UiNode):
                     except Exception:
                         pass
 
-        # Forward to children — their rects are already in screen-space
+        # Forward to children — their rects are already in screen-space.
+        # The theme must travel with the event: a child that maps its own hit
+        # geometry (row heights, paddings) needs the same resolved metrics the
+        # draw used, or hover and selection land on the wrong row at display
+        # scale (PD-16).
         for child in reversed(self.children):
             if not child.visible:
                 continue
-            if child.handle_event(event, app):
+            if child.handle_event(event, app, theme=theme):
                 return True
 
         return False

@@ -236,3 +236,21 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   painted at 4x the 1080p height at 4K). Fixed by passing design values (the controls resolve them
   once); slot rect heights stay resolved (rects are physical). Verified by the 4K hover probe
   (demo_list_view attr=24 drawn=48).
+- PD-16 (user-reported 4K batch, **fixed**): `ScrollViewControl.handle_event` forwarded pointer
+  events to embedded children without the theme, so the child mapped the pointer with DESIGN row
+  heights over painted (resolved) rows — hover landed on the wrong item and the error grew with
+  depth ("scroll view items not correctly hovered in 4K"). The embedded list's own hit path was
+  correct; only the forwarding loop dropped the theme. Fixed by threading `theme` through the
+  child-forward call; pinned by `TestScrollViewChildForwardThemeAtDisplayScale`.
+- PD-17 (user-reported 4K batch, **fixed**): `MenuStripControl._strip_scale` is read from
+  `app.virtual_resolution` at construction only; the controls_demo chrome tab builds the strip
+  app-less, so `_strip_scale` stayed 1.0 and the flyout measured/painted at design pixels under a
+  resolved bar ("menu strip control and submenus not correctly scaled in 4K"). Fixed by resolving
+  the scale at call time (`_resolve_strip_scale(app)` prefers the live app's virtual resolution,
+  falling back to the construction-time value); pinned by `TestMenuStripFlyoutScaleAtDisplayScale`.
+- PD-18 (user-reported 4K batch, **fixed**): the controls_demo composite page pre-resolved
+  `_LABEL_FONT_SIZE` with the host virtual resolution into `LabelControl.font_size` — a design
+  channel the control resolves once at draw (PD-12 class) — so the draw resolved twice and the 4K
+  scroll-row text painted at 4x the 1080p point size ("scroll view list items font is different in
+  1080p than in 4K"). Fixed by assigning the design constant directly; row rects stay resolved
+  (rects are physical). Pinned by `TestCompositePageFontChannelAtDisplayScale`.

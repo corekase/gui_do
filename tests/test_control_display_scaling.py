@@ -16,10 +16,14 @@ Space rules encoded here (mirroring the draw paths):
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 
 import pygame
 from pygame import Rect
 
+from features.controls_demo.controls_demo_composite_page import CompositePage
+from gui_do.app.virtual_resolution import VirtualResolution
+from gui_do.controls.chrome.menu_bar_control import MenuEntry, MenuStripControl
 from gui_do.controls.chrome.notification_panel_control import NotificationPanelControl
 from gui_do.controls.chrome.property_inspector_panel import PropertyInspectorPanel, _InspectorRow
 from gui_do.controls.chrome.status_bar_control import StatusBarControl, StatusSlot
@@ -36,6 +40,7 @@ from gui_do.controls.input.text_area_control import TextAreaControl
 from gui_do.controls.input.text_input_control import TextInputControl
 from gui_do.events.gui_event import EventType
 from gui_do.layout.dock_workspace import DockPane, DockTabs, DockWorkspace
+from gui_do.overlays.context_menu_manager import ContextMenuItem
 from gui_do.overlays.notification_center import NotificationCenter, NotificationRecord
 from tests import scaling_probe as probe
 
@@ -584,6 +589,117 @@ class TestDockWorkspacePanelAtDisplayScale(unittest.TestCase):
         tab = drawn[1]
         click(panel, (tab.x + tab.width // 2, tab.bottom - 2), theme=theme)
         self.assertEqual(panel.active_pane_id, "b")
+
+
+class TestScrollViewChildForwardThemeAtDisplayScale(unittest.TestCase):
+    """PD-16: the scroll view must hand the event theme to embedded children.
+
+    Production dispatch threads the theme down to the scroll view, but the
+    child-forwarding loop dropped it. The embedded list then mapped the
+    pointer with DESIGN row heights over painted (resolved) rows, so hover
+    landed on the wrong item and the error grew with depth.
+    """
+
+    def _view_and_list(self, content_h: int):
+        items = [ListItem(label=f"Item {i}", value=i) for i in range(10)]
+        sv = ScrollViewControl(
+            "sv", Rect(0, 0, 400, 200),
+            content_width=400, content_height=content_h, scroll_y=True,
+        )
+        inner = ListViewControl(
+            "inner", Rect(0, 0, 400, content_h), items,
+            row_height=24, show_scrollbar=False,
+        )
+        sv.add(inner, content_x=0, content_y=0)
+        sv.set_content_size(400, content_h)
+        return sv, inner
+
+    def test_embedded_list_hover_matches_painted_rows(self):
+        theme = scaled_theme()
+        app = probe.StubApp()
+        app.theme = theme
+        sv, inner = self._view_and_list(480)  # 10 design rows of 24px, painted at 48px
+        drawn_h = inner._draw_row_height(theme)
+        self.assertEqual(drawn_h, 48)
+        # pointer over painted row 3; design-height math would map it to row 7
+        point = (inner.rect.x + 10, inner.rect.y + 3 * drawn_h + drawn_h // 2)
+        sv.handle_event(probe.event(EventType.MOUSE_MOTION, point), app, theme)
+        self.assertEqual(inner._hovered_index, 3)
+
+    def test_identity_scale_unchanged(self):
+        theme = probe.theme()
+        app = probe.StubApp()
+        app.theme = theme
+        sv, inner = self._view_and_list(240)
+        point = (inner.rect.x + 10, inner.rect.y + 5 * 24 + 12)
+        sv.handle_event(probe.event(EventType.MOUSE_MOTION, point), app, theme)
+        self.assertEqual(inner._hovered_index, 5)
+
+
+class TestMenuStripFlyoutScaleAtDisplayScale(unittest.TestCase):
+    """PD-17: a strip built without an app must still scale its flyout.
+
+    ``_strip_scale`` is read from ``app.virtual_resolution`` at construction;
+    a strip built app-less (embedded chrome like the controls demo tab) keeps
+    1.0 there, so the flyout stayed at design pixels under a resolved bar on
+    a 4K session.
+    """
+
+    def _strip(self, bar_h: int) -> MenuStripControl:
+        strip = MenuStripControl(
+            "demo_menu",
+            [MenuEntry("File", items=[ContextMenuItem("New"), ContextMenuItem("Quit")])],
+        )
+        strip.set_rect(Rect(0, 0, 400, bar_h))
+        return strip
+
+    def test_flyout_rows_resolve_with_the_app_display_scale(self):
+        theme = scaled_theme()
+        app = probe.StubApp()
+        app.theme = theme
+        app.virtual_resolution = VirtualResolution.for_display((3840, 2160), (1920, 1080))
+        strip = self._strip(56)  # the page reserves the resolved bar height
+        er = strip._entry_rects(theme)
+        strip._open_flyout(0, app, er)
+        rect = strip._open_flyout_rect
+        self.assertIsNotNone(rect)
+        # two design rows of 26px at scale 2.0 must clear 104px; the
+        # design-sized flyout (scale 1.0) measures ~60px
+        self.assertGreaterEqual(rect.height, 2 * 52)
+
+    def test_identity_display_scale_unchanged(self):
+        theme = probe.theme()
+        app = probe.StubApp()
+        app.theme = theme
+        strip = self._strip(28)
+        er = strip._entry_rects(theme)
+        strip._open_flyout(0, app, er)
+        rect = strip._open_flyout_rect
+        self.assertIsNotNone(rect)
+        self.assertLess(rect.height, 2 * 52)
+
+
+class TestCompositePageFontChannelAtDisplayScale(unittest.TestCase):
+    """PD-18: the demo's scroll rows carry LabelControl.font_size — a DESIGN
+    channel the control resolves once at draw. The page pre-resolved it
+    through the host virtual resolution, so the draw resolved twice and the
+    4K text came out at 4x the 1080p point size.
+    """
+
+    def test_scroll_row_font_size_is_design_valued_at_4k(self):
+        host = SimpleNamespace(
+            virtual_resolution=VirtualResolution.for_display((3840, 2160), (1920, 1080))
+        )
+        page_4k = CompositePage(Rect(0, 0, 1200, 800), caption="Composite", host=host)
+        page_identity = CompositePage(Rect(0, 0, 1200, 800), caption="Composite")
+        # the design channel stays design-valued at every display scale
+        self.assertEqual(
+            page_4k.scroll_rows[0].font_size, page_identity.scroll_rows[0].font_size
+        )
+        # the row rect (rect space) still resolves with the host scale
+        self.assertGreater(
+            page_4k.scroll_rows[0].rect.height, page_identity.scroll_rows[0].rect.height
+        )
 
 
 if __name__ == "__main__":
