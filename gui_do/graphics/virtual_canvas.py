@@ -39,6 +39,28 @@ from ..app.virtual_resolution import Point, Size, VirtualResolution
 Color = Any  # pygame colour tuple(s); kept loose to match pygame's own typing
 Points = Any  # sequence of virtual points
 
+_flood_fill_order: str | None = None
+
+
+def _flood_fill_arg_order() -> str:
+    """Detect the native ``flood_fill`` argument order (probed once).
+
+    pygame takes ``(surface, color, start_pos)`` while pygame-ce takes
+    ``(dest, pos, color, ...)``. A probe call with the pygame-ce order raises
+    ``ValueError`` on plain pygame (the point tuple is read as a colour), which
+    distinguishes the two builds without version sniffing.
+    """
+    global _flood_fill_order
+    if _flood_fill_order is None:
+        probe = pygame.Surface((4, 4))
+        probe.fill((0, 0, 0))
+        try:
+            pygame.draw.flood_fill(probe, (0, 0), (255, 0, 0))
+            _flood_fill_order = "ce"
+        except ValueError:
+            _flood_fill_order = "plain"
+    return _flood_fill_order
+
 
 class VirtualCanvas:
     """A pygame surface addressed in virtual-resolution coordinates."""
@@ -279,6 +301,21 @@ class VirtualCanvas:
             self._resolve_radius(radius),
             self._resolve_width(width),
         )
+
+    def flood_fill(self, color: Color, pos: Point):
+        """Flood-fill the same-colour area around a virtual start point.
+
+        Mirrors :func:`pygame.draw.flood_fill` with a virtual *pos*; both native
+        signatures are supported (pygame: ``surface, color, start_pos``;
+        pygame-ce: ``dest, pos, color, fill_color=None, mixed_color=None``).
+        """
+        native = getattr(pygame.draw, "flood_fill", None)
+        if native is None:
+            raise AttributeError("pygame.draw.flood_fill is not available in this pygame build")
+        start = pos if self._identity else self._resolution.virtual_to_physical_point(pos)
+        if _flood_fill_arg_order() == "ce":
+            return native(self._surface, start, color)
+        return native(self._surface, color, start)
 
     # -- metric helpers -------------------------------------------------------
 

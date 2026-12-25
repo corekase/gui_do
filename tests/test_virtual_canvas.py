@@ -52,6 +52,29 @@ class TestIdentity(unittest.TestCase):
         cleared = canvas.get_clip()
         self.assertTrue(cleared is None or cleared == pygame.Rect(0, 0, 200, 200))
 
+    def test_identity_flood_fill_passthrough(self):
+        vr = VirtualResolution.for_display((200, 200))
+        canvas = VirtualCanvas(pygame.Surface((200, 200)), vr)
+        canvas.surface.fill((0, 0, 0))
+        canvas.flood_fill(RED, (10, 10))
+        self.assertEqual(canvas.surface.get_at((10, 10))[:3], RED)
+        self.assertEqual(canvas.surface.get_at((199, 199))[:3], RED)
+
+
+class TestDrawPrimitiveCoverage(unittest.TestCase):
+    def test_every_pygame_draw_primitive_has_canvas_counterpart(self):
+        """Coverage parity: every primitive the running pygame build exposes
+        in ``pygame.draw`` has a ``VirtualCanvas`` method (the filled variants
+        pygame-ce adds are covered too, via width=0 fallback where absent)."""
+        exposed = {
+            name
+            for name in dir(pygame.draw)
+            if not name.startswith("_") and callable(getattr(pygame.draw, name))
+        }
+        canvas_api = {name for name in dir(VirtualCanvas) if not name.startswith("_")}
+        required = exposed | {"rectf", "circlef", "ellipsef", "polygonf"}
+        self.assertEqual(required - canvas_api, set())
+
 
 class TestScaledDrawing(unittest.TestCase):
     def setUp(self):
@@ -148,6 +171,19 @@ class TestScaledDrawing(unittest.TestCase):
         self.assertTrue(
             any(surface.get_at((x, y))[:3] == GREEN for x in range(0, 200, 3) for y in range(0, 200, 3))
         )
+
+    def test_flood_fill_resolves_virtual_start_point(self):
+        surface = pygame.Surface((3840, 2160))
+        surface.fill((0, 0, 0))
+        canvas = VirtualCanvas(surface, VirtualResolution.for_display((3840, 2160), (1920, 1080)))
+        canvas.flood_fill(RED, (10, 10))
+        self.assertEqual(surface.get_at((20, 20))[:3], RED)  # virtual (10,10) start
+        self.assertEqual(surface.get_at((3839, 2159))[:3], RED)  # whole region filled
+        # A different-colour region blocks the fill.
+        surface.fill(BLUE, pygame.Rect(3000, 1500, 100, 100))
+        canvas.flood_fill(GREEN, (10, 10))
+        self.assertEqual(surface.get_at((20, 20))[:3], GREEN)
+        self.assertEqual(surface.get_at((3050, 1550))[:3], BLUE)  # not crossed
 
     def test_sizes_and_resolution_accessors(self):
         surface = pygame.Surface((3840, 2160))

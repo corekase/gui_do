@@ -66,6 +66,21 @@ def theme() -> ColorTheme:
     return built
 
 
+def scaled_theme(scale: float = 2.0) -> ColorTheme:
+    """A theme whose graphics factory resolves design pixels at *scale* —
+    what the application theme carries on a high-resolution display with a
+    lower reference resolution (e.g. 4K output, 1080p authoring reference).
+
+    Mirrors the production wiring (``gui_application``): the FontManager
+    display_scale and the assigned factory are set together, so
+    ``factory_for``/``scaled()`` compose the same effective scale the draw uses.
+    """
+    built = theme()
+    built.display_scale = scale
+    built.graphics_factory = BuiltInGraphicsFactory(built, scale=scale)
+    return built
+
+
 def make_window(
     zoom: float = 1.0,
     *,

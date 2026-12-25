@@ -153,10 +153,15 @@ class DropdownControl(UiNode):
         scale = display_scale(self)
         # The list is drawn by the overlay with an already-scaled theme, so it must be
         # given the DESIGN row height: handing it the pre-scaled pixels made the draw
-        # project them a second time (6 px rows became 1 px) and left blank rows in the
-        # popup. The panel stays the size the rows occupy once drawn.
+        # project them a second time (6 px rows became 1 px) and left blank rows in
+        # the popup. That view's factory composes the app display scale on top of the
+        # zoom (``factory_for`` effective = display_scale × ratio), so painted rows are
+        # design × zoom × display — the panel is sized to that. The width tracks the
+        # painted control (its rect is already in the control's space).
+        theme_obj = getattr(app, "theme", None)
+        app_display = float(getattr(theme_obj, "display_scale", 1.0) or 1.0)
         n_visible = min(self._max_visible_items, len(self._options))
-        row_height = max(1, round(_ITEM_ROW_HEIGHT * scale))
+        row_height = max(1, round(_ITEM_ROW_HEIGHT * scale * app_display))
         panel_height = max(1, n_visible * row_height)
         panel_width = max(1, round(self.rect.width * scale))
 

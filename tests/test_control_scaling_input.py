@@ -318,6 +318,40 @@ class TestPopupRowsFillThePanel(unittest.TestCase):
             )
 
 
+class TestPopupRowsFillThePanelAtDisplayScale(unittest.TestCase):
+    """4K regression: the overlay draws the popup list with the app theme scaled
+    by the window zoom, and that view's factory composes the app display scale on
+    top (``factory_for`` effective = display × ratio), so painted rows are design
+    × zoom × display. The panel must be sized to that or the rows overflow it."""
+
+    def test_rows_cover_the_panel_at_display_scale(self):
+        for zoom in (1.0, 0.5):
+            theme = probe.scaled_theme(2.0)
+            window, page = _windowed_page(zoom)
+            dropdown = page.dropdown
+            overlay = _RecordingOverlay()
+            app = probe.StubApp()
+            app.theme = theme  # the app theme carries the display scale
+            app.overlay = overlay
+
+            self.assertTrue(_press_at(window, _drawn_rect(dropdown, window, theme), zoom, dropdown, theme, app=app))
+            self.assertTrue(dropdown._is_open, "the popup never opened")
+
+            panel = overlay.controls[-1]
+            list_ctrl = next(
+                (child for child in panel.children if hasattr(child, "_draw_row_height")), None
+            )
+            self.assertIsNotNone(list_ctrl, "the popup has no list control")
+            view = theme.scaled(zoom)
+            row_h = list_ctrl._draw_row_height(view)
+            rows_h = len(list_ctrl._items) * row_h
+            self.assertEqual(
+                rows_h,
+                list_ctrl.rect.height,
+                f"popup rows {rows_h}px vs panel {list_ctrl.rect.height}px at zoom {zoom}, display scale 2.0",
+            )
+
+
 class TestPopupAnchoringAtZoom(unittest.TestCase):
     """A scene-level popup must open where the control is *drawn*, not in design space."""
 

@@ -115,7 +115,9 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
             padding=max(1, round(cls._PAD * ratio)),
             text_padding=max(1, round(cls._TEXT_PAD * ratio)),
             min_width=resolved_min_width,
-            font_size=cls._FONT_SIZE,
+            # Measure text at the same scaled point size the panel draws at, or
+            # the measured widths are design-sized around scaled rows.
+            font_size=max(1, round(cls._FONT_SIZE * ratio)),
             theme=theme,
         )
 
@@ -151,6 +153,10 @@ class MenuStripControl(UiNode):
             Rect(0, 0, 0, self.__class__.preferred_height(strip_scale)),
         )
         self._app = app
+        # The strip's display scale (virtual-resolution factor). The flyout is a
+        # scene-level overlay whose rows must be physical pixels matching the
+        # bar, so it composes this with the window render zoom at open time.
+        self._strip_scale = strip_scale
         self._scene_name = scene_name
         self._scene_menu = scene_menu if scene_menu is not None else SceneMenuOptions(shown=False)
         self._window_menu = window_menu if window_menu is not None else WindowMenuOptions(shown=False)
@@ -630,7 +636,11 @@ class MenuStripControl(UiNode):
         from ..base._hit_space import display_rect, display_scale
 
         owner = f"_menubar_{self.control_id}_{index}"
-        scale = display_scale(self)
+        # The flyout is a scene-level overlay in screen space: its rows are
+        # physical pixels. Compose the window render zoom (display_scale(self),
+        # 1.0 for scene chrome) with the strip's display scale so the flyout
+        # matches the bar instead of staying at design pixels on a 4K display.
+        scale = display_scale(self) * self._strip_scale
         # The entry rect is in this control's space; the flyout is a scene-level
         # overlay, so it is anchored where the entry is *painted* and sized at the
         # window's ratio (a design-space anchor opened it far below the bar).

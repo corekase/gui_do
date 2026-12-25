@@ -280,11 +280,17 @@ class SplitButtonControl(UiNode):
         from ..base._hit_space import display_rect, display_scale
 
         scale = display_scale(self)
-        # The overlay draws this list with an already-scaled theme, so the row height
-        # handed to the control stays a DESIGN value: passing the pre-scaled pixels in
-        # made the draw project them a second time and left blank rows in the popup.
+        # The overlay draws this list with the app theme scaled by the window zoom,
+        # and that view's factory composes the app display scale on top
+        # (``factory_for`` effective = display_scale × ratio), so painted rows are
+        # design × zoom × display. The panel must be sized to that or the rows
+        # overflow the popup. The width tracks the painted control (its rect is
+        # already in the control's space) and the overlay theme takes the zoom
+        # only — the view composes the display scale itself.
+        theme_obj = getattr(app, "theme", None)
+        app_display = float(getattr(theme_obj, "display_scale", 1.0) or 1.0)
         n_options = len(self._options)
-        row_height = max(1, round(_ITEM_ROW_HEIGHT * scale))
+        row_height = max(1, round(_ITEM_ROW_HEIGHT * scale * app_display))
         panel_height = max(1, n_options * row_height)
         panel_width = max(1, round(self.rect.width * scale))
 

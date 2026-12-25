@@ -56,19 +56,37 @@ class _ContextMenuPanel(_MenuOverlayPanelBase):
         rect: Rect,
         items: list[ContextMenuItem],
         on_close: Callable[[], None],
+        *,
+        scale: float = 1.0,
     ) -> None:
+        # The menu is a scene-level overlay: its rows, padding and text are
+        # physical pixels, so the design constants resolve through the display
+        # scale (exactly once, here) rather than staying at design size on a
+        # high-resolution display.
         super().__init__(
             control_id,
             rect,
             items,
             on_close,
-            item_height=_ITEM_HEIGHT,
-            separator_height=_SEPARATOR_HEIGHT,
-            padding=_MENU_PADDING,
-            text_padding=_TEXT_INDENT,
-            min_width=_MIN_MENU_WIDTH,
-            font_size=_FONT_SIZE,
+            **_context_menu_metrics(scale),
         )
+
+
+def _context_menu_metrics(scale: float) -> dict:
+    """Scaled design constants for one context menu (physical pixel metrics).
+
+    Shared by the panel construction and the size measurement so the two can
+    never disagree about the scale.
+    """
+    ratio = max(0.05, float(scale))
+    return {
+        "item_height": max(1, round(_ITEM_HEIGHT * ratio)),
+        "separator_height": max(1, round(_SEPARATOR_HEIGHT * ratio)),
+        "padding": max(1, round(_MENU_PADDING * ratio)),
+        "text_padding": max(1, round(_TEXT_INDENT * ratio)),
+        "min_width": max(1, round(_MIN_MENU_WIDTH * ratio)),
+        "font_size": max(1, round(_FONT_SIZE * ratio)),
+    }
 
 
 class ContextMenuManager:
@@ -116,21 +134,16 @@ class ContextMenuManager:
         def _close() -> None:
             self._dismiss_id(menu_id)
 
-        # Compute size
         try:
             screen = self._app.surface.get_rect()
         except Exception:
             screen = Rect(0, 0, 1920, 1080)
 
-        w, h = _ContextMenuPanel.measure(
-            items,
-            item_height=_ITEM_HEIGHT,
-            separator_height=_SEPARATOR_HEIGHT,
-            padding=_MENU_PADDING,
-            text_padding=_TEXT_INDENT,
-            min_width=_MIN_MENU_WIDTH,
-            font_size=_FONT_SIZE,
-        )
+        # Compute size at the app's display scale so the menu's rows and text
+        # are physical pixels matching the rest of the UI on a 4K display.
+        scale = self._display_scale()
+        metrics = _context_menu_metrics(scale)
+        w, h = _ContextMenuPanel.measure(items, **metrics)
 
         # Clamp to screen
         x = min(pos[0], screen.right - w - 4)
@@ -138,7 +151,7 @@ class ContextMenuManager:
         x = max(screen.left, x)
         y = max(screen.top, y)
 
-        panel = _ContextMenuPanel(menu_id, Rect(x, y, w, h), items, _close)
+        panel = _ContextMenuPanel(menu_id, Rect(x, y, w, h), items, _close, scale=scale)
 
         def _on_dismiss_outer() -> None:
             if menu_id in self._open_ids:
@@ -193,6 +206,18 @@ class ContextMenuManager:
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
+
+    def _display_scale(self) -> float:
+        """The app's display scale (virtual-resolution factor).
+
+        Read from the theme's single storage (``FontManager.display_scale`` via
+        ``ColorTheme.display_scale``); falls back to 1.0 when no theme is set.
+        """
+        theme = getattr(self._app, "theme", None)
+        try:
+            return max(0.05, float(getattr(theme, "display_scale", 1.0)))
+        except (TypeError, ValueError):
+            return 1.0
 
     def _dismiss_id(self, menu_id: str) -> bool:
         if menu_id in self._open_ids:

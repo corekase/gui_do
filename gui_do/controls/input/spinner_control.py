@@ -10,6 +10,7 @@ from pygame import Rect
 from ...events.gui_event import EventType, GuiEvent
 from ..base._text_edit_focus_base import _TextEditFocusBase
 from ...events.value_change import ValueChangeReason
+from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -110,7 +111,7 @@ class SpinnerControl(_TextEditFocusBase):
                 if self._editing:
                     self._commit_edit()
                 return False
-            up_rect, down_rect = self._button_rects()
+            up_rect, down_rect = self._button_rects(theme)
             if up_rect.collidepoint(pos):
                 self.increment()
                 return True
@@ -185,7 +186,7 @@ class SpinnerControl(_TextEditFocusBase):
         border_color = getattr(theme, "border", (80, 80, 80))
         pygame.draw.rect(surface, border_color, r, width=1, border_radius=3)
 
-        up_rect, down_rect = self._button_rects()
+        up_rect, down_rect = self._button_rects(theme)
 
         # Button backgrounds
         btn_bg = getattr(theme, "button_bg", (60, 60, 70))
@@ -220,11 +221,15 @@ class SpinnerControl(_TextEditFocusBase):
             display = display + "|"
         val_font = theme.fonts.font_instance(self._val_font_role, size=theme.fonts.scaled_size(self._VAL_FONT_SCALE))
         val_surf = val_font.render(display, True, text_color)
-        text_x = r.x + _H_PAD
+        # Text area tracks the resolved button width: the text clip and the paint
+        # must agree with the buttons the draw resolves above.
+        h_pad = resolve_design_size(theme, _H_PAD)
+        btn_w = resolve_design_size(theme, _BTN_W)
+        text_x = r.x + h_pad
         text_y = r.centery - val_surf.get_height() // 2
         # Clip text area
         clip = surface.get_clip()
-        text_rect = Rect(r.x, r.y, r.width - _BTN_W * 2 - 2, r.height)
+        text_rect = Rect(r.x, r.y, r.width - btn_w * 2 - 2, r.height)
         surface.set_clip(text_rect.clip(clip) if clip else text_rect)
         surface.blit(val_surf, (text_x, text_y))
         surface.set_clip(clip)
@@ -233,10 +238,17 @@ class SpinnerControl(_TextEditFocusBase):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _button_rects(self) -> tuple[Rect, Rect]:
+    def _button_rects(self, theme=None) -> tuple[Rect, Rect]:
+        """Spinner button rects in the caller's space (design with no theme).
+
+        The draw and the hit path must resolve the button width the same way, or
+        the painted buttons and their hit zones disagree once the display scale
+        departs from 1.0.
+        """
         r = self.rect
-        up = Rect(r.right - _BTN_W * 2, r.y + 1, _BTN_W - 1, r.height // 2 - 1)
-        dn = Rect(r.right - _BTN_W * 2, r.y + r.height // 2, _BTN_W - 1, r.height - r.height // 2 - 1)
+        btn_w = _BTN_W if theme is None else resolve_design_size(theme, _BTN_W)
+        up = Rect(r.right - btn_w * 2, r.y + 1, btn_w - 1, r.height // 2 - 1)
+        dn = Rect(r.right - btn_w * 2, r.y + r.height // 2, btn_w - 1, r.height - r.height // 2 - 1)
         return up, dn
 
     def _get_arrow_surface(self, font, color, label: str) -> pygame.Surface:

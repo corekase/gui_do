@@ -739,8 +739,11 @@ class CommandPaletteManager:
         listview = self._open_listview
         if not listview.rect.collidepoint(pos):
             return False
+        # The palette list is drawn with the application theme: pass it so the row
+        # hit resolves at the display scale (a themeless call stays in design space).
+        theme = getattr(self._app, "theme", None)
         rel_y = pos[1] - listview.rect.y
-        idx = listview._row_at_y(rel_y)
+        idx = listview._row_at_y(rel_y, theme)
         if idx < 0 or idx >= len(listview._items):
             return False
         item = listview._items[idx]

@@ -13,7 +13,7 @@ from ...overlays.toast_manager import ToastSeverity
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 from ..base._hit_space import draw_ratio, to_drawn_space
 from ...theme.design_metrics import resolve_design_size
-from ..base._virtualized_scroll_list_base import project_scroll_offset
+from ..base._virtualized_scroll_list_base import hit_scroll_offset, project_scroll_offset
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -142,7 +142,7 @@ class NotificationPanelControl(OverlayPanelControl):
             return True
 
         if event.kind == EventType.MOUSE_MOTION:
-            self._hovered_row = self._row_at(pointer)
+            self._hovered_row = self._row_at(pointer, theme)
             self.invalidate()
             return isinstance(pointer, tuple) and self.rect.collidepoint(pointer)
 
@@ -152,7 +152,7 @@ class NotificationPanelControl(OverlayPanelControl):
                 self._center.mark_all_read()
                 self.invalidate()
                 return True
-            row_idx = self._row_at(event.pos)
+            row_idx = self._row_at(event.pos, theme)
             if row_idx >= 0:
                 records = self._center.all_records
                 if 0 <= row_idx < len(records):
@@ -223,13 +223,20 @@ class NotificationPanelControl(OverlayPanelControl):
         self._clamp_scroll()
 
     def _row_at(self, pos: tuple, theme=None) -> int:
-        """Return the record index at *pos* within the list area, or -1."""
+        """Return the record index at *pos* within the list area, or -1.
+
+        The scroll offset is projected into the space the draw used (see
+        ``hit_scroll_offset``), so a scrolled panel maps a physical pointer onto
+        the painted row at every display scale.
+        """
         row_h = self._metrics(theme)[0]
         list_rect = self._list_rect(theme)
         if not list_rect.collidepoint(pos):
             return -1
-        rel_y = pos[1] - list_rect.y + self._scroll_offset
-        idx = rel_y // row_h
+        records = self._center.all_records
+        scroll = hit_scroll_offset(self, theme, self._scroll_offset, len(records), row_h, list_rect.height)
+        rel_y = pos[1] - list_rect.y + scroll
+        idx = rel_y // max(1, row_h)
         return int(idx) if idx >= 0 else -1
 
     def _list_rect(self, theme=None) -> Rect:

@@ -104,8 +104,9 @@ class RangeSliderControl(_FocusActivatableControlBase):
             pos = event.pos
             if pos is None or not self.rect.collidepoint(pos):
                 return False
-            lx = self._value_to_x(self._low)
-            hx = self._value_to_x(self._high)
+            radius = self._hit_radius(theme)
+            lx = self._value_to_x(self._low, radius)
+            hx = self._value_to_x(self._high, radius)
             px = pos[0]
             dist_low = abs(px - lx)
             dist_high = abs(px - hx)
@@ -113,13 +114,13 @@ class RangeSliderControl(_FocusActivatableControlBase):
                 self._dragging = 1
             else:
                 self._dragging = 2
-            self._drag_to(px)
+            self._drag_to(px, radius)
             # Owner-space cage + a mapper: the capture converts once, in clamp, so
             # the drawn cursor stays inside the band the control is painted in.
             # The cage is the *track* on the drag axis (inset by the handle radius,
             # one pixel tall on the cross axis), so the pointer stops where the
             # handles stop instead of sliding to the control's edge.
-            self._drag_cage = self._axis_cage(pos)
+            self._drag_cage = self._axis_cage(pos, radius)
             from ...app.view_transform import ViewTransform
 
             # Relative motion + a transform snapshot, exactly like the slider and
@@ -141,13 +142,13 @@ class RangeSliderControl(_FocusActivatableControlBase):
         if event.kind == EventType.MOUSE_MOTION and self._dragging:
             pointer_pos = self._drag_pointer_pos(app)
             if pointer_pos is not None:
-                self._drag_to(self._clamped_drag_x(pointer_pos))
+                self._drag_to(self._clamped_drag_x(pointer_pos), self._hit_radius(theme))
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._dragging:
             pos = self._drag_pointer_pos(app)
             if pos is not None:
-                self._drag_to(self._clamped_drag_x(pos))
+                self._drag_to(self._clamped_drag_x(pos), self._hit_radius(theme))
             self._dragging = 0
             if app.pointer_capture.is_owned_by(self.control_id):
                 app.pointer_capture.end(self.control_id)
@@ -241,6 +242,15 @@ class RangeSliderControl(_FocusActivatableControlBase):
         snapped = round(v / self._step) * self._step if self._step > 0 else v
         return max(self._min, min(snapped, self._max))
 
+    def _hit_radius(self, theme=None) -> int:
+        """Handle radius in the event's rect space (design with no theme).
+
+        The draw resolves the radius through the theme's factory; the hit path
+        must use the same radius or handle grabs and drag mapping disagree with
+        the paint once the display scale departs from 1.0.
+        """
+        return _HANDLE_R if theme is None else resolve_design_size(theme, _HANDLE_R)
+
     def _value_to_x(self, v: float, handle_r: int | None = None) -> int:
         """Handle centre for *v*, inset by the radius used in this rect space.
 
@@ -297,14 +307,15 @@ class RangeSliderControl(_FocusActivatableControlBase):
         if callable(sync) and isinstance(position, tuple) and len(position) == 2:
             sync((int(position[0]), int(position[1])))
 
-    def _axis_cage(self, pointer_pos: tuple[int, int]) -> pygame.Rect:
+    def _axis_cage(self, pointer_pos: tuple[int, int], handle_r: int | None = None) -> pygame.Rect:
         """Pointer cage for a drag: the handle's travel along the axis.
 
-        One pixel tall (or wide) on the cross axis so the pointer is pinned to the
-        row it was grabbed on, exactly like the slider and scrollbar cages.
+        One pixel tall (or wide) on the cross axis so the pointer is pinned to
+        the row it was grabbed on, exactly like the slider and scrollbar cages.
         """
-        track_left = self.rect.left + _HANDLE_R
-        track_w = max(1, self.rect.width - _HANDLE_R * 2)
+        radius = _HANDLE_R if handle_r is None else int(handle_r)
+        track_left = self.rect.left + radius
+        track_w = max(1, self.rect.width - radius * 2)
         # +1 so the clamp's last pixel (right - 1) is the handle's end position:
         # without it the drag stopped one pixel short of the endpoint value.
         return pygame.Rect(int(track_left), int(pointer_pos[1]), track_w + 1, 1)
@@ -317,8 +328,8 @@ class RangeSliderControl(_FocusActivatableControlBase):
 
         return _map
 
-    def _drag_to(self, px: int) -> None:
-        v = self._x_to_value(px)
+    def _drag_to(self, px: int, handle_r: int | None = None) -> None:
+        v = self._x_to_value(px, handle_r)
         if self._dragging == 1:
             self._set_low(min(v, self._high), ValueChangeReason.MOUSE_DRAG)
         elif self._dragging == 2:

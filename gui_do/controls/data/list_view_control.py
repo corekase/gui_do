@@ -354,10 +354,13 @@ class ListViewControl(_VirtualizedScrollListBase):
 
         The rows are drawn at the ratio the theme carries, so hit-testing must divide
         by the same row height the draw used — otherwise an overlay-hosted list (whose
-        events are in the painted space) maps every click to the first row.
+        events are in the painted space) maps every click to the first row. The scroll
+        offset is projected into the same space the draw used, so a scrolled list maps
+        a physical pointer onto the painted row at every display scale.
         """
         row_h = self._row_height_for(theme)
-        return (y + self._scroll_offset) // max(1, row_h)
+        scroll = self._hit_scroll_offset(theme, len(self._items), row_h, self._viewport_height())
+        return (y + scroll) // max(1, row_h)
 
     def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
         return self._cached_text(font, label, color)

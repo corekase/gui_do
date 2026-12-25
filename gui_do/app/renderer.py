@@ -7,6 +7,45 @@ class Renderer:
     def __init__(self) -> None:
         # Cache for scaled background bitmap: (source_bitmap_id, target_size) → scaled_surface
         self._bg_cache: tuple | None = None
+        # Cache for the scaled software cursor: (source_surface, scale) →
+        # (scaled_surface, scaled_hotspot). The display scale is fixed for the
+        # session, so the cursor rasterises once per source/scale pair.
+        self._cursor_cache: tuple | None = None
+
+    @staticmethod
+    def _cursor_scale(app) -> float:
+        """Display scale the software cursor renders at (the output-size factor).
+
+        The hardware cursor is hidden (``pygame.mouse.set_visible(False)``) and
+        the cursor surface is blitted here, so it must scale with the display
+        like every other graphic — a 12px cursor on a 4K session would otherwise
+        render at half its intended size.
+        """
+        vr = getattr(app, "virtual_resolution", None)
+        try:
+            return max(0.05, float(vr.scale_factor))
+        except AttributeError:
+            return 1.0
+
+    def _scaled_cursor(self, cursor_surface, hotspot, scale: float):
+        """Return (surface, hotspot) scaled by *scale*, cached per source/scale."""
+        cache = self._cursor_cache
+        if cache is not None:
+            cached_src, cached_scale, scaled, scaled_hot = cache
+            if cached_src is cursor_surface and abs(cached_scale - scale) <= 1e-6:
+                return scaled, scaled_hot
+        if abs(scale - 1.0) < 1e-6:
+            scaled = cursor_surface
+            scaled_hot = hotspot
+        else:
+            width = max(1, round(cursor_surface.get_width() * scale))
+            height = max(1, round(cursor_surface.get_height() * scale))
+            scaled = pygame.transform.smoothscale(cursor_surface, (width, height))
+            # The hotspot marks the cursor tip; scale it so the tip still lands
+            # on the pointer after the surface grows.
+            scaled_hot = (round(hotspot[0] * scale), round(hotspot[1] * scale))
+        self._cursor_cache = (cursor_surface, scale, scaled, scaled_hot)
+        return scaled, scaled_hot
 
     def render(self, surface, scene, theme, app=None):
         is_full_redraw = True
@@ -46,6 +85,8 @@ class Renderer:
             app.invalidation.end_frame()
             return None if is_full_redraw else dirty_rects
         cursor_surface, hotspot = cursor_asset
+        scale = self._cursor_scale(app)
+        cursor_surface, hotspot = self._scaled_cursor(cursor_surface, hotspot, scale)
         anchor = app.lock_point_pos if app.mouse_point_locked else app.logical_pointer_pos
         ax, ay = anchor
         hx, hy = hotspot

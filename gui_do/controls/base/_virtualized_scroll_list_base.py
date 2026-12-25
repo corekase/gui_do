@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 from .ui_node import UiNode
-from ._hit_space import draw_ratio, hit_painted_rect
+from ._hit_space import display_scale, draw_ratio, hit_painted_rect
 from ...theme.design_metrics import resolve_design_size
 
 from pygame import Rect
@@ -31,6 +31,37 @@ def visible_row_range(
     first = max(0, int(scroll_draw) // row_height)
     last = min(int(row_count), (int(scroll_draw) + int(viewport_height)) // row_height + 1)
     return first, max(first, last)
+
+
+def hit_scroll_offset(
+    control: object,
+    theme: object,
+    scroll_offset: int,
+    row_count: int,
+    row_height: int,
+    viewport_height: int,
+) -> int:
+    """Scroll offset in the space the hit path sees — the draw projection mirrored.
+
+    The draw projects the design offset into its own space (``project_scroll_offset``
+    with the theme's draw ratio); a hit path that adds the raw design offset maps a
+    physical pointer onto the wrong row once the display scale departs from 1.0.
+
+    Inside a render-zoomed window events arrive in natural (window) space, where the
+    canvas projection cancels against the window transform and the raw design offset
+    is already the hit-space value — so the projection applies only at scene level
+    (window zoom 1.0). A missing theme means design space throughout.
+    """
+    if theme is None:
+        return int(scroll_offset)
+    if abs(display_scale(control) - 1.0) < 1e-6:
+        return project_scroll_offset(
+            scroll_offset,
+            int(row_count) * int(row_height),
+            int(viewport_height),
+            draw_ratio(theme),
+        )
+    return int(scroll_offset)
 
 
 class _VirtualizedScrollListBase(UiNode):
@@ -80,6 +111,14 @@ class _VirtualizedScrollListBase(UiNode):
             # the last row even though the scrollbar was at its end.
             return limit
         return max(0, min(round(self._scroll_offset * ratio), limit))
+
+    def _hit_scroll_offset(self, theme, row_count: int, row_height: int, viewport_height: int) -> int:
+        """Scroll offset in the space the hit path sees (mirrors the draw projection).
+
+        Hit paths add this instead of the raw design offset so a painted row and the
+        row a click lands on agree at every display scale (see ``hit_scroll_offset``).
+        """
+        return hit_scroll_offset(self, theme, self._scroll_offset, row_count, row_height, viewport_height)
 
     def _row_area_top(self, theme=None) -> int:
         """Y offset (from ``rect.top``) where rows start, in the caller's space."""

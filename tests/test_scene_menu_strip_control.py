@@ -723,5 +723,66 @@ class TestSceneMenuStripMouseClickRegression(unittest.TestCase):
         self.assertEqual(["main"], fired)
 
 
+class TestMenuDisplayScaling(unittest.TestCase):
+    """Regression: flyout sub-menu items and context menus must scale with the
+    display scale (virtual resolution), not stay at design pixels while the
+    menu bar height and fonts scale. The user's 4K report: the menu bar scales,
+    but the items inside the menu do not."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not pygame.get_init():
+            pygame.init()
+        if not pygame.font.get_init():
+            pygame.font.init()
+        if pygame.display.get_surface() is None:
+            pygame.display.set_mode((1, 1))
+
+    def _scaled_app(self):
+        from gui_do.app.gui_application import GuiApplication
+        from gui_do.app.virtual_resolution import VirtualResolution
+
+        surface = pygame.Surface((3840, 2160))
+        app = GuiApplication(
+            surface,
+            virtual_resolution=VirtualResolution.for_display((3840, 2160), (1920, 1080)),
+        )
+        # Register on the default scene theme (no scene switch: switching would
+        # replace app.theme with a fresh theme that has no roles).
+        app.theme.register_font_role("default", size=14)
+        app.theme.register_font_role("title", size=17)
+        return app
+
+    def test_flyout_item_geometry_scales_with_display_scale(self):
+        app = self._scaled_app()
+        menu = MenuStripControl(
+            "menu",
+            app=app,
+            scene_menu=SceneMenuOptions(shown=True),
+            scene_items_provider=lambda: [ContextMenuItem("Main")],
+        )
+        menu.handle_event(
+            GuiEvent(kind=EventType.KEY_DOWN, type=pygame.KEYDOWN, key=pygame.K_DOWN),
+            app=app,
+            theme=app.theme,
+        )
+        self.assertGreaterEqual(menu._open_index, 0)
+        panel = app.overlay._records[0].control
+        # Design item height 26 / font 17; at display scale 2.0 these double.
+        self.assertEqual(panel._item_height, 52)
+        self.assertEqual(panel._font_size, 34)
+
+    def test_context_menu_scales_with_display_scale(self):
+        from gui_do.overlays.context_menu_manager import ContextMenuManager
+
+        app = self._scaled_app()
+        cm = ContextMenuManager(app)
+        cm.show((100, 100), [ContextMenuItem("Cut"), ContextMenuItem("Paste")])
+        panel = app.overlay._records[-1].control
+        # Design item height 28 / font 18; at display scale 2.0 these double.
+        self.assertEqual(panel._item_height, 56)
+        self.assertEqual(panel._font_size, 36)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@ import pygame
 from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
+from ..base._hit_space import draw_ratio
 from ..base._virtualized_scroll_list_base import (
     _VirtualizedScrollListBase,
     visible_row_range,
@@ -294,10 +295,30 @@ class DataGridControl(_VirtualizedScrollListBase):
             self._col_offsets_dirty = False
         return self._col_offsets_cache
 
+    def _col_x_offsets_for(self, theme=None) -> list[int]:
+        """Column x offsets in the caller's space (design with no theme).
+
+        Mirrors the draw, which resolves every column width through the theme's
+        factory — a hit path using the design offsets maps a physical pointer onto
+        the wrong column boundary once the display scale departs from 1.0.
+        """
+        if theme is None:
+            return self._col_x_offsets()
+        offsets = [0]
+        for col in self._columns:
+            offsets.append(offsets[-1] + max(1, resolve_design_size(theme, col.width)))
+        return offsets
+
     def _row_at_y(self, y: int, theme=None) -> int:
-        """Row index at pixel y, relative to the content area's top (see the list view)."""
+        """Row index at pixel y, relative to the content area's top (see the list view).
+
+        The scroll offset is projected into the space the draw used, so a scrolled
+        grid maps a physical pointer onto the painted row at every display scale.
+        """
         row_h = self._row_height_for(theme)
-        return (y + self._scroll_offset) // max(1, row_h)
+        viewport = max(1, self.rect.height - self._header_height_for(theme))
+        scroll = self._hit_scroll_offset(theme, len(self._rows), row_h, viewport)
+        return (y + scroll) // max(1, row_h)
 
     def _get_cached_text_surface(self, font, text: str, color: tuple) -> pygame.Surface:
         return self._cached_text(font, text, color)
@@ -367,7 +388,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             return self._handle_mouse_down(event, theme)
 
         if event.kind == EventType.MOUSE_MOTION:
-            return self._handle_mouse_motion(event)
+            return self._handle_mouse_motion(event, theme)
 
         if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1:
             if self._resize_col is not None:
@@ -392,16 +413,22 @@ class DataGridControl(_VirtualizedScrollListBase):
 
     def _handle_mouse_down(self, event: GuiEvent, theme=None) -> bool:
         pos = event.pos
-        header = self._header_rect()
-        cr = self._content_rect()
+        header = self._header_rect(theme)
+        cr = self._content_rect(theme)
 
         # --- Check header area ---
         if header.collidepoint(pos):
-            # Check for column resize hot zones first
-            offsets = self._col_x_offsets()
+            # Check for column resize hot zones first — the zone and the column
+            # boundaries are resolved like the draw paints them.
+            offsets = self._col_x_offsets_for(theme)
+            resize_zone = (
+                _RESIZE_HIT_ZONE
+                if theme is None
+                else max(1, resolve_design_size(theme, _RESIZE_HIT_ZONE))
+            )
             for i, col in enumerate(self._columns):
                 right_x = header.x + offsets[i + 1]
-                if abs(pos[0] - right_x) <= _RESIZE_HIT_ZONE:
+                if abs(pos[0] - right_x) <= resize_zone:
                     self._resize_col = i
                     self._resize_start_x = pos[0]
                     self._resize_start_w = col.width
@@ -409,7 +436,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             # Otherwise, check sort click
             for i, col in enumerate(self._columns):
                 col_x = header.x + offsets[i]
-                col_rect = Rect(col_x, header.y, col.width, _HEADER_HEIGHT)
+                col_rect = Rect(col_x, header.y, offsets[i + 1] - offsets[i], header.height)
                 if col_rect.collidepoint(pos) and col.sortable:
                     if self._sort_col == col.key:
                         self._sort_asc = not self._sort_asc
@@ -440,10 +467,14 @@ class DataGridControl(_VirtualizedScrollListBase):
                 return True
         return False
 
-    def _handle_mouse_motion(self, event: GuiEvent) -> bool:
+    def _handle_mouse_motion(self, event: GuiEvent, theme=None) -> bool:
         if self._resize_col is None:
             return False
-        dx = event.pos[0] - self._resize_start_x
+        # The pointer delta arrives in the event's space (physical at scene level,
+        # window space inside a zoomed window); column widths are design pixels, so
+        # divide by the same ratio the draw resolves them at.
+        ratio = 1.0 if theme is None else draw_ratio(theme)
+        dx = int((event.pos[0] - self._resize_start_x) / ratio) if ratio else 0
         new_w = max(self._columns[self._resize_col].min_width, self._resize_start_w + dx)
         if self._columns[self._resize_col].width != new_w:
             self._columns[self._resize_col].width = new_w

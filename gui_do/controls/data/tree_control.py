@@ -279,13 +279,15 @@ class TreeControl(_VirtualizedScrollListBase):
         """
         return Rect(self.rect.x, self.rect.y, self._row_draw_width(theme), self.rect.height)
 
-    def _row_at(self, pos: tuple) -> int:
+    def _row_at(self, pos: tuple, theme=None) -> int:
         """Return the flat row index at pixel position, or -1."""
-        vr = self._visible_rect()
+        vr = self._visible_rect(theme)
         if not vr.collidepoint(pos):
             return -1
-        rel_y = pos[1] - vr.y + self._scroll_offset
-        idx = rel_y // self._row_height
+        row_h = self._draw_row_height(theme)
+        scroll = self._hit_scroll_offset(theme, len(self._rows), row_h, vr.height)
+        rel_y = pos[1] - vr.y + scroll
+        idx = rel_y // max(1, row_h)
         if 0 <= idx < len(self._rows):
             return idx
         return -1
@@ -324,7 +326,7 @@ class TreeControl(_VirtualizedScrollListBase):
             self._scrollbar_dragging = False
             return False
 
-        vr = self._visible_rect()
+        vr = self._visible_rect(theme)
         event_pointer = event.pos if isinstance(event.pos, tuple) and len(event.pos) == 2 else None
         pointer = event_pointer if event_pointer is not None else app.logical_pointer_pos
 
@@ -370,16 +372,19 @@ class TreeControl(_VirtualizedScrollListBase):
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             if not (isinstance(pointer, tuple) and len(pointer) == 2):
                 return False
-            row_idx = self._row_at(pointer)
+            row_idx = self._row_at(pointer, theme)
             if row_idx < 0:
                 return vr.collidepoint(pointer)
             row = self._rows[row_idx]
             node = row.node
             if not node.enabled:
                 return True
-            # Check if click is on the arrow
-            row_y = vr.y + row_idx * self._row_height - self._scroll_offset
-            rr = Rect(vr.x, row_y, vr.width, self._row_height)
+            # Check if click is on the arrow — the row rect the draw painted, so the
+            # arrow hit agrees with the painted triangle at every display scale.
+            row_h = self._draw_row_height(theme)
+            scroll = self._hit_scroll_offset(theme, len(self._rows), row_h, vr.height)
+            row_y = vr.y + row_idx * row_h - scroll
+            rr = Rect(vr.x, row_y, vr.width, row_h)
             ar = self._arrow_rect(rr, row.depth, theme)
             if not node.is_leaf and isinstance(pointer, tuple) and ar.collidepoint(pointer):
                 self.toggle(node)
