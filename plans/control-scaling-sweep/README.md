@@ -338,3 +338,14 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   `_window_drag_limits` clamps in display space. The drop-indicator paint already resolves through
   `draw_ratio` (PD-20). `_drag_shear_gutter_px = 5` is an input-sensitivity threshold in physical
   space, not painted chrome — intentionally raw.
+- PD-29 (user-reported, **fixed**): toast notifications were not scaled — `ToastManager`
+  rendered the toast font at the raw design size 18 verbatim (an explicit size bypasses
+  display scaling), and the layout/draw chrome (padding 16/10, title gap 6, min box 120×40,
+  constructor width/margin/gap, corner radius 4, outline 2, text insets) were all raw design,
+  so at 4K the toast box and text stayed design-sized. The font now resolves through
+  `draw_ratio(theme)` (cache keyed on the resolved size — a first-draw-wins cache goes stale
+  when the scale changes), and the layout + draw metrics resolve through the same ratio. The
+  hit area shares the resolved layout with the draw, so a toast consumes events over its
+  painted area at every scale; the themeless `_layout_toasts(font)` keeps the design contract.
+  Pinned by `TestToastManagerScalingAtDisplayScale` (font 18→36, box 280→560, margin 16→32,
+  event area follows the painted rect).

@@ -10,9 +10,21 @@ from collections.abc import Callable
 import pygame
 from pygame import Rect
 
+from ..controls.base._hit_space import draw_ratio
+
 if TYPE_CHECKING:
     from ..theme.color_theme import ColorTheme
     from ..scheduling.tween_manager import TweenManager
+
+
+_TOAST_FONT_SIZE = 18
+_PADDING_X = 16
+_PADDING_Y = 10
+_TITLE_GAP = 6
+_MIN_WIDTH = 120
+_MIN_HEIGHT = 40
+_CORNER_RADIUS = 4
+_OUTLINE_WIDTH = 2
 
 
 class ToastSeverity(Enum):
@@ -81,6 +93,7 @@ class ToastManager:
         self._next_id: int = 1
         self._draw_font: object = None  # cached from pygame.font.SysFont(None, 18)
         self._draw_font_theme: object = None
+        self._draw_font_size: int | None = None
         self._layout_cache_key: tuple | None = None
         self._layout_cache: list[tuple[_ToastEntry, Rect]] = []
 
@@ -238,15 +251,26 @@ class ToastManager:
         if hasattr(theme, "none"):
             default_outline_color = theme.none
         text_color = (240, 240, 240)
-        layout = self._layout_toasts(font)
+        layout = self._layout_toasts(font, theme)
+
+        # PD-29: chrome metrics are design pixels; resolve them through the
+        # draw ratio so a 4K session paints 2x weight (identity keeps the raw
+        # values byte-exact). The insets must equal the layout's padding so the
+        # text sits where the box was measured for.
+        ratio = draw_ratio(theme)
+        radius = max(1, round(_CORNER_RADIUS * ratio))
+        outline_width = max(1, round(_OUTLINE_WIDTH * ratio))
+        pad_x = max(1, round(_PADDING_X * ratio))
+        pad_y = max(1, round(_PADDING_Y * ratio))
+        title_gap = max(1, round(_TITLE_GAP * ratio))
 
         # Draw each toast
         for entry, rect in layout:
             color = entry.background_color if entry.background_color is not None else default_background_color
             outline = entry.outline_color if entry.outline_color is not None else default_outline_color
-            pygame.draw.rect(surface, color, rect, border_radius=4)
-            pygame.draw.rect(surface, outline, rect, width=2, border_radius=4)
-            draw_y = rect.y + 10
+            pygame.draw.rect(surface, color, rect, border_radius=radius)
+            pygame.draw.rect(surface, outline, rect, width=outline_width, border_radius=radius)
+            draw_y = rect.y + pad_y
             if entry.title:
                 title_surf = theme.render_text(
                     entry.title,
@@ -254,15 +278,15 @@ class ToastManager:
                     size=font.point_size,
                     color=text_color,
                 )
-                surface.blit(title_surf, (rect.x + 16, draw_y))
-                draw_y += title_surf.get_height() + 6
+                surface.blit(title_surf, (rect.x + pad_x, draw_y))
+                draw_y += title_surf.get_height() + title_gap
             msg_surf = theme.render_text(
                 entry.message,
                 role="toast.text",
                 size=font.point_size,
                 color=text_color,
             )
-            surface.blit(msg_surf, (rect.x + 16, draw_y))
+            surface.blit(msg_surf, (rect.x + pad_x, draw_y))
 
     def route_event(self, event, app) -> bool:
         """Consume pointer events over toast bounds and invoke optional click callbacks."""
@@ -290,7 +314,9 @@ class ToastManager:
         if theme is None:
             return False
         font = self._ensure_draw_font(theme)
-        for entry, rect in self._layout_toasts(font):
+        # The hit area is the painted rect: the same resolved layout the draw
+        # used, so a toast consumes events over its area at every scale.
+        for entry, rect in self._layout_toasts(font, theme):
             if rect.collidepoint(pos):
                 if kind in (pygame.MOUSEBUTTONDOWN, EventType.MOUSE_BUTTON_DOWN) and int(getattr(event, "button", 0) or 0) == 1:
                     callback = entry.on_click
@@ -303,18 +329,47 @@ class ToastManager:
         return False
 
     def _ensure_draw_font(self, theme):
-        if self._draw_font is not None and self._draw_font_theme is theme:
+        # PD-29: the toast font is a design size rendered verbatim (an explicit
+        # size bypasses display scaling), so resolve it through the theme's
+        # draw ratio — a 4K session paints 2x glyphs. The cache keys on the
+        # resolved size: a "first draw wins" cache goes stale when the scale
+        # changes under the same theme object.
+        ratio = draw_ratio(theme)
+        size = max(8, round(_TOAST_FONT_SIZE * ratio))
+        if (
+            self._draw_font is not None
+            and self._draw_font_theme is theme
+            and self._draw_font_size == size
+        ):
             return self._draw_font
         if not hasattr(theme, "fonts"):
             raise RuntimeError("ToastManager requires theme with centralized font roles.")
-        self._draw_font = theme.fonts.font_instance("toast.text", size=18)
+        self._draw_font = theme.fonts.font_instance("toast.text", size=size)
         self._draw_font_theme = theme
+        self._draw_font_size = size
         self._invalidate_layout_cache()
         return self._draw_font
 
-    def _layout_toasts(self, font) -> list[tuple[_ToastEntry, Rect]]:
+    def _layout_toasts(self, font, theme=None) -> list[tuple[_ToastEntry, Rect]]:
+        # PD-29: the layout metrics are design pixels; a theme resolves them for
+        # this draw so the box, its margins and the text inset grow with the
+        # display scale. theme=None keeps the design contract for themeless
+        # callers. The cache keys on the ratio: the resolved metrics derive
+        # from it, and the font id alone can repeat across ratios.
+        ratio = 1.0 if theme is None else draw_ratio(theme)
+        gap = max(1, round(self._gap * ratio))
+        margin = max(1, round(self._margin * ratio))
+        toast_width = max(1, round(self._toast_width * ratio))
+        sr = self._screen_rect
+        padding_x = max(1, round(_PADDING_X * ratio))
+        padding_y = max(1, round(_PADDING_Y * ratio))
+        title_gap = max(1, round(_TITLE_GAP * ratio))
+        min_width = max(1, round(_MIN_WIDTH * ratio))
+        min_height = max(1, round(_MIN_HEIGHT * ratio))
+
         cache_key = (
             id(font),
+            round(ratio, 6),
             int(self._screen_rect.left),
             int(self._screen_rect.top),
             int(self._screen_rect.width),
@@ -328,14 +383,6 @@ class ToastManager:
         if self._layout_cache_key == cache_key:
             return self._layout_cache
 
-        gap = self._gap
-        margin = self._margin
-        sr = self._screen_rect
-        padding_x = 16
-        padding_y = 10
-        min_width = 120
-        min_height = 40
-
         toast_rects = []
         ordered_entries = list(reversed(self._toasts))
         for entry in ordered_entries:
@@ -345,8 +392,8 @@ class ToastManager:
             msg_w, msg_h = font.text_size(entry.message)
             content_w = max(title_w, msg_w)
             content_h = title_h + msg_h if entry.title else msg_h
-            w = max(content_w + 2 * padding_x, min_width, self._toast_width)
-            h = max(content_h + 2 * padding_y + (6 if entry.title else 0), min_height)
+            w = max(content_w + 2 * padding_x, min_width, toast_width)
+            h = max(content_h + 2 * padding_y + (title_gap if entry.title else 0), min_height)
             toast_rects.append((w, h))
 
         rects: list[Rect] = []

@@ -12,6 +12,7 @@ from gui_do.controls.chrome.notification_panel_control import NotificationPanelC
 
 from gui_do.overlays.toast_manager import ToastManager, ToastHandle, ToastSeverity
 from gui_do.overlays.notification_center import NotificationCenter, NotificationRecord
+from tests import scaling_probe as probe
 
 
 # ---------------------------------------------------------------------------
@@ -310,6 +311,85 @@ class TestToastManagerClickHandling(unittest.TestCase):
         self.assertEqual(1, self.mgr.visible_count)
         self.mgr.update(0.2)
         self.assertEqual(0, self.mgr.visible_count)
+
+
+class TestToastManagerScalingAtDisplayScale(unittest.TestCase):
+    """PD-29: toast geometry is design pixels — the font size, padding, gap,
+    margin, box width and outline chrome stayed design-sized at 4K while the
+    event area must follow the painted rect (a toast consumes events over its
+    area)."""
+
+    def _mgr(self):
+        mgr = ToastManager(_SCREEN)
+        mgr.show("hi")
+        return mgr
+
+    def test_font_size_resolves_at_display_scale(self):
+        mgr_id = self._mgr()
+        theme_id = probe.theme()
+        self.assertEqual(mgr_id._ensure_draw_font(theme_id).point_size, 18)
+        mgr = self._mgr()
+        theme = probe.scaled_theme(2.0)
+        self.assertEqual(mgr._ensure_draw_font(theme).point_size, 36)
+
+    def test_layout_geometry_resolves_at_display_scale(self):
+        mgr_id = self._mgr()
+        theme_id = probe.theme()
+        font_id = mgr_id._ensure_draw_font(theme_id)
+        rect_id = mgr_id._layout_toasts(font_id, theme_id)[0][1]
+        # Design box: width floor 280, margin 16 (themeless keeps the design
+        # contract too).
+        self.assertEqual(rect_id.width, 280)
+        self.assertEqual(rect_id.right, _SCREEN.right - 16)
+        self.assertEqual(rect_id.bottom, _SCREEN.bottom - 16)
+        self.assertGreaterEqual(rect_id.height, 40)
+        rect_id2 = mgr_id._layout_toasts(font_id)[0][1]
+        self.assertEqual(tuple(rect_id2), tuple(rect_id))
+
+        mgr = self._mgr()
+        theme = probe.scaled_theme(2.0)
+        font = mgr._ensure_draw_font(theme)
+        rect = mgr._layout_toasts(font, theme)[0][1]
+        # Every metric resolves at 2x: width floor 560, margin 32.
+        self.assertEqual(rect.width, 560)
+        self.assertEqual(rect.right, _SCREEN.right - 32)
+        self.assertEqual(rect.bottom, _SCREEN.bottom - 32)
+        self.assertGreaterEqual(rect.height, 80)
+        self.assertGreater(rect.height, rect_id.height)
+
+    def test_event_area_follows_the_painted_rect(self):
+        mgr = ToastManager(_SCREEN)
+        fired = []
+        mgr.show("hi", on_click=lambda: fired.append("ok"))
+        theme = probe.scaled_theme(2.0)
+        app = SimpleNamespace(theme=theme)
+
+        def press(x, y):
+            return mgr.route_event(
+                GuiEvent(
+                    kind=EventType.MOUSE_BUTTON_DOWN,
+                    type=pygame.MOUSEBUTTONDOWN,
+                    pos=(x, y),
+                    button=1,
+                ),
+                app,
+            )
+
+        # The resolved 2x box spans x 688..1248, bottom 688: a press over it
+        # is consumed and fires the callback.
+        self.assertTrue(press(_SCREEN.right - 580, _SCREEN.bottom - 100))
+        self.assertEqual(["ok"], fired)
+        # The identity-sized spot (inside the design rect) is outside the
+        # resolved area at 4K and must not be consumed.
+        self.assertFalse(press(_SCREEN.right - 24, _SCREEN.bottom - 24))
+        # Left of the resolved box (margin 32): not consumed either.
+        self.assertFalse(press(_SCREEN.right - 600, _SCREEN.bottom - 100))
+
+    def test_draw_resolves_at_display_scale(self):
+        mgr = self._mgr()
+        mgr.draw(pygame.Surface(_SCREEN.size), probe.scaled_theme(2.0))
+        mgr_id = self._mgr()
+        mgr_id.draw(pygame.Surface(_SCREEN.size), probe.theme())
 
 
 class TestNotificationPanelControlCaching(unittest.TestCase):
