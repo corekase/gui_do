@@ -23,6 +23,7 @@ from pygame import Rect
 from gui_do.controls.chrome.notification_panel_control import NotificationPanelControl
 from gui_do.controls.chrome.property_inspector_panel import PropertyInspectorPanel, _InspectorRow
 from gui_do.controls.chrome.status_bar_control import StatusBarControl, StatusSlot
+from gui_do.controls.composite.dock_workspace_panel import DockWorkspacePanel
 from gui_do.controls.composite.scroll_view_control import ScrollViewControl
 from gui_do.controls.data.data_grid_control import DataGridControl, GridColumn, GridRow
 from gui_do.controls.data.list_view_control import ListItem, ListViewControl
@@ -34,6 +35,7 @@ from gui_do.controls.input.slider_control import LayoutAxis, SliderControl
 from gui_do.controls.input.text_area_control import TextAreaControl
 from gui_do.controls.input.text_input_control import TextInputControl
 from gui_do.events.gui_event import EventType
+from gui_do.layout.dock_workspace import DockPane, DockTabs, DockWorkspace
 from gui_do.overlays.notification_center import NotificationCenter, NotificationRecord
 from tests import scaling_probe as probe
 
@@ -551,6 +553,37 @@ class TestIdentityHitsUnchanged(unittest.TestCase):
         grid = DataGridControl("grid", Rect(0, 0, 600, 800), cols, [GridRow({"a": 0, "b": 1})])
         click(grid, (124, 14), theme=theme)
         self.assertEqual(grid._resize_col, 0)
+
+
+class TestDockWorkspacePanelAtDisplayScale(unittest.TestCase):
+    """Dock tab hit rects must match the painted tab rects.
+
+    Regression (4K report): ``handle_event`` called the themeless ``_tab_rects``,
+    so at display scale the hit rects were the 32px design height while the
+    painted tabs were 64px -- clicks on the bottom half of every tab missed
+    (the user's "selection is inconsistent at 4K").
+    """
+
+    def _panel(self) -> DockWorkspacePanel:
+        workspace = DockWorkspace(DockTabs("t", [DockPane("a", "A"), DockPane("b", "B")]))
+        return DockWorkspacePanel("dock", Rect(0, 0, 600, 64), workspace)
+
+    def test_click_bottom_half_of_drawn_tab_switches_pane(self):
+        theme = scaled_theme()
+        panel = self._panel()
+        drawn = panel._tab_rects(panel._active_tabs(), theme)
+        self.assertEqual(drawn[1].height, 64)
+        tab = drawn[1]
+        click(panel, (tab.x + tab.width // 2, tab.bottom - 2), theme=theme)
+        self.assertEqual(panel.active_pane_id, "b")
+
+    def test_click_bottom_half_at_identity(self):
+        theme = probe.theme()
+        panel = self._panel()
+        drawn = panel._tab_rects(panel._active_tabs(), theme)
+        tab = drawn[1]
+        click(panel, (tab.x + tab.width // 2, tab.bottom - 2), theme=theme)
+        self.assertEqual(panel.active_pane_id, "b")
 
 
 if __name__ == "__main__":

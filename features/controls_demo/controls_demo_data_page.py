@@ -48,11 +48,13 @@ _ROWS: tuple[tuple[str, str, int], ...] = (
 )
 
 
-def _grid_columns(resolve) -> list[GridColumn]:
+def _grid_columns() -> list[GridColumn]:
+    # Column widths are design pixels: the grid resolves them once at draw.
+    # Pre-resolving here made the grid scale twice (4x columns at 4K).
     return [
-        GridColumn(key="id", title="ID", width=resolve(48), sortable=False),
-        GridColumn(key="name", title="Name", width=resolve(120)),
-        GridColumn(key="state", title="State", width=resolve(90)),
+        GridColumn(key="id", title="ID", width=48, sortable=False),
+        GridColumn(key="name", title="Name", width=120),
+        GridColumn(key="state", title="State", width=90),
     ]
 
 
@@ -102,14 +104,14 @@ class DataBoundPage(ControlsDemoPage):
 
     def _create_controls(self) -> None:
         self.data_grid = DataGridControl(
-            "demo_data_grid", Rect(0, 0, 1, 110), _grid_columns(self.resolve_metric), _grid_rows(),
-            row_height=self.resolve_metric(22),
+            "demo_data_grid", Rect(0, 0, 1, 110), _grid_columns(), _grid_rows(),
+            row_height=22,
             on_select=lambda index, row: self._set_status(f"grid row {index}"),
         )
         self.list_view = ListViewControl(
             "demo_list_view", Rect(0, 0, 1, 100),
             [ListItem(label=f"Entry {index:02d}") for index in range(1, 21)],
-            row_height=self.resolve_metric(24),
+            row_height=24,
             on_select=lambda index, item: self._set_status(f"list item {index}"),
         )
         self.tree = TreeControl(
@@ -121,7 +123,7 @@ class DataBoundPage(ControlsDemoPage):
                 ]),
                 TreeNode("Build"),
             ],
-            row_height=self.resolve_metric(20),
+            row_height=20,
             on_select=lambda node, *_a: self._set_status(f"tree {node.label}"),
         )
         self.tabs = TabControl(

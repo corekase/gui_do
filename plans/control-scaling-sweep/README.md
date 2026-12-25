@@ -217,3 +217,22 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   must not pre-resolve those channels with the host virtual resolution — geometry placement
   (left/top/rect) resolves at the builder, font-size does not. Auto-size measurement that passes
   an explicit size to `font_instance` (verbatim channel) must resolve the design size first.
+- PD-13 (user-reported 4K batch, **fixed**): `DockWorkspacePanel.handle_event` hit-tested the tab
+  strip through the themeless `_tab_rects` while the draw resolved tab heights through the theme —
+  at display scale the hit rects were the 32px design height over 64px painted tabs, so clicks on
+  the bottom half of every tab missed ("dock workspace selection inconsistent at 4K"). Fixed by
+  threading the event theme into the hit path; pinned by `TestDockWorkspacePanelAtDisplayScale`.
+- PD-14 (user-reported 4K batch, **fixed**): the window tiler's chrome metrics — work-area padding,
+  row gap, seam/edge activation pads, join minimum, release margin and the row drop-indicator strip
+  thickness — were raw design pixels applied to physical band geometry. On a 4K session the
+  insert-new-row hint painted at half size and settled/triggered at the wrong relative offset
+  ("different sized insert-new-row indicators and perhaps positions"). Fixed by resolving the whole
+  chrome family through the app theme's display scale (`_chrome`/`_chrome_scale`; identity for
+  themeless stub apps, so the tiler tests stay byte-identical); pinned by
+  `TestDropIndicatorAtDisplayScale`.
+- PD-15 (user-reported 4K batch, **fixed**): the controls_demo data page pre-resolved design-valued
+  control channels with the host virtual resolution — `row_height` (list/grid/tree) and
+  `GridColumn.width` — which the controls then resolved again at draw, doubling the scale (rows
+  painted at 4x the 1080p height at 4K). Fixed by passing design values (the controls resolve them
+  once); slot rect heights stay resolved (rects are physical). Verified by the 4K hover probe
+  (demo_list_view attr=24 drawn=48).

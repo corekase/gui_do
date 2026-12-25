@@ -186,7 +186,7 @@ class DockWorkspacePanel(UiNode):
             pos = event.pos
             if not self.rect.collidepoint(pos):
                 return False
-            tab_rects = self._tab_rects(tabs)
+            tab_rects = self._tab_rects(tabs, theme)
             for pane, tab_rect in zip(tabs.panes, tab_rects):
                 if tab_rect.collidepoint(pos):
                     self.switch_pane(pane.pane_id)

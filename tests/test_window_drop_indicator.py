@@ -378,5 +378,51 @@ class TestPanelDropIndicatorDraw(unittest.TestCase):
         self.assertEqual(before, surface.get_at((300, 100)), "no inset -> no connector paint")
 
 
+class _ThemeScaled:
+    display_scale = 2.0
+
+
+class _ScaledApp(_App):
+    def __init__(self, scene):
+        super().__init__(scene)
+        self.theme = _ThemeScaled()
+
+
+def make_scaled():
+    """Same fixture, with an app theme carrying display scale 2 (4K session)."""
+    a = _WindowNode(0, 100, 400, 300)
+    b = _WindowNode(500, 100, 400, 300)
+    e = _WindowNode(700, 400, 400, 300)
+    scene = _Scene([a, b, e])
+    app = _ScaledApp(scene)
+    h = WindowLayoutHandler(app, scene=scene)
+    h.enabled = True
+    h.padding = PADDING
+    return h, e
+
+
+class TestDropIndicatorAtDisplayScale(unittest.TestCase):
+    """Tiler chrome metrics are design pixels; they resolve with the session's
+    display scale.
+
+    Regression (4K report): dragging a window to the top painted the insert-row
+    strip at the raw 24px over a band that is twice as tall on a 4K session, so
+    the hint looked half the size it did at 1080p, and the raw work-area padding
+    and activation pad shifted where the strip settled and when the gesture fired.
+    """
+
+    def test_row_strip_thickness_resolves_with_display_scale(self):
+        h, e = make_scaled()
+        h.arrange_windows_during_drag(e, (900, 550))
+        e.rect.topleft = (700, WORK.top - 9)  # arrive at the top
+        h.arrange_windows_during_drag(e, (900, 50))
+        indicator = h.drag_drop_indicator()
+        self.assertIsNotNone(indicator)
+        self.assertEqual("row", indicator.kind)
+        band_height = e.display_rect.height
+        thin = min(band_height, round(h.row_drop_indicator_height * 2.0))
+        self.assertEqual(thin, indicator.rect.height, "the strip resolves its design thickness")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -351,6 +351,24 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Focused (main) window resolution
     # ------------------------------------------------------------------
+    def _chrome_scale(self) -> float:
+        """The session's display scale -- tiler chrome metrics are design pixels.
+
+        The work-area padding, row gap and the seam/edge gesture pads are authored
+        in design pixels; on a scaled session they must resolve with the theme's
+        display scale or the layout and gesture reach shrink relatively (the
+        insert-row hint painted at half size and settled at the wrong offset).
+        Stub apps without a theme (test fixtures) read 1.0 -- identity, so the
+        byte-identical layout the tiler tests pin is unchanged.
+        """
+        theme = getattr(getattr(self, "app", None), "theme", None)
+        scale = getattr(theme, "display_scale", 1.0)
+        return float(scale) if isinstance(scale, (int, float)) else 1.0
+
+    def _chrome(self, metric: int) -> int:
+        """Resolve a design-pixel chrome metric for the session's display scale."""
+        return round(float(metric) * self._chrome_scale())
+
     def _work_area_rect(self, snapshot: _SceneSnapshot | None = None) -> Rect:
         if snapshot is None:
             snapshot = self._scene_snapshot()
@@ -359,7 +377,7 @@ class WindowLayoutHandler:
             rect = Rect(bounded_area_rect())
         else:
             rect = self._work_area_rect_without_bounds(snapshot)
-        rect.inflate_ip(-(self.padding * 2), -(self.padding * 2))
+        rect.inflate_ip(-(self._chrome(self.padding) * 2), -(self._chrome(self.padding) * 2))
         return rect
 
     def _work_area_rect_without_bounds(self, snapshot: _SceneSnapshot) -> Rect:
@@ -1279,7 +1297,7 @@ class WindowLayoutHandler:
         would squeeze the destination below the commit floor compresses the non-destination
         rows by that same single factor so the floored band still fits the work area.
         """
-        gap = max(0, int(self.gap))
+        gap = max(0, self._chrome(self.gap))
         min_zoom = float(self.min_zoom)
         evicted: list[object] = []
 
@@ -1522,7 +1540,7 @@ class WindowLayoutHandler:
             rows,
             sizes,
             work,
-            gap=int(self.gap),
+            gap=self._chrome(self.gap),
             min_zoom=float(self.min_zoom),
             recency=recency,
         )
@@ -1709,7 +1727,7 @@ class WindowLayoutHandler:
         latch = self._drag_edge_latch
         if latch is None:
             return raw_intent
-        release = int(pad) + int(self.row_edge_release_margin)
+        release = int(pad) + self._chrome(self.row_edge_release_margin)
         if latch == "top" and int(drawn.top) <= int(work.top) + release:
             return "top"
         if latch == "bottom" and int(drawn.bottom) >= int(work.bottom) - release:
@@ -1731,10 +1749,10 @@ class WindowLayoutHandler:
         join region (``row_join_minimum_hit_height``) around the band's centre; bands
         tall enough for the full pad are unchanged.
         """
-        pad = int(self.row_gap_hit_pad)
+        pad = self._chrome(self.row_gap_hit_pad)
         if pad <= 0:
             return 0
-        budget = int(band_height) - int(self.row_join_minimum_hit_height)
+        budget = int(band_height) - self._chrome(self.row_join_minimum_hit_height)
         if budget <= 0:
             return 0
         return min(pad, budget // 2)
@@ -1845,7 +1863,7 @@ class WindowLayoutHandler:
         aim = (int(drop_point[0]), int(drop_point[1]))
         # Activation padding on every side: being *within* the pad of an edge counts as touching
         # it, and a row or gap is hit within the same tolerance of the drop coordinate.
-        pad = max(int(self.gap), 28)
+        pad = self._chrome(max(int(self.gap), 28))
         # Edge classification is border contact against the work area: left/right
         # splice at the aimed row's ends, top/bottom open a row at that end -- but only when the
         # window ARRIVED at that edge during the drag, so a row resting flush at
@@ -2349,7 +2367,7 @@ class WindowLayoutHandler:
         than the pad height is kept as-is (never inflated).
         """
         height = int(rect.height)
-        thin = max(1, min(height, int(self.row_drop_indicator_height)))
+        thin = max(1, min(height, self._chrome(self.row_drop_indicator_height)))
         top = int(rect.y) + (height - thin) // 2
         return Rect(int(rect.x), top, int(rect.width), thin)
 
