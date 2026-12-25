@@ -1,4 +1,4 @@
-"""The display tab inside a render-zoomed window (stage 4).
+"""The display tab inside a render-zoomed window.
 
 Every display-tier control is hosted on the demo's display page and driven at
 ratios below 1: the page must contain its controls at any window size, drawing must

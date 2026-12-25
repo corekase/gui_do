@@ -1,4 +1,4 @@
-"""Tests for resolution-independence bootstrap/config wiring (Stage 4)."""
+"""Tests for resolution-independence bootstrap/config wiring."""
 from __future__ import annotations
 
 import dataclasses

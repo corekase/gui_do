@@ -1,4 +1,4 @@
-"""The composite tab inside a render-zoomed window (stage 6).
+"""The composite tab inside a render-zoomed window.
 
 The composite controls are containers, so the interesting case is *nested*: a
 ScrollView holding tall content, a Splitter between panes, an Expander with a body.

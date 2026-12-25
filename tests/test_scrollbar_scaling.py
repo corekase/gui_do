@@ -1,4 +1,4 @@
-"""Scrollbar behaviour inside a render-zoomed window (stage 2, PD-1/PD-2).
+"""Scrollbar behaviour inside a render-zoomed window.
 
 PD-1: the drawn thumb used the press-time drag pixel, which lives in window space,
       so inside a zoomed draw it painted outside its own track.

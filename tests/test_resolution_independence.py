@@ -1,4 +1,4 @@
-"""Acceptance probe: the demo layout is resolution-independent (Stage 7).
+"""Acceptance probe: the demo layout is resolution-independent.
 
 Builds the demo scene twice — once at 1080p (identity against the 1920x1080
 reference) and once at 4K (reference 1920x1080) — and proves the user's bar:

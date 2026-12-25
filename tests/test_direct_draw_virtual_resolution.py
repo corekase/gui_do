@@ -1,4 +1,4 @@
-"""Stage 6: direct-drawing features resolve through the virtual resolution.
+"""Direct-drawing features resolve through the virtual resolution.
 
 Moving-shapes sprites rebuild physical-sized at bind time, motion integrates
 in virtual pixels against virtual screen bounds, and the blit lands through a

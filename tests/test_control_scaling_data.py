@@ -1,4 +1,4 @@
-"""The data-bound tab inside a render-zoomed window (stage 7).
+"""The data-bound tab inside a render-zoomed window.
 
 Virtualized lists, a tab strip and a canvas are hosted and driven at ratios below 1:
 row metrics must resolve with the draw, thumbs must latch where painted, and the

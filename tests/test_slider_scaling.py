@@ -1,4 +1,4 @@
-"""Slider behaviour inside a render-zoomed window (stage 2, PD-4).
+"""Slider behaviour inside a render-zoomed window.
 
 The slider already derives its thumb from the value (no press-time draw cache);
 what it still did was measure the handle in design pixels, so inside a zoomed

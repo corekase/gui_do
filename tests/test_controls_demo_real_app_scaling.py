@@ -1,4 +1,4 @@
-"""Stage-10 probe: the Controls Demo driven as a *real* application at ``zoom < 1``.
+"""Probe: the Controls Demo driven as a *real* application at ``zoom < 1``.
 
 The unit suite pins internal contracts; this file drives the bootstrapped demo the way a
 user does — switch tabs, press and drag scroll thumbs — and asserts the settled state.

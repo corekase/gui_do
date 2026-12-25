@@ -1,8 +1,8 @@
-"""The chrome tab inside a render-zoomed window (stage 5).
+"""The chrome tab inside a render-zoomed window.
 
 Chrome controls are written for window/scene chrome, so each one is hosted and then
 *probed*: build, draw at a ratio below 1, and route input where the control supports
-it. What works and what degrades is recorded in the stage log rather than assumed.
+it. What works and what degrades is recorded rather than assumed.
 """
 
 from __future__ import annotations

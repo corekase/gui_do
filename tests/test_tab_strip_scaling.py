@@ -1,9 +1,8 @@
 """Design-metric resolution, tab-strip scaling, and hit-testing space.
 
-Pins claim S-15 of the tab-shell contract and the
-regression that made a zoomed tab bar unclickable: a render-zoomed draw re-places this
-control's rect, so the rects it leaves behind describe canvas space while events arrive in
-window space. Hit-testing must re-derive the layout for the space the event is in.
+Pins the regression that made a zoomed tab bar unclickable: a render-zoomed draw re-places
+this control's rect, so the rects it leaves behind describe canvas space while events arrive
+in window space. Hit-testing must re-derive the layout for the space the event is in.
 """
 
 from __future__ import annotations

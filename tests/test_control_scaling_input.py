@@ -1,4 +1,4 @@
-"""The input tab inside a render-zoomed window (stage 3).
+"""The input tab inside a render-zoomed window.
 
 Every input-tier control is hosted on the demo's input page and driven at ratios
 below 1: the page must contain its controls at any window size, drawing must not

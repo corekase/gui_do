@@ -1,4 +1,4 @@
-"""Tests for virtual-resolution geometry resolution in the runtime builders (Stage 5).
+"""Tests for virtual-resolution geometry resolution in the runtime builders.
 
 Spec geometry (window sizes, task-panel metrics, slot layouts, label placement,
 button metrics) is authored in virtual-resolution space and resolved to

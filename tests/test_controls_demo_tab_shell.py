@@ -1,8 +1,6 @@
 """Controls Demo window: category tab bar, one page per tab, active-page switching.
 
-Pins the stage-1 requirements S-11..S-14 and S-16 of
-the tab-shell contract:
-the bar matches the showcase's category bar, every tab owns the full area below
+The bar matches the showcase's category bar, every tab owns the full area below
 it, exactly one page is shown, and focus never stays on a hidden page.
 """
 
@@ -83,7 +81,7 @@ def _page(presenter: ControlsDemoPresenter, key: str) -> ControlsDemoPage:
 
 
 class TestTabBarMatchesShowcase(unittest.TestCase):
-    """S-11: the demo bar is the showcase bar."""
+    """The demo bar is the showcase bar."""
 
     def test_tab_keys_labels_and_order_match_showcase(self):
         self.assertEqual(tuple(SHOWCASE_CATEGORY_TABS), tuple(CONTROLS_DEMO_TABS))
@@ -104,7 +102,7 @@ class TestTabBarMatchesShowcase(unittest.TestCase):
 
 
 class TestPagePerTab(unittest.TestCase):
-    """S-12/S-13: one page per tab, one visible page, all sharing the body rect."""
+    """One page per tab, one visible page, all sharing the body rect."""
 
     def test_one_page_class_per_tab(self):
         keys = [page_cls.key for page_cls in controls_demo_page_classes()]
@@ -164,7 +162,7 @@ class TestPagePerTab(unittest.TestCase):
 
 
 class TestFocusLeavesHiddenPage(unittest.TestCase):
-    """S-14: focus does not stay on a control whose page was hidden."""
+    """Focus does not stay on a control whose page was hidden."""
 
     def test_focus_moves_to_tab_strip_when_page_hidden(self):
         host = _StubHost()
@@ -200,7 +198,7 @@ class TestFocusLeavesHiddenPage(unittest.TestCase):
 
 
 class TestShellLayout(unittest.TestCase):
-    """S-12/S-16: layout comes from the window's content rect, in design pixels."""
+    """Layout comes from the window's content rect, in design pixels."""
 
     def test_resize_relays_out_the_strip_and_pages(self):
         presenter = _presenter(Rect(0, 40, 800, 600))
