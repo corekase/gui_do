@@ -441,26 +441,35 @@ class ScrollViewControl(UiNode):
     def _scrollbar_y_handle_rect(self, theme=None) -> Rect | None:
         """Thumb rect for the vertical bar, in the space of the caller.
 
-        Length and travel are computed in **design** units (content height and the
-        design viewport) and projected once through the draw ratio. Mixing a canvas
-        viewport with design content made the handle a different fraction of the
-        track at each zoom — the thumb looked unlike its full-size self.
+        The proportion math runs in the rect space — the space the scroll
+        model, the wheel and the drag all use. Features resolve the content
+        size at app scale while the rect carries the window zoom on top, so
+        the content is normalized by the window zoom before the proportion.
+        The old formula recovered a design viewport from the draw ratio but
+        left the content in its authored space: correct only when the two
+        spaces coincide (identity), which halved the thumb at scene level
+        with display scale != 1.
         """
         track_rect = self._scrollbar_y_track_rect(theme)
         if track_rect is None:
             return None
-        bar_w, _handle_min = self._scroll_metrics(theme)
-        ratio = 1.0 if theme is None else draw_ratio(theme)
+        bar_w, handle_min = self._scroll_metrics(theme)
         viewport_h = self._viewport_h(theme)
-        design_vh = viewport_h if abs(ratio - 1.0) < 1e-6 else max(1, round(viewport_h / ratio))
-        content_h = max(1, self._content_height)
-        handle_h_design = max(self._HANDLE_MIN, int(design_vh * design_vh / content_h))
-        handle_h_design = min(handle_h_design, design_vh)
-        max_scroll = max(1, content_h - design_vh)
-        travel_design = max(1, design_vh - handle_h_design)
-        offset_design = travel_design * min(max(self._scroll_y_pos / max_scroll, 0.0), 1.0)
-        handle_h = max(1, round(handle_h_design * ratio))
-        handle_y = track_rect.y + round(offset_design * ratio)
+        zoom = display_scale(self) if theme is not None else 1.0
+        scaled = abs(zoom - 1.0) >= 1e-6
+        content_h = (
+            max(1, round(self._content_height * zoom)) if scaled
+            else max(1, self._content_height)
+        )
+        handle_h = max(handle_min, int(viewport_h * viewport_h / content_h))
+        handle_h = min(handle_h, viewport_h)
+        # The offset denominator matches the scroll model's clamp in event
+        # space (the rect the events see: canvas / window zoom).
+        event_vh = round(viewport_h / zoom) if scaled else viewport_h
+        max_scroll = max(1, self._content_height - event_vh)
+        travel = max(1, viewport_h - handle_h)
+        offset = travel * min(max(self._scroll_y_pos / max_scroll, 0.0), 1.0)
+        handle_y = track_rect.y + round(offset)
         inset = max(1, bar_w // 6)
         return Rect(track_rect.x + inset, handle_y, max(1, bar_w - inset * 2), handle_h)
 
@@ -475,22 +484,25 @@ class ScrollViewControl(UiNode):
         return Rect(self.rect.x, self.rect.bottom - bar_w, vw, bar_w)
 
     def _scrollbar_x_handle_rect(self, theme=None) -> Rect | None:
-        """Thumb rect for the horizontal bar (design units, projected once)."""
+        """Thumb rect for the horizontal bar — same rect-space math as the y bar."""
         track_rect = self._scrollbar_x_track_rect(theme)
         if track_rect is None:
             return None
-        bar_w, _handle_min = self._scroll_metrics(theme)
-        ratio = 1.0 if theme is None else draw_ratio(theme)
+        bar_w, handle_min = self._scroll_metrics(theme)
         viewport_w = self._viewport_w(theme)
-        design_vw = viewport_w if abs(ratio - 1.0) < 1e-6 else max(1, round(viewport_w / ratio))
-        content_w = max(1, self._content_width)
-        handle_w_design = max(self._HANDLE_MIN, int(design_vw * design_vw / content_w))
-        handle_w_design = min(handle_w_design, design_vw)
-        max_scroll = max(1, content_w - design_vw)
-        travel_design = max(1, design_vw - handle_w_design)
-        offset_design = travel_design * min(max(self._scroll_x_pos / max_scroll, 0.0), 1.0)
-        handle_w = max(1, round(handle_w_design * ratio))
-        handle_x = track_rect.x + round(offset_design * ratio)
+        zoom = display_scale(self) if theme is not None else 1.0
+        scaled = abs(zoom - 1.0) >= 1e-6
+        content_w = (
+            max(1, round(self._content_width * zoom)) if scaled
+            else max(1, self._content_width)
+        )
+        handle_w = max(handle_min, int(viewport_w * viewport_w / content_w))
+        handle_w = min(handle_w, viewport_w)
+        event_vw = round(viewport_w / zoom) if scaled else viewport_w
+        max_scroll = max(1, self._content_width - event_vw)
+        travel = max(1, viewport_w - handle_w)
+        offset = travel * min(max(self._scroll_x_pos / max_scroll, 0.0), 1.0)
+        handle_x = track_rect.x + round(offset)
         inset = max(1, bar_w // 6)
         return Rect(handle_x, track_rect.y + inset, handle_w, max(1, track_rect.height - inset * 2))
 

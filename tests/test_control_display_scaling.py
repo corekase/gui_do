@@ -23,6 +23,7 @@ from pygame import Rect
 from gui_do.controls.chrome.notification_panel_control import NotificationPanelControl
 from gui_do.controls.chrome.property_inspector_panel import PropertyInspectorPanel, _InspectorRow
 from gui_do.controls.chrome.status_bar_control import StatusBarControl, StatusSlot
+from gui_do.controls.composite.scroll_view_control import ScrollViewControl
 from gui_do.controls.data.data_grid_control import DataGridControl, GridColumn, GridRow
 from gui_do.controls.data.list_view_control import ListItem, ListViewControl
 from gui_do.controls.data.tab_control import TabControl, TabItem
@@ -246,6 +247,44 @@ class TestNotificationThumbProjectionAtDisplayScale(unittest.TestCase):
         # the physical rect)
         self.assertGreater(panel._scroll_offset, 0)
         self.assertLessEqual(panel._scroll_offset, 932)
+
+
+class TestScrollViewThumbAtDisplayScale(unittest.TestCase):
+    """The thumb proportion is computed in rect space — the space the scroll
+    model, the wheel and the drag all use.
+
+    Features resolve the content size at app scale while the rect carries the
+    window zoom on top; the old handle formula recovered a design viewport
+    from the draw ratio but left the content in its authored space, so at
+    scene level with display scale != 1 the thumb came out half the correct
+    proportion (and the offset denominator disagreed with the clamp).
+    """
+
+    def _view(self) -> ScrollViewControl:
+        # Rect-space content (the demo contract): viewport 280, content 480.
+        return ScrollViewControl("sv", Rect(0, 0, 400, 280), content_height=480)
+
+    def test_thumb_proportion_at_display_scale(self):
+        theme = scaled_theme()
+        view = self._view()
+        view.set_scroll(y=10**6)
+        handle = view._scrollbar_y_handle_rect(theme)
+        track = view._scrollbar_y_track_rect(theme)
+        self.assertIsNotNone(handle)
+        self.assertIsNotNone(track)
+        # 280 * 280 / 480 = 163 physical px (the old formula gave the halved 80)
+        self.assertAlmostEqual(handle.height, 163, delta=2)
+        # at the scroll end the thumb is flush with the track's end
+        self.assertEqual(track.bottom - handle.bottom, 0)
+
+    def test_thumb_proportion_at_identity(self):
+        theme = probe.theme()
+        view = self._view()
+        view.set_scroll(y=10**6)
+        handle = view._scrollbar_y_handle_rect(theme)
+        track = view._scrollbar_y_track_rect(theme)
+        self.assertAlmostEqual(handle.height, 163, delta=2)
+        self.assertEqual(track.bottom - handle.bottom, 0)
 
 
 class TestChipEdgePadAtDisplayScale(unittest.TestCase):

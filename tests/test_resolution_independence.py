@@ -89,6 +89,27 @@ class TestResolutionIndependenceParity(unittest.TestCase):
                 msg=f"window {key} content size not exactly 2x",
             )
 
+    def test_screen_title_font_size_parity(self):
+        title_1080 = self.identity.screen_title
+        title_4k = self.four_k.screen_title
+        # The label's font_size channel holds the DESIGN size; the draw
+        # channel resolves it exactly once. The builder pre-resolving it made
+        # the title render at 4x on 4K ("twice as large" vs 1080p).
+        self.assertEqual(title_1080.font_size, 64)
+        self.assertEqual(title_4k.font_size, 64)
+
+    def test_screen_title_renders_at_2x_not_4x(self):
+        def rendered_height(host):
+            title = host.screen_title
+            surface = pygame.Surface(host.screen_rect.size)
+            title.draw(surface, host.app.theme)
+            return title._rendered_surface.get_height()
+
+        h_1080 = rendered_height(self.identity)
+        h_4k = rendered_height(self.four_k)
+        # 2x crisp glyphs, not the double-resolved 4x.
+        self.assertAlmostEqual(h_4k / h_1080, 2.0, delta=0.15)
+
     def test_font_point_size_parity(self):
         fonts_1080 = self.identity.app.theme.fonts
         fonts_4k = self.four_k.app.theme.fonts

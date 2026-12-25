@@ -1634,14 +1634,20 @@ def create_auto_sized_styled_label(host, spec: AutoSizedStyledLabelSpec, *, scen
             Rect(left, top, fallback_w, fallback_h),
             str(spec.text),
         ),
-        size=resolve_virtual_metric(host, spec.style_size),
+        # The label's font_size channel is design-valued; its draw resolves
+        # it exactly once. Pre-resolving here doubled the title at 4K.
+        size=int(spec.style_size),
     )
     active_scene = str(scene_name) if scene_name is not None else str(getattr(host.app, "active_scene_name", ""))
     scene_runtimes = getattr(host.app, "_scenes", None)
     scene_runtime = scene_runtimes.get(active_scene) if isinstance(scene_runtimes, dict) else None
     scene_font_manager = getattr(getattr(scene_runtime, "theme", None), "fonts", None)
     if scene_font_manager is not None and scene_font_manager.has_role(label.font_role):
-        font = scene_font_manager.font_instance(label.font_role, size=label.font_size)
+        # font_instance renders an explicit size verbatim, so measure at the
+        # resolved size the draw will use.
+        font = scene_font_manager.font_instance(
+            label.font_role, size=resolve_virtual_metric(host, label.font_size)
+        )
         label.rect.size = font.text_surface_size(label.text)
     return label
 

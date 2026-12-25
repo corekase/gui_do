@@ -183,10 +183,20 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
 - PD-9 (batch 2, **fixed in batch 3**): property_inspector press/drag/wheel/row-select paths
   now take the theme; geometry helpers resolve through it (design viewport derived back from the
   ratio, mirroring the draw). Themeless forms keep the design-rect contract.
-- PD-10 (batch 2, recorded not fixed): scroll_view thumb proportion mixes rect-space content with
-  the design viewport in `_scrollbar_y/x_handle_rect` (thumb ~half size at 4K scene; press/drag/
-  wheel functional). The zoom suite pins the handle math at zoom ≠ 1; converting the content to
-  design space needs care to keep those pins.
+- PD-10 (batch 2, **fixed post-close-out**): scroll_view thumb proportion mixed rect-space content
+  with the design viewport in `_scrollbar_y/x_handle_rect` (thumb ~half size at 4K scene). Fixed by
+  computing the proportion entirely in rect space: the content is normalized by the window zoom
+  (`display_scale(self)`; identity at scene level) and the offset denominator matches the scroll
+  model's clamp in event space. The zoom pins stay green (fraction invariant at zoom ≠ 1); the 4K
+  thumb is now 163px on a 280px viewport with 480px content (was the halved 80px).
+- PD-11 (post-close-out, user-reported, **fixed**): `create_auto_sized_styled_label` pre-resolved
+  `style_size` through the host virtual resolution and then set it as the label's `font_size` —
+  a design-valued channel its `draw` resolves again via `resolve_design_size`. The title rendered
+  at 4x on 4K (measured 3.94x the 1080p glyph height; user saw "twice as large"). Fixed by
+  passing the design size and measuring the auto-size rect at the resolved size
+  (`font_instance` renders explicit sizes verbatim). Pinned by
+  `test_resolution_independence.py::test_screen_title_font_size_parity` +
+  `test_screen_title_renders_at_2x_not_4x`.
 
 ## Decision log
 
@@ -202,3 +212,8 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   canvas projection cancels against the window transform); a missing theme means design space.
   Event space stays design — pinned by `test_control_scaling_data` (tree arrow width 8, design
   indent) and the zoom suite.
+- PD-12: Control font-size channels (`LabelControl.font_size`, spec `style_size`) hold **design**
+  values; the control's draw resolves them exactly once. Builders that wire specs into controls
+  must not pre-resolve those channels with the host virtual resolution — geometry placement
+  (left/top/rect) resolves at the builder, font-size does not. Auto-size measurement that passes
+  an explicit size to `font_instance` (verbatim channel) must resolve the design size first.
