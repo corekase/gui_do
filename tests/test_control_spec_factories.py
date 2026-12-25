@@ -212,6 +212,55 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
             self.assertGreater(r.width, 0)
             self.assertGreater(r.height, 0)
 
+    def test_specs_carry_slot_label_metrics(self):
+        # The slot-height function built by make_labeled_slot_height_fn carries
+        # the metrics it sized slots with; the specs must forward them so
+        # placement slices each slot with exactly those metrics (showcase 4K
+        # label-overlap defect: slots sized at 36/8 were sliced at 18/4).
+        from gui_do import make_labeled_slot_height_fn
+        from gui_do.features.control_spec import build_specs_from_column_section
+        defs = self._make_defs(2)
+        stack = _make_stack()
+        slot_h = make_labeled_slot_height_fn(36, 8)
+        specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=slot_h)
+        self.assertEqual(36, specs[0].label_height)
+        self.assertEqual(8, specs[0].label_gap)
+
+    def test_specs_fall_back_to_design_label_metrics(self):
+        # A plain slot callable carries no metrics; placement keeps the design
+        # default (18/4) so themeless/design-space callers are unchanged.
+        from gui_do.features.control_spec import build_specs_from_column_section
+        defs = self._make_defs(1)
+        stack = _make_stack()
+        specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
+        self.assertEqual(18, specs[0].label_height)
+        self.assertEqual(4, specs[0].label_gap)
+
+
+# ===========================================================================
+# build_horizontal_row_specs — label metrics stamping
+# ===========================================================================
+
+
+class TestBuildHorizontalRowSpecsLabelMetrics(unittest.TestCase):
+    def test_specs_carry_explicit_label_metrics(self):
+        from gui_do.features.control_spec import RowCellSpec, build_horizontal_row_specs
+        cells = tuple(
+            RowCellSpec(
+                name=f"cell_{i}",
+                label_text=f"Cell {i}",
+                control_height=30,
+                row_index=0,
+                cell_factory=lambda w, h: _dummy_control(),
+            )
+            for i in range(2)
+        )
+        stack = _make_stack()
+        specs = build_horizontal_row_specs(cells, stack=stack, label_height=36, label_gap=8)
+        self.assertEqual(2, len(specs))
+        self.assertEqual(36, specs[0].label_height)
+        self.assertEqual(8, specs[0].label_gap)
+
 
 # ===========================================================================
 # NotificationSpec

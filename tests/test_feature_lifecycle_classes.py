@@ -227,6 +227,41 @@ class TestPlacementHelpers(unittest.TestCase):
         self.assertEqual(Rect(10, 42, 100, 18), control.rect)
         self.assertEqual(0, control.tab_index)
 
+    def test_place_control_slices_with_explicit_label_metrics(self):
+        # A slot sized with high-resolution label metrics must be sliced with
+        # the same metrics; slicing with the design default leaves the label
+        # text overflowing onto the control below (showcase 4K defect).
+        container = _StubContainer()
+        control = _StubControl()
+
+        place_control(
+            container,
+            "alpha",
+            "Alpha",
+            control,
+            Rect(10, 20, 100, 80),
+            label_height=36,
+            label_gap=8,
+        )
+
+        self.assertEqual(Rect(10, 64, 100, 36), control.rect)
+
+    def test_place_control_specs_slices_by_spec_metrics(self):
+        container = _StubContainer()
+        control = _StubControl()
+        spec = ControlPlacementSpec(
+            name="alpha",
+            control=control,
+            control_rect=Rect(10, 20, 100, 80),
+            label_text="Alpha",
+            label_height=36,
+            label_gap=8,
+        )
+
+        place_control_specs(container, (spec,))
+
+        self.assertEqual(Rect(10, 64, 100, 36), control.rect)
+
     def test_place_control_focusable_preserves_existing_non_negative_tab_index(self):
         container = _StubContainer()
         control = _StubControl()

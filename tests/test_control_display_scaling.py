@@ -23,6 +23,7 @@ from gui_do.controls.chrome.notification_panel_control import NotificationPanelC
 from gui_do.controls.data.data_grid_control import DataGridControl, GridColumn, GridRow
 from gui_do.controls.data.list_view_control import ListItem, ListViewControl
 from gui_do.controls.data.tree_control import TreeControl, TreeNode
+from gui_do.controls.input.text_input_control import TextInputControl
 from gui_do.events.gui_event import EventType
 from gui_do.overlays.notification_center import NotificationCenter, NotificationRecord
 from tests import scaling_probe as probe

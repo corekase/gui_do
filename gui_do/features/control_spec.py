@@ -126,6 +126,11 @@ def build_specs_from_column_section(
     """
     specs: list[ControlPlacementSpec] = []
     bottom_y: int = int(stack.bounds.top)
+    # Placement slices each slot with exactly the metrics that sized it. The
+    # slot-height function built by ``make_labeled_slot_height_fn`` carries them;
+    # a plain callable falls back to the design default.
+    slot_label_h = int(getattr(slot_height_for, "label_height", 18))
+    slot_label_g = int(getattr(slot_height_for, "label_gap", 4))
     for defn in definitions:
         if getattr(defn, "labeled", True):
             desired_h = max(1, int(slot_height_for(defn.control_height)))
@@ -145,6 +150,8 @@ def build_specs_from_column_section(
                 accessibility_label=defn.accessibility_label,
                 column_index=int(defn.column_index),
                 row_index=int(defn.row_index),
+                label_height=slot_label_h,
+                label_gap=slot_label_g,
             )
         )
     return tuple(specs), bottom_y
@@ -305,6 +312,8 @@ def build_horizontal_row_specs(
                 accessibility_label=cell.accessibility_label,
                 column_index=col_i,
                 row_index=int(cell.row_index),
+                label_height=int(label_h),
+                label_gap=int(label_g),
             )
         )
 

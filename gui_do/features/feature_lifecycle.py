@@ -43,6 +43,13 @@ class ControlPlacementSpec:
     accessibility_label: str | None = None
     column_index: int = 0
     row_index: int = 0
+    #: Label band metrics the slot was sized with. The placement slices the slot
+    #: rect with these, so they must match the slot-height function that sized
+    #: it — a scene-level slot resolved for a high-resolution display reserves a
+    #: taller label band than the design default, and slicing with the default
+    #: leaves the label text overflowing onto the control below.
+    label_height: int = 18
+    label_gap: int = 4
 
 
 from ..controls.display.label_control import LabelControl
@@ -53,6 +60,8 @@ def place_control(
     control,
     control_rect,
     *,
+    label_height: int = 18,
+    label_gap: int = 4,
     label_font_role: str = "body",
     control_font_role: str = "body",
     focusable: bool | None = None,
@@ -71,9 +80,9 @@ def place_control(
     """
 
     from pygame import Rect as _Rect
-    label_rect = _Rect(control_rect.left, control_rect.top, control_rect.width, 18)
-    control_top = control_rect.top + 18 + 4
-    control_height = max(1, control_rect.height - 18 - 4)
+    label_rect = _Rect(control_rect.left, control_rect.top, control_rect.width, int(label_height))
+    control_top = control_rect.top + int(label_height) + int(label_gap)
+    control_height = max(1, control_rect.height - int(label_height) - int(label_gap))
     actual_control_rect = _Rect(control_rect.left, control_top, control_rect.width, control_height)
     label = None
     if label_text:
@@ -117,6 +126,8 @@ def place_control_specs(
                 str(getattr(spec, "label_text", "")),
                 spec.control,
                 spec.control_rect,
+                label_height=int(getattr(spec, "label_height", 18)),
+                label_gap=int(getattr(spec, "label_gap", 4)),
                 label_font_role=str(getattr(spec, "label_font_role", "body")),
                 control_font_role=str(getattr(spec, "control_font_role", "body")),
                 focusable=getattr(spec, "focusable", None),
@@ -303,7 +314,16 @@ def make_labeled_slot_height_fn(label_height: int, label_gap: int):
 
     lh = int(label_height)
     lg = int(label_gap)
-    return lambda h: labeled_slot_height(int(h), label_height=lh, label_gap=lg)
+
+    def _slot_h(h: int) -> int:
+        return labeled_slot_height(int(h), label_height=lh, label_gap=lg)
+
+    # The slot metrics travel with the function so spec builders can stamp them
+    # onto the placement specs: placement slices a slot with exactly the metrics
+    # that sized it, whatever display scale resolved them to.
+    _slot_h.label_height = lh  # type: ignore[attr-defined]
+    _slot_h.label_gap = lg  # type: ignore[attr-defined]
+    return _slot_h
 
 
 class ControlRegistry:

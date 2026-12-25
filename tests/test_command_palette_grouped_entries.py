@@ -773,5 +773,92 @@ class TestCommandPaletteGroupedEntries(unittest.TestCase):
                 self.assertEqual(1, len(overlay.hide_calls))
 
 
+class TestCommandPalettePanelScaling(unittest.TestCase):
+    """The palette panel is drawn through the app theme, whose factory composes
+    the display scale. Raw design chrome left the panel smaller than its painted
+    rows at display scale != 1 (rows overflowed the panel)."""
+
+    def _open_with_entries(self, app, count: int = 5) -> CommandPaletteManager:
+        overlay = _OverlayLifecycleStub()
+        manager = CommandPaletteManager(overlay)
+        for i in range(count):
+            manager.register(
+                CommandEntry(
+                    entry_id=f"custom:{i}",
+                    title=f"Entry {i}",
+                    action=lambda: None,
+                    category="Custom",
+                )
+            )
+        manager.show(app)
+        return manager
+
+    def test_panel_interior_covers_painted_rows_at_display_scale(self):
+        from tests import scaling_probe as probe
+
+        overlay = _OverlayLifecycleStub()
+        app = _PaletteAppStub(overlay)
+        app.theme = probe.scaled_theme(2.0)
+        manager = self._open_with_entries(app)
+
+        listview = manager._open_listview
+        self.assertIsNotNone(listview)
+        row_h = listview._draw_row_height(app.theme)
+        self.assertEqual(56, row_h)  # design 28 resolved at display scale 2.0
+        rows_h = listview.item_count() * row_h
+        self.assertGreaterEqual(listview.rect.height, rows_h)
+
+    def test_panel_width_scales_with_display_scale(self):
+        from tests import scaling_probe as probe
+
+        probe.ensure_display()
+        pygame.display.set_mode((800, 600))
+        overlay = _OverlayLifecycleStub()
+        app = _PaletteAppStub(overlay)
+        app.theme = probe.scaled_theme(2.0)
+        manager = self._open_with_entries(app)
+
+        screen = pygame.display.get_surface()
+        sw = screen.get_width() if screen else 800
+        # design 600 width resolved at scale 2.0, margin 40 resolved likewise
+        expected = min(round(600 * 2.0), sw - round(40 * 2.0))
+        self.assertEqual(expected, manager._open_rect.width)
+
+    def test_panel_metrics_stay_design_at_identity(self):
+        from tests import scaling_probe as probe
+
+        probe.ensure_display()
+        pygame.display.set_mode((800, 600))
+        overlay = _OverlayLifecycleStub()
+        app = _PaletteAppStub(overlay)
+        app.theme = probe.theme()
+        manager = self._open_with_entries(app)
+
+        listview = manager._open_listview
+        self.assertIsNotNone(listview)
+        row_h = listview._draw_row_height(app.theme)
+        self.assertEqual(28, row_h)
+        self.assertEqual(listview.item_count() * row_h, listview.rect.height)
+
+    def test_row_text_font_scales_with_display_scale(self):
+        # An explicit font size bypasses the manager's display scaling, so the
+        # row text size must be resolved at the theme's draw ratio — otherwise
+        # 18px text sits in a 56px row at 4K and reads as misaligned chrome.
+        from tests import scaling_probe as probe
+
+        probe.ensure_display()
+        pygame.display.set_mode((800, 600))
+        overlay = _OverlayLifecycleStub()
+        app = _PaletteAppStub(overlay)
+        app.theme = probe.scaled_theme(2.0)
+        manager = self._open_with_entries(app, count=2)
+
+        listview = manager._open_listview
+        self.assertIsNotNone(listview)
+        surface = pygame.Surface((listview.rect.width, listview.rect.height), pygame.SRCALPHA)
+        listview.draw(surface, app.theme)
+        self.assertEqual(36, listview._draw_font._size)
+
+
 if __name__ == "__main__":
     unittest.main()

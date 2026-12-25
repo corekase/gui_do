@@ -11,6 +11,7 @@ from pygame import Rect
 
 from .overlay_manager import OverlayHandle, OverlayManager
 from ..events.gui_event import EventType
+from ..controls.base._hit_space import draw_ratio
 from ..controls.composite.overlay_panel_control import OverlayPanelControl
 from ..controls.data.list_view_control import ListItem, ListViewControl
 from ..graphics.built_in_definitions import BUILT_IN_COLOURS
@@ -136,7 +137,10 @@ class _CommandPalettePanel(OverlayPanelControl):
             if child.visible:
                 child.draw(surface, theme)
         border_color = _resolved_none_color(theme)
-        pygame.draw.rect(surface, border_color, self.rect, width=1)
+        # The border is chrome like the panel itself: resolve its thickness at
+        # the theme's draw ratio or a 4K session paints a hairline 1px frame.
+        border_w = max(1, round(1 * draw_ratio(theme)))
+        pygame.draw.rect(surface, border_color, self.rect, width=border_w)
 
 
 class _CommandPaletteListView(ListViewControl):
@@ -145,6 +149,7 @@ class _CommandPaletteListView(ListViewControl):
         self._toggle_visual_cache: dict[tuple, object] = {}
         self._scene_visual_cache: dict[tuple, object] = {}
         self._draw_font = None
+        self._draw_font_size = 0
 
     def draw(self, surface: pygame.Surface, theme) -> None:
         if not self.visible:
@@ -153,13 +158,19 @@ class _CommandPaletteListView(ListViewControl):
         r = self.rect
         pygame.draw.rect(surface, theme.medium, r)
 
+        # Rows are drawn at the theme's resolved height with the projected
+        # scroll offset — the same projection the base list draw and the hit
+        # path use, or painted rows disagree with hits at display scale != 1.
+        row_h = self._draw_row_height(theme)
         vh = self._viewport_height()
+        scroll_draw = 0
         if self._parent_scroll_view() is not None and not self._show_scrollbar:
             first_row = 0
             last_row = len(self._items)
         else:
-            first_row = self._scroll_offset // self._row_height
-            last_row = min(len(self._items), first_row + vh // self._row_height + 2)
+            scroll_draw = self._scroll_draw_offset(theme, len(self._items), row_h, vh)
+            first_row = scroll_draw // row_h
+            last_row = min(len(self._items), first_row + vh // row_h + 2)
 
         content_w = r.width
         if self._scrollbar_rect() is not None:
@@ -169,12 +180,13 @@ class _CommandPaletteListView(ListViewControl):
         clip = surface.get_clip()
         surface.set_clip(content_rect.clip(clip) if clip else content_rect)
         selected_border_color = _resolved_highlight_color(theme)
+        sel_border_w = max(1, round(1 * draw_ratio(theme)))
         for i in range(first_row, last_row):
             if i >= len(self._items):
                 break
             item = self._items[i]
-            row_y = r.y + i * self._row_height - self._scroll_offset
-            row_rect = Rect(content_rect.x, row_y, content_rect.width, self._row_height)
+            row_y = r.y + i * row_h - scroll_draw
+            row_rect = Rect(content_rect.x, row_y, content_rect.width, row_h)
             entry = item.data
             is_selected = i in self._selected_set
 
@@ -184,24 +196,24 @@ class _CommandPaletteListView(ListViewControl):
             if isinstance(entry, CommandEntry) and entry.render_kind == "window_toggle":
                 self._draw_window_toggle_row(surface, theme, row_rect, entry)
                 if is_selected:
-                    pygame.draw.rect(surface, selected_border_color, row_rect, width=1)
+                    pygame.draw.rect(surface, selected_border_color, row_rect, width=sel_border_w)
                 continue
 
             if isinstance(entry, CommandEntry) and entry.render_kind == "command_toggle":
                 self._draw_command_toggle_row(surface, theme, row_rect, entry)
                 if is_selected:
-                    pygame.draw.rect(surface, selected_border_color, row_rect, width=1)
+                    pygame.draw.rect(surface, selected_border_color, row_rect, width=sel_border_w)
                 continue
 
             if isinstance(entry, CommandEntry) and entry.render_kind == "command_button":
                 self._draw_command_button_row(surface, theme, row_rect, entry)
                 if is_selected:
-                    pygame.draw.rect(surface, selected_border_color, row_rect, width=1)
+                    pygame.draw.rect(surface, selected_border_color, row_rect, width=sel_border_w)
                 continue
 
             self._draw_standard_row(surface, theme, row_rect, item, selected=is_selected)
             if is_selected:
-                pygame.draw.rect(surface, selected_border_color, row_rect, width=1)
+                pygame.draw.rect(surface, selected_border_color, row_rect, width=sel_border_w)
 
         surface.set_clip(clip)
 
@@ -227,11 +239,13 @@ class _CommandPaletteListView(ListViewControl):
                     pass
 
     def _draw_standard_row(self, surface: pygame.Surface, theme, row_rect: Rect, item: ListItem, *, selected: bool = False) -> None:
+        ratio = draw_ratio(theme)
         entry = item.data
         if isinstance(entry, CommandEntry) and entry.category == "Scenes":
             factory = theme.graphics_factory
             font_revision = factory.font_revision()
-            scene_rect = Rect(row_rect.x + 2, row_rect.y + 2, max(1, row_rect.width - 4), max(1, row_rect.height - 4))
+            inset = max(1, round(2 * ratio))
+            scene_rect = Rect(row_rect.x + inset, row_rect.y + inset, max(1, row_rect.width - 2 * inset), max(1, row_rect.height - 2 * inset))
             scene_text = str(entry.title)
             visual_key = (scene_text, scene_rect.width, scene_rect.height, font_revision)
             visuals = self._scene_visual_cache.get(visual_key)
@@ -248,21 +262,32 @@ class _CommandPaletteListView(ListViewControl):
             surface.blit(selected_surface, scene_rect)
             return
 
-        if self._draw_font is None:
+        font_size = max(1, round(18 * ratio))
+        if self._draw_font is None or self._draw_font_size != font_size:
             if not hasattr(theme, "fonts"):
                 raise RuntimeError("CommandPaletteManager requires theme with centralized font roles.")
-            self._draw_font = theme.fonts.font_instance("command_palette.text", size=18)
+            self._draw_font = theme.fonts.font_instance("command_palette.text", size=font_size)
+            self._draw_font_size = font_size
         font = self._draw_font
         text_color = theme.text
         if not item.enabled:
             text_color = (text_color[0] >> 1, text_color[1] >> 1, text_color[2] >> 1)
         text_surf = font.render(item.label, True, text_color)
-        surface.blit(text_surf, (row_rect.x + 4, row_rect.y + (self._row_height - text_surf.get_height()) // 2))
+        # Center within the *drawn* row band, not the design row height: the row
+        # rect carries the resolved height, the design constant does not.
+        surface.blit(
+            text_surf,
+            (
+                row_rect.x + max(1, round(4 * ratio)),
+                row_rect.y + max(0, (row_rect.height - text_surf.get_height()) // 2),
+            ),
+        )
 
     def _draw_window_toggle_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
-        button_rect = Rect(row_rect.x + 2, row_rect.y + 2, max(1, row_rect.width - 4), max(1, row_rect.height - 4))
+        inset = max(1, round(2 * draw_ratio(theme)))
+        button_rect = Rect(row_rect.x + inset, row_rect.y + inset, max(1, row_rect.width - 2 * inset), max(1, row_rect.height - 2 * inset))
         visual_key = (entry.title, button_rect.width, button_rect.height, font_revision)
         visuals = self._toggle_visual_cache.get(visual_key)
         if visuals is None:
@@ -280,7 +305,8 @@ class _CommandPaletteListView(ListViewControl):
     def _draw_command_toggle_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
-        button_rect = Rect(row_rect.x + 2, row_rect.y + 2, max(1, row_rect.width - 4), max(1, row_rect.height - 4))
+        inset = max(1, round(2 * draw_ratio(theme)))
+        button_rect = Rect(row_rect.x + inset, row_rect.y + inset, max(1, row_rect.width - 2 * inset), max(1, row_rect.height - 2 * inset))
         visual_key = (entry.title, button_rect.width, button_rect.height, font_revision, "command_toggle")
         visuals = self._toggle_visual_cache.get(visual_key)
         if visuals is None:
@@ -298,7 +324,8 @@ class _CommandPaletteListView(ListViewControl):
     def _draw_command_button_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
-        button_rect = Rect(row_rect.x + 2, row_rect.y + 2, max(1, row_rect.width - 4), max(1, row_rect.height - 4))
+        inset = max(1, round(2 * draw_ratio(theme)))
+        button_rect = Rect(row_rect.x + inset, row_rect.y + inset, max(1, row_rect.width - 2 * inset), max(1, row_rect.height - 2 * inset))
         visual_key = (entry.title, button_rect.width, button_rect.height, font_revision, "command_button")
         visuals = self._toggle_visual_cache.get(visual_key)
         if visuals is None:
@@ -569,6 +596,14 @@ class CommandPaletteManager:
             return False
         return bool(self._open_rect.collidepoint((int(pos[0]), int(pos[1]))))
 
+    def _display_scale(self) -> float:
+        """The app theme's display scale — the composition factor the panel's
+        painted rows carry. Panel chrome sized from raw design constants leaves
+        the panel smaller than its painted rows at display scale != 1."""
+        theme = getattr(getattr(self, "_app", None), "theme", None)
+        scale = getattr(theme, "display_scale", 1.0)
+        return float(scale) if isinstance(scale, (int, float)) else 1.0
+
     def show(
         self,
         app: GuiApplication,
@@ -605,18 +640,25 @@ class CommandPaletteManager:
             screen = pygame.display.get_surface()
             sw = screen.get_width() if screen else 800
             sh = screen.get_height() if screen else 600
-            pw = min(600, sw - 40)
+            # The panel is drawn through the app theme, whose factory composes
+            # the display scale; raw design chrome would leave the panel smaller
+            # than its painted rows at display scale != 1.
+            ds = self._display_scale()
+            pad = max(1, round(_PAD * ds))
+            row_h = max(1, round(_ROW_H * ds))
+            pw = min(round(600 * ds), sw - round(40 * ds))
             visible_rows = max(1, min(len(current_entries), _MAX_VISIBLE_ROWS))
-            ph = _PAD * 2 + _ROW_H * visible_rows
+            ph = pad * 2 + row_h * visible_rows
             rect = Rect((sw - pw) // 2, (sh - ph) // 2, pw, ph)
         self._open_rect = Rect(rect)
 
         # Results list
+        pad = max(1, round(_PAD * self._display_scale()))
         list_rect = Rect(
-            rect.x + _PAD,
-            rect.y + _PAD,
-            rect.width - _PAD * 2,
-            rect.height - _PAD * 2,
+            rect.x + pad,
+            rect.y + pad,
+            rect.width - pad * 2,
+            rect.height - pad * 2,
         )
         selected_index = self._selected_index_for_entry_id(current_entries, selected_entry_id, entry_index_by_id)
         listview = _CommandPaletteListView(
