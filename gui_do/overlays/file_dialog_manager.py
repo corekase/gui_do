@@ -10,6 +10,7 @@ from collections.abc import Callable
 import pygame
 from pygame import Rect
 
+from ..controls.base._hit_space import draw_ratio
 from ..controls.composite.overlay_panel_control import OverlayPanelControl
 from ..controls.data.list_view_control import ListViewControl, ListItem
 from ..controls.input.text_input_control import TextInputControl
@@ -77,12 +78,34 @@ _BTN_H = 30
 _BTN_W = 90
 _PAD = 8
 _FONT_SIZE = 17
+_PATH_FONT_SIZE = 14
 _INPUT_H = 28
 _BREADCRUMB_H = 22
+_TITLE_BAR_H = 24
 
 
 def _c(theme: ColorTheme, name: str, fallback: tuple) -> tuple:
     return getattr(theme, name, fallback)
+
+
+def _dialog_chrome_scale(app: GuiApplication) -> float:
+    """Resolution scale for the dialog's design chrome (PD-31).
+
+    The dialog rect is physical (sized against the surface), so the layout's
+    design chrome must resolve through the display scale. Prefer the theme's
+    display scale (the resolution-independence base, set together with the
+    graphics factory at bootstrap), then the app's virtual resolution, then
+    identity for an app-less/test stub.
+    """
+    theme = getattr(app, "theme", None)
+    display = getattr(theme, "display_scale", None)
+    if isinstance(display, (int, float)) and display > 0:
+        return float(display)
+    virtual = getattr(app, "virtual_resolution", None)
+    factor = getattr(virtual, "scale_factor", None)
+    if isinstance(factor, (int, float)) and factor > 0:
+        return float(factor)
+    return 1.0
 
 
 class _FileDialogPanel(OverlayPanelControl):
@@ -104,37 +127,57 @@ class _FileDialogPanel(OverlayPanelControl):
         self._selected_paths: list[Path] = []
         self._filter_index: int = 0
         self._entries: list[Path] = []
-        self._title_font: object = None   # cached SysFont(None, _FONT_SIZE)
-        self._path_font: object = None    # cached SysFont(None, 14)
+        # Font caches keyed on the resolved point size (a first-draw-wins cache
+        # goes stale when the display scale changes).
+        self._title_font_cache: dict[int, object] = {}
+        self._path_font_cache: dict[int, object] = {}
+
+        # The dialog rect is physical; resolve the design chrome through the
+        # display scale so the layout scales with the display (PD-31).
+        scale = _dialog_chrome_scale(app)
+
+        def _r(value: int) -> int:
+            return max(1, round(value * scale))
+
+        pad = _r(_PAD)
+        btn_h = _r(_BTN_H)
+        btn_w = _r(_BTN_W)
+        input_h = _r(_INPUT_H)
+        breadcrumb_h = _r(_BREADCRUMB_H)
+        title_h = _r(_TITLE_BAR_H)
+        self._pad = pad
+        self._title_bar_h = title_h
 
         # Sub-controls (laid out in _layout)
-        inner_w = rect.width - _PAD * 2
-        inner_h = rect.height - _PAD * 2
-        inner_x = rect.x + _PAD
-        inner_y = rect.y + _PAD
+        inner_w = rect.width - pad * 2
+        inner_h = rect.height - pad * 2
+        inner_x = rect.x + pad
+        # Content starts below the title bar; the old layout began at rect.y +
+        # pad, which put the breadcrumb inside the title-bar strip.
+        inner_y = rect.y + pad + title_h
 
         # Breadcrumb label area
-        breadcrumb_rect = Rect(inner_x, inner_y, inner_w, _BREADCRUMB_H)
-        inner_y += _BREADCRUMB_H + _PAD
+        breadcrumb_rect = Rect(inner_x, inner_y, inner_w, breadcrumb_h)
+        inner_y += breadcrumb_h + pad
 
         # File list
-        list_h = inner_h - _BREADCRUMB_H - _PAD - _INPUT_H - _PAD - _BTN_H - _PAD * 2
+        list_h = inner_h - title_h - breadcrumb_h - pad - input_h - pad - btn_h - pad * 2
         list_rect = Rect(inner_x, inner_y, inner_w, max(60, list_h))
-        inner_y += list_rect.height + _PAD
+        inner_y += list_rect.height + pad
 
         # Filename input
-        input_rect = Rect(inner_x, inner_y, inner_w, _INPUT_H)
-        inner_y += _INPUT_H + _PAD
+        input_rect = Rect(inner_x, inner_y, inner_w, input_h)
+        inner_y += input_h + pad
 
         # Buttons
-        ok_rect = Rect(rect.right - _PAD - _BTN_W, inner_y, _BTN_W, _BTN_H)
-        cancel_rect = Rect(rect.right - _PAD * 2 - _BTN_W * 2, inner_y, _BTN_W, _BTN_H)
+        ok_rect = Rect(rect.right - pad - btn_w, inner_y, btn_w, btn_h)
+        cancel_rect = Rect(rect.right - pad * 2 - btn_w * 2, inner_y, btn_w, btn_h)
 
         self._breadcrumb_rect = breadcrumb_rect
         self._list_view = ListViewControl(
             f"{control_id}_list",
             list_rect,
-            row_height=24,
+            row_height=24,  # design row height; the list control resolves it at draw
             on_select=self._on_list_select,
             multi_select=opts.multi_select,
         )
@@ -251,31 +294,41 @@ class _FileDialogPanel(OverlayPanelControl):
         border_col = _c(theme, "border", (80, 80, 95))
         title_bg = _c(theme, "accent", (0, 70, 140))
 
+        ratio = draw_ratio(theme)
+        hairline = max(1, round(1 * ratio))
+        pad = self._pad
+
         # Dialog background + border
         pygame.draw.rect(surface, bg, self.rect)
-        pygame.draw.rect(surface, border_col, self.rect, 1)
+        pygame.draw.rect(surface, border_col, self.rect, hairline)
 
         # Title bar
-        title_rect = Rect(self.rect.x, self.rect.y, self.rect.width, 24)
+        title_rect = Rect(self.rect.x, self.rect.y, self.rect.width, self._title_bar_h)
         pygame.draw.rect(surface, title_bg, title_rect)
         try:
-            if self._title_font is None:
+            title_size = max(8, round(_FONT_SIZE * ratio))
+            font = self._title_font_cache.get(title_size)
+            if font is None:
                 if not hasattr(theme, "fonts"):
                     raise RuntimeError("FileDialogManager requires theme with centralized font roles.")
-                self._title_font = theme.fonts.font_instance("file_dialog.title", size=_FONT_SIZE)
-            txt = self._title_font.render(self._opts.title, True, text_col)
-            surface.blit(txt, (title_rect.x + _PAD, title_rect.y + (title_rect.height - txt.get_height()) // 2))
+                font = theme.fonts.font_instance("file_dialog.title", size=title_size)
+                self._title_font_cache[title_size] = font
+            txt = font.render(self._opts.title, True, text_col)
+            surface.blit(txt, (title_rect.x + pad, title_rect.y + (title_rect.height - txt.get_height()) // 2))
         except Exception:
             pass
 
         # Breadcrumb
         try:
-            if self._path_font is None:
+            path_size = max(8, round(_PATH_FONT_SIZE * ratio))
+            font = self._path_font_cache.get(path_size)
+            if font is None:
                 if not hasattr(theme, "fonts"):
                     raise RuntimeError("FileDialogManager requires theme with centralized font roles.")
-                self._path_font = theme.fonts.font_instance("file_dialog.path", size=14)
+                font = theme.fonts.font_instance("file_dialog.path", size=path_size)
+                self._path_font_cache[path_size] = font
             crumb = str(self._current_dir)
-            ct = self._path_font.render(crumb, True, text_col)
+            ct = font.render(crumb, True, text_col)
             surface.blit(ct, (self._breadcrumb_rect.x, self._breadcrumb_rect.y + (self._breadcrumb_rect.height - ct.get_height()) // 2))
         except Exception:
             pass

@@ -31,10 +31,13 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Optional
 
 import pygame
 from pygame import Rect
+
+from ..controls.base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
     from ..overlays.overlay_manager import OverlayManager, OverlayHandle
@@ -81,6 +84,104 @@ def _font_line_height(font) -> int:
     return int(font.get_height())
 
 
+# ---------------------------------------------------------------------------
+# Design chrome (design pixels; resolved per draw through draw_ratio — PD-31)
+# ---------------------------------------------------------------------------
+
+_HELP_TITLE_FONT_SIZE = 19
+_HELP_SECTION_FONT_SIZE = 17
+_HELP_BODY_FONT_SIZE = 16
+_HELP_FALLBACK_TITLE_FONT_SIZE = 22
+_HELP_FALLBACK_SECTION_FONT_SIZE = 19
+_HELP_FALLBACK_BODY_FONT_SIZE = 17
+_HELP_PAD_X = 20
+_HELP_PAD_Y = 12
+_HELP_CHORD_COL_MIN_W = 260
+_HELP_CHORD_COL_MAX_W = 360
+_HELP_COL_GAP = 28
+_HELP_MIN_TEXT_COL_W = 260
+_HELP_LINE_GAP = 4
+_HELP_SECTION_GAP = 10
+_HELP_TITLE_GAP = 8
+_HELP_DIVIDER_W = 1
+_HELP_SECTION_TITLE_GAP = 6
+_HELP_ROW_GAP = 6
+_HELP_CHORD_X_INSET = 2
+_HELP_MIN_COL_W = 120
+_HELP_CHORD_MEASURE_PAD = 18
+_HELP_ELLIPSIS_INSET = 16
+_HELP_ELLIPSIS_BOTTOM = 20
+_HELP_OVERFLOW_BOTTOM = 24
+_HELP_MIN_HEIGHT = 140
+
+
+def _resolve_help_chrome(theme) -> SimpleNamespace:
+    """Resolve the help panel's design chrome for *theme*.
+
+    ``theme=None`` (app-less construction) keeps the design contract; otherwise
+    every metric resolves through the theme's draw ratio so the panel's interior
+    scales with the display instead of staying design-sized in a resolved rect.
+    """
+    ratio = draw_ratio(theme) if theme is not None else 1.0
+
+    def _r(value: int) -> int:
+        return max(1, round(value * ratio))
+
+    return SimpleNamespace(
+        pad_x=_r(_HELP_PAD_X),
+        pad_y=_r(_HELP_PAD_Y),
+        chord_col_min_w=_r(_HELP_CHORD_COL_MIN_W),
+        chord_col_max_w=_r(_HELP_CHORD_COL_MAX_W),
+        col_gap=_r(_HELP_COL_GAP),
+        min_text_col_w=_r(_HELP_MIN_TEXT_COL_W),
+        line_gap=_r(_HELP_LINE_GAP),
+        section_gap=_r(_HELP_SECTION_GAP),
+        title_gap=_r(_HELP_TITLE_GAP),
+        divider_w=_r(_HELP_DIVIDER_W),
+        section_title_gap=_r(_HELP_SECTION_TITLE_GAP),
+        row_gap=_r(_HELP_ROW_GAP),
+        chord_x_inset=_r(_HELP_CHORD_X_INSET),
+        chord_measure_pad=_r(_HELP_CHORD_MEASURE_PAD),
+        min_col_w=_r(_HELP_MIN_COL_W),
+        ellipsis_inset=_r(_HELP_ELLIPSIS_INSET),
+        ellipsis_bottom=_r(_HELP_ELLIPSIS_BOTTOM),
+        overflow_bottom=_r(_HELP_OVERFLOW_BOTTOM),
+        min_height=_r(_HELP_MIN_HEIGHT),
+    )
+
+
+def _resolve_help_fonts(theme):
+    """Return ``(title, section, body)`` fonts resolved for *theme*.
+
+    Explicit sizes bypass the font manager's display scaling (they render
+    verbatim), so the design sizes resolve through ``draw_ratio`` before the
+    call. ``theme=None`` or a font-role failure falls back to scaled SysFonts.
+    """
+    ratio = draw_ratio(theme) if theme is not None else 1.0
+    try:
+        if theme is None:
+            raise RuntimeError("no theme for font resolution")
+        return (
+            theme.fonts.font_instance(
+                "menu_bar.entry", size=max(8, round(_HELP_TITLE_FONT_SIZE * ratio))
+            ),
+            theme.fonts.font_instance(
+                "menu_bar.entry", size=max(8, round(_HELP_SECTION_FONT_SIZE * ratio))
+            ),
+            theme.fonts.font_instance(
+                "default", size=max(8, round(_HELP_BODY_FONT_SIZE * ratio))
+            ),
+        )
+    except Exception:
+        if not pygame.font.get_init():
+            pygame.font.init()
+        return (
+            pygame.font.SysFont(None, max(8, round(_HELP_FALLBACK_TITLE_FONT_SIZE * ratio))),
+            pygame.font.SysFont(None, max(8, round(_HELP_FALLBACK_SECTION_FONT_SIZE * ratio))),
+            pygame.font.SysFont(None, max(8, round(_HELP_FALLBACK_BODY_FONT_SIZE * ratio))),
+        )
+
+
 class _ShortcutHelpPanel:
     """Internal overlay panel that renders shortcut sections with wrapped text."""
 
@@ -107,47 +208,30 @@ class _ShortcutHelpPanel:
         chord_color = getattr(theme, "highlight", (140, 180, 255))
         divider = getattr(theme, "border", (80, 80, 90))
 
-        try:
-            title_font = theme.fonts.font_instance("menu_bar.entry", size=19)
-            section_font = theme.fonts.font_instance("menu_bar.entry", size=17)
-            body_font = theme.fonts.font_instance("default", size=16)
-        except Exception:
-            if not pygame.font.get_init():
-                pygame.font.init()
-            title_font = pygame.font.SysFont(None, 22)
-            section_font = pygame.font.SysFont(None, 19)
-            body_font = pygame.font.SysFont(None, 17)
+        title_font, section_font, body_font = _resolve_help_fonts(theme)
+        chrome = _resolve_help_chrome(theme)
 
-        pad_x = 20
-        pad_y = 12
-        chord_col_min_w = 260
-        chord_col_max_w = 360
-        col_gap = 28
-        min_text_col_w = 260
-        line_gap = 4
-        section_gap = 10
-
-        x = panel_rect.left + pad_x
-        y = panel_rect.top + pad_y
-        max_w = max(40, panel_rect.width - (pad_x * 2))
+        x = panel_rect.left + chrome.pad_x
+        y = panel_rect.top + chrome.pad_y
+        max_w = max(40, panel_rect.width - (chrome.pad_x * 2))
         measured_chord_w = 0
         for section in self.sections:
             for entry in section.entries:
                 chord = str(getattr(entry, "chord_display", "")).strip()
                 measured_chord_w = max(measured_chord_w, _font_text_size(body_font, chord)[0])
         chord_col_w = min(
-            chord_col_max_w,
-            max(chord_col_min_w, measured_chord_w + 18),
+            chrome.chord_col_max_w,
+            max(chrome.chord_col_min_w, measured_chord_w + chrome.chord_measure_pad),
         )
-        max_chord_by_layout = max(120, max_w - min_text_col_w - col_gap)
+        max_chord_by_layout = max(chrome.min_col_w, max_w - chrome.min_text_col_w - chrome.col_gap)
         chord_col_w = min(chord_col_w, max_chord_by_layout)
-        text_col_w = max(120, max_w - chord_col_w - col_gap)
+        text_col_w = max(chrome.min_col_w, max_w - chord_col_w - chrome.col_gap)
 
         title_surf = _font_render(title_font, "Keyboard Shortcuts", title_color)
         surface.blit(title_surf, (x, y))
-        y += title_surf.get_height() + 8
-        pygame.draw.line(surface, divider, (x, y), (x + max_w, y), 1)
-        y += 8
+        y += title_surf.get_height() + chrome.title_gap
+        pygame.draw.line(surface, divider, (x, y), (x + max_w, y), chrome.divider_w)
+        y += chrome.title_gap
 
         if not self.sections:
             empty_surf = _font_render(body_font, "No shortcuts available.", body_color)
@@ -157,7 +241,7 @@ class _ShortcutHelpPanel:
         for section in self.sections:
             section_surf = _font_render(section_font, str(section.title), title_color)
             surface.blit(section_surf, (x, y))
-            y += section_surf.get_height() + 6
+            y += section_surf.get_height() + chrome.section_title_gap
 
             for entry in section.entries:
                 chord = str(getattr(entry, "chord_display", "")).strip()
@@ -169,22 +253,22 @@ class _ShortcutHelpPanel:
                 wrapped = wrapped or [text_body]
 
                 chord_surf = _font_render(body_font, chord, chord_color)
-                surface.blit(chord_surf, (x + 2, y))
+                surface.blit(chord_surf, (x + chrome.chord_x_inset, y))
 
-                text_x = x + chord_col_w + col_gap
+                text_x = x + chord_col_w + chrome.col_gap
                 for i, line in enumerate(wrapped):
                     line_surf = _font_render(body_font, line, body_color)
-                    surface.blit(line_surf, (text_x, y + i * (line_surf.get_height() + line_gap)))
+                    surface.blit(line_surf, (text_x, y + i * (line_surf.get_height() + chrome.line_gap)))
 
-                row_h = max(chord_surf.get_height(), len(wrapped) * (_font_line_height(body_font) + line_gap) - line_gap)
-                y += row_h + 6
+                row_h = max(chord_surf.get_height(), len(wrapped) * (_font_line_height(body_font) + chrome.line_gap) - chrome.line_gap)
+                y += row_h + chrome.row_gap
 
-                if y > panel_rect.bottom - 24:
+                if y > panel_rect.bottom - chrome.overflow_bottom:
                     more = _font_render(body_font, "...", body_color)
-                    surface.blit(more, (x + max_w - 16, panel_rect.bottom - 20))
+                    surface.blit(more, (x + max_w - chrome.ellipsis_inset, panel_rect.bottom - chrome.ellipsis_bottom))
                     return
 
-            y += section_gap
+            y += chrome.section_gap
 
 
 # ---------------------------------------------------------------------------
@@ -533,56 +617,40 @@ class ShortcutHelpOverlay:
 
     def _fit_rect_height_to_sections(self, sections: list[ShortcutSection]) -> None:
         width = max(120, int(self._rect.width))
-        if not pygame.font.get_init():
-            pygame.font.init()
-        try:
-            title_font = self._app.theme.fonts.font_instance("menu_bar.entry", size=19)
-            section_font = self._app.theme.fonts.font_instance("menu_bar.entry", size=17)
-            body_font = self._app.theme.fonts.font_instance("default", size=16)
-        except Exception:
-            title_font = pygame.font.SysFont(None, 22)
-            section_font = pygame.font.SysFont(None, 19)
-            body_font = pygame.font.SysFont(None, 17)
+        theme = getattr(self._app, "theme", None)
+        title_font, section_font, body_font = _resolve_help_fonts(theme)
+        chrome = _resolve_help_chrome(theme)
 
-        pad_x = 20
-        pad_y = 12
-        chord_col_min_w = 260
-        chord_col_max_w = 360
-        col_gap = 28
-        min_text_col_w = 260
-        line_gap = 4
-        section_gap = 10
-
-        max_w = max(40, width - (pad_x * 2))
+        max_w = max(40, width - (chrome.pad_x * 2))
         measured_chord_w = 0
         for section in sections:
             for entry in section.entries:
                 chord = str(getattr(entry, "chord_display", "")).strip()
                 measured_chord_w = max(measured_chord_w, _font_text_size(body_font, chord)[0])
-        chord_col_w = min(chord_col_max_w, max(chord_col_min_w, measured_chord_w + 18))
-        max_chord_by_layout = max(120, max_w - min_text_col_w - col_gap)
+        chord_col_w = min(chrome.chord_col_max_w, max(chrome.chord_col_min_w, measured_chord_w + chrome.chord_measure_pad))
+        max_chord_by_layout = max(chrome.min_col_w, max_w - chrome.min_text_col_w - chrome.col_gap)
         chord_col_w = min(chord_col_w, max_chord_by_layout)
-        text_col_w = max(120, max_w - chord_col_w - col_gap)
+        text_col_w = max(chrome.min_col_w, max_w - chord_col_w - chrome.col_gap)
 
-        estimated = pad_y
-        estimated += _font_line_height(title_font) + 8
-        estimated += 1 + 8
+        estimated = chrome.pad_y
+        estimated += _font_line_height(title_font) + chrome.title_gap
+        estimated += chrome.divider_w + chrome.title_gap
         if not sections:
             estimated += _font_line_height(body_font)
         else:
             for section in sections:
-                estimated += _font_line_height(section_font) + 6
+                estimated += _font_line_height(section_font) + chrome.section_title_gap
                 for entry in section.entries:
                     label = str(getattr(entry, "label", "")).strip()
                     detail = str(getattr(entry, "description", "")).strip()
                     text_body = label if not detail else f"{label} - {detail}"
                     wrapped = _wrap_text(body_font, text_body, text_col_w) or [text_body]
-                    row_h = max(_font_line_height(body_font), len(wrapped) * (_font_line_height(body_font) + line_gap) - line_gap)
-                    estimated += row_h + 6
-                estimated += section_gap
-        estimated += pad_y
+                    row_h = max(_font_line_height(body_font), len(wrapped) * (_font_line_height(body_font) + chrome.line_gap) - chrome.line_gap)
+                    estimated += row_h + chrome.row_gap
+                estimated += chrome.section_gap
+        estimated += chrome.pad_y
 
-        desired_h = max(140, int(estimated))
+        desired_h = max(chrome.min_height, int(estimated))
         if desired_h != int(self._rect.height):
             next_rect = Rect(self._rect)
             next_rect.height = desired_h

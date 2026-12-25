@@ -11,6 +11,7 @@ from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
 from ..base._virtualized_scroll_list_base import _VirtualizedScrollListBase, visible_row_range
+from ..base._hit_space import draw_ratio
 from ...data.collection_view import CollectionView
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 
@@ -598,4 +599,4 @@ class ListViewControl(_VirtualizedScrollListBase):
         self._record_drawn_handle(handle_rect, theme)
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)
-            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=max(1, round(2 * draw_ratio(theme))))

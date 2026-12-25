@@ -418,7 +418,7 @@ class ScrollViewControl(UiNode):
         if track_rect is None or handle_rect is None:
             return
         pygame.draw.rect(surface, theme.dark, track_rect)
-        pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+        pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=max(1, round(2 * draw_ratio(theme))))
         self._drawn_y_handle = Rect(handle_rect)
         self._drawn_zoom = display_scale(self)
 
@@ -428,7 +428,7 @@ class ScrollViewControl(UiNode):
         if track_rect is None or handle_rect is None:
             return
         pygame.draw.rect(surface, theme.dark, track_rect)
-        pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+        pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=max(1, round(2 * draw_ratio(theme))))
         self._drawn_x_handle = Rect(handle_rect)
         self._drawn_zoom = display_scale(self)
 

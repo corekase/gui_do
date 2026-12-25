@@ -536,6 +536,14 @@ class DataGridControl(_VirtualizedScrollListBase):
         r = self.rect
         pygame.draw.rect(surface, bg, r)
 
+        # PD-30: the chrome hairlines are design pixels — resolve the 1px
+        # borders/separators, the 2px focus ring and the 2px handle corner
+        # through the draw ratio so a 4K session paints 2x weight. Identity
+        # keeps the raw values byte-exact (round(1*1.0)==1, round(2*1.0)==2).
+        ratio = draw_ratio(theme)
+        hairline = max(1, round(1 * ratio))
+        thick = max(1, round(2 * ratio))
+
         # Everything the draw places is projected through the ratio: column widths,
         # header height and the scroll offset are design values, and using them raw
         # inside a canvas rect made columns a different size than at full size and
@@ -561,7 +569,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             col_x = header.x + offsets[i]
             col_rect = Rect(col_x, header.y, col_w, header_h)
             # Border right
-            pygame.draw.line(surface, border_col, (col_x + col_w - 1, header.y), (col_x + col_w - 1, header.bottom - 1))
+            pygame.draw.line(surface, border_col, (col_x + col_w - hairline, header.y), (col_x + col_w - hairline, header.bottom - 1), width=hairline)
             title = col.title
             if col.sortable and self._sort_col == col.key:
                 title += " ▲" if self._sort_asc else " ▼"
@@ -569,7 +577,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             surface.blit(ts, (col_rect.x + 4, col_rect.y + (col_rect.height - ts.get_height()) // 2))
 
         # Header bottom border
-        pygame.draw.line(surface, border_col, (header.x, header.bottom - 1), (header.right, header.bottom - 1))
+        pygame.draw.line(surface, border_col, (header.x, header.bottom - hairline), (header.right, header.bottom - hairline), width=hairline)
 
         # --- Rows (clipped to content rect) ---
         old_clip = surface.get_clip()
@@ -607,10 +615,10 @@ class DataGridControl(_VirtualizedScrollListBase):
                 surface.blit(ts, (col_x + 4, row_y + (row_height - ts.get_height()) // 2))
                 surface.set_clip(content_clip)
                 # column separator
-                pygame.draw.line(surface, border_col, (col_x + col_w - 1, row_y), (col_x + col_w - 1, row_y + row_height - 1))
+                pygame.draw.line(surface, border_col, (col_x + col_w - hairline, row_y), (col_x + col_w - hairline, row_y + row_height - 1), width=hairline)
 
             # row bottom border
-            pygame.draw.line(surface, border_col, (cr.x, row_y + row_height - 1), (cr.x + cr.width, row_y + row_height - 1))
+            pygame.draw.line(surface, border_col, (cr.x, row_y + row_height - hairline), (cr.x + cr.width, row_y + row_height - hairline), width=hairline)
 
         surface.set_clip(old_clip)
 
@@ -623,8 +631,8 @@ class DataGridControl(_VirtualizedScrollListBase):
         if sb_rect is not None and handle_rect is not None:
             self._record_drawn_handle(handle_rect, theme)
             pygame.draw.rect(surface, theme.dark, sb_rect)
-            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=2)
+            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=thick)
 
         # --- Focus ring ---
         if self._focused:
-            pygame.draw.rect(surface, focus_col, r, 2)
+            pygame.draw.rect(surface, focus_col, r, thick)

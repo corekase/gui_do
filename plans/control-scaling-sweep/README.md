@@ -349,3 +349,35 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
   painted area at every scale; the themeless `_layout_toasts(font)` keeps the design contract.
   Pinned by `TestToastManagerScalingAtDisplayScale` (font 18→36, box 280→560, margin 16→32,
   event area follows the painted rect).
+- PD-30 (residual scan, **fixed**): the virtualized-list family's chrome hairlines were raw
+  design pixels. `DataGridControl.draw` painted the header right/bottom borders, the column
+  separators and the row bottom borders (1px), the focus ring (2px) and the scrollbar-handle
+  corner radius (2px) at raw widths, and `ScrollViewControl`/`ListViewControl`/`TreeControl`
+  painted the scrollbar-handle corner radius at raw 2 — at 4K these stayed half-weight /
+  sharp-cornered while every metric around them doubled (PD-20..27 class). The data grid now
+  resolves `hairline = max(1, round(1 * ratio))` and `thick = max(1, round(2 * ratio))` through
+  `draw_ratio(theme)` at every chrome site; the three list controls resolve the handle corner
+  the same way. Identity stays byte-exact. Pinned by `TestDataGridChromeAtDisplayScale`
+  (header-bottom + row-bottom hairline bands 1→2, focus-ring band 2→4).
+- Residual scan — overlay chrome (out of the control-sweep scope; candidates for a follow-up
+  pass, same defect class as the command palette / toast): `ShortcutHelpOverlay`
+  (`_ShortcutHelpPanel.draw` + `_fit_rect_height_to_sections`) renders fonts 19/17/16 verbatim
+  and lays out with raw design chrome (pad 20/12, chord column 260/360, col gap 28, line/section
+  gaps, 1px divider); `FileDialogManager` draws a raw 24px title bar, 1px border, `_PAD` inset
+  and fonts `_FONT_SIZE`/14 verbatim. Fixed in PD-31 (follow-up pass).
+- PD-31 (user-approved follow-up, **fixed**): the two overlay chrome candidates from the residual
+  scan, now in scope. `ShortcutHelpOverlay` rendered fonts 19/17/16 verbatim (explicit sizes
+  bypass display scaling) and laid out with raw design chrome (pad 20/12, chord column 260/360,
+  col gap 28, line/section gaps, 1px divider) inside a builder-resolved rect — at 4K the panel was
+  correctly sized but its interior stayed design-sized ("help overlay not scaled"). The fonts and
+  every chrome metric now resolve through `draw_ratio(theme)` from one resolver shared by `draw`
+  and `_fit_rect_height_to_sections`, so the fitted height and the painted chrome agree; the
+  app-less path keeps the design contract. `FileDialogManager` laid out its sub-controls from raw
+  constants inside a physical 60%×70% rect and drew a raw 24px title bar, 1px border and fonts
+  17/14 verbatim. The layout chrome now resolves through the app's display scale
+  (`_dialog_chrome_scale`); the draw chrome (border hairline, title-bar height, fonts, text inset)
+  through `draw_ratio(theme)`; the font caches key on the resolved size. Also fixed a latent
+  layout defect: the breadcrumb started at `rect.y + _PAD` — inside the 24px title bar — so the
+  layout now reserves the title-bar strip. Pinned by `tests/test_overlay_display_scaling.py`
+  (fitted help-panel height grows at 2x; file-dialog breadcrumb/button/input bands resolve;
+  breadcrumb below the title bar; title-bar band 24→48). Suite 5234 OK.

@@ -979,5 +979,74 @@ class TestRangeSliderFocusRingAtDisplayScale(unittest.TestCase):
         self.assertEqual(band_4k, 2)
 
 
+class TestDataGridChromeAtDisplayScale(unittest.TestCase):
+    """PD-30: the data grid's chrome hairlines are design pixels — the 1px
+    header bottom border, the 1px row bottom border, the 2px focus ring and
+    the 2px scrollbar-handle corner radius. At display scale 2 the hairlines
+    must paint 2x weight (PD-20..27 class); the raw widths left half-weight
+    lines and a sharp-cornered thumb at 4K."""
+
+    def _drawn(self, theme):
+        cols = [GridColumn("a", "A", width=120), GridColumn("b", "B", width=150)]
+        data = [GridRow({"a": i, "b": i * 2}) for i in range(30)]
+        grid = DataGridControl("grid", Rect(0, 0, 400, 300), cols, data)
+        grid._focused = True
+        surface = pygame.Surface((400, 300))
+        surface.fill((5, 5, 5))
+        grid.draw(surface, theme)
+        return grid, surface
+
+    def _band(self, surface, theme, x, y0, y1) -> int:
+        border3 = tuple(getattr(theme, "border", (80, 80, 90))[:3])
+        return sum(
+            1 for y in range(y0, y1)
+            if tuple(surface.get_at((x, y))[:3]) == border3
+        )
+
+    def _focus_band(self, surface, theme) -> int:
+        focus3 = tuple(getattr(theme, "focus", (100, 160, 255))[:3])
+        return sum(
+            1 for x in range(0, 8)
+            if tuple(surface.get_at((x, 150))[:3]) == focus3
+        )
+
+    def test_header_bottom_hairline_resolves_with_display_scale(self):
+        # Column x=300 sits inside column b's interior, clear of the column
+        # separators (boundaries 119/269) and the title/value glyphs, so the
+        # window above the header bottom crosses only that hairline.
+        grid_id, surf_id = self._drawn(probe.theme())
+        hb_id = grid_id._header_rect(probe.theme()).bottom
+        band_id = self._band(surf_id, probe.theme(), 300, hb_id - 3, hb_id)
+        grid_4k, surf_4k = self._drawn(scaled_theme())
+        hb_4k = grid_4k._header_rect(scaled_theme()).bottom
+        band_4k = self._band(surf_4k, scaled_theme(), 300, hb_4k - 3, hb_4k)
+        self.assertEqual(band_id, 1)
+        self.assertEqual(band_4k, 2)
+
+    def test_row_bottom_hairline_resolves_with_display_scale(self):
+        grid_id, surf_id = self._drawn(probe.theme())
+        cr_id = grid_id._content_rect(probe.theme())
+        row0_bottom_id = cr_id.y + grid_id._draw_row_height(probe.theme())
+        band_id = self._band(
+            surf_id, probe.theme(), 300, row0_bottom_id - 3, row0_bottom_id + 1
+        )
+        grid_4k, surf_4k = self._drawn(scaled_theme())
+        cr_4k = grid_4k._content_rect(scaled_theme())
+        row0_bottom_4k = cr_4k.y + grid_4k._draw_row_height(scaled_theme())
+        band_4k = self._band(
+            surf_4k, scaled_theme(), 300, row0_bottom_4k - 3, row0_bottom_4k + 1
+        )
+        self.assertEqual(band_id, 1)
+        self.assertEqual(band_4k, 2)
+
+    def test_focus_ring_resolves_with_display_scale(self):
+        # The ring is the left perimeter band at mid-height: design 2px at
+        # identity, 4px at display scale 2.
+        _grid_id, surf_id = self._drawn(probe.theme())
+        _grid_4k, surf_4k = self._drawn(scaled_theme())
+        self.assertEqual(self._focus_band(surf_id, probe.theme()), 2)
+        self.assertEqual(self._focus_band(surf_4k, scaled_theme()), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
