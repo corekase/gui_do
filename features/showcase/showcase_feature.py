@@ -20,6 +20,11 @@ from gui_do import (
     make_labeled_slot_height_fn,
 )
 from pygame import Rect
+from gui_do.app.virtual_resolution import (
+    resolve_virtual_metric,
+    resolve_virtual_offset,
+    virtual_resolution_for,
+)
 from gui_do.features.data_driven_runtime import (
     bind_feature_runtime,
     ObservableEffectSpec,
@@ -149,6 +154,7 @@ class ShowcaseFeature(Feature):
         super().__init__("controls_showcase", scene_name="control_showcase")
         self.rect = Rect(rect) if rect is not None else Rect(0, 0, 0, 0)
 
+        self._host = None
         self._registry: ControlRegistry | None = None
         self._category_tabs: TabControl | None = None
         self._active_category_key: str = "input"
@@ -165,7 +171,48 @@ class ShowcaseFeature(Feature):
         self.task_panel = None
         self.showcase_return_button = None
 
+    def _resolve_geometry(self, host) -> None:
+        """Resolve design-px layout constants to physical pixels.
+
+        Each geometry class constant is shadowed by an instance attribute
+        computed from the module-level design value (never from ``self.*``),
+        so repeated builds stay idempotent and the class defaults remain the
+        virtual-resolution authoring values.
+        """
+        vr = virtual_resolution_for(host)
+        self.ROOT_MARGIN_X = vr.resolve(SHOWCASE_ROOT_MARGIN_X)
+        self.ROOT_MARGIN_TOP = vr.resolve(SHOWCASE_ROOT_MARGIN_TOP)
+        self.ROOT_MARGIN_BOTTOM = vr.resolve(SHOWCASE_ROOT_MARGIN_BOTTOM)
+        self.CONTENT_PADDING_X = vr.resolve(SHOWCASE_CONTENT_PADDING_X)
+        self.CONTENT_PADDING_Y = vr.resolve(SHOWCASE_CONTENT_PADDING_Y)
+        self.LABEL_HEIGHT = vr.resolve(SHOWCASE_LABEL_HEIGHT)
+        self.LABEL_GAP = vr.resolve(SHOWCASE_LABEL_GAP)
+        self.CATEGORY_TAB_STRIP_HEIGHT = vr.resolve(SHOWCASE_CATEGORY_TAB_STRIP_HEIGHT)
+        self.CATEGORY_TAB_STRIP_GAP = vr.resolve(SHOWCASE_CATEGORY_TAB_STRIP_GAP)
+        self.ROW_GAP = vr.resolve(SHOWCASE_ROW_GAP)
+        self.BASICS_COL_GAP = vr.resolve(SHOWCASE_BASICS_COL_GAP)
+        self.BASICS_INNER_GAP = vr.resolve(SHOWCASE_BASICS_INNER_GAP)
+        self.SCROLLBAR_CONTENT_SIZE = vr.resolve(SHOWCASE_SCROLLBAR_CONTENT_SIZE)
+        self.SCROLLBAR_VIEWPORT_SIZE = vr.resolve(SHOWCASE_SCROLLBAR_VIEWPORT_SIZE)
+        # Scroll offset is an offset, not a size: zero is legitimate (no floor).
+        self.SCROLLBAR_DEFAULT_OFFSET = resolve_virtual_offset(host, SHOWCASE_SCROLLBAR_DEFAULT_OFFSET)
+        self.SCROLLBAR_STEP = vr.resolve(SHOWCASE_SCROLLBAR_STEP)
+
+    def resolve_metric(self, px) -> int:
+        """Resolve one design-px metric to physical pixels via the host."""
+        return resolve_virtual_metric(self._host, px)
+
+    def resolve_offset(self, px) -> int:
+        """Resolve one design-px offset (no pixel floor) via the host."""
+        return resolve_virtual_offset(self._host, px)
+
     def build(self, host) -> None:
+        self._host = host
+        # Geometry class constants are authored in virtual-resolution space;
+        # resolve them once into instance attributes so every consumer (this
+        # method and the category helpers) reads physical values. Task-panel
+        # constants stay design-valued: the gui_do builders resolve them.
+        self._resolve_geometry(host)
         self._showcase_root = host.control_showcase_root
         host.control_showcase_menu_bar = add_menu_strip_from_spec(
             host.control_showcase_root,

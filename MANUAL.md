@@ -117,7 +117,8 @@ The foundational ideas are:
 - observable state and reactive derivation via `ObservableValue`, `PresentationModel`, `ComputedValue`, collection observables, selectors, and effect specs;
 - feature-scoped ownership via `FeatureRuntimeScope`, feature lifecycle abstractions, service bindings, event subscriptions, and store subscriptions;
 - scene-scoped routing for input, windows, overlays, menus, command palette behavior, focus, and bounded-area layout;
-- deterministic teardown and replacement semantics for asynchronous or cancelable work.
+- deterministic teardown and replacement semantics for asynchronous or cancelable work;
+- resolution-independent authoring: features declare geometry against a virtual reference resolution that the runtime maps onto whatever physical display geometry the session opens at (`VirtualResolution`, `VirtualCanvas`).
 
 The problem this solves is lifecycle drift. In a GUI codebase, subscriptions, timers, task queues, and ad hoc callbacks are easy to create and hard to clean up. `gui_do` addresses that by making runtime scope an explicit concept. If a feature declares an event subscription, a service binding, a store selector, or a routed operation spec, that declaration is expected to be bound and unbound together with the owning feature or scene. That is why the prompt's required topical coverage stresses automatic subscription ownership and runtime-scope teardown discipline.
 
@@ -216,6 +217,7 @@ config = build_host_application_config(
     HostApplicationBindingSpec(
         display_size=(1280, 720),
         window_title="My gui_do App",
+        fonts={"default": {"size": 14}, "window": {"size": 18}},
         initial_scene_name="main",
         scene_bundle_entries=(
             SceneBundleBindingSpec(scene_name="main", pretty_name="Main"),
@@ -237,6 +239,7 @@ Common failure modes:
 - declaring palette, task-panel, or menu-strip behavior without scene-scoped specs, then expecting the facility to appear automatically;
 - using relative asset paths without understanding they resolve from the process working directory;
 - calling `tile_windows()` while automatic layout is disabled and not passing `force=True` for a one-shot relayout;
+- expecting a windowed session to open at `display_size` when `windowed_size` is configured, or a fullscreen session to open at exactly `display_size` — fullscreen opens at the display's session maximum with the declared size as the floor (see [Screen setup and resolution independence](#screen-setup-and-resolution-independence));
 - expecting a window to appear in the task panel, command palette, or menu strip after opting it out with `window_management_opt_in=False`.
 
 Verification guidance: the demo bootstrap in `features/config.py` is the reference baseline, and the public/runtime contract tests under `tests/test_public_api_exports.py`, `tests/test_public_api_docs_contracts.py`, and `tests/test_runtime_operating_contracts.py` define the minimum release gate.
@@ -358,6 +361,7 @@ config = build_host_application_config(
     HostApplicationBindingSpec(
         display_size=(1920, 1080),
         window_title="gui_do demo",
+        fonts={"default": {"file": "features/data/fonts/Gimbot.ttf", "size": 14}, "window": "features/data/fonts/Ubuntu-B.ttf"},
         initial_scene_name="main",
         scene_bundle_entries=(
             SceneBundleBindingSpec(
@@ -392,6 +396,54 @@ Expected behavior: scene bundles provide scene metadata and transition policy; f
 Caution: `HostApplicationBindingSpec` is the highest-level composition surface. Do not bypass it for normal apps unless you have a concrete extension reason, because the surrounding helpers assume the host config is the canonical source of runtime truth.
 
 Evidence: direct, adapted from `features/config.py`.
+
+#### Screen setup and resolution independence
+[Back to Table of Contents](#table-of-contents)
+
+Two related fields control how the session display is opened and how authored geometry maps onto it: screen setup (`screen_mode`, `windowed_size`) and the virtual authoring reference (`virtual_resolution`).
+
+Screen setup decides the physical geometry for the session. `ScreenMode.FULLSCREEN` (the default) opens at the maximum resolution the display offers — discovered at startup from `pygame.display.list_modes()` (largest by area, falling back to `get_desktop_sizes()`). A 1080p display and a 4K display therefore both open at their maximum: the authored layout is identical, and the 4K display simply renders at twice the physical fidelity. The declared `display_size` acts as the floor: when the driver cannot report a larger mode (headless/CI), the declared geometry is kept. `ScreenMode.WINDOWED` opens at `windowed_size` physical pixels instead, falling back to `display_size` when unset.
+
+Resolution independence maps that physical geometry onto the virtual authoring space. `virtual_resolution` declares the reference resolution features are authored against (e.g. `(1920, 1080)`); `bootstrap()` computes a `VirtualResolution` profile for the actual display size and stores it on the host. The default `AspectPolicy.EXPAND` uses one uniform scale factor (the smaller of the per-axis ratios) and extends the virtual canvas on the axis with surplus aspect, so the virtual space fills the physical geometry exactly — no letterbox bars, no distortion. Uncommon fullscreen modes (21:9, 16:10) and windowed sizes reconcile the same way: the reference resolution is the minimum guaranteed authoring region anchored at the canvas origin, and `VirtualResolution.virtual_size` reports the extended extent. `AspectPolicy.FIT` letterboxes with a centered offset; `AspectPolicy.STRETCH` scales per axis and distorts.
+
+Direct example combining both declarations:
+
+```python
+from gui_do import (
+    AspectPolicy,
+    HostApplicationBindingSpec,
+    ScreenMode,
+    SceneBundleBindingSpec,
+    VirtualResolution,
+    build_host_application_config,
+)
+
+
+config = build_host_application_config(
+    HostApplicationBindingSpec(
+        display_size=(1920, 1080),
+        virtual_resolution=(1920, 1080),
+        screen_mode=ScreenMode.WINDOWED,
+        windowed_size=(1280, 800),
+        window_title="Resolution-independent app",
+        fonts={"default": {"size": 14}, "window": {"size": 18}},
+        initial_scene_name="main",
+        scene_bundle_entries=(SceneBundleBindingSpec(scene_name="main", pretty_name="Main"),),
+    )
+)
+
+# The same authored layout on a 21:9 display: uniform scale, width extended.
+wide = VirtualResolution.for_display((2560, 1080), reference_size=(1920, 1080))
+assert wide.aspect_policy is AspectPolicy.EXPAND
+assert wide.scale_factor == 1.0
+assert wide.virtual_size == (2560, 1080)
+```
+
+Expected behavior: the windowed session opens at the physical 1280×800 window; features author against the 1920×1080 virtual reference, and the profile extends the virtual canvas to 1920×1200 so the reference always fits. On a 21:9 fullscreen display the profile keeps scale 1.0 and extends the virtual width to 2560 — identical authored geometry, wider canvas.
+
+Caution: features must not apply the scale factor by hand. Coordinate conversion has exactly two authorities — `VirtualResolution` for geometry and the theme's graphics factory for pixel metrics — and the demo's features resolve their spec geometry through the runtime builders rather than multiplying by `scale_factor` themselves.
+
+Evidence: direct, from `gui_do/app/display.py` (`ScreenMode`, `discover_max_display_size()`, `resolve_session_display_size()`), `gui_do/app/virtual_resolution.py`, `features/config.py`, and the tests `tests/test_screen_setup.py`, `tests/test_virtual_resolution.py`, and `tests/test_resolution_independence.py`.
 
 ### Feature Lifecycle and Feature Types
 [Back to Table of Contents](#table-of-contents)
@@ -852,6 +904,29 @@ Caution: if you introduce custom draw caches outside the framework's theme/inval
 
 Evidence: direct on exported types and invalidation contract from `gui_do/theme/theme_manager.py` and `gui_do/theme/theme_invalidation_bus.py`; example composition inferred from the current public surface.
 
+Resolution-independence display scale composes with theming through a single channel: `FontManager.display_scale` (set by the bootstrap from the virtual resolution profile) scales unresolved font sizes — `round(role.size * display_scale)` — so fonts render at the display's physical resolution (crisp 2x glyphs at 4K). `ColorTheme.display_scale` delegates to the wrapped manager, `ColorTheme.factory_for()` composes display scale with the window zoom ratio, and sizes a caller already resolved pass through unchanged: the factor is applied exactly once per channel.
+
+Direct example of the composed font scale:
+
+```python
+from gui_do import FontManager
+
+
+fonts = FontManager()
+fonts.register_role("default", size=14)
+fonts.display_scale = 2.0
+
+instance = fonts.font_instance("default")
+assert instance.point_size == 28
+assert fonts.scaled_size(1.0) == 28
+```
+
+Expected behavior: unresolved role sizes and design-scaled sizes both pick up the display scale once; a caller that already resolved a size sees it unchanged.
+
+Caution: do not multiply font sizes or factory metrics by the display scale in feature code — the font manager and graphics factory own that composition, and a second application is how double-scaling bugs reappear.
+
+Evidence: direct, from `gui_do/theme/font_manager.py`, `gui_do/theme/color_theme.py`, and `tests/test_resolution_scale_composition.py`.
+
 ### Text, Input, Forms, and Validation Systems
 [Back to Table of Contents](#table-of-contents)
 
@@ -939,9 +1014,34 @@ Evidence: inferred from exported APIs and patterns in the demo features; direct 
 ### Graphics and Audio Integration Points
 [Back to Table of Contents](#table-of-contents)
 
-Graphics APIs include `DrawContext`, `DrawPhase`, `AssetRegistry`, `DebugOverlay`, `DirtyRegionTracker`, `SurfaceCompositor`, `Layer`, `ShapeRenderer`, `SurfaceEffects`, `VectorPath`, `SpriteSheet`, `FrameAnimation`, `ParticleSystem`, `Emitter`, `ParticleLayer`, `TileSet`, `TileMap`, `RenderTarget`, `LiveRenderTarget`, `OffscreenRenderTarget`, `create_render_target()`, `create_surface()`, `Node2D`, `SceneGraph2D`, and `Camera2D`. Audio APIs include `SoundCue`, `SoundBankRegistry`, and `SoundEventBus`.
+Graphics APIs include `DrawContext`, `DrawPhase`, `AssetRegistry`, `DebugOverlay`, `DirtyRegionTracker`, `SurfaceCompositor`, `Layer`, `ShapeRenderer`, `SurfaceEffects`, `VectorPath`, `SpriteSheet`, `FrameAnimation`, `ParticleSystem`, `Emitter`, `ParticleLayer`, `TileSet`, `TileMap`, `VirtualCanvas`, `RenderTarget`, `LiveRenderTarget`, `OffscreenRenderTarget`, `create_render_target()`, `create_surface()`, `Node2D`, `SceneGraph2D`, and `Camera2D`. Audio APIs include `SoundCue`, `SoundBankRegistry`, and `SoundEventBus`.
 
 These are integration points rather than the only rendering path. Most applications will still spend most of their time in scene/window/control composition. Reach for the graphics layer when you need custom draw phases, offscreen composition, particle or tile-map rendering, scene graph structure, or explicit render-target workflows.
+
+`VirtualCanvas` is the drawing facade for resolution-independent consumer code: every pygame drawing command has a same-named equivalent (`rect`, `rectf`, `line`, `circle`, `blit`, `fill`, ...) whose position and size arguments are **virtual** authoring coordinates, while widths and radii resolve through the display scale so thicknesses stay proportional at any resolution. Source surfaces (fonts, factory bitmaps) are expected already physical — the graphics factory and font facade render at display scale — and when the profile is the identity every call delegates straight to pygame at zero overhead. Direct-draw features (backdrops, canvas effects) should draw through the canvas rather than calling `pygame.draw` with hand-scaled coordinates.
+
+Direct example of virtual-coordinate drawing:
+
+```python
+import pygame
+
+from gui_do import VirtualCanvas, VirtualResolution
+
+
+surface = pygame.Surface((3840, 2160))
+resolution = VirtualResolution.for_display((3840, 2160), reference_size=(1920, 1080))
+canvas = VirtualCanvas(surface, resolution)
+
+# Author in virtual 1920x1080 coordinates; the canvas renders at 2x physical.
+canvas.rectf((30, 144, 220), pygame.Rect(100, 100, 200, 120))
+canvas.circle((255, 80, 80), (960, 540), 40)
+```
+
+Expected behavior: the rect and circle are painted at double physical size with the same authored virtual geometry; a 40-virtual-pixel radius resolves to 80 physical pixels.
+
+Caution: `blit`'s `area` argument indexes the *source* surface and passes through in source pixels — only destinations are virtual.
+
+Evidence: direct, from `gui_do/graphics/virtual_canvas.py`, `features/moving_shapes/moving_shapes_backdrop_feature.py`, and `tests/test_virtual_canvas.py`.
 
 Inferred example of audio bank composition:
 
@@ -1039,7 +1139,8 @@ What it proves:
 - feature-window bundle order for Controls Demo, Life, and Mandelbrot windows;
 - showcase scene for control inventory and layout patterns;
 - Controls Demo window placeholder for future controls;
-- scene-scoped keyboard shortcuts including F1, F5, and F9 behavior in the main scene.
+- scene-scoped keyboard shortcuts including F1, F5, and F9 behavior in the main scene;
+- screen setup and resolution independence: fullscreen session-max discovery with a 1920×1080 virtual authoring reference (`BOOTSTRAP` declares `virtual_resolution=(1920, 1080)`).
 
 Validation checklist for the reference app:
 
@@ -1102,7 +1203,8 @@ The runtime operating contracts already embed several performance choices, inclu
 - prefer `ObjectPool`, `DataCache`, and list diffs on hot paths;
 - use `DirtyRegionTracker`, `SurfaceCompositor`, and render targets when custom rendering cost grows;
 - use `CooperativeScheduler`, debouncers, throttlers, and dataflow cancellation to avoid stale or repeated work;
-- keep theme invalidation explicit so visual caches are rebuilt only when necessary.
+- keep theme invalidation explicit so visual caches are rebuilt only when necessary;
+- keep authored geometry in virtual coordinates: the identity fast path makes every conversion a pass-through when the display equals the virtual reference, and `AspectPolicy.EXPAND` extends the canvas instead of letterboxing, so resolution-independent apps pay nothing at native scale.
 
 Decision guidance:
 
@@ -1154,7 +1256,11 @@ Why does async validation show an old error after the field changed?
 
 It should not if the validator is being updated correctly. Confirm the validator's update path is advancing and that you are not bypassing the generation-based stale-result protection.
 
-Why are theme changes not affecting my custom cached visuals?
+Why does my app open at a different resolution than the declared `display_size`?
+
+Because fullscreen screen setup opens at the maximum resolution the display offers for the session (discovered at startup); `display_size` is the floor, not the target. To pin a physical size, declare `screen_mode=ScreenMode.WINDOWED` with `windowed_size`. Headless drivers keep the declared geometry.
+
+Why are my theme changes not affecting my custom cached visuals?
 
 Because your custom cache may not be hooked into theme invalidation. Subscribe to the theme invalidation mechanism or rebuild on theme changes explicitly.
 
@@ -1177,6 +1283,16 @@ Scene chrome: scene-level UI furniture such as task panel, menu strip, and relat
 Row model: the window-layout model — an ordered list of rows, each row scaling its members by one shared factor to fit the work-area width; there are no pages or workspaces.
 
 Drop hint: the visual indicator (`drag_drop_indicator`) showing where the dragged window would land if the drag were released now, derived from the same plan the drop commits.
+
+Virtual resolution: the authoring coordinate space features declare geometry against; a `VirtualResolution` profile maps it onto physical display pixels.
+
+Screen mode: how the session display is presented — `ScreenMode.FULLSCREEN` opens at the display's maximum offered resolution, `ScreenMode.WINDOWED` opens at `windowed_size` physical pixels.
+
+Session-maximum resolution: the largest display mode the driver offers, discovered at startup; the declared `display_size` acts as the floor.
+
+Expand aspect policy: `AspectPolicy.EXPAND` (the default) — uniform scale plus virtual-canvas extension on the surplus axis; the virtual space fills the physical geometry with no letterbox and no distortion.
+
+Display scale: the physical scale factor the font manager and graphics factory apply exactly once per channel so authored design sizes render at the display's resolution.
 
 Direct example: an example adapted from a verified source file in the repository.
 
@@ -1239,7 +1355,7 @@ Tier 1: Primary entry points and data-driven APIs
 
 Tier 2: Core application
 
-`GuiApplication`, `create_display`, `SceneTransitionManager`, `SceneTransitionStyle`, `apply_scene_setup_specs`
+`GuiApplication`, `create_display`, `ScreenMode`, `SceneTransitionManager`, `AspectPolicy`, `VirtualResolution`, `SceneTransitionStyle`, `apply_scene_setup_specs`
 
 Tier 3: Data and state foundations
 
@@ -1295,7 +1411,7 @@ Tier 15: Data and collections
 
 Tier 16: Graphics and rendering
 
-`BuiltInGraphicsFactory`, `DirtyRegionTracker`, `DrawContext`, `DrawPhase`, `AssetRegistry`, `DebugOverlay`, `SurfaceCompositor`, `Layer`, `ShapeRenderer`, `SurfaceEffects`, `VectorPath`, `SpriteSheet`, `FrameAnimation`, `ParticleSystem`, `Emitter`, `ParticleLayer`, `TileSet`, `TileMap`
+`BuiltInGraphicsFactory`, `DirtyRegionTracker`, `DrawContext`, `DrawPhase`, `AssetRegistry`, `DebugOverlay`, `SurfaceCompositor`, `Layer`, `ShapeRenderer`, `SurfaceEffects`, `VectorPath`, `SpriteSheet`, `FrameAnimation`, `ParticleSystem`, `Emitter`, `ParticleLayer`, `TileSet`, `TileMap`, `VirtualCanvas`
 
 Tier 17: Introspection and inspection
 
@@ -1371,7 +1487,7 @@ Tier 32: Portable snapshot and migration layer
 | Tier | Primary use | Main chapter |
 | --- | --- | --- |
 | 1 | Declarative app/runtime composition | Application Bootstrap and Host Configuration; Feature Lifecycle and Feature Types |
-| 2 | Host application and scene core | Application Bootstrap and Host Configuration; Scene, Window, and Task-Panel Presentation Models |
+| 2 | Host application, scene core, and display/screen setup | Application Bootstrap and Host Configuration; Scene, Window, and Task-Panel Presentation Models |
 | 3 | Reactive local state | State and Observables |
 | 4 | Input, actions, focus | Events, Actions, Input Mapping, and Routing; Focus and Accessibility |
 | 5 | Scheduling and animation | Scheduling, Timing, Animation, and Transitions |
@@ -1420,6 +1536,7 @@ config = build_host_application_config(
     HostApplicationBindingSpec(
         display_size=(1280, 720),
         window_title="Minimal App",
+        fonts={"default": {"size": 14}, "window": {"size": 18}},
         initial_scene_name="main",
         scene_bundle_entries=(SceneBundleBindingSpec(scene_name="main", pretty_name="Main"),),
     )
@@ -1447,6 +1564,8 @@ from gui_do import (
 config = build_host_application_config(
     HostApplicationBindingSpec(
         display_size=(1600, 900),
+        window_title="Multi-Scene App",
+        fonts={"default": {"size": 14}, "window": {"size": 18}},
         initial_scene_name="main",
         scene_bundle_entries=(
             SceneBundleBindingSpec(scene_name="main", pretty_name="Main"),
@@ -1493,6 +1612,7 @@ This appendix lists the major discovered spec families and their key fields/opti
 | Spec name | Field or option | Purpose | Default or notable behavior | Cross-reference chapter | Validation notes |
 | --- | --- | --- | --- | --- | --- |
 | `HostApplicationBindingSpec` | `display_size`, `window_title`, `initial_scene_name` | Host-level bootstrap declaration | Central input to `build_host_application_config()` | Application Bootstrap and Host Configuration | Direct: `features/config.py` |
+| `HostApplicationBindingSpec` | `virtual_resolution`, `screen_mode`, `windowed_size` | Screen setup and resolution independence | FULLSCREEN (default) opens at session max; WINDOWED opens at `windowed_size`; the reference is the virtual authoring space | Application Bootstrap and Host Configuration | Direct: `tests/test_screen_setup.py`, `tests/test_resolution_independence.py` |
 | `HostApplicationBindingSpec` | `scene_bundle_entries`, `feature_entries`, `feature_window_bundle_entries` | Scene and feature registration | Explicit, no package scanning | Application Bootstrap and Host Configuration | Direct: `docs/demo_feature_layout.md` and demo config |
 | `HostApplicationBindingSpec` | `action_entries`, `palette_spec`, `cursor_entries`, `font_role_entries`, `telemetry` | Bind command surfaces, assets, and diagnostics | Optional families; only applied when declared | Application Bootstrap and Host Configuration | Direct: demo config |
 | `SceneBundleBindingSpec` | `scene_name`, `pretty_name`, `transition_style`, `prewarm` | Scene bundle metadata | May emit related nav/root specs in richer setups | Application Bootstrap and Host Configuration | Direct: demo config |

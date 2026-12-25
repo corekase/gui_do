@@ -31,6 +31,22 @@ if TYPE_CHECKING:
 
 
 def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
+    # Inline design-px metrics resolve through the feature's virtual resolution.
+    resolve = feature.resolve_metric
+    row_h = resolve(24)
+    scroll_pad = resolve(20)
+    sv_h = resolve(140)
+    tree_h = resolve(150)
+    dropdown_h = resolve(32)
+    splitter_h = resolve(60)
+    canvas_h = resolve(100)
+    viewport_cell_h = resolve(112)
+    viewport_canvas_h = resolve(72)
+    viewport_info_h = resolve(34)
+    viewport_gap = resolve(6)
+    content_x = feature.resolve_offset(4)
+    min_pane = resolve(16)
+    border_w = resolve(2)
     scroll_items = [
         "Alpha",
         "Bravo",
@@ -45,11 +61,11 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
     ]
 
     def _make_scroll_view():
-        content_w = col_w - 20
-        content_h = 24 * len(scroll_items)
+        content_w = col_w - scroll_pad
+        content_h = row_h * len(scroll_items)
         sv = ScrollViewControl(
             "control_scroll_view",
-            Rect(0, 0, col_w, 140),
+            Rect(0, 0, col_w, sv_h),
             content_width=content_w,
             content_height=content_h,
             scroll_y=True,
@@ -58,17 +74,17 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
             "sv_select_list",
             Rect(0, 0, content_w, content_h),
             [ListItem(label=item, value=item) for item in scroll_items],
-            row_height=24,
+            row_height=row_h,
             show_scrollbar=False,
         )
         inner.set_tab_index(-1)
         inner.set_accessibility(role="listbox", label="Scroll view list")
-        sv.add(inner, content_x=4, content_y=0)
+        sv.add(inner, content_x=content_x, content_y=0)
         sv.set_content_size(content_w, content_h)
         return sv
 
     def _make_canvas_viewport_panel():
-        panel = PanelControl("control_canvas_viewport_cell", Rect(0, 0, col_w, 112), draw_background=False)
+        panel = PanelControl("control_canvas_viewport_cell", Rect(0, 0, col_w, viewport_cell_h), draw_background=False)
         viewport = CanvasViewport(
             content_size=(2048, 1024),
             initial_offset=(192.0, 128.0),
@@ -76,13 +92,13 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
             min_scale=0.5,
             max_scale=4.0,
         )
-        canvas = CanvasControl("control_canvas_viewport_canvas", Rect(0, 0, col_w, 72), max_events=64)
+        canvas = CanvasControl("control_canvas_viewport_canvas", Rect(0, 0, col_w, viewport_canvas_h), max_events=64)
         world_sample = viewport.to_canvas((96, 32))
         screen_sample = viewport.to_screen((320, 240))
         offset_x, offset_y = viewport.offset
         info = LabelControl(
             "control_canvas_viewport_info",
-            Rect(0, 0, col_w, 34),
+            Rect(0, 0, col_w, viewport_info_h),
             (
                 f"CanvasViewport offset ({int(offset_x)}, {int(offset_y)}) "
                 f"scale {viewport.scale:.2f} | screen(96,32)->world({int(world_sample[0])},{int(world_sample[1])}) "
@@ -91,14 +107,14 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
             align="left",
         )
         layout = GridLayout(
-            row_tracks=[72, 6, 34],
+            row_tracks=[viewport_canvas_h, viewport_gap, viewport_info_h],
             col_tracks=["1fr"],
             gap=0,
             padding=0,
         )
         layout.place(canvas, GridPlacement(row=0, col=0))
         layout.place(info, GridPlacement(row=2, col=0))
-        layout.apply(Rect(0, 0, max(1, col_w), 112))
+        layout.apply(Rect(0, 0, max(1, col_w), viewport_cell_h))
         panel.add_at(canvas, canvas.rect.left, canvas.rect.top)
         panel.add_at(info, info.rect.left, info.rect.top)
         return panel
@@ -107,13 +123,13 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         ControlDefinition(
             "list_view",
             "List View",
-            140,
+            sv_h,
             60,
             lambda: ListViewControl(
                 "control_list_view",
-                Rect(0, 0, col_w, 140),
+                Rect(0, 0, col_w, sv_h),
                 [ListItem(label=f"Item {i + 1}", value=i) for i in range(10)],
-                row_height=24,
+                row_height=row_h,
                 selected_index=0,
             ),
             accessibility_role="listbox",
@@ -122,7 +138,7 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         ControlDefinition(
             "scroll_view",
             "Scroll View",
-            140,
+            sv_h,
             61,
             _make_scroll_view,
             accessibility_role="group",
@@ -131,11 +147,11 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         ControlDefinition(
             "tree",
             "Tree",
-            150,
+            tree_h,
             62,
             lambda: TreeControl(
                 "control_tree",
-                Rect(0, 0, col_w, 150),
+                Rect(0, 0, col_w, tree_h),
                 [
                     TreeNode("Desktop", expanded=True, children=[TreeNode("Window A"), TreeNode("Window B")]),
                     TreeNode("Scenes", expanded=True, children=[TreeNode("Main"), TreeNode("Control Showcase")]),
@@ -147,11 +163,11 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         ControlDefinition(
             "dropdown",
             "Dropdown",
-            32,
+            dropdown_h,
             63,
             lambda: DropdownControl(
                 "control_dropdown",
-                Rect(0, 0, col_w, 32),
+                Rect(0, 0, col_w, dropdown_h),
                 [DropdownOption(label=f"Option {i + 1}", value=i) for i in range(4)],
                 placeholder="Choose",
             ),
@@ -161,14 +177,14 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         ControlDefinition(
             "splitter",
             "Splitter",
-            60,
+            splitter_h,
             64,
             lambda: SplitterControl(
                 "control_splitter",
-                Rect(0, 0, col_w, 60),
+                Rect(0, 0, col_w, splitter_h),
                 axis=LayoutAxis.HORIZONTAL,
                 ratio=0.5,
-                min_pane_size=16,
+                min_pane_size=min_pane,
             ),
             accessibility_role="separator",
             accessibility_label="Splitter",
@@ -176,28 +192,28 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         ControlDefinition(
             "canvas",
             "Canvas",
-            100,
+            canvas_h,
             67,
-            lambda: CanvasControl("control_canvas", Rect(0, 0, col_w, 100), max_events=64),
+            lambda: CanvasControl("control_canvas", Rect(0, 0, col_w, canvas_h), max_events=64),
         ),
         ControlDefinition(
             "frame",
             "Frame",
-            60,
+            splitter_h,
             68,
-            lambda: FrameControl("control_frame", Rect(0, 0, col_w, 60), border_width=2),
+            lambda: FrameControl("control_frame", Rect(0, 0, col_w, splitter_h), border_width=border_w),
         ),
         ControlDefinition(
             "panel",
             "Panel",
-            60,
+            splitter_h,
             69,
-            lambda: PanelControl("control_panel", Rect(0, 0, col_w, 60), draw_background=True),
+            lambda: PanelControl("control_panel", Rect(0, 0, col_w, splitter_h), draw_background=True),
         ),
         ControlDefinition(
             "canvas_viewport",
             "Canvas Viewport",
-            112,
+            viewport_cell_h,
             70,
             _make_canvas_viewport_panel,
             accessibility_role="group",

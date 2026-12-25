@@ -24,7 +24,7 @@ Recommended for new applications:
 
 Core runtime groups exposed at the root include:
 
-- App/scene: `GuiApplication`, `create_display`, `SceneTransitionManager`
+- App/scene: `GuiApplication`, `create_display`, `ScreenMode`, `SceneTransitionManager`, `VirtualResolution`, `AspectPolicy`
 - Events/actions/input: `GuiEvent`, `EventType`, `EventPhase`, `EventManager`, `ActionManager`, `InputMap`
 - Data/state: `ObservableValue`, `PresentationModel`, `CollectionView`, `Binding`
 - Scheduling/animation: `TaskScheduler`, `Timers`, `TweenManager`, `TransitionManager`

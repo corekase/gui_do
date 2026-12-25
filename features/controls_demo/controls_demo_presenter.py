@@ -75,7 +75,7 @@ class ControlsDemoPresenter(WindowPresenter):
         content_rect = self._content_rect()
         if content_rect is None:
             return
-        strip_rect, page_rect = controls_demo_layout(content_rect)
+        strip_rect, page_rect = controls_demo_layout(content_rect, self.host)
 
         tabs = create_tab_control_from_specs(
             "controls_demo_tabs",
@@ -90,7 +90,7 @@ class ControlsDemoPresenter(WindowPresenter):
 
         page_classes = controls_demo_page_classes()
         for page_cls, (key, label) in zip(page_classes, CONTROLS_DEMO_TABS):
-            page = page_cls(page_rect, caption=label)
+            page = page_cls(page_rect, caption=label, host=self.host)
             self.add_control(page.panel)
             self._pages[key] = page
 
@@ -100,7 +100,7 @@ class ControlsDemoPresenter(WindowPresenter):
         content_rect = self._content_rect()
         if content_rect is None or self.tabs is None:
             return
-        strip_rect, page_rect = controls_demo_layout(content_rect)
+        strip_rect, page_rect = controls_demo_layout(content_rect, self.host)
         self.tabs.set_rect(strip_rect)
         for page in self._pages.values():
             page.panel.set_rect(page_rect)

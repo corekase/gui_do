@@ -140,7 +140,16 @@ class MenuStripControl(UiNode):
         on_window_toggled: Callable[[UiNode, bool], None] | None = None,
         window_presentation: object | None = None,
     ) -> None:
-        super().__init__(control_id, Rect(0, 0, 0, self.__class__.preferred_height()))
+        # The strip is scene chrome: its design height rides on the app's
+        # display scale (virtual resolution), resolved exactly once here.
+        strip_scale = 1.0
+        virtual_resolution = getattr(app, "virtual_resolution", None)
+        if virtual_resolution is not None:
+            strip_scale = float(virtual_resolution.scale_factor)
+        super().__init__(
+            control_id,
+            Rect(0, 0, 0, self.__class__.preferred_height(strip_scale)),
+        )
         self._app = app
         self._scene_name = scene_name
         self._scene_menu = scene_menu if scene_menu is not None else SceneMenuOptions(shown=False)
@@ -193,7 +202,7 @@ class MenuStripControl(UiNode):
     # ------------------------------------------------------------------
 
     @classmethod
-    def preferred_height(cls) -> int:
+    def preferred_height(cls, scale: float = 1.0) -> int:
         """Return the standard height for a menu strip bar.
 
         Menu strips are always positioned at (0, 0) and fill the full width of
@@ -203,8 +212,11 @@ class MenuStripControl(UiNode):
         space before the control is added::
 
             MenuStripControl("my_menu", entries=[...])
+
+        ``scale`` is the display scale (virtual-resolution factor): the design
+        height is authored in virtual pixels and resolved to physical pixels.
         """
-        return 28
+        return max(1, round(28 * max(0.05, float(scale))))
 
     def set_entries(self, entries: list[MenuEntry]) -> None:
         self._base_entries = list(entries)

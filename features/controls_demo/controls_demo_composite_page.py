@@ -32,6 +32,7 @@ from .controls_demo_specs import (
     CONTROLS_DEMO_PAGE_CAPTION_HEIGHT,
     CONTROLS_DEMO_PAGE_PADDING,
 )
+from gui_do.app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
 
 _CAPTION_H = 16
 _CAPTION_GAP = 2
@@ -60,26 +61,44 @@ class CompositePage(ControlsDemoPage):
     key = "composite"
     placeholder_note = None
 
-    def __init__(self, rect: Rect, *, caption: str) -> None:
+    def __init__(self, rect: Rect, *, caption: str, host: object | None = None) -> None:
         self._slots: dict[str, tuple[LabelControl, UiNode]] = {}
         self.status = LabelControl(
             "controls_demo_composite_status", Rect(0, 0, 1, 1), "Composite status: –", align="left"
         )
-        super().__init__(rect, caption=caption)
+        # Design-px slot metrics resolve through the host's virtual resolution.
+        self._slot_caption_h = resolve_virtual_metric(host, _CAPTION_H)
+        self._slot_caption_gap = resolve_virtual_metric(host, _CAPTION_GAP)
+        self._row_gap = resolve_virtual_metric(host, _ROW_GAP)
+        self._column_gap = resolve_virtual_metric(host, _COLUMN_GAP)
+        self._status_h = resolve_virtual_metric(host, _STATUS_H)
+        self._line_pitch = resolve_virtual_metric(host, _LINE_PITCH)
+        self._label_font_size = resolve_virtual_metric(host, _LABEL_FONT_SIZE)
+        self._inner_label_h = resolve_virtual_metric(host, 18)
+        self._panel_inset = resolve_virtual_offset(host, 8)
+        self._panel_inset_span = resolve_virtual_metric(host, 16)
+        self._overlay_inset = resolve_virtual_offset(host, 6)
+        self._overlay_inset_span = resolve_virtual_metric(host, 12)
+        self._expander_body_h = resolve_virtual_metric(host, 48)
+        self._rows = tuple(
+            (cap, attr, resolve_virtual_metric(host, height)) for cap, attr, height in _ROWS
+        )
+        super().__init__(rect, caption=caption, host=host)
 
     # ------------------------------------------------------------------
     # Construction
     # ------------------------------------------------------------------
 
     def _init_content(self, rect: Rect) -> None:
-        self.panel.add_at(self.status, CONTROLS_DEMO_PAGE_PADDING, CONTROLS_DEMO_PAGE_PADDING)
+        self.panel.add_at(self.status, self._pad, self._pad)
         self._create_controls()
         self.layout(rect)
 
     def _create_controls(self) -> None:
         self.panel_inner = PanelControl("demo_composite_panel", Rect(0, 0, 1, 44))
         self.panel_inner.add_at(
-            LabelControl("demo_composite_panel_label", Rect(0, 0, 1, 18), "Inside a panel", align="left"), 8, 8
+            LabelControl("demo_composite_panel_label", Rect(0, 0, 1, self._inner_label_h), "Inside a panel", align="left"),
+            self._panel_inset, self._panel_inset,
         )
 
         # One label per row, each exactly one row pitch tall: a single tall label
@@ -92,12 +111,12 @@ class CompositePage(ControlsDemoPage):
         for index in range(1, _LINE_COUNT + 1):
             row = LabelControl(
                 f"demo_composite_scroll_row_{index:02d}",
-                Rect(0, 0, 400, _LINE_PITCH),
+                Rect(0, 0, 400, self._line_pitch),
                 f"Row {index:02d} of scrollable content",
                 align="left",
             )
-            row.font_size = _LABEL_FONT_SIZE
-            self.scroll_view.add(row, 0, (index - 1) * _LINE_PITCH)
+            row.font_size = self._label_font_size
+            self.scroll_view.add(row, 0, (index - 1) * self._line_pitch)
             self.scroll_rows.append(row)
 
         self.splitter = SplitterControl(
@@ -107,22 +126,24 @@ class CompositePage(ControlsDemoPage):
         )
 
         self.expander = ExpanderControl(
-            "demo_composite_expander", Rect(0, 0, 1, 80), title="Details", body_height=48,
+            "demo_composite_expander", Rect(0, 0, 1, 80), title="Details", body_height=self._expander_body_h,
             on_toggled=lambda expanded: self._set_status(f"expander {'open' if expanded else 'closed'}"),
         )
         self.expander_label = LabelControl(
-            "demo_composite_expander_label", Rect(0, 0, 1, 18), "Expander body", align="left"
+            "demo_composite_expander_label", Rect(0, 0, 1, self._inner_label_h), "Expander body", align="left"
         )
         self.expander.add_child(self.expander_label)
 
         self.overlay = OverlayPanelControl("demo_composite_overlay", Rect(0, 0, 1, 44))
         self.overlay.add_at(
-            LabelControl("demo_composite_overlay_label", Rect(0, 0, 1, 18), "Overlay content", align="left"), 6, 6
+            LabelControl("demo_composite_overlay_label", Rect(0, 0, 1, self._inner_label_h), "Overlay content", align="left"),
+            self._overlay_inset, self._overlay_inset,
         )
 
         self.boundary_child = PanelControl("demo_composite_boundary_child", Rect(0, 0, 1, 44))
         self.boundary_child.add_at(
-            LabelControl("demo_composite_boundary_label", Rect(0, 0, 1, 18), "Guarded content", align="left"), 6, 6
+            LabelControl("demo_composite_boundary_label", Rect(0, 0, 1, self._inner_label_h), "Guarded content", align="left"),
+            self._overlay_inset, self._overlay_inset,
         )
         self.boundary = ErrorBoundary(self.boundary_child, error_text="Guarded panel failed")
 
@@ -140,10 +161,10 @@ class CompositePage(ControlsDemoPage):
             on_change=lambda pane_id: self._set_status(f"dock pane {pane_id}"),
         )
 
-        for caption, attr, _height in _ROWS:
+        for caption, attr, _height in self._rows:
             control = getattr(self, attr)
             title = LabelControl(
-                f"demo_composite_caption_{attr}", Rect(0, 0, 1, _CAPTION_H), caption, align="left"
+                f"demo_composite_caption_{attr}", Rect(0, 0, 1, self._slot_caption_h), caption, align="left"
             )
             self._slots[attr] = (title, control)
             self.panel.add_at(control, 0, 0)
@@ -163,45 +184,50 @@ class CompositePage(ControlsDemoPage):
     def layout(self, rect: Rect) -> None:
         super().layout(rect)
         page = Rect(rect)
-        pad = CONTROLS_DEMO_PAGE_PADDING
+        pad = self._pad
         inner_w = max(1, int(page.width) - pad * 2)
-        top = page.top + pad + CONTROLS_DEMO_PAGE_CAPTION_HEIGHT + CONTROLS_DEMO_PAGE_CAPTION_GAP
-        self.status.set_rect(Rect(page.left + pad, top, inner_w, _STATUS_H))
-        body_top = top + _STATUS_H + CONTROLS_DEMO_PAGE_CAPTION_GAP
+        top = page.top + pad + self._page_caption_h + self._page_caption_gap
+        self.status.set_rect(Rect(page.left + pad, top, inner_w, self._status_h))
+        body_top = top + self._status_h + self._page_caption_gap
         body_bottom = page.bottom - pad
         body_h = max(1, body_bottom - body_top)
 
-        row_heights = [_CAPTION_H + _CAPTION_GAP + height + _ROW_GAP for _c, _a, height in _ROWS]
+        row_heights = [self._slot_caption_h + self._slot_caption_gap + height + self._row_gap
+                       for _c, _a, height in self._rows]
         total = sum(row_heights)
         columns = max(2, -(-total // body_h))
-        columns = min(columns, len(_ROWS))
-        col_w = max(1, (inner_w - _COLUMN_GAP * (columns - 1)) // columns)
+        columns = min(columns, len(self._rows))
+        col_w = max(1, (inner_w - self._column_gap * (columns - 1)) // columns)
 
         x = page.left + pad
         y = body_top
         column = 0
-        for (_caption, attr, height), row_h in zip(_ROWS, row_heights):
-            if y + row_h - _ROW_GAP > body_bottom and column + 1 < columns:
+        for (_caption, attr, height), row_h in zip(self._rows, row_heights):
+            if y + row_h - self._row_gap > body_bottom and column + 1 < columns:
                 column += 1
-                x = page.left + pad + column * (col_w + _COLUMN_GAP)
+                x = page.left + pad + column * (col_w + self._column_gap)
                 y = body_top
             title, control = self._slots[attr]
-            title.set_rect(Rect(x, y, col_w, _CAPTION_H))
-            control.set_rect(Rect(x, y + _CAPTION_H + _CAPTION_GAP, col_w, height))
+            title.set_rect(Rect(x, y, col_w, self._slot_caption_h))
+            control.set_rect(Rect(x, y + self._slot_caption_h + self._slot_caption_gap, col_w, height))
             y += row_h
 
-        # Nested children follow their container (design space).
+        # Nested children follow their container (physical space).
         self.panel_inner.children[0].set_rect(
-            Rect(self.panel_inner.rect.left + 8, self.panel_inner.rect.top + 8,
-                 max(1, self.panel_inner.rect.width - 16), 18)
+            Rect(self.panel_inner.rect.left + self._panel_inset,
+                 self.panel_inner.rect.top + self._panel_inset,
+                 max(1, self.panel_inner.rect.width - self._panel_inset_span),
+                 self._inner_label_h)
         )
         # The expander lays out its own body children (ExpanderControl.layout_children).
         self.expander.layout_children()
         for container in (self.overlay, self.boundary_child):
             for child in container.children:
                 child.set_rect(
-                    Rect(container.rect.left + 6, container.rect.top + 6,
-                         max(1, container.rect.width - 12), 18)
+                    Rect(container.rect.left + self._overlay_inset,
+                         container.rect.top + self._overlay_inset,
+                         max(1, container.rect.width - self._overlay_inset_span),
+                         self._inner_label_h)
                 )
 
         # Rows span the visible content width (viewport minus the scrollbar), so no
@@ -209,17 +235,17 @@ class CompositePage(ControlsDemoPage):
         view = self.scroll_view
         row_w = max(1, view.viewport_rect().width)
         for index, row in enumerate(self.scroll_rows):
-            view.set_child_content_rect(row, Rect(0, index * _LINE_PITCH, row_w, _LINE_PITCH))
+            view.set_child_content_rect(row, Rect(0, index * self._line_pitch, row_w, self._line_pitch))
 
     # ------------------------------------------------------------------
     # Introspection (used by probes)
     # ------------------------------------------------------------------
 
     def controls(self) -> tuple[UiNode, ...]:
-        return tuple(self._slots[attr][1] for _caption, attr, _height in _ROWS)
+        return tuple(self._slots[attr][1] for _caption, attr, _height in self._rows)
 
     def captions(self) -> tuple[LabelControl, ...]:
-        return tuple(self._slots[attr][0] for _caption, attr, _height in _ROWS)
+        return tuple(self._slots[attr][0] for _caption, attr, _height in self._rows)
 
     def control_by_id(self, control_id: str):
         for control in self.controls():

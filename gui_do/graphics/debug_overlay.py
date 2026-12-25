@@ -108,6 +108,8 @@ class DebugOverlay:
         show_event_log: bool = True,
         show_focus: bool = True,
         show_hover: bool = True,
+        font_size: int = 11,
+        display_scale: float = 1.0,
     ) -> None:
         self.enabled: bool = False
         self.show_rects = show_rects
@@ -120,6 +122,10 @@ class DebugOverlay:
         self._event_log: deque[str] = deque(maxlen=int(max_event_log))
         self._dirty_flash: list[Rect] = []
         self._font: pygame.font.Font | None = None
+        #: Design-px font size, resolved by *display_scale* (the display-level
+        #: scale factor) so the overlay text stays proportional at any resolution.
+        self._font_size = int(font_size)
+        self.display_scale = max(0.05, float(display_scale))
 
     # ------------------------------------------------------------------
     # Public API
@@ -249,7 +255,8 @@ class DebugOverlay:
     def _get_font(self, theme=None) -> pygame.font.Font | None:
         if self._font is None:
             if theme is not None and hasattr(theme, "fonts"):
-                self._font = theme.fonts.font_instance("debug_overlay.text", size=11)
+                size = max(1, round(self._font_size * self.display_scale))
+                self._font = theme.fonts.font_instance("debug_overlay.text", size=size)
             else:
                 raise RuntimeError("DebugOverlay requires theme with centralized font roles.")
         return self._font

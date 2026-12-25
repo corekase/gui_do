@@ -58,10 +58,17 @@ class BuiltInGraphicsFactory:
         # Zoom factor for the whole graphics pipeline: window definitions declare
         # design sizes and every derived pixel size resolves through it.
         self.scale = max(0.05, float(scale))
-        # Fonts resolve at this ratio too, so chrome metrics and glyph runs scale
-        # together (the facade is cached per ratio by the theme).
+        # Fonts resolve through the theme facade too. ``self.scale`` is the
+        # *effective* scale (display_scale * window ratio), while the font
+        # manager already applies the display scale to unresolved sizes — so
+        # the facade is asked for the view ratio (effective / display_scale)
+        # and the factor is applied exactly once on each channel.
         fonts_for = getattr(theme, "fonts_for", None)
-        self.fonts = fonts_for(self.scale) if callable(fonts_for) else theme.fonts
+        if callable(fonts_for):
+            display_scale = max(0.05, float(getattr(theme, "display_scale", 1.0) or 1.0))
+            self.fonts = fonts_for(self.scale / display_scale)
+        else:
+            self.fonts = theme.fonts
         # Style/size/state backgrounds are label-independent; caching them makes a
         # window with many same-size buttons rasterise each backdrop once instead
         # of flood-filling one per button (a major animation/settle cost).

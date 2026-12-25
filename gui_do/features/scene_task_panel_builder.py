@@ -167,6 +167,7 @@ class SceneTaskPanelBuilder:
                 spacing=self._slot_spec.spacing,
                 horizontal=self._slot_spec.horizontal,
             ),
+            host=self._host,
         )
 
         nav_specs = tuple(

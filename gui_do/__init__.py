@@ -174,7 +174,8 @@ from .features.control_spec import (
 # Central managers and containers required for all apps.
 
 from .app.gui_application import GuiApplication
-from .app.display import create_display
+from .app.display import ScreenMode, create_display
+from .app.virtual_resolution import AspectPolicy, VirtualResolution
 from .persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
 from .features.feature_lifecycle import apply_scene_setup_specs
 
@@ -451,6 +452,7 @@ from .data.list_diff import ListDiffCalculator, ListDiff, DiffInsert, DiffRemove
 from .graphics.built_in_factory import BuiltInGraphicsFactory
 from .graphics.dirty_region import DirtyRegionTracker
 from .graphics.draw_context import DrawContext, DrawPhase
+from .graphics.virtual_canvas import VirtualCanvas
 from .graphics.asset_registry import AssetRegistry
 from .graphics.debug_overlay import DebugOverlay
 from .graphics.surface_compositor import SurfaceCompositor, Layer
@@ -760,6 +762,7 @@ __all__ = [
     "AppStateStore",
     "ArrangeContext",
     "ArrowBoxControl",
+    "AspectPolicy",
     "AssetRegistry",
     "AsyncDataProvider",
     # Tier 24: ASYNC FORM VALIDATION
@@ -1071,6 +1074,7 @@ __all__ = [
     "ScopeStack",
     "ScopedTheme",
     "ScopedThemeManager",
+    "ScreenMode",
     "ScrollViewControl",
     "ScrollbarControl",
     "SelectionMode",
@@ -1185,7 +1189,9 @@ __all__ = [
     "VersionedSnapshot",
     "Viewport",
     # Tier 15: DATA
+    "VirtualCanvas",
     "VirtualItemSource",
+    "VirtualResolution",
     "VirtualizationCore",
     "VirtualizedWindow",
     "WaitForAll",

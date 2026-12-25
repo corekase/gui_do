@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from pygame import Rect
 
+from ..app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
 from ..controls.input.button_control import ButtonControl
 
 
@@ -62,11 +63,14 @@ def add_task_panel_buttons(host, task_panel, app_layout, specs: Sequence[object]
 
 def add_right_anchored_task_panel_button(host, task_panel, spec) -> object:
     """Create one task-panel button anchored to the panel's right edge."""
+    # Button geometry is authored in virtual-resolution space.
+    width = resolve_virtual_metric(host, spec.width)
+    height = resolve_virtual_metric(host, spec.height)
     rect = Rect(
-        int(task_panel.rect.right) - int(spec.right_padding) - int(spec.width),
-        int(task_panel.rect.top) + int(spec.top_offset),
-        int(spec.width),
-        int(spec.height),
+        int(task_panel.rect.right) - resolve_virtual_offset(host, spec.right_padding) - width,
+        int(task_panel.rect.top) + resolve_virtual_offset(host, spec.top_offset),
+        width,
+        height,
     )
     button = task_panel.add(
         ButtonControl(

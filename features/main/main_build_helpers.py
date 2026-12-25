@@ -9,6 +9,7 @@ import pygame
 from pygame import Rect
 
 from gui_do import LabelControl, PanelControl, TooltipManager, WindowControl
+from gui_do.app.virtual_resolution import resolve_virtual_metric
 from gui_do.features.runtime_task_panel_helpers import add_right_anchored_task_panel_button
 from gui_do.features.data_driven_runtime import (
     RightAnchoredTaskPanelButtonSpec,
@@ -51,9 +52,11 @@ def _add_opt_out_test_window(host) -> None:
             text_w = 0
             text_h = 0
     if text_w <= 0 or text_h <= 0:
-        text_font = pygame.font.Font(None, 14)
+        text_font = pygame.font.Font(None, resolve_virtual_metric(host, 14))
         text_w, text_h = text_font.size(text)
-    content_pad = 8
+    # Content padding is authored in virtual-resolution space; the measured
+    # text size is already physical (the font rides on the display scale).
+    content_pad = resolve_virtual_metric(host, 8)
     window_w = int(text_w + (content_pad * 2))
     window_h = int(text_h + (content_pad * 2))
 
@@ -121,10 +124,12 @@ def build_main_scene(feature: MainFeature, host) -> None:
         tab_sequence_start=0,
     )
 
-    host.task_panel, task_panel_layout, task_panel_items = builder.build()
+    host.task_panel, _task_panel_layout, task_panel_items = builder.build()
     toggle_controls = task_panel_items.window_toggle_controls
 
-    slot0_rect = task_panel_layout.slot_rect(0)
+    # The help button mirrors slot 0's geometry. Pass the *design* values from
+    # the layout spec: add_right_anchored_task_panel_button resolves them once
+    # (passing the already-physical slot rect would scale twice).
     host.help_button = add_right_anchored_task_panel_button(
         host,
         host.task_panel,
@@ -133,9 +138,9 @@ def build_main_scene(feature: MainFeature, host) -> None:
             control_id="show_help",
             label="Help (F9)",
             on_click=feature._toggle_help_overlay,
-            width=int(slot0_rect.width),
-            height=int(slot0_rect.height),
-            top_offset=int(slot0_rect.top - host.task_panel.rect.top),
+            width=int(MAIN_TASK_PANEL_LAYOUT_SPEC.item_width),
+            height=int(MAIN_TASK_PANEL_LAYOUT_SPEC.item_height),
+            top_offset=int(MAIN_TASK_PANEL_LAYOUT_SPEC.top_offset),
             right_padding=16,
             style="angle",
         ),

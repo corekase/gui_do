@@ -40,6 +40,7 @@ from .controls_demo_specs import (
     CONTROLS_DEMO_PAGE_CAPTION_HEIGHT,
     CONTROLS_DEMO_PAGE_PADDING,
 )
+from gui_do.app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
 
 _CAPTION_H = 16
 _CAPTION_GAP = 2
@@ -98,20 +99,32 @@ class ChromePage(ControlsDemoPage):
     key = "chrome"
     placeholder_note = None
 
-    def __init__(self, rect: Rect, *, caption: str) -> None:
+    def __init__(self, rect: Rect, *, caption: str, host: object | None = None) -> None:
         self._slots: dict[str, tuple[LabelControl, UiNode]] = {}
         self.status = LabelControl(
             "controls_demo_chrome_status", Rect(0, 0, 1, 1), "Chrome status: –", align="left"
         )
         self._ticks = 0
-        super().__init__(rect, caption=caption)
+        # Design-px slot metrics resolve through the host's virtual resolution.
+        self._slot_caption_h = resolve_virtual_metric(host, _CAPTION_H)
+        self._slot_caption_gap = resolve_virtual_metric(host, _CAPTION_GAP)
+        self._row_gap = resolve_virtual_metric(host, _ROW_GAP)
+        self._column_gap = resolve_virtual_metric(host, _COLUMN_GAP)
+        self._status_h = resolve_virtual_metric(host, _STATUS_H)
+        self._task_label_h = resolve_virtual_metric(host, 20)
+        self._task_label_x = resolve_virtual_offset(host, 8)
+        self._task_label_y = resolve_virtual_offset(host, 6)
+        self._rows = tuple(
+            (cap, attr, resolve_virtual_metric(host, height)) for cap, attr, height in _ROWS
+        )
+        super().__init__(rect, caption=caption, host=host)
 
     # ------------------------------------------------------------------
     # Construction
     # ------------------------------------------------------------------
 
     def _init_content(self, rect: Rect) -> None:
-        self.panel.add_at(self.status, CONTROLS_DEMO_PAGE_PADDING, CONTROLS_DEMO_PAGE_PADDING)
+        self.panel.add_at(self.status, self._pad, self._pad)
         self._create_controls()
         self.layout(rect)
 
@@ -155,14 +168,14 @@ class ChromePage(ControlsDemoPage):
             "demo_chrome_task_panel", Rect(0, 0, 1, 60), auto_hide=False
         )
         task_label = LabelControl(
-            "demo_chrome_task_panel_label", Rect(0, 0, 1, 20), "Task panel content", align="left"
+            "demo_chrome_task_panel_label", Rect(0, 0, 1, self._task_label_h), "Task panel content", align="left"
         )
-        self.task_panel.add_at(task_label, 8, 6)
+        self.task_panel.add_at(task_label, self._task_label_x, self._task_label_y)
 
-        for caption, attr, _height in _ROWS:
+        for caption, attr, _height in self._rows:
             control = getattr(self, attr)
             title = LabelControl(
-                f"demo_chrome_caption_{attr}", Rect(0, 0, 1, _CAPTION_H), caption, align="left"
+                f"demo_chrome_caption_{attr}", Rect(0, 0, 1, self._slot_caption_h), caption, align="left"
             )
             self._slots[attr] = (title, control)
             self.panel.add_at(control, 0, 0)
@@ -187,31 +200,32 @@ class ChromePage(ControlsDemoPage):
     def layout(self, rect: Rect) -> None:
         super().layout(rect)
         page = Rect(rect)
-        pad = CONTROLS_DEMO_PAGE_PADDING
+        pad = self._pad
         inner_w = max(1, int(page.width) - pad * 2)
-        top = page.top + pad + CONTROLS_DEMO_PAGE_CAPTION_HEIGHT + CONTROLS_DEMO_PAGE_CAPTION_GAP
-        self.status.set_rect(Rect(page.left + pad, top, inner_w, _STATUS_H))
-        body_top = top + _STATUS_H + CONTROLS_DEMO_PAGE_CAPTION_GAP
+        top = page.top + pad + self._page_caption_h + self._page_caption_gap
+        self.status.set_rect(Rect(page.left + pad, top, inner_w, self._status_h))
+        body_top = top + self._status_h + self._page_caption_gap
         body_bottom = page.bottom - pad
         body_h = max(1, body_bottom - body_top)
 
-        row_heights = [_CAPTION_H + _CAPTION_GAP + height + _ROW_GAP for _c, _a, height in _ROWS]
+        row_heights = [self._slot_caption_h + self._slot_caption_gap + height + self._row_gap
+                       for _c, _a, height in self._rows]
         total = sum(row_heights)
         columns = max(2, -(-total // body_h))
-        columns = min(columns, len(_ROWS))
-        col_w = max(1, (inner_w - _COLUMN_GAP * (columns - 1)) // columns)
+        columns = min(columns, len(self._rows))
+        col_w = max(1, (inner_w - self._column_gap * (columns - 1)) // columns)
 
         x = page.left + pad
         y = body_top
         column = 0
-        for (_caption, attr, height), row_h in zip(_ROWS, row_heights):
-            if y + row_h - _ROW_GAP > body_bottom and column + 1 < columns:
+        for (_caption, attr, height), row_h in zip(self._rows, row_heights):
+            if y + row_h - self._row_gap > body_bottom and column + 1 < columns:
                 column += 1
-                x = page.left + pad + column * (col_w + _COLUMN_GAP)
+                x = page.left + pad + column * (col_w + self._column_gap)
                 y = body_top
             title, control = self._slots[attr]
-            title.set_rect(Rect(x, y, col_w, _CAPTION_H))
-            control.set_rect(Rect(x, y + _CAPTION_H + _CAPTION_GAP, col_w, height))
+            title.set_rect(Rect(x, y, col_w, self._slot_caption_h))
+            control.set_rect(Rect(x, y + self._slot_caption_h + self._slot_caption_gap, col_w, height))
             y += row_h
 
     # ------------------------------------------------------------------
@@ -219,10 +233,10 @@ class ChromePage(ControlsDemoPage):
     # ------------------------------------------------------------------
 
     def controls(self) -> tuple[UiNode, ...]:
-        return tuple(self._slots[attr][1] for _caption, attr, _height in _ROWS)
+        return tuple(self._slots[attr][1] for _caption, attr, _height in self._rows)
 
     def captions(self) -> tuple[LabelControl, ...]:
-        return tuple(self._slots[attr][0] for _caption, attr, _height in _ROWS)
+        return tuple(self._slots[attr][0] for _caption, attr, _height in self._rows)
 
     def control_by_id(self, control_id: str):
         for control in self.controls():

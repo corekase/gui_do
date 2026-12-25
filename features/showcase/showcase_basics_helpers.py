@@ -50,6 +50,34 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
     label_gap = int(feature.LABEL_GAP)
     row_gap = int(feature.ROW_GAP)
     inner_gap = int(feature.BASICS_INNER_GAP)
+    # Inline design-px metrics resolve through the feature's virtual resolution.
+    resolve = feature.resolve_metric
+    cluster_dim = resolve(60)
+    cell_min = resolve(10)
+    btn_max_w = resolve(100)
+    btn_min_h = resolve(20)
+    track_w = resolve(24)
+    track_gap_x = resolve(12)
+    track_min_h = resolve(80)
+    ta_h = resolve(96)
+    ti_h = resolve(32)
+    cell_gap = resolve(8)
+    tab_lbl_h = resolve(30)
+    grid_col_name_w = resolve(90)
+    grid_col_value_w = resolve(70)
+    grid_row_h = resolve(24)
+    value_lbl_h = resolve(18)
+    cell_h_120 = resolve(120)
+    cell_h_80 = resolve(80)
+    cell_h_160 = resolve(160)
+    cell_h_56 = resolve(56)
+    cell_h_140 = resolve(140)
+    nat_w_110 = resolve(110)
+    nat_w_100 = resolve(100)
+    target_w_160 = resolve(160)
+    col_gap_6 = resolve(6)
+    col_gap_16 = resolve(16)
+    border_w_2 = resolve(2)
 
     display_stack, _, _, _ = column_stack_from_anchor(
         anchor=bounds,
@@ -67,10 +95,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
     def make_arrow_boxes(w: int, h: int):
         panel = PanelControl("control_arrow_boxes_cell", Rect(0, 0, w, h), draw_background=False)
         # Only the grid, left-justified, no manual label
-        cluster_w = min(60, w)
-        cluster_h = min(60, h)
-        cell_w = max(10, (cluster_w - inner_gap) // 2)
-        cell_h = max(10, (cluster_h - inner_gap) // 2)
+        cluster_w = min(cluster_dim, w)
+        cluster_h = min(cluster_dim, h)
+        cell_w = max(cell_min, (cluster_w - inner_gap) // 2)
+        cell_h = max(cell_min, (cluster_h - inner_gap) // 2)
         arrows = [
             ArrowBoxControl("control_arrow_up", Rect(0, 0, cell_w, cell_h), 90),
             ArrowBoxControl("control_arrow_down", Rect(0, 0, cell_w, cell_h), 270),
@@ -95,8 +123,8 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
 
     def make_vertical_buttons(w: int, h: int):
         panel = PanelControl("control_button_cell", Rect(0, 0, w, h), draw_background=False)
-        btn_w = min(100, w)
-        btn_h = max(20, (h - inner_gap * 2) // 3)
+        btn_w = min(btn_max_w, w)
+        btn_h = max(btn_min_h, (h - inner_gap * 2) // 3)
         controls: list[ButtonControl] = []
         for ctrl_id, label in [
             ("control_button", "Button A"),
@@ -115,8 +143,8 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
     def make_button_group(group_id: str, group_name: str, items: list):
         def _factory(w: int, h: int) -> PanelControl:
             panel = PanelControl(group_id, Rect(0, 0, w, h), draw_background=False)
-            btn_w = min(100, w)
-            btn_h = max(20, (h - inner_gap * 2) // 3)
+            btn_w = min(btn_max_w, w)
+            btn_h = max(btn_min_h, (h - inner_gap * 2) // 3)
             controls: list[ButtonGroupControl] = []
             for ctrl_id, label in items:
                 controls.append(
@@ -141,8 +169,8 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
     def make_toggle_group(group_id: str, items: list[tuple[str, str]]):
         def _factory(w: int, h: int) -> PanelControl:
             panel = PanelControl(group_id, Rect(0, 0, w, h), draw_background=False)
-            btn_w = min(100, w)
-            btn_h = max(20, (h - inner_gap * 2) // 3)
+            btn_w = min(btn_max_w, w)
+            btn_h = max(btn_min_h, (h - inner_gap * 2) // 3)
             controls: list[ToggleControl] = []
             for ctrl_id, suffix in items:
                 controls.append(
@@ -168,7 +196,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         panel = PanelControl("control_horizontal_pair_cell", Rect(0, 0, w, h), draw_background=False)
         scrollbar = ScrollbarControl(
             "control_horizontal_scrollbar",
-            Rect(0, 0, max(1, w), 24),
+            Rect(0, 0, max(1, w), grid_row_h),
             LayoutAxis.HORIZONTAL,
             feature.SCROLLBAR_CONTENT_SIZE,
             feature.SCROLLBAR_VIEWPORT_SIZE,
@@ -177,7 +205,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         )
         slider = SliderControl(
             "control_horizontal_slider",
-            Rect(0, 0, max(1, w), 24),
+            Rect(0, 0, max(1, w), grid_row_h),
             LayoutAxis.HORIZONTAL,
             feature.SLIDER_MINIMUM,
             feature.SLIDER_MAXIMUM,
@@ -188,13 +216,13 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         )
         value_label = LabelControl(
             "control_horizontal_slider_value",
-            Rect(0, 0, max(1, w), 18),
+            Rect(0, 0, max(1, w), value_lbl_h),
             "Slider observable value: 0.0",
             align="left",
         )
         feature._live_slider_label = value_label
         layout = GridLayout(
-            row_tracks=[24, row_gap, 24, row_gap, 18],
+            row_tracks=[grid_row_h, row_gap, grid_row_h, row_gap, value_lbl_h],
             col_tracks=["1fr"],
             gap=0,
             padding=0,
@@ -210,8 +238,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
 
     def make_vert_pair(w: int, h: int):
         panel = PanelControl("control_vertical_pair_cell", Rect(0, 0, w, h), draw_background=False)
-        track_w, gap_x = 24, 12
-        track_h = max(80, h)
+        track_h = max(track_min_h, h)
         y = max(0, (h - track_h) // 2)
         scrollbar = ScrollbarControl(
             "control_vertical_scrollbar",
@@ -233,19 +260,19 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         layout = GridLayout(
             row_tracks=[track_h],
             col_tracks=[track_w, track_w],
-            gap=gap_x,
+            gap=track_gap_x,
             padding=0,
         )
         layout.place(scrollbar, GridPlacement(row=0, col=0))
         layout.place(slider, GridPlacement(row=0, col=1))
-        layout.apply(Rect(0, y, (track_w * 2) + gap_x, track_h))
+        layout.apply(Rect(0, y, (track_w * 2) + track_gap_x, track_h))
         panel.add_at(scrollbar, scrollbar.rect.left, scrollbar.rect.top)
         panel.add_at(slider, slider.rect.left, slider.rect.top)
         return panel
 
     def make_text_area_with_input(w: int, h: int):
         panel = PanelControl("control_text_area_cell", Rect(0, 0, w, h), draw_background=False)
-        ta_h, ti_h, gap = 96, 32, 8
+        gap = cell_gap
         text_area = TextAreaControl(
             "control_text_area",
             Rect(0, 0, w, ta_h),
@@ -283,9 +310,9 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             "control_tab",
             Rect(0, 0, w, h),
             items=[
-                TabItem("one", "One", LabelControl("ctrl_tab_lbl_one", Rect(0, 0, 1, 30), "One", align="left")),
-                TabItem("two", "Two", LabelControl("ctrl_tab_lbl_two", Rect(0, 0, 1, 30), "Two", align="left")),
-                TabItem("three", "Three", LabelControl("ctrl_tab_lbl_three", Rect(0, 0, 1, 30), "Three", align="left")),
+                TabItem("one", "One", LabelControl("ctrl_tab_lbl_one", Rect(0, 0, 1, tab_lbl_h), "One", align="left")),
+                TabItem("two", "Two", LabelControl("ctrl_tab_lbl_two", Rect(0, 0, 1, tab_lbl_h), "Two", align="left")),
+                TabItem("three", "Three", LabelControl("ctrl_tab_lbl_three", Rect(0, 0, 1, tab_lbl_h), "Three", align="left")),
             ],
             selected_key="one",
         )
@@ -305,14 +332,14 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         dg = DataGridControl(
             "control_data_grid",
             Rect(0, 0, w, h),
-            [GridColumn(key="name", title="Name", width=90), GridColumn(key="value", title="Value", width=70)],
+            [GridColumn(key="name", title="Name", width=grid_col_name_w), GridColumn(key="value", title="Value", width=grid_col_value_w)],
             [
                 GridRow(data={"name": "Alpha", "value": 10}, row_id="a"),
                 GridRow(data={"name": "Beta", "value": 20}, row_id="b"),
                 GridRow(data={"name": "Gamma", "value": 30}, row_id="c"),
                 GridRow(data={"name": "Delta", "value": 40}, row_id="d"),
             ],
-            row_height=24,
+            row_height=grid_row_h,
         )
         layout = GridLayout(
             row_tracks=[max(1, h)],
@@ -343,14 +370,14 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "notification_panel",
                 "Notification Panel",
-                120,
+                cell_h_120,
                 10,
                 lambda w, h: NotificationPanelControl("control_notification_panel", Rect(0, 0, w, h), nc),
             ),
             RowCellSpec(
                 "canvas",
                 "Canvas",
-                120,
+                cell_h_120,
                 16,
                 lambda w, h: CanvasControl("control_canvas_basics", Rect(0, 0, w, h), max_events=64),
                 accessibility_role="img",
@@ -359,14 +386,14 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "frame",
                 "Frame",
-                120,
+                cell_h_120,
                 14,
-                lambda w, h: FrameControl("control_frame_basics", Rect(0, 0, w, h), border_width=2),
+                lambda w, h: FrameControl("control_frame_basics", Rect(0, 0, w, h), border_width=border_w_2),
                 accessibility_role="group",
                 accessibility_label="Framed section",
             ),
         ],
-        col_gap=6,
+        col_gap=col_gap_6,
         **display_kw,
     )
 
@@ -375,7 +402,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "display_color_picker",
                 "Color Picker",
-                120,
+                cell_h_120,
                 17,
                 lambda w, h: ColorPickerControl("control_display_color_picker", Rect(0, 0, w, h)),
                 accessibility_role="group",
@@ -384,16 +411,16 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "image",
                 "Image",
-                120,
+                cell_h_120,
                 11,
                 lambda w, h: ImageControl("control_image", Rect(0, 0, h, h), image_path, scale=True),
-                target_width=160,
+                target_width=target_w_160,
                 target_align="left",
             ),
             RowCellSpec(
                 "rich_label",
                 "Rich Label",
-                120,
+                cell_h_120,
                 15,
                 lambda w, h: RichLabelControl(
                     "control_rich_label_basics",
@@ -413,10 +440,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "arrow_boxes",
                 "Arrow Boxes",
-                120,
+                cell_h_120,
                 18,
                 make_arrow_boxes,
-                natural_width=110,
+                natural_width=nat_w_110,
             ),
         ],
         col_gap=feature.BASICS_COL_GAP,
@@ -425,11 +452,11 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
 
     input_row1 = build_horizontal_row_specs(
         [
-            RowCellSpec("buttons_cell", "Buttons", 80, 1, make_vertical_buttons, natural_width=100),
+            RowCellSpec("buttons_cell", "Buttons", cell_h_80, 1, make_vertical_buttons, natural_width=nat_w_100),
             RowCellSpec(
                 "button_group_a_cell",
                 "Group A",
-                80,
+                cell_h_80,
                 2,
                 make_button_group(
                     "control_button_group_a_cell",
@@ -440,12 +467,12 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
                         ("control_button_group_a3", "A3"),
                     ],
                 ),
-                natural_width=100,
+                natural_width=nat_w_100,
             ),
             RowCellSpec(
                 "button_group_b_cell",
                 "Group B",
-                80,
+                cell_h_80,
                 3,
                 make_button_group(
                     "control_button_group_b_cell",
@@ -456,12 +483,12 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
                         ("control_button_group_b3", "B3"),
                     ],
                 ),
-                natural_width=100,
+                natural_width=nat_w_100,
             ),
             RowCellSpec(
                 "button_group_c_cell",
                 "Group C",
-                80,
+                cell_h_80,
                 4,
                 make_button_group(
                     "control_button_group_c_cell",
@@ -472,12 +499,12 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
                         ("control_button_group_c3", "C3"),
                     ],
                 ),
-                natural_width=100,
+                natural_width=nat_w_100,
             ),
             RowCellSpec(
                 "toggle_group",
                 "Toggles",
-                80,
+                cell_h_80,
                 12,
                 make_toggle_group(
                     "control_toggle_group_cell",
@@ -487,12 +514,12 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
                         ("control_toggle_c", "C"),
                     ],
                 ),
-                natural_width=100,
+                natural_width=nat_w_100,
                 accessibility_role="group",
                 accessibility_label="Toggle group",
             ),
         ],
-        col_gap=6,
+        col_gap=col_gap_6,
         **input_kw,
     )
 
@@ -501,7 +528,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "text_area",
                 "Text Area",
-                160,
+                cell_h_160,
                 5,
                 make_text_area_with_input,
                 accessibility_role="textbox",
@@ -510,7 +537,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "tab",
                 "Tab",
-                160,
+                cell_h_160,
                 6,
                 make_tab_control,
                 accessibility_role="tablist",
@@ -519,7 +546,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec(
                 "data_grid",
                 "Data Grid",
-                120,
+                cell_h_120,
                 7,
                 make_data_grid,
                 accessibility_role="table",
@@ -532,10 +559,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
 
     input_row3 = build_horizontal_row_specs(
         [
-            RowCellSpec("horizontal_pair", "Horizontal Scrollbar and Slider", 56, 8, make_horiz_pair),
-            RowCellSpec("vertical_pair", "Vertical Scrollbar and Slider", 140, 9, make_vert_pair),
+            RowCellSpec("horizontal_pair", "Horizontal Scrollbar and Slider", cell_h_56, 8, make_horiz_pair),
+            RowCellSpec("vertical_pair", "Vertical Scrollbar and Slider", cell_h_140, 9, make_vert_pair),
         ],
-        col_gap=16,
+        col_gap=col_gap_16,
         **input_kw,
     )
 

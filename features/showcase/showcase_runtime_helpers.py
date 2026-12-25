@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 def col_width(feature: ShowcaseFeature, bounds: Rect, num_cols: int) -> int:
-    cols = split_columns(bounds, count=num_cols, gap=feature.ROW_GAP, min_width=100)
+    cols = split_columns(bounds, count=num_cols, gap=feature.ROW_GAP, min_width=feature.resolve_metric(100))
     return cols[0].width if cols else bounds.width
 
 

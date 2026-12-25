@@ -16,6 +16,7 @@ from ..events.event_bus import EventBus
 from ..data.invalidation import InvalidationTracker
 from . import view_transform
 from .display import detect_display_refresh_rate
+from .virtual_resolution import VirtualResolution
 from .scene import Scene
 from .renderer import Renderer
 from .frame_governor import FrameQualityGovernor
@@ -56,9 +57,18 @@ class GuiApplication:
     _DEFERRED_PREWARM_BUDGET_MAX_MS = 0.35
     _DEFERRED_PREWARM_MAX_STEPS_PER_FRAME = 1
 
-    def __init__(self, surface: pygame.Surface, font_roles=None) -> None:
+    def __init__(self, surface: pygame.Surface, font_roles=None,
+                 virtual_resolution: VirtualResolution | None = None) -> None:
         self.surface = surface
         self.font_roles = font_roles
+        # Resolution independence: the one virtual->physical profile every scene
+        # theme/factory/font channel composes from. Defaults to the identity
+        # (reference = display size), which is exactly today's behavior.
+        self.virtual_resolution = (
+            virtual_resolution
+            if virtual_resolution is not None
+            else VirtualResolution.for_display(surface.get_size())
+        )
         self.input_state = InputState()
         self.event_manager = EventManager()
         self.pointer_capture = PointerCapture()
@@ -225,7 +235,12 @@ class GuiApplication:
             bar_height = int(node.rect.height)
             preferred_height = getattr(node.__class__, "preferred_height", None)
             if callable(preferred_height):
-                bar_height = int(preferred_height())
+                try:
+                    bar_height = int(preferred_height(self.virtual_resolution.scale_factor))
+                except TypeError:
+                    # Custom chrome nodes may declare preferred_height() with no
+                    # scale parameter; fall back to the unscaled design height.
+                    bar_height = int(preferred_height())
             node.set_rect(Rect(0, 0, int(screen_rect.width), max(1, bar_height)))
 
         if node.is_task_panel():
@@ -453,7 +468,12 @@ class GuiApplication:
         scene = Scene()
         # Always use the global font_roles registry for every scene
         theme = ColorTheme()
-        factory = BuiltInGraphicsFactory(theme)
+        # The display scale is the base of every scale channel: chrome metrics
+        # resolve through the factory, fonts through the font manager, and
+        # window zoom composes on top via ``theme.scaled(ratio)``.
+        display_scale = self.virtual_resolution.scale_factor
+        theme.display_scale = display_scale
+        factory = BuiltInGraphicsFactory(theme, scale=display_scale)
         theme.graphics_factory = factory
         pristine = pygame.Surface(self.surface.get_size())
         pristine.fill((0, 0, 0))

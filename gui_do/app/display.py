@@ -3,11 +3,76 @@ from __future__ import annotations
 
 import os
 import warnings
+from enum import Enum
 
 import pygame
 
 
 DEFAULT_DISPLAY_REFRESH_RATE = 60
+
+
+class ScreenMode(str, Enum):
+    """How the session display surface is presented.
+
+    ``FULLSCREEN`` (default) opens at the maximum resolution the display
+    offers for the session; ``WINDOWED`` opens a borderless-by-default window
+    at ``windowed_size`` (physical pixels). The physical geometry chosen here
+    is what :class:`~gui_do.app.virtual_resolution.VirtualResolution` is
+    computed against, so authored virtual geometry is identical in either mode.
+    """
+
+    FULLSCREEN = "fullscreen"
+    WINDOWED = "windowed"
+
+
+def discover_max_display_size() -> tuple[int, int] | None:
+    """Return the largest display mode the driver offers, or ``None``.
+
+    Queries ``pygame.display.list_modes()`` (largest by area) and falls back
+    to ``pygame.display.get_desktop_sizes()``. Headless drivers with no
+    meaningful mode list yield ``None``.
+    """
+    sizes: list[tuple[int, int]] = []
+    try:
+        sizes = [(int(mode[0]), int(mode[1])) for mode in pygame.display.list_modes()]
+    except (pygame.error, AttributeError, TypeError):
+        sizes = []
+    if not sizes:
+        try:
+            sizes = [(int(size[0]), int(size[1])) for size in pygame.display.get_desktop_sizes()]
+        except (pygame.error, AttributeError, TypeError):
+            sizes = []
+    if not sizes:
+        return None
+    return max(sizes, key=lambda size: size[0] * size[1])
+
+
+def resolve_session_display_size(
+    display_size: tuple[int, int],
+    screen_mode: ScreenMode | str = ScreenMode.FULLSCREEN,
+    windowed_size: tuple[int, int] | None = None,
+) -> tuple[int, int]:
+    """Resolve the physical display size for the session.
+
+    - ``WINDOWED``: the configured ``windowed_size`` (physical pixels),
+      falling back to ``display_size`` when unset.
+    - ``FULLSCREEN``: the discovered maximum display mode when it is at least
+      ``display_size`` on both axes, otherwise ``display_size`` (the declared
+      size is the floor — headless/CI keeps the declared geometry while real
+      displays open at their maximum).
+    """
+    mode = ScreenMode(screen_mode)
+    if mode is ScreenMode.WINDOWED:
+        chosen = windowed_size if windowed_size is not None else display_size
+        return (int(chosen[0]), int(chosen[1]))
+    discovered = discover_max_display_size()
+    if (
+        discovered is not None
+        and discovered[0] >= int(display_size[0])
+        and discovered[1] >= int(display_size[1])
+    ):
+        return discovered
+    return (int(display_size[0]), int(display_size[1]))
 
 
 def detect_display_refresh_rate(fallback: int = DEFAULT_DISPLAY_REFRESH_RATE) -> int:

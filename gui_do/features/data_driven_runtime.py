@@ -16,6 +16,13 @@ from ..controls.input.button_control import ButtonControl
 from ..controls.display.label_control import LabelControl
 from ..layout.flex_layout import FlexLayout
 from ..app.service_scope import ServiceScope
+from ..app.display import ScreenMode
+from ..app.virtual_resolution import (
+    resolve_virtual_metric,
+    resolve_virtual_offset,
+    resolve_virtual_point,
+    resolve_virtual_size,
+)
 from .feature_lifecycle import (
     FeatureWindowPresentationModel,
     SceneSetupSpec,
@@ -874,6 +881,15 @@ class HostApplicationBindingSpec:
     runtime_default_bind_escape_to_exit: bool = False
     static_accessibility_role: str = "button"
     palette_spec: PaletteBindingSpec | None = None
+    # Virtual reference resolution for features to author against (see
+    # ``HostApplicationConfig.virtual_resolution``). None = identity scale.
+    virtual_resolution: tuple[int, int] | None = None
+    # Screen setup: FULLSCREEN (default) opens at the maximum resolution the
+    # display offers for the session; WINDOWED opens at ``windowed_size``
+    # physical pixels (falling back to ``display_size``). The chosen physical
+    # geometry is what the virtual resolution resolves against.
+    screen_mode: ScreenMode = ScreenMode.FULLSCREEN
+    windowed_size: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -936,7 +952,7 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
     """Bootstrap a host application from a declarative HostApplicationConfig.
 
     Sets the following attributes on *host* as side-effects:
-    - screen, screen_rect, font_roles, app
+    - screen, screen_rect, virtual_resolution, font_roles, app
     - scene_transitions
     - scene_presentation
     - One ``{scene_name}_root`` attribute per SceneRootSpec
@@ -945,23 +961,38 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
     - action_registry, _palette_manager
     - ``go_to_{scene_name}`` navigation helpers for every configured scene
     """
-    from ..app.display import create_display
+    from ..app.display import ScreenMode, create_display, resolve_session_display_size
     from ..app.gui_application import GuiApplication
+    from ..app.virtual_resolution import VirtualResolution
     from ..actions.action_registry import ActionRegistry
     from ..theme.font_role_registry import FontRoleRegistry
     from ..persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
 
-    # 1 – Display
-    host.screen = create_display(config.display_size)
+    # 1 – Display. Screen setup: FULLSCREEN opens at the session-maximum
+    # display resolution (falling back to the declared size); WINDOWED opens
+    # at ``windowed_size`` physical pixels. The resulting physical geometry is
+    # what the virtual resolution is computed against.
+    screen_mode = ScreenMode(config.screen_mode)
+    session_size = resolve_session_display_size(
+        config.display_size, screen_mode, config.windowed_size
+    )
+    host.screen = create_display(session_size, fullscreen=screen_mode is ScreenMode.FULLSCREEN)
     pygame.display.set_caption(config.window_title)
     host.screen_rect = host.screen.get_rect()
+    # Resolution independence: map the real display onto the virtual reference
+    # resolution features are authored against. No reference configured means
+    # reference == display size (identity scale, today's behavior).
+    host.virtual_resolution = VirtualResolution.for_display(
+        host.screen.get_size(), config.virtual_resolution
+    )
 
     # 2 – Font roles
     host.font_roles = FontRoleRegistry()
     setup_standard_font_roles(host.font_roles, config.fonts, *config.font_role_specs)
 
     # 3 – Application
-    host.app = GuiApplication(host.screen, font_roles=host.font_roles)
+    host.app = GuiApplication(host.screen, font_roles=host.font_roles,
+                              virtual_resolution=host.virtual_resolution)
 
     # 4 – Cursors
     default_cursor: str | None = None
@@ -1594,13 +1625,16 @@ def register_control_key_bindings(feature, app_actions, specs) -> None:
 
 def create_auto_sized_styled_label(host, spec: AutoSizedStyledLabelSpec, *, scene_name: str | None = None) -> LabelControl:
     """Create a styled label and auto-size it from the per-scene font manager."""
+    # Label placement and sizing are authored in virtual-resolution space.
+    left, top = resolve_virtual_point(host, (spec.left, spec.top))
+    fallback_w, fallback_h = resolve_virtual_size(host, spec.fallback_size)
     label = host.app.style_label(
         LabelControl(
             str(spec.control_id),
-            Rect(int(spec.left), int(spec.top), int(spec.fallback_size[0]), int(spec.fallback_size[1])),
+            Rect(left, top, fallback_w, fallback_h),
             str(spec.text),
         ),
-        size=int(spec.style_size),
+        size=resolve_virtual_metric(host, spec.style_size),
     )
     active_scene = str(scene_name) if scene_name is not None else str(getattr(host.app, "active_scene_name", ""))
     scene_runtimes = getattr(host.app, "_scenes", None)
@@ -1617,9 +1651,9 @@ def ensure_scene_task_panel(host, spec: SceneTaskPanelSpec):
     return host.scene_presentation.ensure_scene_task_panel(
         str(spec.scene_name),
         control_id=str(spec.control_id),
-        height=int(spec.height),
-        hidden_peek_pixels=int(spec.hidden_peek_pixels),
-        animation_step_px=int(spec.animation_step_px),
+        height=resolve_virtual_metric(host, spec.height),
+        hidden_peek_pixels=resolve_virtual_metric(host, spec.hidden_peek_pixels),
+        animation_step_px=resolve_virtual_metric(host, spec.animation_step_px),
         dock_bottom=bool(spec.dock_bottom),
         auto_hide=bool(spec.auto_hide),
     )
@@ -1633,13 +1667,16 @@ class _TaskPanelSlotNode:
 class _FlexTaskPanelSlotLayout:
     """Flex-backed adapter exposing slot rectangles for task-panel content."""
 
-    def __init__(self, task_panel, spec: TaskPanelSlotLayoutSpec) -> None:
+    def __init__(self, task_panel, spec: TaskPanelSlotLayoutSpec, host=None) -> None:
         self._task_panel = task_panel
-        self._left = int(spec.left)
-        self._top = int(spec.top_offset)
-        self._item_width = int(spec.item_width)
-        self._item_height = int(spec.item_height)
-        self._spacing = int(spec.spacing)
+        # Slot geometry is authored in virtual-resolution space; resolve it
+        # when a host (and therefore a virtual resolution) is available.
+        # Offsets use the floor-free resolver so legitimate zeros pass through.
+        self._left = resolve_virtual_offset(host, spec.left)
+        self._top = resolve_virtual_offset(host, spec.top_offset)
+        self._item_width = resolve_virtual_metric(host, spec.item_width) if host is not None else int(spec.item_width)
+        self._item_height = resolve_virtual_metric(host, spec.item_height) if host is not None else int(spec.item_height)
+        self._spacing = resolve_virtual_offset(host, spec.spacing)
         self._horizontal = bool(spec.horizontal)
         self._slots: list[_TaskPanelSlotNode] = []
 
@@ -1676,9 +1713,9 @@ class _FlexTaskPanelSlotLayout:
         return Rect(self._slots[int(index)].rect)
 
 
-def create_task_panel_slot_layout(task_panel, spec: TaskPanelSlotLayoutSpec):
+def create_task_panel_slot_layout(task_panel, spec: TaskPanelSlotLayoutSpec, host=None):
     """Create a flex-backed slot adapter for scene task-panel items."""
-    return _FlexTaskPanelSlotLayout(task_panel, spec)
+    return _FlexTaskPanelSlotLayout(task_panel, spec, host=host)
 
 
 def _resolve_scene_navigation_callback(host, spec: TaskPanelSceneNavButtonSpec):
@@ -1885,12 +1922,13 @@ def create_shortcut_help_overlay(
     """Create a ShortcutHelpOverlay centered on the app surface."""
     from ..overlays.shortcut_help_overlay import ShortcutHelpOverlay
 
+    # Overlay geometry is authored in virtual-resolution space.
     overlay_rect = centered_overlay_rect(
         app.surface,
-        width=int(width),
-        height=int(height),
-        offset_x=int(offset_x),
-        offset_y=int(offset_y),
+        width=resolve_virtual_metric(app, width),
+        height=resolve_virtual_metric(app, height),
+        offset_x=resolve_virtual_offset(app, offset_x),
+        offset_y=resolve_virtual_offset(app, offset_y),
     )
     return ShortcutHelpOverlay(
         app.overlay,

@@ -8,7 +8,8 @@ from typing import ClassVar
 
 import pygame
 
-from gui_do import DirectFeature
+from gui_do import DirectFeature, VirtualCanvas
+from gui_do.app.virtual_resolution import virtual_resolution_for
 
 from .moving_shapes_specs import (
     DEMO_BORDER_BASE_COLOUR,
@@ -23,11 +24,20 @@ from .shape_sprite_state import ShapeSpriteState
 
 
 class MovingShapesBackdropFeature(DirectFeature):
-    """Render and animate cached random geometric sprites directly on screen."""
+    """Render and animate cached random geometric sprites directly on screen.
+
+    Shape geometry, positions and velocities are authored in *virtual*
+    (design) pixels; the screen bounds convert through the host's virtual
+    resolution, and cached sprites are rebuilt physical-sized at bind time so
+    they present crisply at any display resolution.
+    """
 
     HOST_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
         "bind_runtime": ("app", "screen_rect"),
     }
+
+    #: Design-px border stroke width for polygon sprites.
+    _POLYGON_BORDER_WIDTH = 3
 
     def __init__(
         self,
@@ -45,14 +55,25 @@ class MovingShapesBackdropFeature(DirectFeature):
         self._rng.shuffle(self._shapes)
 
     def bind_runtime(self, host) -> None:
-        """Initialize random shape positions using screen bounds from the host."""
-        width, height = host.screen_rect.size
+        """Initialize random shape positions using virtual screen bounds."""
+        vr = virtual_resolution_for(host)
+        width, height = vr.physical_to_virtual_size(host.screen_rect.size)
         self._randomize_positions(width, height)
+        # Sprites are source surfaces: rebuild them physical-sized so a scaled
+        # display shows finer detail instead of upscaling the design bitmap.
+        if not vr.is_identity:
+            self._rebuild_sprites_physical(vr)
 
     def on_direct_update(self, host, dt_seconds: float) -> None:
-        """Advance shape centers by velocity * dt and bounce off screen boundaries."""
-        width = int(host.screen_rect.width)
-        height = int(host.screen_rect.height)
+        """Advance shape centers by velocity * dt and bounce off screen boundaries.
+
+        Motion integrates in virtual pixels; the bounce bounds are the physical
+        screen converted through the host's virtual resolution.
+        """
+        vr = virtual_resolution_for(host)
+        width, height = vr.physical_to_virtual_size(
+            (int(host.screen_rect.width), int(host.screen_rect.height))
+        )
         frame_delta = max(0.0, float(dt_seconds))
         for shape in self._shapes:
             shape.center_x += shape.velocity_x * frame_delta
@@ -72,12 +93,13 @@ class MovingShapesBackdropFeature(DirectFeature):
                 shape.center_y = float(height - shape.radius)
                 shape.velocity_y = -abs(shape.velocity_y)
 
-    def draw_direct(self, _host, surface, _theme) -> None:
-        """Draw current shape sprites on the already-restored frame surface."""
+    def draw_direct(self, host, surface, _theme) -> None:
+        """Blit current shape sprites through a VirtualCanvas (virtual coords)."""
+        canvas = VirtualCanvas(surface, virtual_resolution_for(host))
         for shape in self._shapes:
             left = round(shape.center_x - shape.radius)
             top = round(shape.center_y - shape.radius)
-            surface.blit(shape.sprite, (left, top))
+            canvas.blit(shape.sprite, (left, top))
 
     def _create_shapes(self) -> None:
         """Divide total_shapes evenly among all available shape types."""
@@ -88,29 +110,79 @@ class MovingShapesBackdropFeature(DirectFeature):
         for i, (num_sides, is_star) in enumerate(MOVING_SHAPES_DEFINITIONS):
             count = base + (1 if i < remainder else 0)
             for _ in range(count):
-                if num_sides == 0:
-                    self._shapes.append(self._create_circle_shape())
-                else:
-                    self._shapes.append(self._create_polygon_shape(num_sides, is_star))
+                radius = self._rng.randint(*MOVING_SHAPES_RADIUS_RANGE)
+                base_color = self._rng.choice(DEMO_SHAPE_COLOURS)
+                fill_alpha = self._rng.randint(*MOVING_SHAPES_ALPHA_RANGE)
+                border_alpha = self._rng.randint(*MOVING_SHAPES_ALPHA_RANGE)
+                fill_color = (*base_color, fill_alpha)
+                border_color = (*DEMO_BORDER_BASE_COLOUR, border_alpha)
+                start_deg = self._rng.uniform(0.0, 360.0) if num_sides else 0.0
+                sprite = self._render_sprite(
+                    num_sides, is_star, start_deg, radius, fill_color, border_color,
+                    radius_inset=3, border_width=3,
+                )
+                velocity_x, velocity_y = self._random_velocity()
+                self._shapes.append(
+                    ShapeSpriteState(
+                        radius=int(radius),
+                        sprite=sprite,
+                        center_x=0.0,
+                        center_y=0.0,
+                        velocity_x=velocity_x,
+                        velocity_y=velocity_y,
+                        num_sides=num_sides,
+                        is_star=is_star,
+                        start_deg=start_deg,
+                        fill_color=fill_color,
+                        border_color=border_color,
+                        border_inset=3,
+                    )
+                )
 
-    def _create_circle_shape(self) -> ShapeSpriteState:
-        """Create one cached circular sprite with initial velocity."""
-        radius, sprite, fill_color, border_color = self._create_shape_surface_and_colors()
-        center = (radius, radius)
-        pygame.draw.circle(sprite, border_color, center, radius)
-        pygame.draw.circle(sprite, fill_color, center, max(1, radius - 3))
-        return self._build_shape_state(sprite, radius)
+    def _rebuild_sprites_physical(self, vr) -> None:
+        """Re-render every cached sprite at its physical (scaled) radius."""
+        for shape in self._shapes:
+            shape.sprite = self._render_sprite(
+                shape.num_sides,
+                shape.is_star,
+                shape.start_deg,
+                vr.resolve(shape.radius),
+                shape.fill_color,
+                shape.border_color,
+                radius_inset=vr.resolve(shape.border_inset),
+                border_width=vr.resolve(self._POLYGON_BORDER_WIDTH),
+            )
 
-    def _create_polygon_shape(self, num_sides: int, is_star: bool) -> ShapeSpriteState:
-        """Create a polygon sprite using evenly-divided degree points and a random rotation offset."""
-        radius, sprite, fill_color, border_color = self._create_shape_surface_and_colors()
+    def _render_sprite(
+        self,
+        num_sides: int,
+        is_star: bool,
+        start_deg: float,
+        radius: int,
+        fill_color: tuple,
+        border_color: tuple,
+        *,
+        radius_inset: int,
+        border_width: int,
+    ) -> pygame.Surface:
+        """Render one sprite surface at the given (already physical) radius.
+
+        All drawing happens in the sprite's own pixel space, so the caller
+        decides whether *radius* is a design or a physical value.
+        """
+        diameter = radius * 2
+        sprite = pygame.Surface((diameter, diameter), pygame.SRCALPHA)
+        if num_sides == 0:
+            center = (radius, radius)
+            pygame.draw.circle(sprite, border_color, center, radius)
+            pygame.draw.circle(sprite, fill_color, center, max(1, radius - radius_inset))
+            return sprite
         center_x = float(radius)
         center_y = float(radius)
         outer_r = float(radius - 1)
         inner_r = outer_r * 0.5
         num_points = num_sides * 2 if is_star else num_sides
         step_deg = 360.0 / num_points
-        start_deg = self._rng.uniform(0.0, 360.0)
         points = []
         for i in range(num_points):
             angle_deg = start_deg + step_deg * i
@@ -120,32 +192,8 @@ class MovingShapesBackdropFeature(DirectFeature):
             py = center_y + math.sin(angle_rad) * point_r
             points.append((round(px), round(py)))
         pygame.draw.polygon(sprite, fill_color, points)
-        pygame.draw.polygon(sprite, border_color, points, width=3)
-        return self._build_shape_state(sprite, radius)
-
-    def _create_shape_surface_and_colors(self) -> tuple[int, pygame.Surface, tuple[int, int, int, int], tuple[int, int, int, int]]:
-        """Build a base square ARGB surface plus randomized fill/border colors."""
-        radius = self._rng.randint(*MOVING_SHAPES_RADIUS_RANGE)
-        diameter = radius * 2
-        sprite = pygame.Surface((diameter, diameter), pygame.SRCALPHA)
-        base_color = self._rng.choice(DEMO_SHAPE_COLOURS)
-        fill_alpha = self._rng.randint(*MOVING_SHAPES_ALPHA_RANGE)
-        border_alpha = self._rng.randint(*MOVING_SHAPES_ALPHA_RANGE)
-        fill_color = (*base_color, fill_alpha)
-        border_color = (*DEMO_BORDER_BASE_COLOUR, border_alpha)
-        return radius, sprite, fill_color, border_color
-
-    def _build_shape_state(self, sprite: pygame.Surface, radius: int) -> ShapeSpriteState:
-        """Finalize sprite and motion into a ShapeSpriteState."""
-        velocity_x, velocity_y = self._random_velocity()
-        return ShapeSpriteState(
-            radius=int(radius),
-            sprite=sprite,
-            center_x=0.0,
-            center_y=0.0,
-            velocity_x=velocity_x,
-            velocity_y=velocity_y,
-        )
+        pygame.draw.polygon(sprite, border_color, points, width=border_width)
+        return sprite
 
     def _random_velocity(self) -> tuple[float, float]:
         """Create a random velocity vector with bounded speed."""
@@ -156,7 +204,7 @@ class MovingShapesBackdropFeature(DirectFeature):
         return velocity_x, velocity_y
 
     def _randomize_positions(self, width: int, height: int) -> None:
-        """Initialize random on-screen starting positions using current host size."""
+        """Initialize random on-screen starting positions using current bounds."""
         for shape in self._shapes:
             min_x = shape.radius
             max_x = max(min_x, int(width) - shape.radius)

@@ -101,6 +101,12 @@ class FontManager:
         self._instance_cache: dict[tuple[str, int], _FontInstance] = {}
         self._reported_load_failures: set[tuple[str, int, str]] = set()
         self._revision = 0
+        # Resolution-independence base scale: unresolved sizes (``size=None``)
+        # resolve to ``round(design_size * display_scale)`` so fonts render at
+        # the display's physical resolution (crisp 2x glyphs at 4K). Sizes a
+        # caller already resolved (via ``scaled_size``/``resolve_design_size``)
+        # pass through unchanged — the factor is applied exactly once.
+        self.display_scale = 1.0
 
     @property
     def revision(self) -> int:
@@ -123,10 +129,18 @@ class FontManager:
     def scaled_size(self, ratio: float) -> int:
         """Return a pixel size derived from the default role size scaled by *ratio*.
 
-        The result is clamped to a minimum of 8 so controls always render
-        something readable regardless of the configured default size.
+        The design floor (8) is applied before the display scale, so a small
+        display still renders readable text; the result is clamped to a minimum
+        of 1 physical pixel.
         """
-        return max(8, round(self.default_size * float(ratio)))
+        design = max(8, round(self.default_size * float(ratio)))
+        return max(1, round(design * max(0.05, float(self.display_scale))))
+
+    def _resolve_size(self, role: _FontRole, size: int | None) -> int:
+        """Resolve a role font size: display scale for unresolved sizes only."""
+        if size is None:
+            return max(1, round(role.size * max(0.05, float(self.display_scale))))
+        return max(1, int(size))
 
     def register_role(
         self,
@@ -182,7 +196,7 @@ class FontManager:
 
     def get_font(self, role_name: str, *, size: int | None = None) -> pygame.font.Font:
         role = self._resolve_role(role_name)
-        resolved_size = role.size if size is None else max(1, int(size))
+        resolved_size = self._resolve_size(role, size)
         cache_key = (role.name, resolved_size)
         cached = self._font_cache.get(cache_key)
         if cached is not None:
@@ -224,7 +238,7 @@ class FontManager:
 
     def font_instance(self, role_name: str, *, size: int | None = None) -> _FontInstance:
         role = self._resolve_role(role_name)
-        resolved_size = role.size if size is None else max(1, int(size))
+        resolved_size = self._resolve_size(role, size)
         cache_key = (role.name, resolved_size)
         cached_inst = self._instance_cache.get(cache_key)
         if cached_inst is not None:

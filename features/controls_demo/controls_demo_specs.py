@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pygame import Rect
 
+from gui_do.app.virtual_resolution import resolve_virtual_metric
 from gui_do.features.data_driven_runtime import AnchoredWindowSpec
 
 
@@ -41,17 +42,18 @@ CONTROLS_DEMO_PAGE_CAPTION_HEIGHT = 20
 CONTROLS_DEMO_PAGE_CAPTION_GAP = 6
 
 
-def controls_demo_layout(content_rect: Rect) -> tuple[Rect, Rect]:
+def controls_demo_layout(content_rect: Rect, host: object | None = None) -> tuple[Rect, Rect]:
     """Return ``(tab_strip_rect, page_rect)`` for the window's content area.
 
     The strip takes the top of the content area at the showcase's bar height;
     every page shares the remaining rect, so switching tabs never re-solves
-    layout.
+    layout. The strip height and gap are design-px constants resolved through
+    *host*'s virtual resolution (identity when none is configured).
     """
     content = Rect(content_rect)
-    strip_h = min(int(CONTROLS_DEMO_TAB_STRIP_HEIGHT), max(1, int(content.height)))
+    strip_h = min(resolve_virtual_metric(host, CONTROLS_DEMO_TAB_STRIP_HEIGHT), max(1, int(content.height)))
     strip_rect = Rect(content.left, content.top, max(1, int(content.width)), strip_h)
-    page_top = content.top + strip_h + int(CONTROLS_DEMO_TAB_STRIP_GAP)
+    page_top = content.top + strip_h + int(resolve_virtual_metric(host, CONTROLS_DEMO_TAB_STRIP_GAP))
     page_rect = Rect(
         content.left,
         page_top,

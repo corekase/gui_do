@@ -99,6 +99,8 @@ if __name__ == "__main__":
 
 Note the frame-rate choice: `run()` is called with no `target_fps`, so the loop follows the detected monitor refresh rate (falling back to 60 when it cannot be determined); pass `target_fps=` to `run()` to pin a fixed rate instead. Follow the display, or pin — an application decision, not a framework default.
 
+The demo config also declares how the session display is opened and how geometry is authored. `features/config.py` sets `virtual_resolution=(1920, 1080)`: features author geometry against that virtual reference resolution, and the runtime maps it onto whatever physical display the session opens at. Screen setup defaults to `ScreenMode.FULLSCREEN`, which opens at the maximum resolution the display offers (the declared `display_size` acts as the floor, so headless environments keep the declared geometry); a windowed session declares `screen_mode=ScreenMode.WINDOWED` with `windowed_size` physical pixels instead. The authored layout is identical either way — a 4K display simply renders at twice the physical fidelity. The manual's [Screen setup and resolution independence](MANUAL.md#screen-setup-and-resolution-independence) section covers the aspect-reconciliation policy (`AspectPolicy.EXPAND` extends the virtual canvas on the surplus axis instead of letterboxing) in depth.
+
 The main feature itself is built as a normal `Feature` subclass. In the repo, [features/main/main_feature.py](features/main/main_feature.py) does two things that matter for this tutorial:
 
 - `build()` calls a helper that constructs the main scene surface;
@@ -463,6 +465,30 @@ config = build_host_application_config(
 ```
 
 Expected runtime outcome: the builder returns a normalized config object whose derived scene, feature, action, cursor, and telemetry specs are ready for bootstrap.
+
+The same spec carries the screen-setup and resolution-independence declarations. An inferred example showing the fields together:
+
+```python
+from gui_do import HostApplicationBindingSpec, ScreenMode, build_host_application_config
+
+
+config = build_host_application_config(
+    HostApplicationBindingSpec(
+        display_size=(1920, 1080),
+        window_title="Windowed app",
+        fonts={"default": {"size": 14}, "window": {"size": 18}},
+        virtual_resolution=(1920, 1080),
+        screen_mode=ScreenMode.WINDOWED,
+        windowed_size=(1280, 800),
+        initial_scene_name="main",
+        scene_entries=(("main", "Main"),),
+    )
+)
+```
+
+Expected runtime outcome: the session opens at the physical 1280×800 window; features author against the 1920×1080 virtual reference, and the virtual canvas extends on the surplus axis so the reference always fits (here 1920×1200 virtual pixels at 1280×800 physical).
+
+Caution: keep `virtual_resolution` as the authoring reference, not the target display size — the physical geometry is chosen by screen setup, and features resolve their spec geometry through the runtime builders rather than applying the scale factor by hand.
 
 Troubleshooting: if a builder raises a validation error, check the field family first. Most builder failures come from a missing scene target, an unsupported action kind, or a bundle entry that does not match the expected shape.
 

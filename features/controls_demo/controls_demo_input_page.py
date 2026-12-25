@@ -43,6 +43,7 @@ from .controls_demo_specs import (
     CONTROLS_DEMO_PAGE_CAPTION_HEIGHT,
     CONTROLS_DEMO_PAGE_PADDING,
 )
+from gui_do.app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
 
 _CAPTION_H = 16
 _CAPTION_GAP = 2
@@ -98,15 +99,25 @@ class InputPage(ControlsDemoPage):
     key = "input"
     placeholder_note = None
 
-    def __init__(self, rect: Rect, *, caption: str) -> None:
+    def __init__(self, rect: Rect, *, caption: str, host: object | None = None) -> None:
         self._slots: dict[str, _Slot] = {}
         self.status = LabelControl(
             "controls_demo_input_status", Rect(0, 0, 1, 1), "Input status: –", align="left"
         )
-        super().__init__(rect, caption=caption)
+        # Design-px slot metrics resolve through the host's virtual resolution.
+        self._slot_caption_h = resolve_virtual_metric(host, _CAPTION_H)
+        self._slot_caption_gap = resolve_virtual_metric(host, _CAPTION_GAP)
+        self._row_gap = resolve_virtual_metric(host, _ROW_GAP)
+        self._column_gap = resolve_virtual_metric(host, _COLUMN_GAP)
+        self._status_h = resolve_virtual_metric(host, _STATUS_H)
+        self._rows = tuple(
+            (cap, attr, resolve_virtual_metric(host, height)) for cap, attr, height in _ROWS
+        )
+        self._image_inset = resolve_virtual_offset(host, 8)
+        super().__init__(rect, caption=caption, host=host)
 
     def _init_content(self, rect: Rect) -> None:
-        self.panel.add_at(self.status, CONTROLS_DEMO_PAGE_PADDING, CONTROLS_DEMO_PAGE_PADDING)
+        self.panel.add_at(self.status, self._pad, self._pad)
         self._create_controls(rect)
         self.layout(rect)
 
@@ -146,7 +157,9 @@ class InputPage(ControlsDemoPage):
         )
         self.scrollbar = ScrollbarControl(
             "demo_input_scrollbar", Rect(0, 0, width, 24), LayoutAxis.HORIZONTAL,
-            content_size=1000, viewport_size=240, offset=0, step=24,
+            content_size=resolve_virtual_metric(self._host, 1000),
+            viewport_size=resolve_virtual_metric(self._host, 240),
+            offset=0, step=resolve_virtual_metric(self._host, 24),
             on_change=lambda offset, reason=None: self._set_status(f"scroll {int(offset)}"),
         )
         self.spinner = SpinnerControl(
@@ -179,9 +192,10 @@ class InputPage(ControlsDemoPage):
             "demo_input_split_button", Rect(0, 0, width, 30), label="Run",
             on_click=lambda: self._set_status("split button action"),
         )
-        idle, hover, armed = _image_button_bitmaps((width - 8, 28))
+        image_btn_h = {attr: height for _c, attr, height in self._rows}["image_button"]
+        idle, hover, armed = _image_button_bitmaps((width - self._image_inset, image_btn_h))
         self.image_button = ImageButtonControl(
-            "demo_input_image_button", Rect(0, 0, width - 8, 28), idle, hover, armed,
+            "demo_input_image_button", Rect(0, 0, width - self._image_inset, image_btn_h), idle, hover, armed,
             on_click=lambda: self._set_status("image button clicked"),
         )
         self.color_picker = ColorPickerControl(
@@ -202,12 +216,12 @@ class InputPage(ControlsDemoPage):
             on_toggle=lambda pressed: self._set_status(f"life {'shown' if pressed else 'hidden'}"),
         )
 
-        for caption, attr, _height in _ROWS:
+        for caption, attr, _height in self._rows:
             panel_child = getattr(self, attr)
             self.panel.add_at(panel_child, 0, 0)
             self._slots[attr] = _Slot(
                 caption=LabelControl(
-                    f"demo_input_caption_{attr}", Rect(0, 0, 1, _CAPTION_H), caption, align="left"
+                    f"demo_input_caption_{attr}", Rect(0, 0, 1, self._slot_caption_h), caption, align="left"
                 ),
                 control=panel_child,
             )
@@ -227,42 +241,43 @@ class InputPage(ControlsDemoPage):
     def layout(self, rect: Rect) -> None:
         super().layout(rect)
         page = Rect(rect)
-        pad = CONTROLS_DEMO_PAGE_PADDING
+        pad = self._pad
         inner_w = max(1, int(page.width) - pad * 2)
-        top = page.top + pad + CONTROLS_DEMO_PAGE_CAPTION_HEIGHT + CONTROLS_DEMO_PAGE_CAPTION_GAP
-        self.status.set_rect(Rect(page.left + pad, top, inner_w, _STATUS_H))
-        body_top = top + _STATUS_H + CONTROLS_DEMO_PAGE_CAPTION_GAP
+        top = page.top + pad + self._page_caption_h + self._page_caption_gap
+        self.status.set_rect(Rect(page.left + pad, top, inner_w, self._status_h))
+        body_top = top + self._status_h + self._page_caption_gap
         body_bottom = page.bottom - pad
         body_h = max(1, body_bottom - body_top)
 
         # Flow the rows into as many columns as the available height needs, so a
         # small window still contains every control instead of clipping the last
         # rows (the demo window is resizable and the page must survive that).
-        row_heights = [_CAPTION_H + _CAPTION_GAP + height + _ROW_GAP for _c, _a, height in _ROWS]
+        row_heights = [self._slot_caption_h + self._slot_caption_gap + height + self._row_gap
+                       for _c, _a, height in self._rows]
         total = sum(row_heights)
         columns = max(2, -(-total // body_h))
-        columns = min(columns, len(_ROWS))
-        col_w = max(1, (inner_w - _COLUMN_GAP * (columns - 1)) // columns)
+        columns = min(columns, len(self._rows))
+        col_w = max(1, (inner_w - self._column_gap * (columns - 1)) // columns)
 
         x = page.left + pad
         y = body_top
         column = 0
-        for (_caption, attr, height), row_h in zip(_ROWS, row_heights):
-            if y + row_h - _ROW_GAP > body_bottom and column + 1 < columns:
+        for (_caption, attr, height), row_h in zip(self._rows, row_heights):
+            if y + row_h - self._row_gap > body_bottom and column + 1 < columns:
                 column += 1
-                x = page.left + pad + column * (col_w + _COLUMN_GAP)
+                x = page.left + pad + column * (col_w + self._column_gap)
                 y = body_top
             self._place_row(attr, x, y, col_w, height)
             y += row_h
 
     def _place_row(self, attr: str, left: int, top: int, col_w: int, height: int) -> None:
         slot = self._slots[attr]
-        slot.caption.set_rect(Rect(left, top, col_w, _CAPTION_H))
-        control_y = top + _CAPTION_H + _CAPTION_GAP
+        slot.caption.set_rect(Rect(left, top, col_w, self._slot_caption_h))
+        control_y = top + self._slot_caption_h + self._slot_caption_gap
         if attr == "group":
-            half = max(1, (col_w - _COLUMN_GAP) // 2)
+            half = max(1, (col_w - self._column_gap) // 2)
             slot.control.set_rect(Rect(left, control_y, half, height))
-            self.group_b.set_rect(Rect(left + half + _COLUMN_GAP, control_y, half, height))
+            self.group_b.set_rect(Rect(left + half + self._column_gap, control_y, half, height))
             return
         slot.control.set_rect(Rect(left, control_y, col_w, height))
 
@@ -272,7 +287,7 @@ class InputPage(ControlsDemoPage):
 
     def controls(self) -> tuple[object, ...]:
         """Every control the page hosts, in layout order."""
-        rows = _ROWS
+        rows = self._rows
         found: list[object] = []
         for _caption, attr, _height in rows:
             found.append(self._slots[attr].control)
@@ -280,7 +295,7 @@ class InputPage(ControlsDemoPage):
         return tuple(found)
 
     def captions(self) -> tuple[LabelControl, ...]:
-        return tuple(self._slots[attr].caption for _caption, attr, _height in _ROWS)
+        return tuple(self._slots[attr].caption for _caption, attr, _height in self._rows)
 
     def control_by_id(self, control_id: str):
         for control in self.controls():

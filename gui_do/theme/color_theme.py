@@ -55,9 +55,14 @@ class _ScaledFonts:
         shrinks its text with it; floored afterwards it kept labels at 8 px while
         the bar around them halved, which made every width derived from the text
         non-proportional in x.
+
+        The display scale lives on the wrapped font manager and is applied here
+        exactly once (``design * zoom * display_scale``); unresolved font sizes
+        pick it up through the manager itself, so no path applies it twice.
         """
         design = max(8, round(self._fonts.default_size * float(ratio)))
-        return max(1, round(design * self._zoom))
+        display = max(0.05, float(getattr(self._fonts, "display_scale", 1.0)))
+        return max(1, round(design * self._zoom * display))
 
 
 class ScaledThemeView:
@@ -116,6 +121,20 @@ class ColorTheme:
         self._scaled_views: dict[float, object] = {}
         self._scaled_fonts: dict[float, object] = {}
 
+    @property
+    def display_scale(self) -> float:
+        """Resolution-independence base scale (virtual -> physical pixels).
+
+        Set once at bootstrap from the display's :class:`VirtualResolution`
+        before any scaled factory/view is created; the font manager is the
+        single storage so fonts, factories and views all read the same factor.
+        """
+        return float(self.fonts.display_scale)
+
+    @display_scale.setter
+    def display_scale(self, value: float) -> None:
+        self.fonts.display_scale = max(0.05, float(value))
+
     def fonts_for(self, scale: float = 1.0):
         """Font facade for a render ratio (cached per ratio).
 
@@ -140,23 +159,37 @@ class ColorTheme:
         return view
 
     def factory_for(self, scale: float = 1.0) -> object:
-        """Graphics factory for a zoom factor, cached per scale.
+        """Graphics factory for a render ratio, cached per effective scale.
 
-        Window definitions declare design sizes; the factory applies one scale to
-        every derived pixel size (fonts, chrome, bitmaps) so a fitted collection
-        renders end to end at that ratio.
+        Window definitions declare design sizes; the factory applies one scale
+        to every derived pixel size (fonts, chrome, bitmaps) so a fitted
+        collection renders end to end at that ratio.
+
+        Resolution independence composes here: the effective scale is
+        ``display_scale * ratio`` (the app-level display factor times the
+        window/flyout zoom). A ratio of 1.0 still returns the app's assigned
+        factory, which bootstrap builds at the display scale. Set
+        ``display_scale`` before the first ``factory_for`` call — cached
+        factories key on the effective scale.
         """
-        key = round(max(0.05, float(scale)), 4)
-        existing = self._scaled_factories.get(key)
+        ratio = max(0.05, float(scale))
+        display = max(0.05, float(self.display_scale))
+        if abs(ratio - 1.0) < 1e-6:
+            assigned = getattr(self, "graphics_factory", None)
+            if assigned is not None:
+                # Returned directly, never written to the effective-scale cache:
+                # a non-identity ratio can resolve to the same effective key
+                # (e.g. zoom 0.5 at display scale 2.0), and the assigned factory
+                # must not leak into it.
+                return assigned
+        effective = round(ratio * display, 4)
+        existing = self._scaled_factories.get(effective)
         if existing is not None:
             return existing
-        if abs(key - 1.0) < 1e-6 and getattr(self, "graphics_factory", None) is not None:
-            self._scaled_factories[key] = self.graphics_factory
-            return self.graphics_factory
         from ..graphics.built_in_factory import BuiltInGraphicsFactory
 
-        factory = BuiltInGraphicsFactory(self, scale=key)
-        self._scaled_factories[key] = factory
+        factory = BuiltInGraphicsFactory(self, scale=effective)
+        self._scaled_factories[effective] = factory
         return factory
 
     @property

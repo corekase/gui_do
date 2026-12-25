@@ -20,6 +20,7 @@ from ..controls.chrome.menu_bar_control import (
     WindowMenuOptions,
 )
 from ..app.error_handling import logical_error
+from ..app.virtual_resolution import resolve_virtual_size
 import inspect
 from ..telemetry.telemetry import telemetry_collector
 from collections import deque, OrderedDict
@@ -1437,6 +1438,8 @@ def create_anchored_feature_window(
 ):
     """Create and attach a window anchored by layout.anchored to the host root."""
     # Only pass size to WindowControl; position is managed by tiler/layout, not constructor.
+    # ``size`` is authored in virtual-resolution space; resolve it to physical pixels.
+    resolved_size = resolve_virtual_size(host, size)
     kwargs: dict[str, Any] = {
         "use_frame_backdrop": bool(use_frame_backdrop),
     }
@@ -1448,7 +1451,7 @@ def create_anchored_feature_window(
         kwargs["titlebar_controls"] = FeatureWindowPresentationModel._normalize_titlebar_controls(titlebar_controls)
     window = window_control_cls(
         str(control_id),
-        size,
+        resolved_size,
         str(title),
         **kwargs,
     )

@@ -11,6 +11,10 @@ from gui_do import (
     ToggleControl,
     FlexLayout,
 )
+from gui_do.app.virtual_resolution import (
+    resolve_virtual_metric,
+    resolve_virtual_offset,
+)
 from gui_do.controls.chrome.window_presenter import WindowPresenter
 
 from .life_specs import (
@@ -38,23 +42,31 @@ class LifePresenter(WindowPresenter):
         self.zoom_slider = None
 
     def on_create(self):
+        # Layout constants are authored in virtual-resolution space; resolve
+        # them once against the host's display scale.
+        host = self.host
+        pad = resolve_virtual_offset(host, _LIFE_PAD)
+        ctrl_gap = resolve_virtual_offset(host, _LIFE_CTRL_GAP)
+        ctrl_h = resolve_virtual_metric(host, _LIFE_CTRL_H)
+        canvas_size = resolve_virtual_metric(host, _LIFE_CANVAS_SIZE)
+        ctrl_spacing = resolve_virtual_offset(host, _LIFE_CTRL_SPACING)
         content_rect = self.window.content_rect()
         inner_rect = Rect(
-            content_rect.left + _LIFE_PAD,
-            content_rect.top + _LIFE_PAD,
-            max(1, content_rect.width - _LIFE_PAD * 2),
-            max(1, content_rect.height - _LIFE_PAD * 2),
+            content_rect.left + pad,
+            content_rect.top + pad,
+            max(1, content_rect.width - pad * 2),
+            max(1, content_rect.height - pad * 2),
         )
-        canvas_area_h = max(1, inner_rect.height - _LIFE_CTRL_GAP - _LIFE_CTRL_H)
+        canvas_area_h = max(1, inner_rect.height - ctrl_gap - ctrl_h)
         canvas_area = Rect(inner_rect.left, inner_rect.top, inner_rect.width, canvas_area_h)
         # Canvas control (flex grow=1)
         canvas_control = CanvasControl(
             _LIFE_CANVAS_CONTROL_SPEC["control_id"],
-            Rect(0, 0, canvas_area.width, _LIFE_CANVAS_SIZE),
+            Rect(0, 0, canvas_area.width, canvas_size),
             max_events=int(_LIFE_CANVAS_CONTROL_SPEC["max_events"]),
         )
         canvas_layout = FlexLayout(direction="column", gap=0, padding=0)
-        canvas_layout.add(canvas_control, grow=1, basis=_LIFE_CANVAS_SIZE)
+        canvas_layout.add(canvas_control, grow=1, basis=canvas_size)
         canvas_layout.apply(canvas_area)
         self.canvas = self._add_presenter_control(canvas_control)
         self.feature.canvas = self.canvas
@@ -62,7 +74,7 @@ class LifePresenter(WindowPresenter):
         # Control strip (horizontal flex)
         strip_layout = FlexLayout(
             direction="row",
-            gap=_LIFE_CTRL_SPACING,
+            gap=ctrl_spacing,
             align="center",
             padding=0,
         )
@@ -76,7 +88,7 @@ class LifePresenter(WindowPresenter):
         on_change = getattr(self.feature, str(_LIFE_ZOOM_SLIDER_SPEC["on_change_attr"]))
         zoom_slider = SliderControl(
             str(_LIFE_ZOOM_SLIDER_SPEC["control_id"]),
-            Rect(0, 0, int(_LIFE_ZOOM_SLIDER_SPEC["min_width"]), int(_LIFE_ZOOM_SLIDER_SPEC["height"])),
+            Rect(0, 0, resolve_virtual_metric(host, _LIFE_ZOOM_SLIDER_SPEC["min_width"]), resolve_virtual_metric(host, _LIFE_ZOOM_SLIDER_SPEC["height"])),
             _LIFE_ZOOM_SLIDER_SPEC["axis"],
             float(_LIFE_ZOOM_SLIDER_SPEC["min"]),
             float(_LIFE_ZOOM_SLIDER_SPEC["max"]),
@@ -92,13 +104,13 @@ class LifePresenter(WindowPresenter):
         self._bind_control_refs(_LIFE_ZOOM_SLIDER_SPEC, self.zoom_slider)
 
         # Apply strip layout below the canvas area.
-        strip_rect = Rect(inner_rect.left, canvas_area.bottom + _LIFE_CTRL_GAP, inner_rect.width, _LIFE_CTRL_H)
+        strip_rect = Rect(inner_rect.left, canvas_area.bottom + ctrl_gap, inner_rect.width, ctrl_h)
         strip_layout.apply(strip_rect)
 
         self.feature.demo = self.host
         self.feature.window = self.window
         self.feature.life_origin = [self.canvas.rect.width / 2.0, self.canvas.rect.height / 2.0]
-        self.feature.life_cell_size = 12
+        self.feature.life_cell_size = resolve_virtual_metric(host, 12)
         self.feature.life_zoom_slider_last_value = round(self.zoom_slider.value)
         self.feature.life_dragging = False
         self.feature._send_life_logic_command("snapshot")
@@ -110,11 +122,13 @@ class LifePresenter(WindowPresenter):
 
     def _build_strip_control_from_spec(self, control_spec) -> object:
         kind = str(control_spec["kind"])
+        button_w = resolve_virtual_metric(self.host, 80)
+        ctrl_h = resolve_virtual_metric(self.host, _LIFE_CTRL_H)
         if kind == "button":
             handler = getattr(self.feature, str(control_spec["handler_attr"]))
             control = ButtonControl(
                 str(control_spec["control_id"]),
-                Rect(0, 0, 80, _LIFE_CTRL_H),
+                Rect(0, 0, button_w, ctrl_h),
                 str(control_spec["label"]),
                 handler,
                 style=str(control_spec["style"]),
@@ -122,7 +136,7 @@ class LifePresenter(WindowPresenter):
         elif kind == "toggle":
             control = ToggleControl(
                 str(control_spec["control_id"]),
-                Rect(0, 0, 80, _LIFE_CTRL_H),
+                Rect(0, 0, button_w, ctrl_h),
                 str(control_spec["off_text"]),
                 str(control_spec["on_text"]),
                 pushed=bool(control_spec["pushed"]),

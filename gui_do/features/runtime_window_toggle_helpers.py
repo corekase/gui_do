@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from pygame import Rect
 
+from ..app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
 from ..controls.input.window_toggle_button_control import WindowToggleButtonControl
 
 
@@ -63,19 +64,21 @@ def add_window_toggle_task_panel_controls(
 
     def _resolve_panel_rect(raw_rect) -> Rect:
         if isinstance(raw_rect, Rect):
-            rel_rect = Rect(raw_rect)
+            rel_left = int(raw_rect.left)
+            rel_top = int(raw_rect.top)
+            rel_width = int(raw_rect.width)
+            rel_height = int(raw_rect.height)
         else:
-            rel_rect = Rect(
-                int(raw_rect[0]),
-                int(raw_rect[1]),
-                int(raw_rect[2]),
-                int(raw_rect[3]),
-            )
+            rel_left = int(raw_rect[0])
+            rel_top = int(raw_rect[1])
+            rel_width = int(raw_rect[2])
+            rel_height = int(raw_rect[3])
+        # Panel-relative placement is authored in virtual-resolution space.
         return Rect(
-            int(task_panel.rect.left) + int(rel_rect.left),
-            int(task_panel.rect.top) + int(rel_rect.top),
-            int(rel_rect.width),
-            int(rel_rect.height),
+            int(task_panel.rect.left) + resolve_virtual_offset(host, rel_left),
+            int(task_panel.rect.top) + resolve_virtual_offset(host, rel_top),
+            resolve_virtual_metric(host, rel_width),
+            resolve_virtual_metric(host, rel_height),
         )
 
     for binding in sorted_window_bindings(window_presentation.bindings()):

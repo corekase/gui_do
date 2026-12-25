@@ -374,6 +374,11 @@ def build_host_application_config(
         display_size=(int(config.display_size[0]), int(config.display_size[1])),
         window_title=str(config.window_title),
         fonts=dict(config.fonts),
+        virtual_resolution=(
+            None
+            if config.virtual_resolution is None
+            else (int(config.virtual_resolution[0]), int(config.virtual_resolution[1]))
+        ),
         font_role_specs=build_font_role_specs_fn(config.font_role_entries),
         cursors=build_cursor_specs_fn(config.cursor_entries),
         scene_specs=scene_specs,
@@ -390,4 +395,10 @@ def build_host_application_config(
         telemetry=telemetry,
         target_fps=int(config.target_fps),
         palette_spec=config.palette_spec,
+        screen_mode=config.screen_mode,
+        windowed_size=(
+            None
+            if config.windowed_size is None
+            else (int(config.windowed_size[0]), int(config.windowed_size[1]))
+        ),
     )

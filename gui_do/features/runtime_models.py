@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from collections.abc import Callable, Sequence
 
+from ..app.display import ScreenMode
+
 
 @dataclass(frozen=True)
 class NotificationSpec:
@@ -97,3 +99,15 @@ class HostApplicationConfig:
     telemetry: TelemetryConfig = field(default_factory=TelemetryConfig)
     target_fps: int = 120
     palette_spec: object | None = None
+    # Resolution independence: the virtual reference resolution features are
+    # authored against. None means the reference equals ``display_size``
+    # (identity scale — today's behavior). At runtime the display's real size
+    # is mapped onto this reference through ``VirtualResolution``.
+    virtual_resolution: tuple[int, int] | None = None
+    # Screen setup: how the session display is presented. FULLSCREEN (default)
+    # opens at the maximum resolution the display offers; WINDOWED opens at
+    # ``windowed_size`` physical pixels (falling back to ``display_size``).
+    # The chosen physical geometry is what the virtual resolution resolves
+    # against, so authored virtual layout is identical in either mode.
+    screen_mode: ScreenMode = ScreenMode.FULLSCREEN
+    windowed_size: tuple[int, int] | None = None
