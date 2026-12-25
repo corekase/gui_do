@@ -74,7 +74,10 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
             "sv_select_list",
             Rect(0, 0, content_w, content_h),
             [ListItem(label=item, value=item) for item in scroll_items],
-            row_height=row_h,
+            # Design row height: the control resolves it through the theme's
+            # factory for the draw. Passing the already-resolved pitch here
+            # scaled the rows twice (4K painted 4x design rows).
+            row_height=24,
             show_scrollbar=False,
         )
         inner.set_tab_index(-1)
@@ -129,7 +132,9 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
                 "control_list_view",
                 Rect(0, 0, col_w, sv_h),
                 [ListItem(label=f"Item {i + 1}", value=i) for i in range(10)],
-                row_height=row_h,
+                # Design row height — the control resolves it for the draw
+                # (passing the resolved pitch scaled rows twice at 4K).
+                row_height=24,
                 selected_index=0,
             ),
             accessibility_role="listbox",

@@ -171,7 +171,8 @@ class BreadcrumbControl(UiNode):
         font_size, _pad_x = self._segment_metrics(theme)
         segments = self._segment_layout(theme)
         # Draw-space copy for diagnostics only: hit-testing re-derives the layout
-        # in the space the event arrives in (see _segment_layout).
+        # in the space the event arrives in (see _segment_layout); the theme-aware
+        # fallback is what a scene-level display scale relies on.
         self._hit_rects = [seg.label_rect if seg.clickable else None for seg in segments]
         self._drawn_zoom = draw_ratio(theme)
         self._drawn_rect = Rect(r)

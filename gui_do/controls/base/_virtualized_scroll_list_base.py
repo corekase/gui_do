@@ -221,9 +221,15 @@ class _VirtualizedScrollListBase(UiNode):
     # ------------------------------------------------------------------
 
     def _record_drawn_handle(self, handle_rect, theme) -> None:
-        """Remember the thumb as painted, and the ratio it was painted at."""
+        """Remember the thumb as painted, and the window zoom it was painted at.
+
+        ``to_drawn_space`` compares the recorded zoom against the *window* render
+        zoom (``transform_for``); recording the theme's draw ratio instead made
+        scene-level controls at display scale != 1 mismatch every press, so the
+        hit fell back to design-space geometry and missed the painted thumb.
+        """
         self._drawn_handle = Rect(handle_rect) if handle_rect is not None else None
-        self._drawn_zoom = draw_ratio(theme)
+        self._drawn_zoom = display_scale(self)
 
     def _thumb_pressed(self, pointer, handle_rect) -> bool:
         """True when *pointer* lands on the thumb as painted (design as fallback)."""
@@ -235,15 +241,22 @@ class _VirtualizedScrollListBase(UiNode):
     # Shared scroll geometry
     # ------------------------------------------------------------------
 
-    def _max_scroll(self) -> int:
-        return max(0, self._content_height() - self._viewport_height())
+    def _max_scroll(self, theme=None) -> int:
+        """Scroll travel in design pixels.
 
-    def _clamp_scroll(self) -> None:
-        self._scroll_offset = max(0, min(self._scroll_offset, self._max_scroll()))
+        The scroll model is design pixels; with a theme the viewport converts from
+        the caller's rect space, so the max is design at every display scale. The
+        themeless form keeps the design-rect contract (rect *is* design) used by
+        tests and themeless callers.
+        """
+        return max(0, self._content_height() - self._viewport_height(theme))
 
-    def _set_scroll_from_handle_top(self, top: int) -> None:
-        sb_rect = self._scrollbar_rect()
-        handle_rect = self._scrollbar_handle_rect()
+    def _clamp_scroll(self, theme=None) -> None:
+        self._scroll_offset = max(0, min(self._scroll_offset, self._max_scroll(theme)))
+
+    def _set_scroll_from_handle_top(self, top: int, theme=None) -> None:
+        sb_rect = self._scrollbar_rect(theme)
+        handle_rect = self._scrollbar_handle_rect(theme)
         if sb_rect is None or handle_rect is None:
             return
         travel = max(1, sb_rect.height - handle_rect.height)
@@ -257,8 +270,8 @@ class _VirtualizedScrollListBase(UiNode):
             ratio = 1.0
         else:
             ratio = min(max(offset / float(travel), 0.0), 1.0)
-        self._scroll_offset = round(ratio * self._max_scroll())
-        self._clamp_scroll()
+        self._scroll_offset = round(ratio * self._max_scroll(theme))
+        self._clamp_scroll(theme)
         self.invalidate()
 
     def _scrollbar_rect(self, theme=None) -> Rect | None:

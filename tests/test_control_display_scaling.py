@@ -17,12 +17,20 @@ from __future__ import annotations
 
 import unittest
 
+import pygame
 from pygame import Rect
 
 from gui_do.controls.chrome.notification_panel_control import NotificationPanelControl
+from gui_do.controls.chrome.property_inspector_panel import PropertyInspectorPanel, _InspectorRow
+from gui_do.controls.chrome.status_bar_control import StatusBarControl, StatusSlot
 from gui_do.controls.data.data_grid_control import DataGridControl, GridColumn, GridRow
 from gui_do.controls.data.list_view_control import ListItem, ListViewControl
+from gui_do.controls.data.tab_control import TabControl, TabItem
 from gui_do.controls.data.tree_control import TreeControl, TreeNode
+from gui_do.controls.display.rich_label_control import RichLabelControl
+from gui_do.controls.input.chip_input_control import ChipInputControl
+from gui_do.controls.input.slider_control import LayoutAxis, SliderControl
+from gui_do.controls.input.text_area_control import TextAreaControl
 from gui_do.controls.input.text_input_control import TextInputControl
 from gui_do.events.gui_event import EventType
 from gui_do.overlays.notification_center import NotificationCenter, NotificationRecord
@@ -132,6 +140,348 @@ class TestNotificationRowHitsAtDisplayScale(unittest.TestCase):
         # row 4 top = 64 + 480 - 400 = 144, centre 204
         click(panel, (200, 204), theme=theme)
         self.assertTrue(center.all_records[4].read)
+
+
+class TestListScrollbarAtDisplayScale(unittest.TestCase):
+    """The scrollbar event path resolves its geometry through the theme.
+
+    Regression (4K report): the press/drag/wheel branches called the themeless
+    geometry helpers. At scene level with display scale the themeless helpers
+    treat the physical rect as design (design content "fits" the physical
+    viewport), so the track vanished, the wheel clamped to zero and presses
+    missed the painted thumb — while the same list scrolled fine at 1080p.
+    """
+
+    def _list(self, items: int = 20) -> ListViewControl:
+        # design content 20 * 28 = 560; design viewport 600 / 2 = 300 at scale 2
+        return ListViewControl("lv", Rect(0, 0, 400, 600), [ListItem(f"item{i}") for i in range(items)])
+
+    def test_wheel_scrolls_at_display_scale(self):
+        theme = scaled_theme()
+        view = self._list()
+        app = probe.StubApp()
+        view.handle_event(probe.event(EventType.MOUSE_WHEEL, (200, 300), wheel_y=-3.0), app, theme)
+        # 3 notches * 28 design row height; design travel is 560 - 300 = 260
+        self.assertEqual(view._scroll_offset, 84)
+
+    def test_scrollbar_press_starts_drag_on_the_painted_thumb(self):
+        theme = scaled_theme()
+        view = self._list()
+        app = probe.StubApp()
+        surface = pygame.Surface((400, 600))
+        view.draw(surface, theme)
+        handle = view._scrollbar_handle_rect(theme)
+        self.assertIsNotNone(handle)
+        click(view, (handle.x + handle.width // 2, handle.y + handle.height // 2), app=app, theme=theme)
+        self.assertTrue(view._scrollbar_dragging)
+
+    def test_thumb_drag_moves_scroll_offset(self):
+        theme = scaled_theme()
+        view = self._list()
+        app = probe.StubApp()
+        handle = view._scrollbar_handle_rect(theme)
+        hx = handle.x + handle.width // 2
+        hy = handle.y + handle.height // 2
+        click(view, (hx, hy), app=app, theme=theme)
+        app.set_logical_pointer_position((hx, hy + 60))
+        view.handle_event(probe.event(EventType.MOUSE_MOTION, (hx, hy + 60)), app, theme)
+        # physical travel 600 - 320 (thumb 160 design * 2) = 280; the 60 px drag
+        # covers 60/280 of the 260 design-pixel travel
+        self.assertEqual(view._scroll_offset, 56)
+
+
+class TestSliderHandleFallbackAtDisplayScale(unittest.TestCase):
+    def test_press_fallback_resolves_handle_at_the_theme_ratio(self):
+        theme = scaled_theme()
+        slider = SliderControl(
+            "s", Rect(0, 0, 400, 40), LayoutAxis.HORIZONTAL,
+            minimum=0.0, maximum=100.0, value=50.0,
+        )
+        handle = slider.handle_rect(theme)
+        # Without a draw the press falls back to the geometry — which must be the
+        # resolved thumb, not the design-size one the painted thumb sits inside.
+        point = (handle.x + handle.width // 2, handle.y + handle.height // 2)
+        self.assertTrue(slider._press_hits_handle(point, theme))
+
+    def test_press_fallback_at_identity(self):
+        theme = probe.theme()
+        slider = SliderControl(
+            "s", Rect(0, 0, 400, 40), LayoutAxis.HORIZONTAL,
+            minimum=0.0, maximum=100.0, value=50.0,
+        )
+        handle = slider.handle_rect(theme)
+        point = (handle.x + handle.width // 2, handle.y + handle.height // 2)
+        self.assertTrue(slider._press_hits_handle(point, theme))
+
+
+class TestNotificationThumbProjectionAtDisplayScale(unittest.TestCase):
+    def test_thumb_ratio_projects_the_design_offset(self):
+        theme = scaled_theme()
+        center = NotificationCenter()
+        for i in range(20):
+            center.add(NotificationRecord(message=f"note {i}"))
+        panel = NotificationPanelControl("np", Rect(0, 0, 500, 600), center)
+        panel._scroll_offset = 200  # design pixels
+        handle = panel._scrollbar_handle_rect(theme)
+        _row_h, _header_h, _pad, sb_w = panel._metrics(theme)
+        lr = panel._list_rect(theme)
+        total = panel._total_height(theme)
+        handle_h = max(sb_w, int(lr.height * lr.height / max(1, total)))
+        travel = max(1, lr.height - handle_h)
+        # the design offset projects into the physical space the bar is measured in
+        expected_ratio = (200 * 2) / max(1, total - lr.height)
+        expected_y = lr.y + int(min(max(expected_ratio, 0.0), 1.0) * travel)
+        self.assertAlmostEqual(handle.y, expected_y, delta=2)
+
+    def test_wheel_scroll_clamps_against_the_design_travel(self):
+        theme = scaled_theme()
+        center = NotificationCenter()
+        for i in range(20):
+            center.add(NotificationRecord(message=f"note {i}"))
+        panel = NotificationPanelControl("np", Rect(0, 0, 500, 600), center)
+        app = probe.StubApp()
+        panel.handle_event(probe.event(EventType.MOUSE_WHEEL, (200, 300), wheel_y=-3.0), app, theme)
+        # design travel: 20 * 60 - (600 - 64) / 2 = 1200 - 268 = 932; the offset
+        # survives the clamp (the themeless clamp measured design metrics against
+        # the physical rect)
+        self.assertGreater(panel._scroll_offset, 0)
+        self.assertLessEqual(panel._scroll_offset, 932)
+
+
+class TestChipEdgePadAtDisplayScale(unittest.TestCase):
+    def test_first_chip_uses_resolved_edge_pad(self):
+        theme = scaled_theme()
+        chip = ChipInputControl("ci", Rect(0, 0, 400, 40), ["alpha", "beta"])
+        # design 4 x 2
+        self.assertEqual(chip._chip_layout(theme)[0].x, 8)
+
+    def test_first_chip_at_identity(self):
+        theme = probe.theme()
+        chip = ChipInputControl("ci", Rect(0, 0, 400, 40), ["alpha", "beta"])
+        self.assertEqual(chip._chip_layout(theme)[0].x, 4)
+
+
+class TestRichLabelPaddingAtDisplayScale(unittest.TestCase):
+    def test_line_x_uses_resolved_padding(self):
+        theme = scaled_theme()
+        label = RichLabelControl("rl", Rect(0, 0, 400, 100), "hello")
+        # design 6 x 2
+        self.assertEqual(label._x_for_line(50, theme), 12)
+
+    def test_line_x_at_identity(self):
+        theme = probe.theme()
+        label = RichLabelControl("rl", Rect(0, 0, 400, 100), "hello")
+        self.assertEqual(label._x_for_line(50, theme), 6)
+
+
+class TestStatusBarSeparatorAtDisplayScale(unittest.TestCase):
+    def _bar(self) -> StatusBarControl:
+        return StatusBarControl("sb", Rect(0, 0, 400, 30), [
+            StatusSlot("a", "A", width=100),
+            StatusSlot("b", "B", width=100),
+        ])
+
+    def test_separator_and_border_resolve_at_display_scale(self):
+        theme = scaled_theme()
+        bar = self._bar()
+        surface = pygame.Surface((400, 30))
+        surface.fill((5, 5, 5))
+        bar.draw(surface, theme)
+        # inset 4; slot a spans 4..104; the 2px separator sits at 104..105
+        self.assertEqual(tuple(surface.get_at((104, 15))[:3]), theme.dark)
+        self.assertEqual(tuple(surface.get_at((105, 15))[:3]), theme.dark)
+        self.assertEqual(tuple(surface.get_at((106, 15))[:3]), theme.medium)
+        # the top hairline resolves to 2px
+        self.assertEqual(tuple(surface.get_at((200, 0))[:3]), theme.dark)
+        self.assertEqual(tuple(surface.get_at((200, 1))[:3]), theme.dark)
+        self.assertEqual(tuple(surface.get_at((200, 2))[:3]), theme.medium)
+
+    def test_separator_and_border_at_identity(self):
+        theme = probe.theme()
+        bar = self._bar()
+        surface = pygame.Surface((400, 30))
+        surface.fill((5, 5, 5))
+        bar.draw(surface, theme)
+        # inset 2; slot a spans 2..102; the 1px separator sits at 102
+        self.assertEqual(tuple(surface.get_at((102, 15))[:3]), theme.dark)
+        self.assertEqual(tuple(surface.get_at((103, 15))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((200, 0))[:3]), theme.dark)
+        self.assertEqual(tuple(surface.get_at((200, 1))[:3]), theme.medium)
+
+
+class TestInspectorScrollbarAtDisplayScale(unittest.TestCase):
+    """The inspector's scrollbar event path resolves its geometry through the
+    theme (same defect class as the virtualized lists: the themeless helpers
+    compare a design total against the physical viewport, hide the bar and
+    clamp the wheel to zero)."""
+
+    def _panel(self, rows: int = 10) -> PropertyInspectorPanel:
+        panel = PropertyInspectorPanel("props", Rect(0, 0, 300, 280), None)
+        panel._rows = [_InspectorRow(is_header=False, prop=None) for _ in range(rows)]
+        return panel
+
+    def test_scrollbar_press_starts_drag_at_display_scale(self):
+        theme = scaled_theme()
+        panel = self._panel()
+        # design total 10 * 24 = 240; design viewport 280 / 2 = 140 -> bar shown
+        handle = panel._scrollbar_handle_rect(theme)
+        self.assertIsNotNone(handle)
+        click(panel, (handle.x + handle.width // 2, handle.y + handle.height // 2), theme=theme)
+        self.assertTrue(panel._scrollbar_dragging)
+
+    def test_wheel_scrolls_at_display_scale(self):
+        theme = scaled_theme()
+        panel = self._panel()
+        panel.handle_event(
+            probe.event(EventType.MOUSE_WHEEL, (150, 140), wheel_y=-3.0),
+            probe.StubApp(), theme,
+        )
+        # 3 notches * 24 design rows; the themeless clamp measured design
+        # metrics against the physical rect and zeroed the offset
+        self.assertGreater(panel._scroll_offset, 0)
+        self.assertLessEqual(panel._scroll_offset, 10 * 24 - 140)
+
+    def test_scrollbar_geometry_at_identity(self):
+        theme = probe.theme()
+        panel = self._panel()
+        # design total 240 <= viewport 280 -> no bar, exactly as before
+        self.assertIsNone(panel._scrollbar_handle_rect(theme))
+        panel.handle_event(
+            probe.event(EventType.MOUSE_WHEEL, (150, 140), wheel_y=-3.0),
+            probe.StubApp(), theme,
+        )
+        self.assertEqual(panel._scroll_offset, 0)
+
+
+class TestTextAreaChromeAtDisplayScale(unittest.TestCase):
+    """Text-area padding and border resolve through the theme (same class as
+    text input: the font scales, the raw design insets do not)."""
+
+    def test_char_pixel_origin_resolves_padding(self):
+        theme = scaled_theme()
+        ta = TextAreaControl("ta", Rect(0, 0, 400, 100), "hello world")
+        x, y = ta.get_pixel_for_char_index(0, theme)
+        # design 6/4 x 2
+        self.assertEqual((x, y), (12, 8))
+
+    def test_char_pixel_origin_at_identity(self):
+        theme = probe.theme()
+        ta = TextAreaControl("ta", Rect(0, 0, 400, 100), "hello world")
+        x, y = ta.get_pixel_for_char_index(0, theme)
+        self.assertEqual((x, y), (6, 4))
+
+    def test_border_is_two_px_at_display_scale(self):
+        theme = scaled_theme()
+        ta = TextAreaControl("ta", Rect(0, 0, 400, 100), "hello")
+        surface = pygame.Surface((400, 100))
+        surface.fill((5, 5, 5))
+        ta.draw(surface, theme)
+        # unfocused border = medium over the light background; 2px at scale 2
+        self.assertEqual(tuple(surface.get_at((0, 50))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((1, 50))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((2, 50))[:3]), theme.light)
+
+    def test_border_is_one_px_at_identity(self):
+        theme = probe.theme()
+        ta = TextAreaControl("ta", Rect(0, 0, 400, 100), "hello")
+        surface = pygame.Surface((400, 100))
+        surface.fill((5, 5, 5))
+        ta.draw(surface, theme)
+        self.assertEqual(tuple(surface.get_at((0, 50))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((1, 50))[:3]), theme.light)
+
+
+class TestTextInputChromeAtDisplayScale(unittest.TestCase):
+    """Text-input padding and border resolve through the theme.
+
+    The font scales (glyph widths physical) while the raw design padding left
+    text/cursor 4px from the edge at 4K and the hairline border stayed 1px.
+    """
+
+    def test_char_pixel_origin_resolves_padding(self):
+        theme = scaled_theme()
+        ti = TextInputControl("ti", Rect(0, 0, 400, 40), "hello")
+        x, _y = ti.get_pixel_for_char_index(0, theme)
+        # design 4 x 2
+        self.assertEqual(x, 8)
+
+    def test_char_pixel_origin_at_identity(self):
+        theme = probe.theme()
+        ti = TextInputControl("ti", Rect(0, 0, 400, 40), "hello")
+        x, _y = ti.get_pixel_for_char_index(0, theme)
+        self.assertEqual(x, 4)
+
+    def test_border_is_two_px_at_display_scale(self):
+        theme = scaled_theme()
+        ti = TextInputControl("ti", Rect(0, 0, 400, 40), "hello")
+        surface = pygame.Surface((400, 40))
+        surface.fill((5, 5, 5))
+        ti.draw(surface, theme)
+        # unfocused border = medium; design 1px resolves to 2px
+        self.assertEqual(tuple(surface.get_at((0, 20))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((1, 20))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((2, 20))[:3]), theme.background)
+
+    def test_border_is_one_px_at_identity(self):
+        theme = probe.theme()
+        ti = TextInputControl("ti", Rect(0, 0, 400, 40), "hello")
+        surface = pygame.Surface((400, 40))
+        surface.fill((5, 5, 5))
+        ti.draw(surface, theme)
+        self.assertEqual(tuple(surface.get_at((0, 20))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((1, 20))[:3]), theme.background)
+
+
+class TestTabBorderWidthsAtDisplayScale(unittest.TestCase):
+    """Hairline borders resolve through the theme's draw ratio.
+
+    A 1px design border stays 1 physical px at 4K while every metric around it
+    doubles — the same defect class as the command palette frame.
+    """
+
+    def _drawn(self, theme):
+        tabs = TabControl(
+            "tabs", Rect(0, 0, 400, 300),
+            [TabItem("a", "Input"), TabItem("b", "Display")],
+            selected_key="a",
+        )
+        surface = pygame.Surface((400, 300))
+        surface.fill((5, 5, 5))
+        tabs.draw(surface, theme)
+        return tabs, surface
+
+    def test_unselected_tab_border_is_two_px_at_display_scale(self):
+        theme = scaled_theme()
+        tabs, surface = self._drawn(theme)
+        tab_rects, _rows = tabs._tab_layout(theme)
+        rect = tab_rects[1]  # unselected "Display"
+        x = rect.left + 2
+        # design 1px border resolves to 2px: the last two rows are medium,
+        # the row above is the strip background (dark).
+        self.assertEqual(tuple(surface.get_at((x, rect.bottom - 1))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((x, rect.bottom - 2))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((x, rect.bottom - 3))[:3]), theme.dark)
+
+    def test_outer_border_is_two_px_at_display_scale(self):
+        theme = scaled_theme()
+        tabs, surface = self._drawn(theme)
+        r = tabs.rect
+        # left edge inside the content area: 2px of medium, then background
+        self.assertEqual(tuple(surface.get_at((r.left, r.bottom - 10))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((r.left + 1, r.bottom - 10))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((r.left + 2, r.bottom - 10))[:3]), theme.background)
+
+    def test_borders_at_identity(self):
+        theme = probe.theme()
+        tabs, surface = self._drawn(theme)
+        tab_rects, _rows = tabs._tab_layout(theme)
+        rect = tab_rects[1]
+        x = rect.left + 2
+        self.assertEqual(tuple(surface.get_at((x, rect.bottom - 1))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((x, rect.bottom - 2))[:3]), theme.dark)
+        r = tabs.rect
+        self.assertEqual(tuple(surface.get_at((r.left, r.bottom - 10))[:3]), theme.medium)
+        self.assertEqual(tuple(surface.get_at((r.left + 1, r.bottom - 10))[:3]), theme.background)
 
 
 class TestIdentityHitsUnchanged(unittest.TestCase):

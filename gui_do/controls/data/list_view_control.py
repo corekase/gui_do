@@ -215,7 +215,7 @@ class ListViewControl(_VirtualizedScrollListBase):
     def item_count(self) -> int:
         return len(self._items)
 
-    def select(self, index: int, *, scroll_to: bool = True) -> None:
+    def select(self, index: int, *, scroll_to: bool = True, theme=None) -> None:
         if not (0 <= index < len(self._items)):
             return
         if not self._multi_select:
@@ -225,7 +225,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             self._selected_indices.append(index)
             self._selected_set.add(index)
         if scroll_to:
-            self.scroll_to_item(index)
+            self.scroll_to_item(index, theme)
         if self._on_select is not None:
             try:
                 self._on_select(index, self._items[index])
@@ -247,7 +247,7 @@ class ListViewControl(_VirtualizedScrollListBase):
         self._selected_indices = [0]
         self._selected_set = {0}
 
-    def scroll_to_item(self, index: int) -> None:
+    def scroll_to_item(self, index: int, theme=None) -> None:
         if not self._items:
             return
         index = max(0, min(index, len(self._items) - 1))
@@ -256,12 +256,12 @@ class ListViewControl(_VirtualizedScrollListBase):
             return
         item_top = index * self._row_height
         item_bottom = item_top + self._row_height
-        vh = self._viewport_height()
+        vh = self._viewport_height(theme)
         if item_top < self._scroll_offset:
             self._scroll_offset = item_top
         elif item_bottom > self._scroll_offset + vh:
             self._scroll_offset = item_bottom - vh
-        self._clamp_scroll()
+        self._clamp_scroll(theme)
         self.invalidate()
 
     # ------------------------------------------------------------------
@@ -343,10 +343,10 @@ class ListViewControl(_VirtualizedScrollListBase):
             self._clamp_scroll()
         self.invalidate()
 
-    def _content_rect(self) -> Rect:
+    def _content_rect(self, theme=None) -> Rect:
         width = self.rect.width
-        if self._scrollbar_rect() is not None:
-            width -= _SCROLLBAR_WIDTH
+        if self._scrollbar_track_rect(theme) is not None:
+            width -= self._scrollbar_width_for(theme)
         return Rect(self.rect.x, self.rect.y, max(1, width), self.rect.height)
 
     def _row_at_y(self, y: int, theme=None) -> int:
@@ -414,12 +414,12 @@ class ListViewControl(_VirtualizedScrollListBase):
         if event.kind == EventType.MOUSE_MOTION and self._scrollbar_dragging:
             pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
-                handle_rect = self._scrollbar_handle_rect()
-                sb_rect = self._scrollbar_rect()
+                handle_rect = self._scrollbar_handle_rect(theme)
+                sb_rect = self._scrollbar_rect(theme)
                 if handle_rect is not None and sb_rect is not None:
                     top = pointer_pos[1] - self._scrollbar_drag_anchor
                     top = min(max(top, sb_rect.y), sb_rect.bottom - handle_rect.height)
-                    self._set_scroll_from_handle_top(top)
+                    self._set_scroll_from_handle_top(top, theme)
                     return True
 
         if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._scrollbar_dragging:
@@ -428,8 +428,8 @@ class ListViewControl(_VirtualizedScrollListBase):
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle_rect = self._scrollbar_handle_rect()
-            sb_rect = self._scrollbar_rect()
+            handle_rect = self._scrollbar_handle_rect(theme)
+            sb_rect = self._scrollbar_rect(theme)
             if handle_rect is not None and sb_rect is not None and self._thumb_pressed(pointer, handle_rect):
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
@@ -446,7 +446,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             pos = event.pos
             if not self.rect.collidepoint(pos):
                 return False
-            sb_rect = self._scrollbar_rect()
+            sb_rect = self._scrollbar_rect(theme)
             if sb_rect is not None and sb_rect.collidepoint(pos):
                 return True
             content_rect = self._content_rect()
@@ -466,16 +466,16 @@ class ListViewControl(_VirtualizedScrollListBase):
             if self._parent_scroll_view() is not None and not self._show_scrollbar:
                 # Embedded lists can delegate wheel scrolling to parent scrollviews.
                 return False
-            if self._max_scroll() <= 0:
+            if self._max_scroll(theme) <= 0:
                 return False
             delta = event.wheel_y
             self._scroll_offset -= int(delta) * self._row_height
-            self._clamp_scroll()
+            self._clamp_scroll(theme)
             self.invalidate()
             return True
 
         if event.kind == EventType.KEY_DOWN and self._focused:
-            return self._handle_key(event.key, event.mod)
+            return self._handle_key(event.key, event.mod, theme)
 
         return False
 
@@ -500,7 +500,7 @@ class ListViewControl(_VirtualizedScrollListBase):
                 pass
         self.invalidate()
 
-    def _handle_key(self, key: int, mod: int) -> bool:
+    def _handle_key(self, key: int, mod: int, theme=None) -> bool:
         if not self._items:
             return False
         current = self.selected_index
@@ -514,16 +514,16 @@ class ListViewControl(_VirtualizedScrollListBase):
         elif key == pygame.K_END:
             new_idx = len(self._items) - 1
         elif key == pygame.K_PAGEUP:
-            rows = max(1, self._viewport_height() // self._row_height)
+            rows = max(1, self._viewport_height(theme) // self._row_height)
             new_idx = max(0, (max(current, 0)) - rows)
         elif key == pygame.K_PAGEDOWN:
-            rows = max(1, self._viewport_height() // self._row_height)
+            rows = max(1, self._viewport_height(theme) // self._row_height)
             new_idx = min(len(self._items) - 1, (max(current, 0)) + rows)
         elif key == pygame.K_SPACE and self._multi_select and current >= 0:
             self._toggle_or_select(current)
             return True
         if new_idx is not None and new_idx != current:
-            self.select(new_idx, scroll_to=True)
+            self.select(new_idx, scroll_to=True, theme=theme)
             return True
         return False
 

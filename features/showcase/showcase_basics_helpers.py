@@ -339,7 +339,9 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
                 GridRow(data={"name": "Gamma", "value": 30}, row_id="c"),
                 GridRow(data={"name": "Delta", "value": 40}, row_id="d"),
             ],
-            row_height=grid_row_h,
+            # Design row height — the control resolves it for the draw
+            # (passing the resolved pitch scaled rows twice at 4K).
+            row_height=24,
         )
         layout = GridLayout(
             row_tracks=[max(1, h)],

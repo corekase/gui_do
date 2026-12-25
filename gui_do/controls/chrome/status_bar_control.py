@@ -9,6 +9,7 @@ import pygame
 from pygame import Rect
 
 from ..base.ui_node import UiNode
+from ..base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
@@ -117,10 +118,17 @@ class StatusBarControl(UiNode):
 
         bg = theme.medium if self.enabled else theme.dark
         pygame.draw.rect(surface, bg, r)
+        # Hairlines, insets and the separator spacing resolve through the draw
+        # ratio: a 1px design line stays 1 physical px at 4K while everything
+        # around it doubles.
+        bar_ratio = draw_ratio(theme)
+        hairline = max(1, round(1 * bar_ratio))
+        inset = max(1, round(2 * bar_ratio))
+        sep_inset = max(1, round(3 * bar_ratio))
         # Top border line
-        pygame.draw.line(surface, theme.dark, (r.left, r.top), (r.right - 1, r.top))
+        pygame.draw.line(surface, theme.dark, (r.left, r.top), (r.right - 1, r.top), hairline)
 
-        x = r.left + 2
+        x = r.left + inset
         text_color = theme.text if self.enabled else theme.dark
         font = fonts.font_instance(self._font_role, size=font_size)
 
@@ -143,8 +151,8 @@ class StatusBarControl(UiNode):
 
             if slot.separator_after:
                 sep_color = theme.dark if self.enabled else theme.medium
-                pygame.draw.line(surface, sep_color, (x, r.top + 2), (x, r.bottom - 3))
-                x += _SEP_W + 2
+                pygame.draw.line(surface, sep_color, (x, r.top + inset), (x, r.bottom - sep_inset), hairline)
+                x += max(1, round((_SEP_W + 2) * bar_ratio))
 
     def _get_cached_text_surface(self, font, cache_key: tuple, text: str, color) -> pygame.Surface:
         cached = self._text_cache.get(cache_key)

@@ -323,18 +323,18 @@ class DataGridControl(_VirtualizedScrollListBase):
     def _get_cached_text_surface(self, font, text: str, color: tuple) -> pygame.Surface:
         return self._cached_text(font, text, color)
 
-    def _scroll_to_row(self, index: int) -> None:
+    def _scroll_to_row(self, index: int, theme=None) -> None:
         if not self._rows:
             return
         index = max(0, min(index, len(self._rows) - 1))
         top = index * self._row_height
         bottom = top + self._row_height
-        vh = self._viewport_height()
+        vh = self._viewport_height(theme)
         if top < self._scroll_offset:
             self._scroll_offset = top
         elif bottom > self._scroll_offset + vh:
             self._scroll_offset = bottom - vh
-        self._clamp_scroll()
+        self._clamp_scroll(theme)
 
     # ------------------------------------------------------------------
     # UiNode overrides
@@ -356,12 +356,12 @@ class DataGridControl(_VirtualizedScrollListBase):
         if event.kind == EventType.MOUSE_MOTION and self._scrollbar_dragging:
             pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
-                handle_rect = self._scrollbar_handle_rect()
-                sb_rect = self._scrollbar_rect()
+                handle_rect = self._scrollbar_handle_rect(theme)
+                sb_rect = self._scrollbar_rect(theme)
                 if handle_rect is not None and sb_rect is not None:
                     top = pointer_pos[1] - self._scrollbar_drag_anchor
                     top = min(max(top, sb_rect.y), sb_rect.bottom - handle_rect.height)
-                    self._set_scroll_from_handle_top(top)
+                    self._set_scroll_from_handle_top(top, theme)
                     return True
 
         if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._scrollbar_dragging:
@@ -370,8 +370,8 @@ class DataGridControl(_VirtualizedScrollListBase):
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle_rect = self._scrollbar_handle_rect()
-            sb_rect = self._scrollbar_rect()
+            handle_rect = self._scrollbar_handle_rect(theme)
+            sb_rect = self._scrollbar_rect(theme)
             if handle_rect is not None and sb_rect is not None and self._thumb_pressed(pointer, handle_rect):
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
@@ -402,12 +402,12 @@ class DataGridControl(_VirtualizedScrollListBase):
                 return False
             delta = event.wheel_delta
             self._scroll_offset -= int(delta) * self._row_height * 3
-            self._clamp_scroll()
+            self._clamp_scroll(theme)
             self.invalidate()
             return True
 
         if event.kind == EventType.KEY_DOWN and self._focused:
-            return self._handle_key(event.key)
+            return self._handle_key(event.key, theme)
 
         return False
 
@@ -482,7 +482,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             self.invalidate()
         return True
 
-    def _handle_key(self, key: int) -> bool:
+    def _handle_key(self, key: int, theme=None) -> bool:
         if not self._rows:
             return False
         cur = self._selected_row
@@ -496,10 +496,10 @@ class DataGridControl(_VirtualizedScrollListBase):
         elif key == pygame.K_END:
             new_idx = len(self._rows) - 1
         elif key == pygame.K_PAGEUP:
-            rows_per_page = max(1, self._viewport_height() // self._row_height)
+            rows_per_page = max(1, self._viewport_height(theme) // self._row_height)
             new_idx = max(0, (max(cur, 0)) - rows_per_page)
         elif key == pygame.K_PAGEDOWN:
-            rows_per_page = max(1, self._viewport_height() // self._row_height)
+            rows_per_page = max(1, self._viewport_height(theme) // self._row_height)
             new_idx = min(len(self._rows) - 1, (max(cur, 0)) + rows_per_page)
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) and 0 <= cur < len(self._rows):
             if self._on_select is not None:
@@ -511,7 +511,7 @@ class DataGridControl(_VirtualizedScrollListBase):
 
         if new_idx is not None and new_idx != cur:
             self._selected_row = new_idx
-            self._scroll_to_row(new_idx)
+            self._scroll_to_row(new_idx, theme)
             self.invalidate()
             return True
         return False

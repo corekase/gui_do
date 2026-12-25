@@ -8,6 +8,7 @@ import pygame
 from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
+from ..base._hit_space import draw_ratio
 from ..base.abstract_text_input_control import AbstractTextInputControl
 from ...overlays.clipboard import ClipboardManager
 
@@ -127,7 +128,7 @@ class TextInputControl(AbstractTextInputControl):
         """Map pixel x to logical (raw) caret index using formatter-aware mapping."""
         font = self._get_font(theme)
         display = self._get_display_value()
-        x_local = x - self.rect.left - _H_PADDING + self._scroll_offset_px
+        x_local = x - self.rect.left - self._pad(theme) + self._scroll_offset_px
         if x_local <= 0 or not display:
             return 0
         lo = 0
@@ -167,12 +168,24 @@ class TextInputControl(AbstractTextInputControl):
         _, raw_to_display = self._build_display_raw_mapping()
         disp_idx = raw_to_display[index] if index < len(raw_to_display) else len(display)
         px, _ = font.text_size(display[:disp_idx])
-        return (self.rect.left + _H_PADDING - self._scroll_offset_px + px, self.rect.top)
+        return (self.rect.left + self._pad(theme) - self._scroll_offset_px + px, self.rect.top)
 
     def _get_font(self, theme) -> pygame.font.Font | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
         return None
+
+    def _pad(self, theme) -> int:
+        """Resolved horizontal padding for the space ``theme`` draws in.
+
+        The font scales with the display scale (glyph widths are physical), so
+        the raw design padding would leave text/cursor at the wrong inset and
+        the hit path would disagree with the paint at display scale != 1.
+        ``theme=None`` keeps the design-rect contract for themeless callers.
+        """
+        if theme is None:
+            return _H_PADDING
+        return max(1, round(_H_PADDING * draw_ratio(theme)))
 
     def _get_display_value(self) -> str:
         if self._display_value_provider is not None:
@@ -501,7 +514,7 @@ class TextInputControl(AbstractTextInputControl):
             return
         display = self._get_display_value()
         cursor_px, _ = font.text_size(display[:self._cursor_pos])
-        visible_width = self.rect.width - 2 * _H_PADDING
+        visible_width = self.rect.width - 2 * self._pad(theme)
         if cursor_px < self._scroll_offset_px:
             self._scroll_offset_px = cursor_px
         elif cursor_px > self._scroll_offset_px + visible_width:
@@ -552,13 +565,16 @@ class TextInputControl(AbstractTextInputControl):
         bg_color = theme.background
         border_color = theme.text if self._focused else theme.medium
         pygame.draw.rect(surface, bg_color, self.rect)
-        pygame.draw.rect(surface, border_color, self.rect, 1)
+        # Hairline border resolves through the draw ratio (design 1px stays 1
+        # physical px at 4K while every metric around it doubles).
+        pygame.draw.rect(surface, border_color, self.rect, max(1, round(1 * draw_ratio(theme))))
 
         # Clip to inner rect
+        pad = self._pad(theme)
         clip_rect = Rect(
-            self.rect.x + _H_PADDING,
+            self.rect.x + pad,
             self.rect.y,
-            max(1, self.rect.width - 2 * _H_PADDING),
+            max(1, self.rect.width - 2 * pad),
             self.rect.height,
         )
         old_clip = surface.get_clip()
@@ -577,7 +593,7 @@ class TextInputControl(AbstractTextInputControl):
                 sel_x_start, _ = font.text_size(display[:sel[0]])
                 sel_x_end, _ = font.text_size(display[:sel[1]])
                 sel_rect = Rect(
-                    self.rect.x + _H_PADDING + sel_x_start - self._scroll_offset_px,
+                    self.rect.x + pad + sel_x_start - self._scroll_offset_px,
                     text_y,
                     sel_x_end - sel_x_start,
                     font_h,
@@ -588,16 +604,16 @@ class TextInputControl(AbstractTextInputControl):
             # Text or placeholder
             if display:
                 text_surf = font.render(display, True, theme.text)
-                surface.blit(text_surf, (self.rect.x + _H_PADDING - self._scroll_offset_px, text_y))
+                surface.blit(text_surf, (self.rect.x + pad - self._scroll_offset_px, text_y))
             elif self._placeholder and not self._focused:
                 ph_color = getattr(theme, "medium", (150, 150, 150))
                 ph_surf = font.render(self._placeholder, True, ph_color)
-                surface.blit(ph_surf, (self.rect.x + _H_PADDING, text_y))
+                surface.blit(ph_surf, (self.rect.x + pad, text_y))
 
             # Cursor
             if self._focused and self._cursor_visible:
                 cursor_x_px, _ = font.text_size(display[:self._cursor_pos])
-                cx = self.rect.x + _H_PADDING + cursor_x_px - self._scroll_offset_px
+                cx = self.rect.x + pad + cursor_x_px - self._scroll_offset_px
                 pygame.draw.line(
                     surface,
                     theme.text,

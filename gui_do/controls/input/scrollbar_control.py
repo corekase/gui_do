@@ -12,7 +12,7 @@ from ...events.value_change import validate_value_change_callback
 from ..base._axis_drag_control_base import _AxisDragControlBase
 from ...layout.layout_axis import LayoutAxis
 from ...theme.design_metrics import resolve_design_size
-from ..base._hit_space import draw_ratio, to_drawn_space
+from ..base._hit_space import display_scale, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -390,7 +390,7 @@ class ScrollbarControl(_AxisDragControlBase):
     def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
         handle = self.handle_rect(theme)
         self._drawn_handle = Rect(handle)
-        self._drawn_zoom = draw_ratio(theme)
+        self._drawn_zoom = display_scale(self)
         factory = theme.graphics_factory
         track_size = (self.rect.width, self.rect.height)
         handle_size = (handle.width, handle.height)

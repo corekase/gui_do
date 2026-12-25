@@ -248,7 +248,8 @@ class ChipInputControl(UiNode):
         chip_font_size, input_font_size, pad_x, close_w, _chip_h = self._chip_metrics(theme)
         chip_rects = self._chip_layout(theme)
         # Draw-space copy for diagnostics only: hit-testing re-derives the layout
-        # in the space the event arrives in (see _chip_layout).
+        # in the space the event arrives in (see _chip_layout); the theme-aware
+        # fallback is what a scene-level display scale relies on.
         self._chip_close_rects = self._close_layout(theme)
         self._drawn_zoom = draw_ratio(theme)
         self._drawn_rect = Rect(r)
@@ -262,7 +263,12 @@ class ChipInputControl(UiNode):
             bg = theme.medium
         pygame.draw.rect(surface, bg, r)
         border_color = theme.highlight if self._focused else theme.dark
-        pygame.draw.rect(surface, border_color, r, 1)
+        # Hairline borders and the design-pixel edge inset resolve through the
+        # draw ratio; the chip gap/corner stay unscaled by design (commented).
+        chip_ratio = draw_ratio(theme)
+        hairline = max(1, round(1 * chip_ratio))
+        edge_pad = max(1, round(_CHIP_EDGE_PAD * chip_ratio))
+        pygame.draw.rect(surface, border_color, r, hairline)
 
         for val, chip_rect in zip(self._values, chip_rects):
             chip_color = _CHIP_TEXT if self.enabled else _CHIP_TEXT_DISABLED
@@ -270,7 +276,7 @@ class ChipInputControl(UiNode):
 
             chip_bg = _CHIP_BG_DISABLED if not self.enabled else _CHIP_BG
             pygame.draw.rect(surface, chip_bg, chip_rect, border_radius=_CHIP_CORNER)
-            pygame.draw.rect(surface, theme.dark, chip_rect, 1, border_radius=_CHIP_CORNER)
+            pygame.draw.rect(surface, theme.dark, chip_rect, hairline, border_radius=_CHIP_CORNER)
             text_cy = chip_rect.top + (chip_rect.height - chip_surf.get_height()) // 2
             surface.blit(chip_surf, (chip_rect.left + pad_x, text_cy))
 
@@ -283,7 +289,7 @@ class ChipInputControl(UiNode):
                 pygame.draw.line(surface, _CHIP_TEXT, (cx_mid - d, cy_mid - d), (cx_mid + d, cy_mid + d), 2)
                 pygame.draw.line(surface, _CHIP_TEXT, (cx_mid + d, cy_mid - d), (cx_mid - d, cy_mid + d), 2)
 
-        x = chip_rects[-1].right + _CHIP_GAP if chip_rects else r.left + _CHIP_EDGE_PAD
+        x = chip_rects[-1].right + _CHIP_GAP if chip_rects else r.left + edge_pad
 
         # Input field area
         if self._edit_text:
@@ -350,7 +356,10 @@ class ChipInputControl(UiNode):
         chip_font, _input_font, pad_x, close_w, chip_h = self._chip_metrics(theme)
         font = theme.fonts.font_instance(self._font_role, size=chip_font) if theme is not None else None
         y = self.rect.top + (self.rect.height - chip_h) // 2
-        x = self.rect.left + _CHIP_EDGE_PAD
+        # The edge inset is design px (commented as such); resolve it like the
+        # other metrics so the layout and the paint agree at display scale != 1.
+        edge_pad = _CHIP_EDGE_PAD if theme is None else max(1, round(_CHIP_EDGE_PAD * draw_ratio(theme)))
+        x = self.rect.left + edge_pad
         chips: list[Rect] = []
         for val in self._values:
             label_w = measure_text_width(font, val, chip_font)

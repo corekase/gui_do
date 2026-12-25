@@ -333,12 +333,12 @@ class TreeControl(_VirtualizedScrollListBase):
         if event.kind == EventType.MOUSE_MOTION and self._scrollbar_dragging:
             pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
-                handle_rect = self._scrollbar_handle_rect()
-                sb_rect = self._scrollbar_rect()
+                handle_rect = self._scrollbar_handle_rect(theme)
+                sb_rect = self._scrollbar_rect(theme)
                 if handle_rect is not None and sb_rect is not None:
                     handle_top = pointer_pos[1] - self._scrollbar_drag_anchor
                     handle_top = min(max(handle_top, sb_rect.y), sb_rect.bottom - handle_rect.height)
-                    self._set_scroll_from_handle_top(handle_top)
+                    self._set_scroll_from_handle_top(handle_top, theme)
                     self.invalidate()
                     return True
 
@@ -348,8 +348,8 @@ class TreeControl(_VirtualizedScrollListBase):
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle_rect = self._scrollbar_handle_rect()
-            sb_rect = self._scrollbar_rect()
+            handle_rect = self._scrollbar_handle_rect(theme)
+            sb_rect = self._scrollbar_rect(theme)
             if handle_rect is not None and sb_rect is not None and self._thumb_pressed(pointer, handle_rect):
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
@@ -365,7 +365,7 @@ class TreeControl(_VirtualizedScrollListBase):
         # Mouse wheel scrolling
         if event.kind == EventType.MOUSE_WHEEL and isinstance(pointer, tuple) and self.rect.collidepoint(pointer):
             self._scroll_offset -= event.wheel_delta * self._row_height
-            self._clamp_scroll()
+            self._clamp_scroll(theme)
             self.invalidate()
             return True
 
@@ -411,7 +411,7 @@ class TreeControl(_VirtualizedScrollListBase):
                 new_row = self._rows[sel_idx + 1]
                 self._selected_node = new_row.node
                 self._selected_row_index = sel_idx + 1
-                self._scroll_to_row(sel_idx + 1, vr)
+                self._scroll_to_row(sel_idx + 1, theme)
                 self.invalidate()
                 if self._on_select:
                     try:
@@ -423,7 +423,7 @@ class TreeControl(_VirtualizedScrollListBase):
                 new_row = self._rows[sel_idx - 1]
                 self._selected_node = new_row.node
                 self._selected_row_index = sel_idx - 1
-                self._scroll_to_row(sel_idx - 1, vr)
+                self._scroll_to_row(sel_idx - 1, theme)
                 self.invalidate()
                 if self._on_select:
                     try:
@@ -444,13 +444,14 @@ class TreeControl(_VirtualizedScrollListBase):
 
         return False
 
-    def _scroll_to_row(self, row_idx: int, vr: Rect) -> None:
+    def _scroll_to_row(self, row_idx: int, theme=None) -> None:
         row_y = row_idx * self._row_height
+        vh = self._viewport_height(theme)
         if row_y < self._scroll_offset:
             self._scroll_offset = row_y
-        elif row_y + self._row_height > self._scroll_offset + vr.height:
-            self._scroll_offset = row_y + self._row_height - vr.height
-        self._clamp_scroll()
+        elif row_y + self._row_height > self._scroll_offset + vh:
+            self._scroll_offset = row_y + self._row_height - vh
+        self._clamp_scroll(theme)
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         row_h = self._draw_row_height(theme)

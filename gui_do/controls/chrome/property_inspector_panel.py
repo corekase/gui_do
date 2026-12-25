@@ -12,7 +12,7 @@ from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
 from ...introspection.property_inspector import InspectedProperty, PropertyInspectorModel
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
-from ..base._hit_space import draw_ratio, to_drawn_space
+from ..base._hit_space import display_scale, draw_ratio, to_drawn_space
 from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
@@ -147,48 +147,79 @@ class PropertyInspectorPanel(UiNode):
             for prop in props:
                 self._rows.append(_InspectorRow(is_header=False, prop=prop))
 
-    def _total_height(self) -> int:
-        return sum(
-            self._header_height if row.is_header else self._row_height
-            for row in self._rows
-        )
+    def _total_height(self, theme: ColorTheme | None = None) -> int:
+        """Content total in the space ``theme`` resolves to (design by default)."""
+        if theme is None:
+            return sum(
+                self._header_height if row.is_header else self._row_height
+                for row in self._rows
+            )
+        header_h = resolve_design_size(theme, self._header_height)
+        row_h = resolve_design_size(theme, self._row_height)
+        return sum(header_h if row.is_header else row_h for row in self._rows)
 
-    def _viewport_height(self) -> int:
-        return max(1, self.rect.height)
+    def _viewport_height(self, theme: ColorTheme | None = None) -> int:
+        """Viewport in the same space as :meth:`_total_height`.
 
-    def _scrollbar_rect(self) -> Rect | None:
-        if not self._show_scrollbar or self._total_height() <= self._viewport_height():
+        The scroll model is design pixels; at scene level ``self.rect`` is
+        physical, so the design viewport is derived back from the ratio (mirrors
+        the draw). Comparing a design total against a physical viewport hid the
+        bar and clamped the wheel to zero at display scale != 1.
+        """
+        if theme is None:
+            return max(1, self.rect.height)
+        ratio = draw_ratio(theme)
+        return max(1, round(self.rect.height / ratio)) if ratio > 0 else max(1, int(self.rect.height))
+
+    def _scrollbar_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+        if not self._show_scrollbar or self._total_height(theme) <= self._viewport_height(theme):
             return None
+        sb_w = _SCROLLBAR_WIDTH if theme is None else resolve_design_size(theme, _SCROLLBAR_WIDTH)
         return Rect(
-            self.rect.right - _SCROLLBAR_WIDTH,
+            self.rect.right - sb_w,
             self.rect.y,
-            _SCROLLBAR_WIDTH,
+            sb_w,
             self.rect.height,
         )
 
-    def _scrollbar_handle_rect(self) -> Rect | None:
-        sb = self._scrollbar_rect()
+    def _scrollbar_handle_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+        sb = self._scrollbar_rect(theme)
         if sb is None:
             return None
-        total = max(1, self._total_height())
-        vh = self._viewport_height()
+        total = max(1, self._total_height(theme))
+        vh = self._viewport_height(theme)
         ratio = min(1.0, vh / total)
-        handle_h = max(16, int(sb.height * ratio))
+        min_handle = 16 if theme is None else resolve_design_size(theme, 16)
+        handle_h = max(min_handle, int(sb.height * ratio))
+        handle_h = min(handle_h, sb.height)
         scroll_range = sb.height - handle_h
         offset_ratio = self._scroll_offset / max(1, total - vh)
-        handle_y = sb.y + int(scroll_range * offset_ratio)
-        return Rect(sb.x, handle_y, sb.width, handle_h)
+        handle_y = sb.y + int(scroll_range * min(1.0, offset_ratio))
+        if theme is None:
+            return Rect(sb.x, handle_y, sb.width, handle_h)
+        # Mirror the draw's inset handle (pad // 2 inset, width minus pad).
+        pad = max(1, resolve_design_size(theme, 4))
+        return Rect(sb.x + max(1, pad // 2), handle_y, max(1, sb.width - pad), handle_h)
 
-    def _clamp_scroll(self) -> None:
-        total = self._total_height()
-        vh = self._viewport_height()
+    def _clamp_scroll(self, theme: ColorTheme | None = None) -> None:
+        total = self._total_height(theme)
+        vh = self._viewport_height(theme)
         max_scroll = max(0, total - vh)
         self._scroll_offset = max(0, min(self._scroll_offset, max_scroll))
 
-    def _prop_at_y(self, pixel_y: int) -> InspectedProperty | None:
-        y = self.rect.y - self._scroll_offset
+    def _prop_at_y(self, pixel_y: int, theme: ColorTheme | None = None) -> InspectedProperty | None:
+        if theme is None:
+            row_h = self._row_height
+            header_h = self._header_height
+            offset = self._scroll_offset
+        else:
+            row_h = resolve_design_size(theme, self._row_height)
+            header_h = resolve_design_size(theme, self._header_height)
+            ratio = draw_ratio(theme)
+            offset = round(self._scroll_offset * ratio) if ratio > 0 else self._scroll_offset
+        y = self.rect.y - offset
         for row in self._rows:
-            h = self._header_height if row.is_header else self._row_height
+            h = header_h if row.is_header else row_h
             if y <= pixel_y < y + h:
                 if not row.is_header and row.prop is not None:
                     return row.prop
@@ -212,22 +243,22 @@ class PropertyInspectorPanel(UiNode):
         if self._scrollbar_dragging and event.kind == EventType.MOUSE_MOTION:
             pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple):
-                sb = self._scrollbar_rect()
-                handle = self._scrollbar_handle_rect()
+                sb = self._scrollbar_rect(theme)
+                handle = self._scrollbar_handle_rect(theme)
                 if sb is not None and handle is not None:
                     top = pointer_pos[1] - self._scrollbar_drag_anchor
                     top = max(sb.y, min(top, sb.bottom - handle.height))
-                    total = max(1, self._total_height())
-                    vh = self._viewport_height()
+                    total = max(1, self._total_height(theme))
+                    vh = self._viewport_height(theme)
                     ratio = (top - sb.y) / max(1, sb.height - handle.height)
                     self._scroll_offset = int(ratio * max(0, total - vh))
-                    self._clamp_scroll()
+                    self._clamp_scroll(theme)
                     self.invalidate()
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
-            sb = self._scrollbar_rect()
-            handle = self._scrollbar_handle_rect()
+            sb = self._scrollbar_rect(theme)
+            handle = self._scrollbar_handle_rect(theme)
             pos = event.pos
             drawn_point = to_drawn_space(self, pos, self._drawn_zoom)
             if drawn_point is not None and self._drawn_handle is not None:
@@ -241,7 +272,7 @@ class PropertyInspectorPanel(UiNode):
                 )
                 return True
             if self.rect.collidepoint(pos):
-                prop = self._prop_at_y(pos[1])
+                prop = self._prop_at_y(pos[1], theme)
                 self._selected_prop = prop
                 if prop is not None and self._on_select is not None:
                     try:
@@ -253,7 +284,7 @@ class PropertyInspectorPanel(UiNode):
 
         if event.kind == EventType.MOUSE_WHEEL and self.rect.collidepoint(event.pos):
             self._scroll_offset -= event.wheel_delta * self._row_height
-            self._clamp_scroll()
+            self._clamp_scroll(theme)
             self.invalidate()
             return True
 
@@ -346,7 +377,8 @@ class PropertyInspectorPanel(UiNode):
         # Scrollbar, drawn at this ratio (a design-space bar inside a canvas rect is
         # in the wrong place once the window is zoomed) and remembered for presses.
         self._drawn_handle = None
-        self._drawn_zoom = ratio
+        # Window render zoom — the authority ``to_drawn_space`` compares against.
+        self._drawn_zoom = display_scale(self)
         if sb_shown:
             sb_canvas = Rect(r.right - sb_width, r.y, sb_width, r.height)
             pygame.draw.rect(surface, theme.dark, sb_canvas)

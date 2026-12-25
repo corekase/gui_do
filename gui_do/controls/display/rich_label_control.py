@@ -8,6 +8,7 @@ import pygame
 from pygame import Rect
 
 from ..base.ui_node import UiNode
+from ..base._hit_space import draw_ratio
 from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
@@ -151,20 +152,20 @@ class RichLabelControl(UiNode):
             self._lines = self._wrap_text(theme, color)
             self._cache_key = cache_key
 
-        y = self.rect.top + _V_PAD
+        y = self.rect.top + self._vpad(theme)
         max_y = self.rect.bottom
         for surf in self._lines:
             if y >= max_y:
                 break
             lw, lh = surf.get_size()
-            x = self._x_for_line(lw)
+            x = self._x_for_line(lw, theme)
             if y + lh <= max_y:
                 surface.blit(surf, (x, y))
             y += lh
 
     def _wrap_text(self, theme: ColorTheme, color: tuple) -> list[pygame.Surface]:
         """Word-wrap styled text into rendered line surfaces."""
-        max_width = self.rect.width - _H_PAD * 2
+        max_width = self.rect.width - self._pad(theme) * 2
         if max_width < 1:
             return []
 
@@ -390,9 +391,21 @@ class RichLabelControl(UiNode):
             x += piece.get_width()
         return line_surface
 
-    def _x_for_line(self, line_width: int) -> int:
+    def _pad(self, theme: ColorTheme | None) -> int:
+        """Resolved horizontal padding — the font scales, the raw inset does not."""
+        if theme is None:
+            return _H_PAD
+        return max(1, round(_H_PAD * draw_ratio(theme)))
+
+    def _vpad(self, theme: ColorTheme | None) -> int:
+        """Resolved vertical padding — see :meth:`_pad`."""
+        if theme is None:
+            return _V_PAD
+        return max(1, round(_V_PAD * draw_ratio(theme)))
+
+    def _x_for_line(self, line_width: int, theme: ColorTheme | None = None) -> int:
         if self._align == "center":
             return self.rect.left + max(0, (self.rect.width - line_width) // 2)
         if self._align == "right":
             return self.rect.right - line_width
-        return self.rect.left + _H_PAD
+        return self.rect.left + self._pad(theme)

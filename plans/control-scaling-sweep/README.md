@@ -93,20 +93,100 @@ recorded in the defect ledger (PD-n) with the owning batch, never silently dropp
     rects resolved like the draw; grid resize drag divides the pointer delta by the draw ratio;
     notification click/hover sites now receive the theme. Tests: `tests/test_control_display_scaling.py`
     (12 tests, red-then-green). Suite 5152 OK.
-  - **S4 batch 2 — input/chrome raw geometry**: pending (work list in the scan table below).
+  - **S4 batch 2 — input/chrome/composite raw geometry ✅ DONE** (this pass):
+    - Dropdown popup panel sizing composes display × zoom (`design_rows * zoom * app_display`);
+      `tests/scaling_probe.scaled_theme` sets both display_scale and factory (production parity).
+    - Range slider `_hit_radius` + themed cage/drag; spinner `_button_rects(theme)`.
+    - Showcase label overlap: `place_control` sliced every slot with hardcoded design 18/4 while
+      slots were sized at resolved 36/8. Fix: `ControlPlacementSpec.label_height/label_gap` stamped
+      by the spec builders from `make_labeled_slot_height_fn`'s carried metrics; placement slices
+      with the stamped values (`feature_lifecycle.py`, `control_spec.py`).
+    - Showcase row padding: `showcase_data_helpers`/`showcase_basics_helpers` passed
+      `resolve(24)` as the controls' `row_height` — a design-valued API the control resolves again
+      at draw (4× design rows at 4K). Fix: pass design 24; the control resolves once.
+    - Command palette chrome: border/selection borders `max(1, round(1 * draw_ratio(theme)))`,
+      row text font resolved via the draw ratio (explicit `size=18` bypassed display scale),
+      scene-pill inset resolved.
+    - **Scrollbar event-path geometry**: press/drag/wheel/keyboard branches in tree/list_view/
+      data_grid/notification called themeless geometry helpers. At scene level the themeless
+      helpers treat the physical rect as design (design content "fits" the physical viewport), so
+      the track vanished, `_max_scroll()` returned 0 (wheel dead, clamps zeroed the offset) and
+      presses missed. Fix: theme threaded through `_scrollbar_rect/_scrollbar_handle_rect/
+      _set_scroll_from_handle_top/_max_scroll/_clamp_scroll` (base + 4 controls), keyboard page
+      rows and `scroll_to_item`/`select` take an optional theme, `_content_rect(theme)` subtracts
+      the resolved bar width. Scroll_view: `_scrollbar_geometry(theme)`, themed drag setters,
+      wheel step resolved. Notification: thumb ratio projects the design offset through
+      `project_scroll_offset` (clamped — the thumb reaches the bar's end at every zoom);
+      `_clamp_scroll(theme)` measures design travel against the design viewport.
+    - **`_drawn_zoom` recording**: `to_drawn_space` compares against the *window* render zoom
+      (`transform_for`); recording `draw_ratio(theme)` (= display × zoom) mismatched at scene
+      level whenever display scale ≠ 1, so every press fell back to design geometry. Fix: controls
+      whose hit fallback is themeless (tab, slider, scrollbar, list base, notification, scroll_view,
+      property inspector) record `display_scale(self)`; controls whose hit path re-derives a
+      theme-aware layout fallback (toolbar, breadcrumb, chip_input) keep `draw_ratio(theme)` —
+      their fallback already serves a scene-level display scale, and the synthetic scaled-draw
+      tests pin the zoom model (PD-8).
+    - Slider press fallback resolves the thumb at the theme's ratio (`handle_rect(theme)`), so a
+      press before/without a draw lands on the painted thumb at display scale ≠ 1.
+    - Tests: `tests/test_control_display_scaling.py` +7 (scrollbar press/drag/wheel at display
+      scale, slider fallback, notification thumb projection + design-travel clamp; red-then-green
+      verified by reverting the base `_max_scroll` fix). Suite **5169 OK**; ruff clean.
+  - **S4 batch 3 — remaining raw-geometry sites ✅ DONE**:
+    - Tab strip: bottom/outer border hairlines resolve through the draw ratio
+      (`tab_control.py`); the font fallback `_TAB_H // 2` is the themeless design
+      estimate (correct contract, left as is).
+    - text_input: `_H_PADDING` resolves via `_pad(theme)` at all nine sites (hit
+      mapping, pixel mapping, scroll, clip, selection, text/placeholder/cursor
+      blits) + hairline border; the font already scaled, the raw inset did not.
+    - text_area: same `_pad/_vpad` treatment (hit mapping, pixel mapping, wrap
+      width, draw blits/cursor/selection, border). Also fixed a latent crash:
+      `_get_wrapped_lines_cached` reached for a nonexistent `self._default_theme`
+      on first themeless access — it now falls back to a raw newline split
+      (themeless contract) and callers with a theme pass it through.
+    - property_inspector (PD-9 fixed): `_total_height/_viewport_height/
+      _scrollbar_rect/_scrollbar_handle_rect/_clamp_scroll/_prop_at_y` take an
+      optional theme; press/drag/wheel/row-select branches pass it. The design
+      viewport is derived back from the ratio (mirrors the draw); the handle
+      mirrors the draw's inset. Themeless forms keep the design-rect contract.
+    - chip_input: `_CHIP_EDGE_PAD` (design px per its comment) resolves in
+      `_chip_layout` and the draw's input-field anchor; hairline borders resolve.
+      `_CHIP_GAP`/`_CHIP_CORNER` stay unscaled (commented as intentional).
+    - rich_label: `_H_PAD`/`_V_PAD` resolve via `_pad/_vpad` (line x, wrap
+      width, line y); `_x_for_line` takes the theme.
+    - status_bar: separator/hairline widths, insets and separator spacing resolve
+      through the draw ratio.
+    - split_button popup: verified correct by construction (batch-2 pattern —
+      panel sized `design * zoom * app_display`, list receives the design row
+      height). No action.
+    - Tests: `tests/test_control_display_scaling.py` +16 (tab borders, text input
+      padding/border, text area padding/border, inspector scrollbar press/wheel +
+      identity, chip edge pad, rich label line x, status bar separator/border —
+      each scale + identity). Red-then-green verified per fix. Suite **5189 OK**;
+      ruff clean; typecheck gate 448 (at baseline); docs examples resolve.
 - **S5 — Close-out**: full suite, ruff, typecheck gate, docs-example verification, skill update.
 
 ## Defect ledger
 
-- PD-5 (batch 1, recorded not fixed): scrollbar **drag cage** geometry in tree/list_view/data_grid/
-  notification remains themeless (`_scrollbar_rect()`/`_scrollbar_handle_rect()` design rects feed
-  `begin_thumb_drag` / `_set_scroll_from_handle_top`). Press detection already hit-tests the
-  recorded drawn handle, and the zoom channel is fixed + tested; the display-scale drag math is
-  approximate (clamp range mixes physical rect height with design thumb height). Follow-up:
-  theme-aware drag geometry per control.
+- PD-5 (batch 1, **fixed in batch 2**): scrollbar drag cage geometry was themeless in
+  tree/list_view/data_grid/notification. Fixed by threading the theme through the scrollbar
+  geometry helpers and the drag setters; the notification thumb now projects through
+  `project_scroll_offset`. Scroll_view drag geometry is themed likewise.
 - PD-6 (batch 1, no action needed): wheel scroll steps use raw design row heights
   (`_scroll_offset -= wheel_delta * row_h`) — correct by construction: the offset model is design
-  pixels, and the draw projects it. Not a defect.
+  pixels, and the draw projects it. Not a defect. (Scroll_view's wheel step is now resolved
+  through the theme — its content space is the rect space, not design.)
+- PD-8 (batch 2, recorded not fixed): toolbar/breadcrumb/chip_input keep `draw_ratio(theme)`
+  recording because their hit paths re-derive a theme-aware layout fallback; the synthetic
+  scaled-draw tests (`test_control_hit_space_scaled.py`) pin that model with an identity window
+  transform. A real zoomed window (transform ≠ 1) would match under either recording. Revisit if
+  a production defect appears.
+- PD-9 (batch 2, **fixed in batch 3**): property_inspector press/drag/wheel/row-select paths
+  now take the theme; geometry helpers resolve through it (design viewport derived back from the
+  ratio, mirroring the draw). Themeless forms keep the design-rect contract.
+- PD-10 (batch 2, recorded not fixed): scroll_view thumb proportion mixes rect-space content with
+  the design viewport in `_scrollbar_y/x_handle_rect` (thumb ~half size at 4K scene; press/drag/
+  wheel functional). The zoom suite pins the handle math at zoom ≠ 1; converting the content to
+  design space needs care to keep those pins.
 
 ## Decision log
 

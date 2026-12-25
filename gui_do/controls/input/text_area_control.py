@@ -8,6 +8,7 @@ import pygame
 from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
+from ..base._hit_space import draw_ratio
 from ..base.abstract_text_input_control import AbstractTextInputControl
 from ...theme.design_metrics import resolve_design_size
 from ...overlays.clipboard import ClipboardManager
@@ -45,13 +46,13 @@ class TextAreaControl(AbstractTextInputControl):
         except Exception:
             return self._cursor_pos
         y_val = y if y is not None else self.rect.top
-        rel_y = y_val - self.rect.top - _V_PAD + self._scroll_top
-        line_spans = self._get_visual_line_spans()
+        rel_y = y_val - self.rect.top - self._vpad(theme) + self._scroll_top
+        line_spans = self._get_visual_line_spans(theme=theme)
         if not line_spans:
             return 0
         line_idx = max(0, min(rel_y // line_h, len(line_spans) - 1))
         abs_offset, _, line_text = line_spans[line_idx]
-        rel_x = x - self.rect.left - _H_PAD
+        rel_x = x - self.rect.left - self._pad(theme)
         if rel_x <= 0:
             return abs_offset
         if not line_text:
@@ -87,17 +88,35 @@ class TextAreaControl(AbstractTextInputControl):
 
     def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
         font = self._get_font(theme)
-        line_spans = self._get_visual_line_spans()
+        line_spans = self._get_visual_line_spans(theme=theme)
         line_idx, line_start, _, line_text = self._get_visual_line_span_at_index(index, line_spans)
         if line_text is not None:
             px, _ = font.text_size(line_text[:index - line_start])
-            y = self.rect.top + _V_PAD + line_idx * font.line_height
-            return (self.rect.left + _H_PAD + px, y)
+            y = self.rect.top + self._vpad(theme) + line_idx * font.line_height
+            return (self.rect.left + self._pad(theme) + px, y)
         # Fallback: end of last line
         _, _, last_line = line_spans[-1]
         px, _ = font.text_size(last_line)
-        y = self.rect.top + _V_PAD + (len(line_spans) - 1) * font.line_height
-        return (self.rect.left + _H_PAD + px, y)
+        y = self.rect.top + self._vpad(theme) + (len(line_spans) - 1) * font.line_height
+        return (self.rect.left + self._pad(theme) + px, y)
+
+    def _pad(self, theme) -> int:
+        """Resolved horizontal padding for the space ``theme`` draws in.
+
+        The font scales with the display scale (glyph widths are physical), so
+        the raw design insets would leave text/cursor at the wrong position and
+        the hit path would disagree with the paint at display scale != 1.
+        ``theme=None`` keeps the design-rect contract for themeless callers.
+        """
+        if theme is None:
+            return _H_PAD
+        return max(1, round(_H_PAD * draw_ratio(theme)))
+
+    def _vpad(self, theme) -> int:
+        """Resolved vertical padding — see :meth:`_pad`."""
+        if theme is None:
+            return _V_PAD
+        return max(1, round(_V_PAD * draw_ratio(theme)))
 
     def _get_font(self, theme) -> pygame.font.Font | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
@@ -366,7 +385,7 @@ class TextAreaControl(AbstractTextInputControl):
 
         if key == pygame.K_HOME:
             # Determine the start of the current wrapped line
-            line_spans = self._get_visual_line_spans()
+            line_spans = self._get_visual_line_spans(theme=app.theme if app is not None else None)
             _line_idx, line_start, _, _ = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
             self._move_cursor(line_start, shift)
             return True
@@ -394,18 +413,23 @@ class TextAreaControl(AbstractTextInputControl):
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         r = self.rect
+        # Resolved insets/border: the font scales with the display scale while
+        # the raw design constants would not (same defect class as text input).
+        pad = self._pad(theme)
+        vpad = self._vpad(theme)
+        border_w = max(1, round(1 * draw_ratio(theme)))
 
         # Background
         bg = theme.light if self.enabled else theme.medium
         pygame.draw.rect(surface, bg, r)
         border_color = theme.highlight if self._focused else theme.medium
-        pygame.draw.rect(surface, border_color, r, 1)
+        pygame.draw.rect(surface, border_color, r, border_w)
 
         if not self._value and self._placeholder and not self._focused:
             surf = theme.render_text(
                 self._placeholder, role=self._font_role, size=self._resolve_fs(theme), color=theme.medium
             )
-            surface.blit(surf, (r.left + _H_PAD, r.top + _V_PAD))
+            surface.blit(surf, (r.left + pad, r.top + vpad))
             return
 
         line_h = self._get_line_height(theme)
@@ -417,7 +441,7 @@ class TextAreaControl(AbstractTextInputControl):
         surface.set_clip(clip_rect.clip(old_clip) if old_clip else clip_rect)
 
         sel_lo, sel_hi = self.selection_range
-        y = r.top + _V_PAD - self._scroll_top
+        y = r.top + vpad - self._scroll_top
         cursor_y: int | None = None
         cursor_x: int | None = None
         line_spans = self._get_visual_line_spans(lines)
@@ -435,7 +459,7 @@ class TextAreaControl(AbstractTextInputControl):
                         px_start = self._text_width(theme, line_text[:s_start])
                         px_end = self._text_width(theme, line_text[:s_end])
                         sel_rect = pygame.Rect(
-                            r.left + _H_PAD + px_start, y,
+                            r.left + pad + px_start, y,
                             px_end - px_start, line_h
                         )
                         pygame.draw.rect(surface, theme.highlight, sel_rect)
@@ -445,12 +469,12 @@ class TextAreaControl(AbstractTextInputControl):
                 text_surf = theme.render_text(
                     line_text, role=self._font_role, size=self._resolve_fs(theme), color=text_color
                 )
-                surface.blit(text_surf, (r.left + _H_PAD, y))
+                surface.blit(text_surf, (r.left + pad, y))
 
             # Cursor position
             if cursor_line[0] == line_idx:
                 offset_in_line = self._cursor_pos - line_start_abs
-                cursor_x = r.left + _H_PAD + self._text_width(theme, line_text[:offset_in_line])
+                cursor_x = r.left + pad + self._text_width(theme, line_text[:offset_in_line])
                 cursor_y = y
 
             y += line_h
@@ -512,7 +536,7 @@ class TextAreaControl(AbstractTextInputControl):
             return self._cursor_pos
         if line_h <= 0:
             return self._cursor_pos
-        line_spans = self._get_visual_line_spans()
+        line_spans = self._get_visual_line_spans(theme=app.theme if app is not None else None)
         if not line_spans:
             return self._cursor_pos
         cursor_line = 0
@@ -562,9 +586,9 @@ class TextAreaControl(AbstractTextInputControl):
 
             return _measure
 
-    def _get_visual_line_spans(self, lines: list[str] | None = None) -> list[tuple[int, int, str]]:
+    def _get_visual_line_spans(self, lines: list[str] | None = None, theme: ColorTheme | None = None) -> list[tuple[int, int, str]]:
         if lines is None:
-            lines = self._get_wrapped_lines_cached()
+            lines = self._get_wrapped_lines_cached(theme)
         if not lines:
             return [(0, 0, "")]
         spans: list[tuple[int, int, str]] = []
@@ -651,7 +675,7 @@ class TextAreaControl(AbstractTextInputControl):
             return self._resolve_fs() + 2
 
     def _get_wrapped_lines(self, theme: ColorTheme) -> list[str]:
-        max_width = self.rect.width - _H_PAD * 2
+        max_width = self.rect.width - self._pad(theme) * 2
         cache_key = (self._value, self._font_role, self._resolve_fs(), max_width)
         if self._line_cache_key == cache_key:
             return self._wrapped_lines
@@ -659,15 +683,16 @@ class TextAreaControl(AbstractTextInputControl):
         self._line_cache_key = cache_key
         return self._wrapped_lines
 
-    def _get_wrapped_lines_cached(self) -> list[str]:
+    def _get_wrapped_lines_cached(self, theme: ColorTheme | None = None) -> list[str]:
         """Return cached wrapped lines; falls back to raw split if no cache available."""
         if self._wrapped_lines is not None and self._line_cache_key is not None:
             return self._wrapped_lines
-        if self._wrapped_lines is None or self._line_cache_key is None:
-            # Populate the cache if not available
-            theme = self._default_theme  # Assuming a default theme is available
-            self._wrapped_lines = self._get_wrapped_lines(theme)
-        return self._wrapped_lines
+        if theme is not None:
+            return self._get_wrapped_lines(theme)
+        # Themeless contract: no font metrics to measure with — raw split.
+        # (Previously reached for a nonexistent ``self._default_theme`` and
+        # crashed on first themeless access before a draw populated the cache.)
+        return self._value.split("\n")
 
     def _wrap(self, theme: ColorTheme, max_width: int) -> list[str]:
         """Word-wrap self._value into a list of display line strings."""

@@ -12,7 +12,7 @@ from pygame import Rect
 from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
 from ...theme.design_metrics import measure_text_width, resolve_design_size
-from ..base._hit_space import draw_ratio, to_drawn_space
+from ..base._hit_space import display_scale, draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -364,10 +364,18 @@ class TabControl(UiNode):
         # Rects for the draw space only; event hit-testing re-derives them in
         # window space (see _tab_layout) and must never read these.
         self._tab_rects = tab_rects
-        self._tab_drawn_zoom = draw_ratio(theme)
+        # Window render zoom, the authority ``to_drawn_space`` compares against;
+        # the theme's draw ratio would mismatch at scene level whenever the
+        # display scale is != 1 and every press fell back to design geometry.
+        self._tab_drawn_zoom = display_scale(self)
         self._tab_drawn_rect = Rect(r)
         self._tab_rows = rows
         row_h, _pad_h = self._tab_metrics(theme)
+        # Hairline borders resolve through the draw ratio: a 1px design border
+        # stays 1 physical px at 4K while every metric around it doubles.
+        border_ratio = draw_ratio(theme)
+        border_w = max(1, round(1 * border_ratio))
+        selected_border_w = max(2, round(2 * border_ratio))
         self._tab_row_height_px = tab_rects[0].height if tab_rects else row_h
         strip_h = max(1, min(self._tab_row_height_px * rows, r.height))
 
@@ -398,11 +406,12 @@ class TabControl(UiNode):
             lx = tab_rect.left + (tab_rect.width - lw) // 2
             ly = tab_rect.top + (tab_rect.height - lh) // 2
             surface.blit(label_surf, (lx, ly))
-            # Bottom border
+            # Bottom border — drawn at bottom - width so the resolved line stays
+            # inside the tab (pygame even widths extend downward from y).
             if is_selected:
-                pygame.draw.line(surface, theme.background, (tab_rect.left, tab_rect.bottom - 1), (tab_rect.right - 1, tab_rect.bottom - 1), 2)
+                pygame.draw.line(surface, theme.background, (tab_rect.left, tab_rect.bottom - selected_border_w), (tab_rect.right - 1, tab_rect.bottom - 1), selected_border_w)
             else:
-                pygame.draw.line(surface, theme.medium, (tab_rect.left, tab_rect.bottom - 1), (tab_rect.right - 1, tab_rect.bottom - 1), 1)
+                pygame.draw.line(surface, theme.medium, (tab_rect.left, tab_rect.bottom - border_w), (tab_rect.right - 1, tab_rect.bottom - 1), border_w)
 
         # Draw content area
         content_rect = self._content_rect(strip_h)
@@ -416,7 +425,7 @@ class TabControl(UiNode):
             selected_content.draw(surface, theme)
 
         # Outer border
-        pygame.draw.rect(surface, theme.medium, r, 1)
+        pygame.draw.rect(surface, theme.medium, r, border_w)
 
     def update(self, dt_seconds: float) -> None:
         """Forward updates to the active content node."""

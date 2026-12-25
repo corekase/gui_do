@@ -193,7 +193,9 @@ class ToolbarControl(UiNode):
         font_size, pad_x, _sep_pad = self._layout_metrics(theme)
         items_layout = self._item_layout(theme)
         # Draw-space copy for diagnostics only: hit-testing re-derives the layout
-        # in the space the event arrives in (see _item_layout).
+        # in the space the event arrives in (see _item_layout). The theme's draw
+        # ratio is recorded here so a scaled draw's canvas rects stay diagnosed
+        # against the draw; the theme-aware fallback re-derives in event space.
         self._hit_rects = [layout.rect for layout in items_layout]
         self._drawn_zoom = draw_ratio(theme)
         self._drawn_rect = Rect(r)

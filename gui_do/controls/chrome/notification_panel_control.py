@@ -11,7 +11,7 @@ from ..composite.overlay_panel_control import OverlayPanelControl
 from ...overlays.notification_center import NotificationCenter
 from ...overlays.toast_manager import ToastSeverity
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
-from ..base._hit_space import draw_ratio, to_drawn_space
+from ..base._hit_space import display_scale, draw_ratio, to_drawn_space
 from ...theme.design_metrics import resolve_design_size
 from ..base._virtualized_scroll_list_base import hit_scroll_offset, project_scroll_offset
 
@@ -101,12 +101,12 @@ class NotificationPanelControl(OverlayPanelControl):
         if event.kind == EventType.MOUSE_MOTION and self._scrollbar_dragging:
             pointer_pos = captured_pointer_pos(app, self.control_id, "y", control=self)
             if isinstance(pointer_pos, tuple) and len(pointer_pos) == 2:
-                handle_rect = self._scrollbar_handle_rect()
-                sb_rect = self._scrollbar_rect()
+                handle_rect = self._scrollbar_handle_rect(theme)
+                sb_rect = self._scrollbar_rect(theme)
                 if handle_rect is not None and sb_rect is not None:
                     top = pointer_pos[1] - self._scrollbar_drag_anchor
                     top = min(max(top, sb_rect.y), sb_rect.bottom - handle_rect.height)
-                    self._set_scroll_from_handle_top(top)
+                    self._set_scroll_from_handle_top(top, theme)
                     self.invalidate()
                     return True
 
@@ -116,8 +116,8 @@ class NotificationPanelControl(OverlayPanelControl):
             return True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
-            handle_rect = self._scrollbar_handle_rect()
-            sb_rect = self._scrollbar_rect()
+            handle_rect = self._scrollbar_handle_rect(theme)
+            sb_rect = self._scrollbar_rect(theme)
             drawn_point = to_drawn_space(self, pointer, self._drawn_zoom)
             if drawn_point is not None and self._drawn_handle is not None:
                 hit_handle = self._drawn_handle.collidepoint(drawn_point)
@@ -137,7 +137,7 @@ class NotificationPanelControl(OverlayPanelControl):
 
         if event.kind == EventType.MOUSE_WHEEL and isinstance(pointer, tuple) and self.rect.collidepoint(pointer):
             self._scroll_offset -= event.wheel_delta * _ROW_H
-            self._clamp_scroll()
+            self._clamp_scroll(theme)
             self.invalidate()
             return True
 
@@ -201,26 +201,33 @@ class NotificationPanelControl(OverlayPanelControl):
         total_h = self._total_height(theme)
         handle_h = max(sb_w, int(lr.height * lr.height / max(1, total_h)))
         travel = max(1, lr.height - handle_h)
-        offset_ratio = self._scroll_offset / max(1, total_h - lr.height)
+        # The scroll model is design pixels; project it (clamped to the drawn
+        # content) into the space the bar and list are measured in, or the thumb
+        # sits at the wrong ratio at scale != 1 — and never reaches the bar's end.
+        ratio_draw = 1.0 if theme is None else draw_ratio(theme)
+        offset_px = project_scroll_offset(self._scroll_offset, total_h, lr.height, ratio_draw)
+        offset_ratio = offset_px / max(1, total_h - lr.height)
         handle_y = lr.y + int(min(max(offset_ratio, 0.0), 1.0) * travel)
         inset = max(1, sb_w // 4)
         return Rect(sb_rect.x + inset, handle_y, max(1, sb_w - inset * 2), handle_h)
 
-    def _set_scroll_from_handle_top(self, top: int) -> None:
-        # Event space is the control's own (design) space: no theme is in scope here
-        # and the model's units are design pixels.
-        sb_rect = self._scrollbar_rect()
-        handle_rect = self._scrollbar_handle_rect()
+    def _set_scroll_from_handle_top(self, top: int, theme=None) -> None:
+        # The drag arrives in the control's rect space; the model's units are design
+        # pixels, so the physical travel is un-projected by the draw ratio.
+        sb_rect = self._scrollbar_rect(theme)
+        handle_rect = self._scrollbar_handle_rect(theme)
         if sb_rect is None or handle_rect is None:
             return
-        lr = self._list_rect()
-        total_h = self._total_height()
+        lr = self._list_rect(theme)
+        total_h = self._total_height(theme)
         max_scroll = max(0, total_h - lr.height)
         travel = max(1, sb_rect.height - handle_rect.height)
         ratio = (int(top) - sb_rect.y) / float(travel)
         ratio = min(max(ratio, 0.0), 1.0)
-        self._scroll_offset = round(ratio * max_scroll)
-        self._clamp_scroll()
+        ratio_draw = 1.0 if theme is None else draw_ratio(theme)
+        offset_px = ratio * max_scroll
+        self._scroll_offset = round(offset_px / ratio_draw) if ratio_draw else round(offset_px)
+        self._clamp_scroll(theme)
 
     def _row_at(self, pos: tuple, theme=None) -> int:
         """Return the record index at *pos* within the list area, or -1.
@@ -253,9 +260,15 @@ class NotificationPanelControl(OverlayPanelControl):
         """Total content height for the space at hand (design by default)."""
         return len(self._center.all_records) * self._metrics(theme)[0]
 
-    def _clamp_scroll(self) -> None:
-        lr = self._list_rect()
-        max_scroll = max(0, self._total_height() - lr.height)
+    def _clamp_scroll(self, theme=None) -> None:
+        # Design-pixel model: rows at design height minus the design viewport.
+        total_design = len(self._center.all_records) * _ROW_H
+        if theme is None:
+            lr_h = self._list_rect().height
+        else:
+            ratio = draw_ratio(theme)
+            lr_h = max(1, round(self._list_rect(theme).height / ratio)) if ratio else self._list_rect().height
+        max_scroll = max(0, total_design - lr_h)
         self._scroll_offset = max(0, min(self._scroll_offset, max_scroll))
 
     @staticmethod
@@ -406,7 +419,7 @@ class NotificationPanelControl(OverlayPanelControl):
         handle_rect = self._scrollbar_handle_rect(theme)
         self._drawn_handle = Rect(handle_rect) if handle_rect is not None else None
         self._drawn_list = Rect(lr)
-        self._drawn_zoom = draw_ratio(theme)
+        self._drawn_zoom = display_scale(self)
         self._drawn_sb = Rect(sb_rect) if sb_rect is not None else None
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)
