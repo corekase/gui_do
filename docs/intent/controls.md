@@ -37,6 +37,8 @@ display widgets, window chrome, composite containers, and data-bound/virtualized
 - `controls/data`: `DataGridControl`, `ListViewControl`, `TabControl`, `TreeControl`, plus the
   virtualization machinery (`MeasurePolicy`, `VirtualizedWindow`, `RecyclePool`,
   `VirtualizationCore`).
+- `controls/canvas`: `CanvasControl` (resolution-independent drawable surface with a logical
+  (virtual-resolution) drawing space), `CanvasEventPacket`, `CanvasViewport`.
 
 **Out of scope (owned elsewhere):**
 
@@ -94,6 +96,10 @@ important thing this subsystem pins down.
   `detach_scoped_theme()`, `resolve_theme(base)`, `nearest_scoped_theme()`.
 - **CTL-016**: `UiNode.set_active(value)` SHALL be the hook for controls with active-state
   semantics (e.g. the focused/active window).
+- **CTL-017**: `UiNode` SHALL expose `set_display_scale(scale)` to stamp the app-level display
+  scale (virtual-resolution units → physical pixels) onto the node and its subtree; `add_child`
+  SHALL inherit the parent's display scale before invoking the child's `on_mount`, so controls
+  whose drawing space is resolution-independent can derive their virtual dimensions from it.
 
 ### 3.2 Input controls (`controls/input`)
 
@@ -211,6 +217,21 @@ important thing this subsystem pins down.
 - **CTL-193**: Virtualized controls SHALL only render/measure the visible window of items, driven by
   scroll offset and item count, recycling off-screen cells via `RecyclePool`.
 
+### 3.7 Canvas controls (`controls/canvas`)
+
+- **CTL-210**: `CanvasControl` SHALL draw in a logical (virtual-resolution) pixel space: its
+  `logical_size` SHALL be derived from the physical rect divided by the app-level display scale
+  at mount time, so a feature authoring its geometry against the virtual reference receives the
+  same drawing dimensions at any display resolution.
+- **CTL-211**: `CanvasControl` SHALL present its virtual buffer scaled to fill the physical rect;
+  at display scale 1.0 the logical size equals the rect and the unscaled draw path SHALL be
+  byte-identical.
+- **CTL-212**: `CanvasControl` SHALL deliver mouse events with `local_pos` mapped into logical
+  (virtual) space and SHALL expose `local_to_logical` / `delta_to_logical` conversions, so
+  feature hit-math matches the dimensions the feature draws in.
+- **CTL-213**: `CanvasControl.set_logical_size` SHALL pin an explicit logical size and opt out of
+  the display-scale derivation.
+
 ## 4. Operations
 
 - **CTL-020**: Event flow: controls SHALL receive normalized `GuiEvent`s through the
@@ -260,6 +281,10 @@ important thing this subsystem pins down.
   the drawn offset is clamped to the content as drawn, never left short of the last row.
 - **CTL-060**: Pointer capture SHALL NOT outlive the visibility of its owner; capture whose owner
   (or an ancestor) stops being shown is released before the next event is dispatched.
+- **CTL-061**: A canvas' derived logical size SHALL be stable after mount: later rect changes
+  (e.g. window render zoom temporarily scaling the control's rect) SHALL NOT reallocate the
+  logical buffer; presentation adapts to the rect while the buffer keeps the mount-time logical
+  size.
 
 ## 6. Relationships
 
@@ -293,6 +318,10 @@ important thing this subsystem pins down.
   that still draw design-pixel text or geometry directly (instead of resolving through the
   scaled theme/factory) can render oversized inside a scaled window; audit those controls
   before relying on window scaling for them.
-- Claim IDs: 001-016 `UiNode`, 020-025 operations, 040-046 invariants, 050-059 input,
-  090-094 display, 120-126 chrome, 160-167 composite, 190-193 data, 200-202
-  relationships.
+- Resolution independence: the display scale is derived in `app/` from the configured virtual
+  resolution and stamped scene → nodes; `UiNode.set_display_scale` (CTL-017) carries it down the
+  tree and `CanvasControl` (CTL-210..213, invariant CTL-061) consumes it. `CanvasViewport` is
+  standalone pan/zoom math over logical coordinates and carries no scale of its own.
+- Claim IDs: 001-017 `UiNode`, 020-025 operations, 040-049 + 060-061 invariants, 050-059 input,
+  090-094 display, 120-126 chrome, 160-167 composite, 190-193 data, 200-202 relationships,
+  210-213 canvas.
