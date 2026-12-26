@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from pygame import Rect
 
+from ...app.view_transform import transform_for
 from ...events.gui_event import EventPhase, GuiEvent
 from ...theme.color_theme import ColorTheme
 
@@ -107,7 +108,21 @@ class UiNode:
         """Hook for controls that react to focus changes."""
 
     def hit_test(self, pos) -> bool:
-        return isinstance(pos, tuple) and len(pos) == 2 and self.rect.collidepoint(pos)
+        """True when *pos* (screen space) lands on this node's rect.
+
+        A render-zoomed window keeps its design rect for layout while drawing
+        scaled into ``display_rect``; pointer positions arrive in screen space.
+        Map the point back through the window transform so the hit follows the
+        geometry the user sees instead of the unscaled design rect — otherwise a
+        focusable control inside a tiled (zoomed) window is never found and a
+        click on it never activates it.
+        """
+        if not (isinstance(pos, tuple) and len(pos) == 2):
+            return False
+        transform = transform_for(self)
+        if not transform.is_identity:
+            pos = transform.screen_to_window_point(pos)
+        return self.rect.collidepoint(pos)
 
     # --- Visibility / enabled helpers ---
 

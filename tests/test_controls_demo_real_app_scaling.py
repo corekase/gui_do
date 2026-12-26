@@ -19,6 +19,7 @@ from pygame import Rect
 from features.config import BOOTSTRAP
 from features.controls_demo.controls_demo_specs import CONTROLS_DEMO_TABS
 from gui_do import bootstrap
+from gui_do.app import view_transform
 
 SETTLE_FRAMES = 4
 
@@ -480,6 +481,49 @@ class DropdownPopupClicksAtSmallScale(unittest.TestCase):
                 index,
                 f"clicking row {index} selected option {dropdown._selected_index}",
             )
+
+
+class ZoomedTextControlFocus(unittest.TestCase):
+    """A click on a text control inside a render-zoomed window focuses it.
+
+    The focus path hit-tests with ``UiNode.hit_test`` against the screen-space
+    pointer, but a render-zoomed window keeps its design rect for layout. Until
+    the hit-test mapped the point through the window transform, the focus target
+    was never found inside a tiled window and the click never activated the
+    control -- the controls-demo text area "did nothing" once a peer shrank it.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        pygame.init()
+        cls.app, cls.demo = _boot()
+
+    def test_clicking_the_zoomed_text_area_focuses_it(self) -> None:
+        self.demo.presenter.show_page("input")
+        _settle(self.app)
+        text_area = self.demo.presenter.page("input").text_area
+        self.assertIsNotNone(text_area, "the input page has no text area")
+        transform = view_transform.transform_for(text_area)
+        point = transform.window_to_screen_point(
+            (text_area.rect.centerx, text_area.rect.centery)
+        )
+        # The hit-test must follow the painted geometry, not the design rect.
+        self.assertTrue(
+            text_area.hit_test(point),
+            f"hit_test missed the text area at its painted screen point {point}",
+        )
+        self.app.focus.clear_focus()
+        for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            self.app.process_event(
+                pygame.event.Event(kind, {"pos": point, "button": 1, "rel": (0, 0)})
+            )
+        _settle(self.app)
+        self.assertIs(
+            self.app.focus.focused_node,
+            text_area,
+            "clicking the text area inside a zoomed window did not focus it",
+        )
+        self.assertTrue(text_area.focused, "the text area did not become focused")
 
 
 class DockWorkspaceAtSmallScale(unittest.TestCase):
