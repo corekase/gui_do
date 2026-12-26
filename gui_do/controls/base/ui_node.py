@@ -33,6 +33,11 @@ class UiNode:
         self._dirty = True
         # Set by the scene/app during mount to enable per-rect invalidation.
         self._invalidation_tracker = None
+        # App-level display scale (virtual-resolution units -> physical pixels),
+        # stamped from the scene when the node mounts and inherited by children
+        # on attach. Controls whose drawing space is resolution-independent
+        # (e.g. CanvasControl) derive their virtual dimensions from it.
+        self._display_scale: float = 1.0
         # Optional ScopedTheme attached to this node; resolved via resolve_theme().
         self._scoped_theme: ScopedTheme | None = None
         # Cumulative scroll/clip offset this node applies to its children.
@@ -268,6 +273,7 @@ class UiNode:
         """
         child.parent = self
         self.children.append(child)
+        child.set_display_scale(self._display_scale)
         child.on_mount(self)
         child.invalidate()
         return child
@@ -400,6 +406,20 @@ class UiNode:
         self._invalidation_tracker = tracker
         for child in self.children:
             child.set_invalidation_tracker(tracker)
+
+    def set_display_scale(self, scale: float) -> None:
+        """Set the app-level display scale on this node and its subtree.
+
+        The display scale maps virtual-resolution units to physical pixels. It
+        is stamped automatically when a node joins a scene (inherited from the
+        scene) or a parent (inherited via :meth:`add_child`), so controls never
+        resolve it by hand. Resolution-independent drawing spaces (e.g.
+        :class:`~gui_do.CanvasControl`'s logical canvas) derive their virtual
+        dimensions from it.
+        """
+        self._display_scale = float(scale)
+        for child in self.children:
+            child.set_display_scale(scale)
 
     def clear_dirty(self) -> None:
         self._dirty = False

@@ -50,6 +50,10 @@ class Scene:
     def __init__(self) -> None:
         self.nodes: list[UiNode] = []
         self._invalidation_tracker = None
+        # App-level display scale (virtual -> physical), stamped onto nodes as
+        # they join the scene. Set by GuiApplication when the scene runtime is
+        # created (see ``_create_scene_runtime``).
+        self._display_scale: float = 1.0
         self._window_query_dirty: bool = True
         self._cached_window_nodes: list[UiNode] = []
         self._cached_task_panel_nodes: list[UiNode] = []
@@ -89,11 +93,23 @@ class Scene:
         for node in self.nodes:
             node.set_invalidation_tracker(tracker)
 
+    def set_display_scale(self, scale: float) -> None:
+        """Set the app-level display scale on the scene and all registered nodes.
+
+        Called by :class:`~gui_do.GuiApplication` when a scene runtime is
+        created.  Subsequent :meth:`add` calls propagate the scale to new
+        nodes automatically.
+        """
+        self._display_scale = float(scale)
+        for node in self.nodes:
+            node.set_display_scale(scale)
+
     def add(self, node: UiNode) -> UiNode:
         self.nodes.append(node)
         node.parent = None
         if self._invalidation_tracker is not None:
             node.set_invalidation_tracker(self._invalidation_tracker)
+        node.set_display_scale(self._display_scale)
         node.on_mount(None)
         node.invalidate()
         self._invalidate_window_query_cache()

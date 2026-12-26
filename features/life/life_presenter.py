@@ -109,8 +109,14 @@ class LifePresenter(WindowPresenter):
 
         self.feature.demo = self.host
         self.feature.window = self.window
-        self.feature.life_origin = [self.canvas.rect.width / 2.0, self.canvas.rect.height / 2.0]
-        self.feature.life_cell_size = resolve_virtual_metric(host, 12)
+        # The canvas draws in its logical (virtual) space; origin and cell size
+        # live in that same virtual space, so the feature is resolution-
+        # independent without per-resolution math.
+        self.feature.life_origin = [self.canvas.logical_size[0] / 2.0, self.canvas.logical_size[1] / 2.0]
+        # Cell size is design-valued — the zoom model's space (range 2..24,
+        # step 2, slider mapping (value+1)*2). Design units equal virtual units
+        # in the canvas' logical space, so no resolution conversion is needed.
+        self.feature.life_cell_size = 12
         self.feature.life_zoom_slider_last_value = round(self.zoom_slider.value)
         self.feature.life_dragging = False
         self.feature._send_life_logic_command("snapshot")
@@ -195,8 +201,11 @@ class LifePresenter(WindowPresenter):
             if delta is None:
                 rel = event.rel
                 delta = (rel[0], rel[1]) if isinstance(rel, tuple) and len(rel) == 2 else (0, 0)
-            self.feature.life_origin[0] -= delta[0]
-            self.feature.life_origin[1] -= delta[1]
+            # The lock-point delta is in physical pixels; the origin lives in
+            # the canvas' logical (virtual) space, so convert before applying.
+            delta_logical = canvas.delta_to_logical(delta)
+            self.feature.life_origin[0] -= delta_logical[0]
+            self.feature.life_origin[1] -= delta_logical[1]
             return True
 
         if event.is_mouse_wheel():
@@ -209,6 +218,9 @@ class LifePresenter(WindowPresenter):
                     anchor_local = (lp[0] - (canvas.rect.left - window.rect.left), lp[1] - (canvas.rect.top - window.rect.top))
                 else:
                     anchor_local = (pointer_pos[0] - canvas.rect.left, pointer_pos[1] - canvas.rect.top)
+                # The anchor is measured in physical rect space; zoom_life_view_about
+                # works in the canvas' logical (virtual) space, so map it.
+                anchor_local = canvas.local_to_logical(anchor_local)
                 self.feature.zoom_life_view_about(anchor_local, self.feature.life_cell_size - (event.wheel_delta * 2))
                 return True
 

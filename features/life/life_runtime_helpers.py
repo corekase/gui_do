@@ -40,7 +40,7 @@ def send_life_logic_command(feature: LifeFeature, command: str, **extra: Any) ->
 
 
 def life_reset(feature: LifeFeature) -> None:
-    feature.life_origin = [feature.canvas.rect.width / 2.0, feature.canvas.rect.height / 2.0]
+    feature.life_origin = [feature.canvas.logical_size[0] / 2.0, feature.canvas.logical_size[1] / 2.0]
     feature.life_cell_size = 12
     feature.zoom_slider.value = 5.0
     feature.life_zoom_slider_last_value = round(feature.zoom_slider.value)
@@ -50,6 +50,10 @@ def life_reset(feature: LifeFeature) -> None:
 
 
 def zoom_life_view_about(feature: LifeFeature, anchor_local: tuple[float, float], new_size: int) -> None:
+    # The cell model and the 2..24 range are design-valued, and the canvas draws
+    # in its logical (virtual) space, so design units equal virtual units here:
+    # the anchor, the origin and the cell sizes all share one space and the
+    # anchor ratio needs no resolution conversion.
     old_size = max(2, round(feature.life_cell_size))
     clamped_size = max(2, min(24, int(new_size)))
     if clamped_size == old_size:
@@ -93,7 +97,7 @@ def sync_life_zoom_from_slider(feature: LifeFeature, slider_value: int) -> None:
         feature.life_zoom_slider_last_value = slider_value
         return
     feature.life_zoom_slider_last_value = slider_value
-    center_local = (feature.canvas.rect.width / 2.0, feature.canvas.rect.height / 2.0)
+    center_local = (feature.canvas.logical_size[0] / 2.0, feature.canvas.logical_size[1] / 2.0)
     zoom_life_view_about(feature, center_local, new_size)
 
 
@@ -102,6 +106,12 @@ def update_life(feature: LifeFeature) -> None:
 
 
 def update_life_frame_core(feature: LifeFeature, demo, canvas, toggle) -> None:
+    # The canvas draws in its logical (virtual) space and the cell model is
+    # design-valued, so design units equal virtual units here: the cell size,
+    # the trim gap, the origin and the (logical) event positions all share one
+    # space and need no resolution conversion.
+    cell_size = max(2, round(feature.life_cell_size))
+    trim = 0 if cell_size <= 2 else 1
     while True:
         packet = canvas.read_event()
         if packet is None:
@@ -112,7 +122,6 @@ def update_life_frame_core(feature: LifeFeature, demo, canvas, toggle) -> None:
         if local_point is None:
             continue
         local_x, local_y = local_point
-        cell_size = max(2, round(feature.life_cell_size))
         cell_x = math.floor((local_x - feature.life_origin[0]) / cell_size)
         cell_y = math.floor((local_y - feature.life_origin[1]) / cell_size)
         cell = (cell_x, cell_y)
@@ -126,13 +135,12 @@ def update_life_frame_core(feature: LifeFeature, demo, canvas, toggle) -> None:
         feature.life_cells = LifeLogicFeature.next_life_cycle(feature.life_cells)
         feature._send_life_logic_command("next")
 
-    cell_size = max(2, round(feature.life_cell_size))
     canvas.canvas.fill(demo.app.theme.medium)
-    trim = 0 if cell_size <= 2 else 1
+    logical_w, logical_h = canvas.logical_size
     for cx, cy in feature.life_cells:
         px = int(feature.life_origin[0] + (cx * cell_size))
         py = int(feature.life_origin[1] + (cy * cell_size))
-        if -cell_size <= px <= canvas.rect.width and -cell_size <= py <= canvas.rect.height:
+        if -cell_size <= px <= logical_w and -cell_size <= py <= logical_h:
             canvas.canvas.fill((255, 255, 255), Rect(px, py, max(1, cell_size - trim), max(1, cell_size - trim)))
 
 

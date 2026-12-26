@@ -63,14 +63,35 @@ class CanvasEventPacket:
 
 
 class CanvasControl(UiNode):
-    """Drawable canvas with internal event queue."""
+    """Drawable canvas with an internal event queue.
+
+    Resolution independence: the canvas draws in a *logical*
+    (virtual-resolution) pixel space rather than physical pixels.
+    ``logical_size`` is derived from the physical ``rect`` by the app-level
+    display scale (stamped on mount via :meth:`UiNode.set_display_scale`), so a
+    feature that authors its geometry against the virtual reference receives the
+    same drawing dimensions at any display resolution; the finished virtual
+    buffer is presented scaled to fill the physical rect. At display scale 1.0
+    the logical size equals the rect and the unscaled draw path is
+    byte-identical.
+
+    Mouse events carry ``local_pos`` in the logical (virtual) space; use
+    :meth:`local_to_logical` / :meth:`delta_to_logical` to convert physical-space
+    points and deltas. :meth:`set_logical_size` pins an explicit logical size and
+    opts out of the display-scale derivation.
+    """
 
     def __init__(self, control_id: str, rect: Rect, max_events: int = 256) -> None:
         super().__init__(control_id, rect)
-        # Logical (design) size: the canvas always draws in these pixel
-        # coordinates, whatever scale the window is rendered at. Presentation
-        # scales the finished buffer; input is mapped back by the window.
+        # Logical size: the pixel space the canvas draws in, expressed in
+        # *virtual-resolution* units. It is derived from the physical rect by
+        # the app-level display scale (stamped on mount), so a feature that
+        # authors against the virtual reference receives the same drawing
+        # dimensions at any display resolution; presentation scales the
+        # finished buffer up to the physical rect. ``set_logical_size`` pins an
+        # explicit size and opts out of the derivation.
         self.logical_size: tuple[int, int] = (int(rect.width), int(rect.height))
+        self._logical_explicit = False
         # Lazy backing: a zoomed window re-fits its canvases constantly, so a
         # rect-sized surface built here is usually wasted. Allocated on first use.
         self._canvas_backing: Surface | None = None
@@ -87,6 +108,28 @@ class CanvasControl(UiNode):
         self._dropped_events = 0
         self._visuals = None
         self._visual_size = None
+
+    def on_mount(self, _parent: "UiNode | None") -> None:
+        # The display scale is stamped before mount; derive the virtual logical
+        # size now so the first draw/hit already works in virtual units.
+        self._sync_logical_size()
+
+    def _sync_logical_size(self) -> None:
+        """Derive the virtual logical size from the physical rect and display scale.
+
+        Skipped once :meth:`set_logical_size` has pinned an explicit size. At
+        display scale 1.0 the logical size equals the rect, preserving the
+        unscaled (byte-identical) behaviour.
+        """
+        if self._logical_explicit:
+            return
+        scale = float(self._display_scale)
+        if scale <= 0.0:
+            scale = 1.0
+        width = max(1, round(self.rect.width / scale))
+        height = max(1, round(self.rect.height / scale))
+        if (width, height) != self.logical_size:
+            self.logical_size = (width, height)
 
     @property
     def canvas(self) -> Surface:
@@ -122,7 +165,12 @@ class CanvasControl(UiNode):
         return self._events.popleft()
 
     def set_logical_size(self, width: int, height: int) -> None:
-        """Change the canvas' design size (the pixel space it draws in)."""
+        """Change the canvas' design size (the pixel space it draws in).
+
+        Pins an explicit logical size and opts out of the display-scale
+        derivation, so the rect no longer determines it.
+        """
+        self._logical_explicit = True
         # Do not reset ``_canvas_size``: the resize path uses it as the old size
         # to preserve existing pixels and only clear newly exposed area.
         self.logical_size = (max(1, int(width)), max(1, int(height)))
@@ -167,7 +215,11 @@ class CanvasControl(UiNode):
         if not (isinstance(raw, tuple) and len(raw) == 2 and self.rect.collidepoint(raw)):
             return False
 
-        local = (int(raw[0]) - int(self.rect.left), int(raw[1]) - int(self.rect.top))
+        # ``pos`` stays in the event's (physical) coordinate space; ``local_pos``
+        # is mapped into the canvas' logical (virtual) drawing space so feature
+        # hit-math matches the dimensions the feature draws in.
+        local_physical = (int(raw[0]) - int(self.rect.left), int(raw[1]) - int(self.rect.top))
+        local = self._map_local_to_logical(local_physical)
 
         if event.is_mouse_motion() and self.coalesce_motion_events and self._events:
             last = self._events[-1]
@@ -205,12 +257,40 @@ class CanvasControl(UiNode):
         self._dropped_events = 0
         return event.is_mouse_down() or event.is_mouse_up() or event.is_mouse_motion() or event.is_mouse_wheel()
 
-    def _scaled_canvas(self) -> Surface:
-        """The backing canvas scaled to the current draw rect (render zoom).
+    def _map_local_to_logical(self, local) -> tuple[float, float]:
+        logical_w, logical_h = self.logical_size
+        rect_w, rect_h = self.rect.width, self.rect.height
+        if rect_w <= 0 or rect_h <= 0:
+            return (float(local[0]), float(local[1]))
+        return (
+            float(local[0]) * logical_w / rect_w,
+            float(local[1]) * logical_h / rect_h,
+        )
 
-        A zoomed window draws its subtree with scaled geometry, so this control's
-        rect shrinks while the backing surface stays at design size; blit the
-        canvas scaled rather than letting it overflow the frame.
+    def local_to_logical(self, local) -> tuple[float, float]:
+        """Map a rect-space (physical) local point into logical (virtual) space."""
+        return self._map_local_to_logical(local)
+
+    def delta_to_logical(self, delta) -> tuple[float, float]:
+        """Convert a physical-space delta into logical (virtual) units."""
+        logical_w, logical_h = self.logical_size
+        rect_w, rect_h = self.rect.width, self.rect.height
+        if rect_w <= 0 or rect_h <= 0:
+            return (float(delta[0]), float(delta[1]))
+        return (
+            float(delta[0]) * logical_w / rect_w,
+            float(delta[1]) * logical_h / rect_h,
+        )
+
+    def _scaled_canvas(self) -> Surface:
+        """The backing canvas scaled to the current draw rect.
+
+        The backing is at the logical (virtual) size while the rect is in
+        physical pixels; blit the canvas scaled so the virtual drawing fills
+        the physical rect. At display scale 1.0 the two sizes match and the
+        backing is returned unscaled (byte-identical to the unscaled path).
+        Window render zoom composes on top: a zoomed window temporarily scales
+        this control's rect, and the buffer is fitted to it the same way.
         """
         target = (max(1, int(self.rect.width)), max(1, int(self.rect.height)))
         self._ensure_canvas_size()

@@ -475,6 +475,11 @@ class GuiApplication:
         theme.display_scale = display_scale
         factory = BuiltInGraphicsFactory(theme, scale=display_scale)
         theme.graphics_factory = factory
+        # Stamp the display scale onto the scene so every node that joins it
+        # (and its subtree) inherits the virtual -> physical mapping. Controls
+        # with a resolution-independent drawing space (CanvasControl) derive
+        # their virtual dimensions from it.
+        scene.set_display_scale(display_scale)
         pristine = pygame.Surface(self.surface.get_size())
         pristine.fill((0, 0, 0))
         scheduler = TaskScheduler(max_workers=TaskScheduler.recommended_worker_count())

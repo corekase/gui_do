@@ -27,6 +27,7 @@ class _StubCanvas:
     def __init__(self, packets):
         self._packets = list(packets)
         self.rect = Rect(0, 0, 200, 160)
+        self.logical_size = (self.rect.width, self.rect.height)
         self.canvas = _StubCanvasSurface()
 
     def read_event(self):
