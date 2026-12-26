@@ -190,8 +190,15 @@ class ShowcaseCategoryTabsDraw(unittest.TestCase):
         )
 
 
-class TaskBarRightClickFocus(unittest.TestCase):
-    """Right-clicking a task bar window button snaps *and* focuses that window."""
+class TaskBarRightClickIsInert(unittest.TestCase):
+    """Right-clicking a task bar window button does nothing.
+
+    The former right-click actions -- revealing a hidden window and raising a
+    visible one -- were older UX decisions and have both been removed; the
+    left-click toggle is the only task-bar gesture. These tests guard that the
+    gesture stays behaviorally inert: it must not reveal a hidden window, nor
+    hide or move a visible one.
+    """
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -199,26 +206,74 @@ class TaskBarRightClickFocus(unittest.TestCase):
         cls.app, cls.demo = _boot()
 
     @staticmethod
-    def _settle(app, frames: int = 160) -> None:
+    def _settle(app, frames: int = 20) -> None:
         for _ in range(frames):
             app.update(1 / 60)
             app.draw()
 
+    def _key(self) -> str:
+        keys = [binding.key for binding in PROBE_HOST.window_presentation.bindings()]
+        self.assertTrue(keys, "the demo must expose task-bar windows")
+        return "life" if "life" in keys else keys[0]
+
     def _button(self, key: str):
-        presentation = PROBE_HOST.window_presentation
-        binding = presentation.get_binding(key)
+        binding = PROBE_HOST.window_presentation.get_binding(key)
         control_id = getattr(binding, "task_panel_toggle_button_id", None) or f"show_{key}"
+        return self.app.control_by_id(control_id)
 
-        def walk(node):
-            yield node
-            for child in getattr(node, "children", ()):
-                yield from walk(child)
+    def _right_click(self, button) -> int:
+        """Drive a right-click at the button through the app; return how many right
+        presses the button's handler received (proves the gesture was delivered)."""
+        received: list = []
+        original_handle = button.handle_event
 
-        for root in getattr(self.app.scene, "nodes", []):
-            for node in walk(root):
-                if getattr(node, "control_id", "") == control_id:
-                    return node
-        return None
+        def recording(event, *args, **kwargs):
+            if event.is_mouse_down(3):
+                received.append(event)
+            return original_handle(event, *args, **kwargs)
+
+        button.handle_event = recording
+        try:
+            point = (button.rect.centerx, button.rect.centery)
+            for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+                self.app.process_event(
+                    pygame.event.Event(kind, {"pos": point, "button": 3, "rel": (0, 0)})
+                )
+        finally:
+            button.handle_event = original_handle
+        return len(received)
+
+    def test_right_click_does_not_reveal_a_hidden_window(self) -> None:
+        presentation = PROBE_HOST.window_presentation
+        key = self._key()
+        window = presentation.get_window(key)
+        self.assertIsNotNone(window, "the task-bar window is missing")
+        presentation.set_visible(key, False, from_toggle=True)
+        self._settle(self.app, 60)
+        button = self._button(key)
+        self.assertIsNotNone(button, "the task bar must expose the window button")
+
+        delivered = self._right_click(button)
+        self._settle(self.app)
+
+        self.assertGreaterEqual(delivered, 1, "the right-click never reached the task-bar button")
+        self.assertFalse(window.visible, "right-click must not reveal a hidden window")
+
+    def test_right_click_on_a_visible_window_keeps_it_visible_and_in_place(self) -> None:
+        presentation = PROBE_HOST.window_presentation
+        key = self._key()
+        window = presentation.get_window(key)
+        presentation.set_visible(key, True, from_toggle=True)
+        self._settle(self.app, 60)
+        button = self._button(key)
+        self.assertIsNotNone(button, "the task bar must expose the window button")
+        before_rect = Rect(window.rect)
+
+        self._right_click(button)
+        self._settle(self.app)
+
+        self.assertTrue(window.visible, "right-click must not hide a visible window")
+        self.assertEqual(before_rect, Rect(window.rect), "right-click must not move the window")
 
 class WindowCloseKeepsTheRows(unittest.TestCase):
     """Closing a window removes it from its row; the survivors keep their rows."""

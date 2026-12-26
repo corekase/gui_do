@@ -118,27 +118,6 @@ class WindowToggleButtonControl(ToggleControl):
                 _notify_toggle(True)
             return True
 
-        if event.is_mouse_down(3) and inside:
-            # Right click reveals the window when it is closed, applies the top-snap
-            # focus action, and gives the window focus (same result as clicking its
-            # task bar button on the focused workspace, plus the snap).
-            if not is_visible:
-                self.pushed = True
-                if window_presentation is not None:
-                    window_presentation.set_visible(self.window_id, True, from_toggle=True)
-                elif callable(self.on_show):
-                    self.on_show()
-            if window is not None:
-                # Focus and raise only: the task bar selects a window, it does not re-lay the
-                # scene. Showing it already ran the open path, which owns its placement.
-                raise_window = getattr(app, "raise_window", None)
-                if callable(raise_window):
-                    try:
-                        raise_window(window, relayout=False)
-                    except TypeError:
-                        raise_window(window)
-            return True
-
         if event.is_key_down():
             if not is_visible:
                 self.pushed = True
