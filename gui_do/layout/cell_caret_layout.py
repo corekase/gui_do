@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from pygame import Rect
 
+from .distribution import distribute
 from .rect_source import LayoutRect, RectSource, resolve_rect
 
 
@@ -254,11 +255,14 @@ class CellCaretLayout:
         col_gap = max(0, int(gap))
         minimum = max(1, int(min_width))
         usable_w = max(1, int(bounds_rect.width) - col_gap * (cols - 1))
-        col_w = max(minimum, usable_w // cols)
+        # Largest-remainder split: columns partition usable_w exactly instead
+        # of truncating each share and stranding the remainder.
+        col_widths = [max(minimum, w) for w in distribute(usable_w, [1.0] * cols)]
         if max_width is not None:
-            col_w = min(col_w, max(1, int(max_width)))
+            cap = max(1, int(max_width))
+            col_widths = [min(w, cap) for w in col_widths]
 
-        total_w = (col_w * cols) + (col_gap * (cols - 1))
+        total_w = sum(col_widths) + (col_gap * (cols - 1))
         mode = str(align).lower().strip()
         if mode not in {"left", "center", "right"}:
             raise ValueError("align must be 'left', 'center', or 'right'")
@@ -269,10 +273,12 @@ class CellCaretLayout:
         else:
             start_x = bounds_rect.left
 
-        return [
-            Rect(start_x + idx * (col_w + col_gap), bounds_rect.top, col_w, bounds_rect.height)
-            for idx in range(cols)
-        ]
+        rects: list[Rect] = []
+        x = start_x
+        for w in col_widths:
+            rects.append(Rect(x, bounds_rect.top, w, bounds_rect.height))
+            x += w + col_gap
+        return rects
 
     @staticmethod
     def as_layout_rect(bounds: RectSource) -> LayoutRect:

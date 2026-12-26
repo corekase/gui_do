@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pygame import Rect
 
+from ..layout.distribution import distribute
+
 
 class ColumnStack:
     def __init__(self, *, bounds: Rect, item_gap_y: int) -> None:
@@ -32,11 +34,15 @@ def split_columns(bounds: Rect, *, count: int, gap: int = 0, min_width: int = 1)
     col_gap = max(0, int(gap))
     minimum = max(1, int(min_width))
     usable_w = max(1, int(bounds.width) - col_gap * (cols - 1))
-    col_w = max(minimum, usable_w // cols)
-    return [
-        Rect(bounds.left + idx * (col_w + col_gap), bounds.top, col_w, bounds.height)
-        for idx in range(cols)
-    ]
+    # Largest-remainder split: columns partition usable_w exactly instead of
+    # truncating each share and stranding the remainder.
+    col_widths = [max(minimum, w) for w in distribute(usable_w, [1.0] * cols)]
+    rects: list[Rect] = []
+    x = bounds.left
+    for w in col_widths:
+        rects.append(Rect(x, bounds.top, w, bounds.height))
+        x += w + col_gap
+    return rects
 
 # --- Generalized, compact layout helpers for demo features ---
 
@@ -44,11 +50,17 @@ class RowBoundsCalculator:
     @staticmethod
     def calculate(num_rows: int, height: int, padding: int = 0) -> list[tuple[int, int]]:
         """Returns (y_start, y_end) for each row, evenly spaced."""
-        row_height = (height - (num_rows - 1) * padding) // num_rows
-        return [
-            (i * (row_height + padding), i * (row_height + padding) + row_height)
-            for i in range(num_rows)
-        ]
+        rows = max(1, int(num_rows))
+        usable_h = int(height) - (rows - 1) * padding
+        # Largest-remainder split: rows partition the usable height exactly
+        # instead of truncating each share and stranding the remainder.
+        row_heights = distribute(usable_h, [1.0] * rows)
+        spans: list[tuple[int, int]] = []
+        y = 0
+        for h in row_heights:
+            spans.append((y, y + h))
+            y += h + padding
+        return spans
 
 class VerticalGridSequencePlacer:
     def __init__(self, cols: int, cell_size: tuple[int, int], padding: int = 0):
@@ -96,8 +108,11 @@ def column_flow_anchors_for(
     box = Rect(bounds)
     total_gap_x = gap_x * max(0, rows - 1)
     total_gap_y = gap_y * max(0, cols - 1)
-    cell_w = max(1, (box.width - total_gap_x) // rows)
-    cell_h = max(1, (box.height - total_gap_y) // cols)
+    # Largest-remainder split: cells partition the box exactly instead of
+    # truncating each share and stranding the remainder.  Positions use the
+    # cumulative widths so odd splits stay contiguous.
+    cell_ws = [max(1, w) for w in distribute(box.width - total_gap_x, [1.0] * rows)]
+    cell_hs = [max(1, h) for h in distribute(box.height - total_gap_y, [1.0] * cols)]
 
     x_counter = 0
     y_counter = 0
@@ -106,10 +121,12 @@ def column_flow_anchors_for(
         if x_counter + span > rows:
             x_counter = 0
             y_counter += 1
-        x = box.left + (x_counter * (cell_w + gap_x))
-        y = box.top + (y_counter * (cell_h + gap_y))
-        w = (cell_w * span) + (gap_x * (span - 1))
-        anchors.append(Rect(x, y, w, cell_h))
+        x = box.left + sum(cell_ws[:x_counter]) + x_counter * gap_x
+        y = box.top + sum(cell_hs[:y_counter]) + y_counter * gap_y
+        w = sum(cell_ws[x_counter:x_counter + span]) + gap_x * (span - 1)
+        # Overflow rows (y_counter past the grid) reuse the last row height
+        # instead of raising, matching the historical non-crashing overflow.
+        anchors.append(Rect(x, y, w, cell_hs[min(y_counter, cols - 1)]))
         x_counter += span
     return tuple(anchors)
 
@@ -145,14 +162,18 @@ def centered_horizontal_strip_layout(
     count = max(1, int(item_count))
     strip_width = max(1, int(width))
     gap = max(0, int(spacing))
-    slot_width = max(1, (strip_width - (gap * (count - 1))) // count)
-    used_width = (slot_width * count) + (gap * (count - 1))
+    usable_w = strip_width - (gap * (count - 1))
+    # Largest-remainder split: slots partition the strip exactly instead of
+    # truncating each share and stranding the remainder.
+    slot_widths = [max(1, w) for w in distribute(usable_w, [1.0] * count)]
+    used_width = sum(slot_widths) + (gap * (count - 1))
     strip_left = int(left) + max(0, (strip_width - used_width) // 2)
 
     rects = []
-    for index in range(count):
-        x = strip_left + (index * (slot_width + gap))
-        rects.append(Rect(x, int(y), slot_width, int(item_height)))
+    x = strip_left
+    for w in slot_widths:
+        rects.append(Rect(x, int(y), w, int(item_height)))
+        x += w + gap
     return rects
 
 

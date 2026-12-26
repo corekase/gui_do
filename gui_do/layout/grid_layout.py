@@ -48,6 +48,7 @@ from collections.abc import Sequence
 
 from pygame import Rect
 
+from .distribution import distribute
 from .layout_registry import LayoutRegistry
 from .rect_source import RectSource, resolve_rect
 
@@ -302,15 +303,15 @@ class GridLayout:
 
         # Pass 3: fr tracks
         fr_indices = [i for i, t in enumerate(tracks) if isinstance(t.size, str) and t.size.strip().lower().endswith("fr") and t.size.strip().lower() != "auto"]
-        total_fr = 0.0
-        for i in fr_indices:
-            total_fr += float(tracks[i].size.strip().lower()[:-2] or "1")
+        fr_values = [float(tracks[i].size.strip().lower()[:-2] or "1") for i in fr_indices]
+        total_fr = sum(fr_values)
         if total_fr > 0 and fr_indices:
-            fr_unit = max(0.0, remaining / total_fr)
-            for i in fr_indices:
-                fr_val = float(tracks[i].size.strip().lower()[:-2] or "1")
+            # Largest-remainder distribution: the fr tracks partition
+            # *remaining* exactly.  Per-track truncation used to drop the
+            # remainder (3x1fr over 101px gave 33/33/33 = 99).
+            distributed = distribute(remaining, fr_values)
+            for i, resolved in zip(fr_indices, distributed):
                 track = tracks[i]
-                resolved = int(fr_val * fr_unit)
                 resolved = max(int(track.min_size), resolved)
                 if track.max_size is not None:
                     resolved = min(resolved, int(track.max_size))

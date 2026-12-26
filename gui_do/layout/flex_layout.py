@@ -7,6 +7,7 @@ from typing import Optional, TYPE_CHECKING
 
 from pygame import Rect
 
+from .distribution import distribute
 from .rect_source import RectSource, resolve_rect
 
 if TYPE_CHECKING:
@@ -183,22 +184,28 @@ class FlexLayout:
         if surplus > 0:
             total_grow = sum(item.grow for item in items)
             if total_grow > 0:
+                # Largest-remainder distribution: the surplus partitions
+                # exactly.  Per-item truncation used to strand pixels
+                # (101px over 3 growers gave 33/33/33 = 99).
+                extras = distribute(surplus, [item.grow for item in items])
                 for i, item in enumerate(items):
                     if item.grow > 0:
-                        extra = int(surplus * item.grow / total_grow)
-                        new_s = sizes[i] + extra
+                        new_s = sizes[i] + extras[i]
                         if item.max_size is not None:
                             new_s = min(new_s, int(item.max_size))
                         sizes[i] = new_s
         elif surplus < 0:
             deficit = -surplus
-            total_shrink = sum(item.shrink * bases[i] for i, item in enumerate(items))
+            shrink_weights = [item.shrink * bases[i] for i, item in enumerate(items)]
+            total_shrink = sum(shrink_weights)
             if total_shrink > 0:
+                # Largest-remainder distribution: the deficit partitions
+                # exactly.  Truncation under-applied it (3x50 basis in 100px
+                # reduced each by int(50/3)=16 -> 34/34/34 = 102, overflow).
+                reductions = distribute(deficit, shrink_weights)
                 for i, item in enumerate(items):
                     if item.shrink > 0:
-                        scaled_shrink = item.shrink * bases[i] / total_shrink
-                        reduction = int(deficit * scaled_shrink)
-                        new_s = max(0, sizes[i] - reduction)
+                        new_s = max(0, sizes[i] - reductions[i])
                         if item.min_size is not None:
                             new_s = max(new_s, int(item.min_size))
                         sizes[i] = new_s
@@ -208,17 +215,24 @@ class FlexLayout:
         total_actual = total_sizes + total_gap
         remaining_main = max(0, available - total_sizes)
         justify_offset = 0
-        between_extra = 0
-        around_extra = 0
+        gap_extras: list[int] = []
         if self.justify is FlexJustify.CENTER:
             justify_offset = (available - total_actual + total_gap) // 2
         elif self.justify is FlexJustify.END:
             justify_offset = available - total_actual + total_gap
         elif self.justify is FlexJustify.SPACE_BETWEEN and n > 1:
-            between_extra = remaining_main // (n - 1)
+            # Exact distribution: the n-1 gaps partition remaining_main so the
+            # last item lands flush with the container end (uniform truncation
+            # stranded the remainder -- 43px over 2 gaps gave 21/21 = 42).
+            gap_extras = distribute(remaining_main, [1.0] * (n - 1))
         elif self.justify is FlexJustify.SPACE_AROUND and n > 0:
-            around_extra = remaining_main // n
-            justify_offset = around_extra // 2
+            # CSS space-around: half-space at both edges, full space between.
+            # Weights [0.5, 1..(n-1), 0.5] partition remaining_main exactly;
+            # the old uniform around//n stranded pixels and left the edges
+            # asymmetric.
+            slots = distribute(remaining_main, [0.5] + [1.0] * (n - 1) + [0.5])
+            justify_offset = slots[0]
+            gap_extras = slots[1:-1]
 
         # Assign rects
         pos = (cx if is_row else cy) + justify_offset
@@ -245,10 +259,8 @@ class FlexLayout:
                 item.node.rect = Rect(int(cross_pos), int(pos), int(cross), int(main))
 
             pos += main + self.gap
-            if self.justify is FlexJustify.SPACE_BETWEEN and i < n - 1:
-                pos += between_extra
-            if self.justify is FlexJustify.SPACE_AROUND:
-                pos += around_extra
+            if i < len(gap_extras):
+                pos += gap_extras[i]
 
     # ------------------------------------------------------------------
     # Convenience helpers
