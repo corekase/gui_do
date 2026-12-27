@@ -118,6 +118,22 @@ class WindowControl(UiNode):
                 return float(value)
         return float(getattr(self, "zoom", 1.0) or 1.0)
 
+    def _feature_zoom(self, theme: "ColorTheme") -> float:
+        """This window's feature-reference ratio relative to the session display scale.
+
+        The window's geometry resolves through its own virtual-resolution
+        profile (the feature's reference calibration); fonts and paint resolve
+        through the session-level theme factory. This ratio is the factor that
+        brings the font/paint channel into agreement with the geometry channel
+        so controls scale uniformly. Returns 1.0 when the window carries no
+        profile (session calibration) or the two scales already agree.
+        """
+        profile = self.virtual_resolution
+        if profile is None:
+            return 1.0
+        display_scale = max(0.05, float(getattr(theme, "display_scale", 1.0) or 1.0))
+        return float(profile.scale_factor) / display_scale
+
     def _scaled_titlebar_min_height(self, zoom: float | None = None) -> int:
         """Design minimum titlebar height at a given render zoom.
 
@@ -961,9 +977,25 @@ class WindowControl(UiNode):
         clip_rect = previous_clip.clip(content_clip)
         surface.set_clip(clip_rect)
         try:
+            # The window's geometry resolves through its feature-reference
+            # profile while fonts/paint resolve through the session-level theme.
+            # Compose the feature zoom into the theme handed to content children
+            # so their text and bitmaps scale with their rects. During animation
+            # ``theme`` is already ``theme.scaled(render_zoom)``; the composed
+            # ``scaled()`` layers the feature ratio on top without losing it.
+            feature_zoom = self._feature_zoom(theme)
+            content_theme = (
+                theme.scaled(feature_zoom)
+                if abs(feature_zoom - 1.0) > 1e-6 and hasattr(theme, "scaled")
+                else theme
+            )
             for child in self.children:
                 if child.visible:
-                    child.draw(surface, theme)
+                    # ``content_theme`` may be a ScaledThemeView, which
+                    # duck-types ColorTheme at runtime but is not statically
+                    # compatible. See the theme-typing note in AGENTS.md
+                    # (protocol refactor is tracked future work).
+                    child.draw(surface, content_theme)  # type: ignore[arg-type]
         finally:
             surface.set_clip(previous_clip)
 

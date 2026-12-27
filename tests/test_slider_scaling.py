@@ -50,7 +50,7 @@ class TestSliderThumbAtZoom(unittest.TestCase):
             theme = probe.theme()
             slider = _slider()
             window = probe.windowed(slider, zoom)
-            handle, _track = _drawn_handle(slider, window, theme.scaled(zoom))
+            handle, _track = _drawn_handle(slider, window, theme)
             expected = max(1, round(16 * zoom))
             self.assertEqual(
                 expected,
@@ -63,7 +63,7 @@ class TestSliderThumbAtZoom(unittest.TestCase):
             theme = probe.theme()
             slider = _slider(value=75.0)
             window = probe.windowed(slider, zoom)
-            handle, track = _drawn_handle(slider, window, theme.scaled(zoom))
+            handle, track = _drawn_handle(slider, window, theme)
             self.assertTrue(
                 Rect(track).contains(handle),
                 f"thumb {tuple(handle)} escapes track {tuple(track)} at zoom {zoom}",
@@ -75,7 +75,7 @@ class TestSliderThumbAtZoom(unittest.TestCase):
             theme = probe.theme()
             slider = _slider(value=50.0)
             window = probe.windowed(slider, zoom)
-            handle, track = _drawn_handle(slider, window, theme.scaled(zoom))
+            handle, track = _drawn_handle(slider, window, theme)
             ratios[zoom] = handle.centerx / max(1, track.width)
         self.assertAlmostEqual(ratios[1.0], ratios[0.5], delta=0.05)
 
@@ -104,7 +104,7 @@ class TestSliderDragAtZoom(unittest.TestCase):
             )
 
             self.assertGreater(slider.value, 25.0, "the drag must raise the value")
-            drawn, track = _drawn_handle(slider, window, theme.scaled(zoom))
+            drawn, track = _drawn_handle(slider, window, theme)
             self.assertTrue(Rect(track).contains(drawn), f"drag thumb escaped at zoom {zoom}")
 
 

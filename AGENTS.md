@@ -117,6 +117,22 @@ Large operations have dedicated agent programs. All are `disable-model-invocatio
 - Tests: `unittest.TestCase`, `tests/test_*.py`, no pytest-specific features.
 - Ruff is configured in pyproject.toml (`[tool.ruff]` line-length 100, target py311). `[tool.ruff.lint]` pins an explicit `select` list (E, W, F, UP, B, SIM, C4, PERF, RUF) so results are deterministic across ruff releases, plus a documented `ignore` list (F401 tier re-exports, I001/I002 comment-banded imports, E501 historical overflow, E402 path setup, SIM105 best-effort except, RUF001–003 deliberate unicode, B905 zip semantics, UP042 (str, Enum) mixins). `make lint` runs it and CI enforces it (`.github/workflows/lint.yml`, ruff version pinned). mypy is configured (`[tool.mypy]`, scoped to `gui_do`, default non-strict mode so intentional duck-typing is not fought); `make typecheck` runs it (requires mypy installed). CI enforces a regression gate (`.github/workflows/typecheck.yml`): `tools/typecheck_gate.py` fails only when the error count rises above the committed baseline (`tools/typecheck_baseline.txt`), in a pinned type-check environment (mypy==2.5.0, pygame-ce==2.5.8, numpy==2.5.5) — legacy debt is tracked, new errors are blocked. black is not configured.
 
+### Theme-typing debt (tracked future work)
+
+`ScaledThemeView` is a duck-typed proxy: it stands in for `ColorTheme` at runtime
+(delegating palette/fonts/background via `__getattr__` and swapping only the
+graphics factory), but it is **not** a static subclass of `ColorTheme`. Every site
+that hands a scaled view to a parameter annotated `ColorTheme` therefore raises a
+mypy `arg-type` error. These are pre-existing baseline debt (e.g.
+`WindowControl._render_zoomed_canvas` passing `theme.scaled(render_zoom)` into
+`_draw_at_native(theme: ColorTheme)`).
+
+The durable fix is a shared `Theme` protocol (or making `ScaledThemeView` a nominal
+subtype) so draw/handoff signatures accept both without a cast. Until then, new
+handoff sites that pass a scaled view should carry a targeted
+`# type: ignore[arg-type]` with a comment pointing here, rather than silently
+raising the baseline. Do **not** widen the baseline to absorb new instances.
+
 ### Fixes belong in the control, not in the feature
 
 A defect exposed by consumer code — demo or otherwise — is fixed **in `gui_do.controls`

@@ -100,6 +100,18 @@ class ScaledThemeView:
         scaled_size = self.fonts.font_instance(role, size=size).point_size
         return self._theme.render_text(text, role=role, size=scaled_size, color=color, shadow=shadow)
 
+    def scaled(self, scale: float) -> ScaledThemeView:
+        """Compose this view's ratio with an additional factor.
+
+        ``ColorTheme.scaled`` caches views by *absolute* ratio; a view that
+        already carries a ratio (a window's render zoom, for example) must be
+        able to layer another factor on top — the feature-reference ratio —
+        without losing the existing one. Composition returns a fresh view at
+        ``self._scale * scale`` rather than delegating to the wrapped theme
+        (which would drop the parent ratio and reset the animation zoom).
+        """
+        return ScaledThemeView(self._theme, self._scale * float(scale))
+
     def __getattr__(self, name: str):
         return getattr(self._theme, name)
 
