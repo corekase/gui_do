@@ -43,14 +43,16 @@ class LifePresenter(WindowPresenter):
 
     def on_create(self):
         # Layout constants are authored in virtual-resolution space; resolve
-        # them once against the host's display scale.
-        host = self.host
-        pad = resolve_virtual_offset(host, _LIFE_PAD)
-        ctrl_gap = resolve_virtual_offset(host, _LIFE_CTRL_GAP)
-        ctrl_h = resolve_virtual_metric(host, _LIFE_CTRL_H)
-        canvas_size = resolve_virtual_metric(host, _LIFE_CANVAS_SIZE)
-        ctrl_spacing = resolve_virtual_offset(host, _LIFE_CTRL_SPACING)
-        content_rect = self.window.content_rect()
+        # them once against the window's own reference calibration (the
+        # feature's declared virtual resolution), so the content scales with
+        # the feature's authoring reference rather than the session's.
+        window = self.window
+        pad = resolve_virtual_offset(window, _LIFE_PAD)
+        ctrl_gap = resolve_virtual_offset(window, _LIFE_CTRL_GAP)
+        ctrl_h = resolve_virtual_metric(window, _LIFE_CTRL_H)
+        canvas_size = resolve_virtual_metric(window, _LIFE_CANVAS_SIZE)
+        ctrl_spacing = resolve_virtual_offset(window, _LIFE_CTRL_SPACING)
+        content_rect = window.content_rect()
         inner_rect = Rect(
             content_rect.left + pad,
             content_rect.top + pad,
@@ -94,7 +96,7 @@ class LifePresenter(WindowPresenter):
         on_change = getattr(self.feature, str(_LIFE_ZOOM_SLIDER_SPEC["on_change_attr"]))
         zoom_slider = SliderControl(
             str(_LIFE_ZOOM_SLIDER_SPEC["control_id"]),
-            Rect(0, 0, resolve_virtual_metric(host, _LIFE_ZOOM_SLIDER_SPEC["min_width"]), resolve_virtual_metric(host, _LIFE_ZOOM_SLIDER_SPEC["height"])),
+            Rect(0, 0, resolve_virtual_metric(window, _LIFE_ZOOM_SLIDER_SPEC["min_width"]), resolve_virtual_metric(window, _LIFE_ZOOM_SLIDER_SPEC["height"])),
             _LIFE_ZOOM_SLIDER_SPEC["axis"],
             float(_LIFE_ZOOM_SLIDER_SPEC["min"]),
             float(_LIFE_ZOOM_SLIDER_SPEC["max"]),
@@ -134,8 +136,8 @@ class LifePresenter(WindowPresenter):
 
     def _build_strip_control_from_spec(self, control_spec) -> object:
         kind = str(control_spec["kind"])
-        button_w = resolve_virtual_metric(self.host, 80)
-        ctrl_h = resolve_virtual_metric(self.host, _LIFE_CTRL_H)
+        button_w = resolve_virtual_metric(self.window, 80)
+        ctrl_h = resolve_virtual_metric(self.window, _LIFE_CTRL_H)
         if kind == "button":
             handler = getattr(self.feature, str(control_spec["handler_attr"]))
             control = ButtonControl(

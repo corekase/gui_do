@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     import pygame
     from ...app.gui_application import GuiApplication
+    from ...app.virtual_resolution import VirtualResolution
     from ...theme.scoped_theme import ScopedTheme
 
 
@@ -38,6 +39,12 @@ class UiNode:
         # on attach. Controls whose drawing space is resolution-independent
         # (e.g. CanvasControl) derive their virtual dimensions from it.
         self._display_scale: float = 1.0
+        # Per-node virtual-resolution profile. A window may carry its own
+        # feature reference calibration; it is inherited by children on attach
+        # (via add_child) so the whole subtree resolves geometry through the
+        # same reference. None defers to virtual_resolution_for's fallback
+        # (app/session profile, then identity).
+        self.virtual_resolution: VirtualResolution | None = None
         # Optional ScopedTheme attached to this node; resolved via resolve_theme().
         self._scoped_theme: ScopedTheme | None = None
         # Cumulative scroll/clip offset this node applies to its children.
@@ -274,6 +281,7 @@ class UiNode:
         child.parent = self
         self.children.append(child)
         child.set_display_scale(self._display_scale)
+        child.set_virtual_resolution(self.virtual_resolution)
         child.on_mount(self)
         child.invalidate()
         return child
@@ -420,6 +428,20 @@ class UiNode:
         self._display_scale = float(scale)
         for child in self.children:
             child.set_display_scale(scale)
+
+    def set_virtual_resolution(self, profile: "VirtualResolution | None") -> None:
+        """Set the virtual-resolution profile on this node and its subtree.
+
+        Mirrors :meth:`set_display_scale`: the profile is inherited by children
+        on attach (via :meth:`add_child`) so a window's whole subtree resolves
+        geometry through the window's reference calibration. Pass ``None`` to
+        clear it. When no profile is set, resolution falls back through
+        :func:`~gui_do.app.virtual_resolution.virtual_resolution_for` (the
+        app/session profile, then identity).
+        """
+        self.virtual_resolution = profile
+        for child in self.children:
+            child.set_virtual_resolution(profile)
 
     def clear_dirty(self) -> None:
         self._dirty = False

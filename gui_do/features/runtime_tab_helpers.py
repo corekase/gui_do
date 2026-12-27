@@ -161,6 +161,7 @@ def create_presented_anchored_window(
     window_control_cls=WindowControl,
     use_frame_backdrop: bool = True,
     titlebar_controls: dict | None = None,
+    virtual_resolution: tuple[int, int] | None = None,
     create_anchored_feature_window_fn=None,
 ):
     """Create an anchored window and attach a presenter in one call."""
@@ -177,7 +178,12 @@ def create_presented_anchored_window(
         margin=margin,
         use_frame_backdrop=bool(use_frame_backdrop),
         titlebar_controls=titlebar_controls,
+        virtual_resolution=virtual_resolution,
     )
+    # Attach the feature's reference calibration BEFORE the presenter is set so
+    # ``on_create`` (which builds the content) resolves geometry through the
+    # window's own profile, and the profile propagates to the content subtree.
+    attach_feature_virtual_resolution(host, window, virtual_resolution)
     window.set_presenter(presenter)
     return window
 
@@ -197,7 +203,15 @@ def attach_feature_virtual_resolution(host, window, reference: tuple[int, int] |
     host_vr = getattr(host, "virtual_resolution", None)
     if host_vr is None:
         return window
-    window.virtual_resolution = VirtualResolution.for_display(host_vr.display_size, reference)
+    profile = VirtualResolution.for_display(host_vr.display_size, reference)
+    setter = getattr(window, "set_virtual_resolution", None)
+    if setter is not None:
+        # Propagate through the window's subtree so the content host (mounted
+        # during window construction, before this attach) and its children
+        # resolve geometry through the feature's reference calibration.
+        setter(profile)
+    else:
+        window.virtual_resolution = profile
     return window
 
 
@@ -213,7 +227,7 @@ def create_presented_window_from_spec(
     if create_presented_anchored_window_fn is None:
         create_presented_anchored_window_fn = create_presented_anchored_window
 
-    window = create_presented_anchored_window_fn(
+    return create_presented_anchored_window_fn(
         host,
         control_id=spec.control_id,
         title=spec.title,
@@ -224,9 +238,8 @@ def create_presented_window_from_spec(
         window_control_cls=window_control_cls,
         use_frame_backdrop=spec.use_frame_backdrop,
         titlebar_controls=getattr(spec, "titlebar_controls", None),
+        virtual_resolution=getattr(spec, "virtual_resolution", None),
     )
-    attach_feature_virtual_resolution(host, window, getattr(spec, "virtual_resolution", None))
-    return window
 
 
 def create_feature_presented_window(

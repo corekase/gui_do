@@ -20,7 +20,7 @@ from ..controls.chrome.menu_bar_control import (
     WindowMenuOptions,
 )
 from ..app.error_handling import logical_error
-from ..app.virtual_resolution import resolve_virtual_size
+from ..app.virtual_resolution import VirtualResolution, resolve_virtual_size
 import inspect
 from ..telemetry.telemetry import telemetry_collector
 from collections import deque, OrderedDict
@@ -1443,6 +1443,21 @@ def toggle_window_visibility(
     return next_visible
 
 
+def _resolve_feature_window_size(host, size, virtual_resolution):
+    """Resolve a feature window's virtual authoring size to physical pixels.
+
+    When the window declares its own reference resolution, resolve through that
+    reference's calibration against the live display geometry; otherwise the
+    host/session profile governs (the inherited behavior).
+    """
+    if virtual_resolution is not None:
+        host_vr = getattr(host, "virtual_resolution", None)
+        if host_vr is not None:
+            profile = VirtualResolution.for_display(host_vr.display_size, virtual_resolution)
+            return profile.virtual_to_physical_size(size)
+    return resolve_virtual_size(host, size)
+
+
 def create_anchored_feature_window(
     host,
     *,
@@ -1455,11 +1470,14 @@ def create_anchored_feature_window(
     title_font_role: str | None = None,
     use_frame_backdrop: bool = True,
     titlebar_controls: dict | object | None = None,
+    virtual_resolution: tuple[int, int] | None = None,
 ):
     """Create and attach a window anchored by layout.anchored to the host root."""
     # Only pass size to WindowControl; position is managed by tiler/layout, not constructor.
     # ``size`` is authored in virtual-resolution space; resolve it to physical pixels.
-    resolved_size = resolve_virtual_size(host, size)
+    # A window that declares its own reference resolves through that reference's
+    # calibration; one that declares nothing uses the host/session profile.
+    resolved_size = _resolve_feature_window_size(host, size, virtual_resolution)
     kwargs: dict[str, Any] = {
         "use_frame_backdrop": bool(use_frame_backdrop),
     }

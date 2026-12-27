@@ -20,14 +20,18 @@ import pygame
 from gui_do import VirtualResolution
 from gui_do.app.virtual_resolution import (
     IDENTITY,
+    resolve_virtual_metric,
     resolve_virtual_size,
     virtual_resolution_for,
 )
+from gui_do.controls.base.ui_node import UiNode
 from gui_do.controls.chrome.window_control import WindowControl
 from gui_do.controls.chrome.window_presenter import WindowPresenter
 from gui_do.features.data_driven_runtime import AnchoredWindowSpec
+from gui_do.features.feature_lifecycle import _resolve_feature_window_size
 from gui_do.features.runtime_tab_helpers import (
     attach_feature_virtual_resolution,
+    create_presented_anchored_window,
     create_presented_window_from_spec,
 )
 
@@ -45,6 +49,18 @@ class _StubWindow:
         self.presenter = None
 
     def set_presenter(self, presenter):
+        self.presenter = presenter
+
+
+class _OrderRecordingStubWindow(_StubWindow):
+    """Records whether the profile was already attached when set_presenter fires."""
+
+    def __init__(self):
+        super().__init__()
+        self.profile_at_presenter_set = "unset"
+
+    def set_presenter(self, presenter):
+        self.profile_at_presenter_set = getattr(self, "virtual_resolution", None)
         self.presenter = presenter
 
 
@@ -152,10 +168,52 @@ class TestIndependentReferencesOntoOneScreen(unittest.TestCase):
         self.assertAlmostEqual(0.5, scales["larger_author"])
 
 
-class TestCreatePresentedWindowFromSpecAttachesResolution(unittest.TestCase):
-    def test_spec_virtual_resolution_is_attached_to_window(self):
+class TestCreatePresentedAnchoredWindowAttachesResolution(unittest.TestCase):
+    """The reference calibration is attached inside create_presented_anchored_window
+    BEFORE the presenter is set, so ``on_create`` (content build) resolves through
+    the window's own profile and the profile propagates to the content subtree."""
+
+    def _anchored_window(self, host, window, virtual_resolution):
+        return create_presented_anchored_window(
+            host,
+            control_id="demo_window",
+            title="Demo",
+            size=(420, 260),
+            anchor="top_left",
+            margin=(12, 14),
+            presenter=object(),
+            virtual_resolution=virtual_resolution,
+            create_anchored_feature_window_fn=lambda host, **kwargs: window,
+        )
+
+    def test_reference_is_attached_to_window(self):
         host = _host((1920, 1080))
-        presenter = object()
+        window = _StubWindow()
+        result = self._anchored_window(host, window, (1280, 720))
+        self.assertIs(window, result)
+        self.assertEqual((1920, 1080), window.virtual_resolution.display_size)
+        self.assertEqual((1280, 720), window.virtual_resolution.reference_size)
+        self.assertAlmostEqual(1.5, window.virtual_resolution.scale_factor)
+
+    def test_reference_attached_before_presenter_set(self):
+        host = _host((1920, 1080))
+        window = _OrderRecordingStubWindow()
+        self._anchored_window(host, window, (1280, 720))
+        # The profile was already on the window when set_presenter fired, so
+        # on_create would resolve content through the feature's reference.
+        self.assertIsNotNone(window.profile_at_presenter_set)
+        self.assertEqual((1280, 720), window.profile_at_presenter_set.reference_size)
+
+    def test_without_reference_leaves_window_inherited(self):
+        host = _host((1920, 1080))
+        window = _StubWindow()
+        self._anchored_window(host, window, None)
+        self.assertFalse(hasattr(window, "virtual_resolution"))
+
+
+class TestCreatePresentedWindowFromSpecThreadsResolution(unittest.TestCase):
+    def test_spec_threads_virtual_resolution_to_anchored_window(self):
+        host = _host((1920, 1080))
         window = _StubWindow()
         spec = AnchoredWindowSpec(
             control_id="demo_window",
@@ -165,20 +223,23 @@ class TestCreatePresentedWindowFromSpecAttachesResolution(unittest.TestCase):
             margin=(12, 14),
             virtual_resolution=(1280, 720),
         )
+        captured = {}
+
+        def fake_anchored(host, **kwargs):
+            captured.update(kwargs)
+            return window
+
         result = create_presented_window_from_spec(
             host,
-            presenter=presenter,
+            presenter=object(),
             spec=spec,
-            create_presented_anchored_window_fn=lambda host, **kwargs: window,
+            create_presented_anchored_window_fn=fake_anchored,
         )
         self.assertIs(window, result)
-        self.assertEqual((1920, 1080), window.virtual_resolution.display_size)
-        self.assertEqual((1280, 720), window.virtual_resolution.reference_size)
-        self.assertAlmostEqual(1.5, window.virtual_resolution.scale_factor)
+        self.assertEqual((1280, 720), captured["virtual_resolution"])
 
-    def test_spec_without_virtual_resolution_leaves_window_inherited(self):
+    def test_spec_without_virtual_resolution_threads_none(self):
         host = _host((1920, 1080))
-        presenter = object()
         window = _StubWindow()
         spec = AnchoredWindowSpec(
             control_id="demo_window",
@@ -187,14 +248,19 @@ class TestCreatePresentedWindowFromSpecAttachesResolution(unittest.TestCase):
             anchor="top_left",
             margin=(12, 14),
         )
-        result = create_presented_window_from_spec(
+        captured = {}
+
+        def fake_anchored(host, **kwargs):
+            captured.update(kwargs)
+            return window
+
+        create_presented_window_from_spec(
             host,
-            presenter=presenter,
+            presenter=object(),
             spec=spec,
-            create_presented_anchored_window_fn=lambda host, **kwargs: window,
+            create_presented_anchored_window_fn=fake_anchored,
         )
-        self.assertIs(window, result)
-        self.assertFalse(hasattr(window, "virtual_resolution"))
+        self.assertIsNone(captured["virtual_resolution"])
 
 
 class _VirtualSizeTrackingPresenter(WindowPresenter):
@@ -250,6 +316,71 @@ class TestWindowControlSetVirtualSize(unittest.TestCase):
         window.set_virtual_size(200, 100)
         # Content (300, 150) plus the 24px titlebar.
         self.assertEqual((300, 174), window.rect.size)
+
+
+class TestUiNodeVirtualResolutionPropagation(unittest.TestCase):
+    """The window's reference profile propagates down the UiNode tree the way
+    _display_scale already does, so the whole content subtree resolves through
+    the feature's reference calibration."""
+
+    def test_default_profile_is_none(self):
+        self.assertIsNone(UiNode("node", pygame.Rect(0, 0, 10, 10)).virtual_resolution)
+
+    def test_add_child_inherits_parent_profile(self):
+        parent = UiNode("parent", pygame.Rect(0, 0, 100, 100))
+        child = UiNode("child", pygame.Rect(0, 0, 50, 50))
+        profile = VirtualResolution.for_display((1920, 1080), (1280, 720))
+        parent.set_virtual_resolution(profile)
+        parent.add_child(child)
+        self.assertIs(profile, child.virtual_resolution)
+
+    def test_set_virtual_resolution_recurses_to_subtree(self):
+        parent = UiNode("parent", pygame.Rect(0, 0, 100, 100))
+        child = UiNode("child", pygame.Rect(0, 0, 50, 50))
+        grandchild = UiNode("grandchild", pygame.Rect(0, 0, 25, 25))
+        parent.add_child(child)
+        child.add_child(grandchild)
+        profile = VirtualResolution.for_display((1920, 1080), (1280, 720))
+        parent.set_virtual_resolution(profile)
+        self.assertIs(profile, child.virtual_resolution)
+        self.assertIs(profile, grandchild.virtual_resolution)
+
+    def test_child_resolves_geometry_through_inherited_profile(self):
+        parent = UiNode("parent", pygame.Rect(0, 0, 100, 100))
+        child = UiNode("child", pygame.Rect(0, 0, 50, 50))
+        parent.set_virtual_resolution(
+            VirtualResolution.for_display((1920, 1080), (1280, 720))
+        )
+        parent.add_child(child)
+        # The child resolves a virtual metric through the inherited 1.5x profile.
+        self.assertEqual(15, resolve_virtual_metric(child, 10))
+
+
+class TestFeatureWindowSizeResolution(unittest.TestCase):
+    """A window that declares its own reference resolves its authoring size
+    through that reference's calibration; one that declares nothing uses the
+    host/session profile."""
+
+    def test_size_resolves_through_feature_reference(self):
+        host = _host((1920, 1080))
+        # Reference (1280,720) on display (1920,1080) -> scale 1.5.
+        self.assertEqual(
+            _resolve_feature_window_size(host, (620, 656), (1280, 720)),
+            (930, 984),
+        )
+
+    def test_size_without_reference_uses_host_profile(self):
+        host = _host((1920, 1080))
+        # No reference -> host/session profile (identity on 1920x1080).
+        self.assertEqual(_resolve_feature_window_size(host, (620, 656), None), (620, 656))
+
+    def test_size_reference_scales_down_on_smaller_display(self):
+        host = _host((960, 540))
+        # Reference (1280,720) on display (960,540) -> scale 0.75.
+        self.assertEqual(
+            _resolve_feature_window_size(host, (620, 656), (1280, 720)),
+            (465, 492),
+        )
 
 
 if __name__ == "__main__":

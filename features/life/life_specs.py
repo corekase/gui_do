@@ -15,11 +15,17 @@ from .life_logic_feature import LifeLogicFeature
 # ---------------------------------------------------------------------------
 # Life window layout constants — single source of truth for sizing and layout
 # ---------------------------------------------------------------------------
-_LIFE_PAD = 10           # Uniform padding inside the window body on all four sides
-_LIFE_CTRL_GAP = 8       # Gap between the canvas bottom edge and the control strip
-_LIFE_CTRL_H = 28        # Control strip height
-_LIFE_CTRL_SPACING = 12  # Horizontal spacing between items in the control strip
-_LIFE_CANVAS_SIZE = 600  # Square canvas dimension
+# Coordinates are authored in the feature's reference space (1280x720). They
+# are rescaled ~2/3 from the original 1920x1080-authored values, rounded to
+# even so every metric resolves exactly at the 1.5x/3.0x profile scales (an
+# odd value like 7 resolves to 10.5 at 1.5x and the canvas rect drifts 1px
+# off the logical size), so the window keeps its original relative size on
+# screen once the profile scales them up at runtime.
+_LIFE_PAD = 6            # Uniform padding inside the window body on all four sides
+_LIFE_CTRL_GAP = 6       # Gap between the canvas bottom edge and the control strip
+_LIFE_CTRL_H = 18        # Control strip height
+_LIFE_CTRL_SPACING = 8   # Horizontal spacing between items in the control strip
+_LIFE_CANVAS_SIZE = 400  # Square canvas dimension
 
 _LIFE_BODY_W = _LIFE_PAD + _LIFE_CANVAS_SIZE + _LIFE_PAD
 _LIFE_BODY_H = (

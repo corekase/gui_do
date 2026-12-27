@@ -3313,6 +3313,7 @@ def create_presented_anchored_window(
     window_control_cls=WindowControl,
     use_frame_backdrop: bool = True,
     titlebar_controls: WindowTitlebarControlsSpec | dict | None = None,
+    virtual_resolution: tuple[int, int] | None = None,
 ):
     """Create an anchored window and attach a presenter in one call."""
     return _create_presented_anchored_window(
@@ -3326,6 +3327,7 @@ def create_presented_anchored_window(
         window_control_cls=window_control_cls,
         use_frame_backdrop=use_frame_backdrop,
         titlebar_controls=titlebar_controls,
+        virtual_resolution=virtual_resolution,
         create_anchored_feature_window_fn=create_anchored_feature_window,
     )
 

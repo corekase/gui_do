@@ -226,7 +226,13 @@ class TestDemoGeometryAtFourK(unittest.TestCase):
             for c in host.root.children
             if isinstance(c, WindowControl)
         }
-        self.assertEqual(windows["life_window"]._content_size, (620, 656))
+        # Life declares its own reference (1280x720), so it calibrates against
+        # the display independently of the session: at 1920x1080 that is a 1.5x
+        # scale, not the session's identity scale. Its coordinates are authored
+        # in the 1280x720 reference space (rescaled ~2/3 from the original
+        # 1920x1080 values, rounded to even) so the window keeps its original
+        # relative size.
+        self.assertEqual(windows["life_window"]._content_size, (618, 654))
         self.assertEqual(windows["controls_demo_window"]._content_size, (1536, 864))
 
     def test_four_k_demo_geometry_is_exactly_doubled(self):
@@ -241,7 +247,9 @@ class TestDemoGeometryAtFourK(unittest.TestCase):
             for c in host.root.children
             if isinstance(c, WindowControl)
         }
-        self.assertEqual(windows["life_window"]._content_size, (1240, 1312))
+        # Life's own reference (1280x720) scales 3.0x at 4K (vs the session's
+        # 2.0x); it is still exactly double its own 1080p geometry (618 -> 1236).
+        self.assertEqual(windows["life_window"]._content_size, (1236, 1308))
         self.assertEqual(windows["controls_demo_window"]._content_size, (3072, 1728))
         # The opt-out window measures its physical text at the display scale;
         # its padding resolves too. Font metrics are not strictly linear across

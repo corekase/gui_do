@@ -48,8 +48,12 @@ class TestDemoWindowContentSizeSemantics(unittest.TestCase):
         self.assertEqual("controls_demo_window", CONTROLS_DEMO_WINDOW_SPEC.control_id)
 
     def test_life_window_size_is_content_body_only(self):
-        expected_width = 10 + 600 + 10
-        expected_height = 10 + 600 + 8 + 28 + 10
+        # Coordinates are authored in the feature's 1280x720 reference space,
+        # rescaled ~2/3 from the original 1920x1080 values (rounded to even for
+        # exact resolution at the profile scales) so the window keeps its
+        # original relative size on screen after the profile scales them up.
+        expected_width = 6 + 400 + 6
+        expected_height = 6 + 400 + 6 + 18 + 6
         self.assertEqual((expected_width, expected_height), _LIFE_WINDOW_SIZE)
 
     def test_mandelbrot_window_size_is_content_body_only(self):
