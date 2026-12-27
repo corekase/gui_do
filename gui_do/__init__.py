@@ -1,5 +1,22 @@
 """GUI package entry point."""
 
+import sys
+
+import pygame
+
+# gui_do requires pygame-ce (Community Edition), which provides the `pygame`
+# import name with the IS_CE marker. Check as early as possible, before any
+# subsystem import, so a classic-pygame install fails fast with a clear error
+# instead of obscure attribute errors deep inside the framework.
+if not getattr(pygame, "IS_CE", False):
+    print(
+        "gui_do requires pygame-ce (the pygame Community Edition); the "
+        "installed pygame package is the classic distribution. Install "
+        "pygame-ce instead: python -m pip install pygame-ce",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
 from . import _version
 
 __version__ = _version.__version__
