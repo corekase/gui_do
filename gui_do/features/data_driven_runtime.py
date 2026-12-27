@@ -869,7 +869,7 @@ class HostApplicationBindingSpec:
     initial_scene_name: str
     # --- Screen setup: the three primary knobs, then the legacy mode pair ---
     # display_size: None auto-detects the session-maximum resolution; a tuple
-    #   declares it (the floor in FULLSCREEN, the exact size in WINDOWED).
+    #   declares the exact size (honoured in both FULLSCREEN and WINDOWED).
     # virtual_resolution: the standard reference features author against
     #   (None = identity). When the display is smaller than the reference the
     #   GUI scales down to match.
@@ -977,8 +977,8 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
     from ..persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
 
     # 1 – Display. Screen setup: ``display_size=None`` auto-detects the
-    # session-maximum resolution; a declared tuple is the floor (FULLSCREEN)
-    # or the exact size (WINDOWED). The ``fullscreen`` flag overrides
+    # session-maximum resolution; a declared tuple is the exact size in both
+    # screen modes. The ``fullscreen`` flag overrides
     # ``screen_mode`` when set (None defers to it). The resulting physical
     # geometry is what the virtual resolution is computed against.
     screen_mode = ScreenMode(config.screen_mode)

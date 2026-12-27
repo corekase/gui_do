@@ -239,7 +239,7 @@ Common failure modes:
 - declaring palette, task-panel, or menu-strip behavior without scene-scoped specs, then expecting the facility to appear automatically;
 - using relative asset paths without understanding they resolve from the process working directory;
 - calling `tile_windows()` while automatic layout is disabled and not passing `force=True` for a one-shot relayout;
-- expecting a windowed session to open at `display_size` when `windowed_size` is configured, or a fullscreen session to open at exactly `display_size` — fullscreen opens at the display's session maximum with the declared size as the floor (see [Screen setup and resolution independence](#screen-setup-and-resolution-independence));
+- expecting a windowed session to open at `display_size` when `windowed_size` is configured, or an auto-detected fullscreen session (`display_size=None`) to open at the declared size — the discovered session maximum applies only to auto-detect; a declared `display_size` is exact in both modes (see [Screen setup and resolution independence](#screen-setup-and-resolution-independence));
 - expecting a window to appear in the task panel, command palette, or menu strip after opting it out with `window_management_opt_in=False`.
 
 Verification guidance: the demo bootstrap in `features/config.py` is the reference baseline, and the public/runtime contract tests under `tests/test_public_api_exports.py`, `tests/test_public_api_docs_contracts.py`, and `tests/test_runtime_operating_contracts.py` define the minimum release gate.
@@ -402,7 +402,7 @@ Evidence: direct, adapted from `features/config.py`.
 
 Two related fields control how the session display is opened and how authored geometry maps onto it: screen setup (`screen_mode`, `windowed_size`) and the virtual authoring reference (`virtual_resolution`).
 
-Screen setup decides the physical geometry for the session. `ScreenMode.FULLSCREEN` (the default) opens at the maximum resolution the display offers — discovered at startup from `pygame.display.list_modes()` (largest by area, falling back to `get_desktop_sizes()`). A 1080p display and a 4K display therefore both open at their maximum: the authored layout is identical, and the 4K display simply renders at twice the physical fidelity. The declared `display_size` acts as the floor: when the driver cannot report a larger mode (headless/CI), the declared geometry is kept. `ScreenMode.WINDOWED` opens at `windowed_size` physical pixels instead, falling back to `display_size` when unset.
+Screen setup decides the physical geometry for the session, and a declared `display_size` is honoured exactly in both modes. `ScreenMode.FULLSCREEN` (the default) opens at the declared `display_size` when one is declared; `display_size=None` auto-detects the maximum resolution the display offers — discovered at startup from `pygame.display.list_modes()` (largest by area, falling back to `get_desktop_sizes()`). A 1080p display and a 4K display therefore both open at their maximum under auto-detect: the authored layout is identical, and the 4K display simply renders at twice the physical fidelity. `ScreenMode.WINDOWED` opens at `windowed_size` physical pixels instead, falling back to `display_size` when unset. A declared size the driver cannot provide is clamped at display creation, with a warning.
 
 Resolution independence maps that physical geometry onto the virtual authoring space. `virtual_resolution` declares the reference resolution features are authored against (e.g. `(1920, 1080)`); `bootstrap()` computes a `VirtualResolution` profile for the actual display size and stores it on the host. The default `AspectPolicy.EXPAND` uses one uniform scale factor (the smaller of the per-axis ratios) and extends the virtual canvas on the axis with surplus aspect, so the virtual space fills the physical geometry exactly — no letterbox bars, no distortion. Uncommon fullscreen modes (21:9, 16:10) and windowed sizes reconcile the same way: the reference resolution is the minimum guaranteed authoring region anchored at the canvas origin, and `VirtualResolution.virtual_size` reports the extended extent. `AspectPolicy.FIT` letterboxes with a centered offset; `AspectPolicy.STRETCH` scales per axis and distorts.
 
@@ -1258,7 +1258,7 @@ It should not if the validator is being updated correctly. Confirm the validator
 
 Why does my app open at a different resolution than the declared `display_size`?
 
-Because fullscreen screen setup opens at the maximum resolution the display offers for the session (discovered at startup); `display_size` is the floor, not the target. To pin a physical size, declare `screen_mode=ScreenMode.WINDOWED` with `windowed_size`. Headless drivers keep the declared geometry.
+A declared `display_size` is opened exactly in both screen modes, so this should not happen. The session maximum (discovered at startup) applies only when `display_size=None` (auto-detect). If the driver cannot provide the declared geometry, display creation clamps it to what the display offers and warns.
 
 Why are my theme changes not affecting my custom cached visuals?
 
@@ -1286,9 +1286,9 @@ Drop hint: the visual indicator (`drag_drop_indicator`) showing where the dragge
 
 Virtual resolution: the authoring coordinate space features declare geometry against; a `VirtualResolution` profile maps it onto physical display pixels.
 
-Screen mode: how the session display is presented — `ScreenMode.FULLSCREEN` opens at the display's maximum offered resolution, `ScreenMode.WINDOWED` opens at `windowed_size` physical pixels.
+Screen mode: how the session display is presented — `ScreenMode.FULLSCREEN` opens at the declared `display_size` or, when it is `None`, at the display's maximum offered resolution; `ScreenMode.WINDOWED` opens at `windowed_size` physical pixels.
 
-Session-maximum resolution: the largest display mode the driver offers, discovered at startup; the declared `display_size` acts as the floor.
+Session-maximum resolution: the largest display mode the driver offers, discovered at startup; it applies when `display_size=None` (auto-detect) — a declared `display_size` is exact in both screen modes.
 
 Expand aspect policy: `AspectPolicy.EXPAND` (the default) — uniform scale plus virtual-canvas extension on the surplus axis; the virtual space fills the physical geometry with no letterbox and no distortion.
 

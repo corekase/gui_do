@@ -50,9 +50,9 @@ class TestDiscoverMaxDisplaySize(unittest.TestCase):
         # Regression: bootstrap resolves the session size *before*
         # create_display() runs pygame.init(). Without on-demand display
         # init, list_modes/get_desktop_sizes raise "video system not
-        # initialized", discovery silently degrades to None, and real
-        # displays get pinned to the declared display_size floor instead
-        # of their session maximum.
+        # initialized", discovery silently degrades to None, and an
+        # auto-detected session falls back to the fallback geometry instead
+        # of its session maximum.
         with (
             mock.patch.object(pygame.display, "get_init", return_value=False),
             mock.patch.object(pygame.display, "init") as init_mock,
@@ -72,17 +72,22 @@ class TestDiscoverMaxDisplaySize(unittest.TestCase):
 
 
 class TestResolveSessionDisplaySize(unittest.TestCase):
-    def test_fullscreen_uses_discovered_maximum(self):
+    def test_fullscreen_declared_size_is_exact_not_a_floor(self):
+        # Regression: a declared display_size is honoured exactly in
+        # FULLSCREEN. The discovered maximum must not promote it -- a 4K
+        # display with display_size=(1920, 1080) opens at 1080p, not 4K.
         with mock.patch(
             "gui_do.app.display.discover_max_display_size", return_value=(3840, 2160)
         ):
             self.assertEqual(
                 resolve_session_display_size((1920, 1080), ScreenMode.FULLSCREEN),
-                (3840, 2160),
+                (1920, 1080),
             )
 
-    def test_fullscreen_declared_size_is_the_floor(self):
-        # A driver reporting less than the declared size must not shrink it.
+    def test_fullscreen_declared_size_is_exact_when_driver_offers_less(self):
+        # A driver reporting less than the declared size must not shrink it;
+        # the declared geometry is kept and the driver clamps at display
+        # creation (create_display warns and uses what it provides).
         with mock.patch(
             "gui_do.app.display.discover_max_display_size", return_value=(1024, 768)
         ):
@@ -206,6 +211,21 @@ class TestBootstrapScreenSetup(unittest.TestCase):
         self.assertEqual(host.screen_rect.size, (3840, 2160))
         self.assertEqual(host.virtual_resolution.scale_factor, 2.0)
         self.assertEqual(host.virtual_resolution.virtual_size, (1920, 1080))
+
+    def test_fullscreen_declared_display_size_beats_a_larger_display(self):
+        # Regression (user report): display_size=(1920, 1080) with fullscreen
+        # on a 4K display must open at 1080p. The declared size is exact in
+        # both screen modes -- the discovered maximum applies only to
+        # display_size=None (auto-detect).
+        with mock.patch(
+            "gui_do.app.display.discover_max_display_size", return_value=(3840, 2160)
+        ):
+            host = _bootstrap_demo(
+                display_size=(1920, 1080),
+                virtual_resolution=(1920, 1080),
+            )
+        self.assertEqual(host.screen_rect.size, (1920, 1080))
+        self.assertTrue(host.virtual_resolution.is_identity)
 
     def test_windowed_mode_uses_physical_window_geometry(self):
         host = _bootstrap_demo(

@@ -35,8 +35,8 @@ BOOTSTRAP = build_host_application_config(
     HostApplicationBindingSpec(
         # --- Screen setup: the three primary knobs ---
         # display_size: None auto-detects the maximum resolution the display
-        #   offers for the session; a (width, height) tuple declares it instead
-        #   (the floor in FULLSCREEN, the exact size in WINDOWED).
+        #   offers for the session; a (width, height) tuple declares the
+        #   exact size instead (honoured in both FULLSCREEN and WINDOWED).
         display_size=None,
         # virtual_resolution: the standard-reference resolution features are
         #   authored against. When the display runs larger (e.g. 3840x2160) the

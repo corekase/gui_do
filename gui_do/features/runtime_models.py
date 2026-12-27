@@ -97,7 +97,7 @@ class HostApplicationConfig:
     initial_scene_name: str
     # --- Screen setup ---
     # display_size: None auto-detects the session-maximum resolution; a tuple
-    #   declares it (the floor in FULLSCREEN, the exact size in WINDOWED).
+    #   declares the exact size (honoured in both FULLSCREEN and WINDOWED).
     # virtual_resolution: the standard reference features author against
     #   (None = identity scale). At runtime the display's real size is mapped
     #   onto this reference through ``VirtualResolution``; when the display is

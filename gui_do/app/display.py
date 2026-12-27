@@ -14,11 +14,13 @@ DEFAULT_DISPLAY_REFRESH_RATE = 60
 class ScreenMode(str, Enum):
     """How the session display surface is presented.
 
-    ``FULLSCREEN`` (default) opens at the maximum resolution the display
-    offers for the session; ``WINDOWED`` opens a borderless-by-default window
-    at ``windowed_size`` (physical pixels). The physical geometry chosen here
-    is what :class:`~gui_do.app.virtual_resolution.VirtualResolution` is
-    computed against, so authored virtual geometry is identical in either mode.
+    ``FULLSCREEN`` (default) opens at the declared ``display_size`` when one
+    is declared, otherwise at the maximum resolution the display offers for
+    the session; ``WINDOWED`` opens a borderless-by-default window at
+    ``windowed_size`` (physical pixels), falling back to ``display_size``.
+    The physical geometry chosen here is what
+    :class:`~gui_do.app.virtual_resolution.VirtualResolution` is computed
+    against, so authored virtual geometry is identical in either mode.
     """
 
     FULLSCREEN = "fullscreen"
@@ -35,8 +37,8 @@ def discover_max_display_size() -> tuple[int, int] | None:
     The video system is initialized on demand: callers such as bootstrap
     resolve the session size *before* ``create_display`` runs ``pygame.init``,
     and every mode query raises ``video system not initialized`` without it —
-    which would silently degrade discovery to ``None`` and pin real displays
-    to the declared ``display_size`` floor.
+    which would silently degrade discovery to ``None`` and pin an
+    auto-detected session to the fallback geometry instead of its maximum.
     """
     try:
         if not pygame.display.get_init():
@@ -68,16 +70,17 @@ def resolve_session_display_size(
     """Resolve the physical display size for the session.
 
     ``display_size`` may be ``None`` -- auto-detect the maximum resolution the
-    display offers -- or an explicit ``(width, height)`` tuple.
+    display offers -- or an explicit ``(width, height)`` tuple. A declared
+    size is honoured **exactly** in both screen modes; it is never promoted to
+    the display maximum (the discovered maximum applies only to auto-detect).
 
     - ``WINDOWED``: ``windowed_size``, else the declared ``display_size``, else
       the discovered maximum, else ``fallback``.
-    - ``FULLSCREEN`` with a declared ``display_size``: the discovered maximum
-      when it is at least ``display_size`` on both axes (the declared size is
-      the floor -- headless/CI keeps the declared geometry while real displays
-      open at their maximum), otherwise ``display_size``.
-    - ``FULLSCREEN`` with ``display_size=None``: the discovered maximum, else
-      ``fallback``.
+    - ``FULLSCREEN``: the declared ``display_size``; ``display_size=None``
+      uses the discovered maximum, else ``fallback``.
+
+    A declared size larger than the display offers is still returned as-is;
+    :func:`create_display` clamps it to what the driver provides (and warns).
 
     ``fallback`` is consulted only when no size could be declared or detected;
     it defaults to a sane headless geometry so the session always resolves.
@@ -88,24 +91,15 @@ def resolve_session_display_size(
             return (int(windowed_size[0]), int(windowed_size[1]))
         if display_size is not None:
             return (int(display_size[0]), int(display_size[1]))
-    else:
-        discovered = discover_max_display_size()
-        if display_size is not None:
-            if (
-                discovered is not None
-                and discovered[0] >= int(display_size[0])
-                and discovered[1] >= int(display_size[1])
-            ):
-                return discovered
-            return (int(display_size[0]), int(display_size[1]))
-        if discovered is not None:
-            return discovered
-    # Windowed with neither windowed_size nor display_size, or fullscreen with
-    # display_size=None and no discoverable mode: try discovery, then fallback.
-    if mode is ScreenMode.WINDOWED:
-        discovered = discover_max_display_size()
-        if discovered is not None:
-            return discovered
+    elif display_size is not None:
+        # FULLSCREEN with a declared size: exact, not a floor.
+        return (int(display_size[0]), int(display_size[1]))
+    # No declared size for this mode (windowed without windowed_size/
+    # display_size, or fullscreen with display_size=None): try discovery,
+    # then fallback.
+    discovered = discover_max_display_size()
+    if discovered is not None:
+        return discovered
     if fallback is not None:
         return (int(fallback[0]), int(fallback[1]))
     return (1280, 720)
