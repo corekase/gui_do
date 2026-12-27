@@ -401,11 +401,11 @@ class PanelControl(UiNode):
                 return tuple(requests)
             return ()
 
-        requests: list[str] = []
+        hide_requests: list[str] = []
         consume_hide_click = getattr(window, "consume_hide_control_click_request", None)
         if callable(consume_hide_click) and bool(consume_hide_click()):
-            requests.append("hide")
-        return tuple(requests)
+            hide_requests.append("hide")
+        return tuple(hide_requests)
 
     def _dispatch_window_titlebar_control_action(self, window: UiNode, request: str, app: "GuiApplication") -> bool:
         if request == "hide":

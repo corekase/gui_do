@@ -16,6 +16,7 @@ from ...overlays.clipboard import ClipboardManager
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 _H_PAD = 6
 _V_PAD = 4
@@ -23,6 +24,10 @@ _SCROLL_SPEED = 3  # lines per mouse wheel tick
 
 
 class TextAreaControl(AbstractTextInputControl):
+    # Declared at class level: the assigning method precedes __init__ in source
+    # order, so an __init__ annotation trips no-redef.
+    _line_prefix_width_cache_key: tuple[int, str] | None
+
     _FONT_SCALE: float = 1.0   # 16/16 — body-size multi-line text area
 
     def _resolve_fs(self, theme=None) -> int:
@@ -88,6 +93,11 @@ class TextAreaControl(AbstractTextInputControl):
 
     def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
         font = self._get_font(theme)
+        if font is None:
+            # No theme/fonts in effect: cannot measure glyph widths or line
+            # height. Return the control's top-left inset rather than crashing
+            # (the theme=None default is a documented themeless-caller path).
+            return (self.rect.left + self._pad(theme), self.rect.top)
         line_spans = self._get_visual_line_spans(theme=theme)
         line_idx, line_start, _, line_text = self._get_visual_line_span_at_index(index, line_spans)
         if line_text is not None:
@@ -118,7 +128,7 @@ class TextAreaControl(AbstractTextInputControl):
             return _V_PAD
         return max(1, round(_V_PAD * draw_ratio(theme)))
 
-    def _get_font(self, theme) -> pygame.font.Font | None:
+    def _get_font(self, theme) -> _FontInstance | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme))
         return None
@@ -263,6 +273,8 @@ class TextAreaControl(AbstractTextInputControl):
             return handled or True
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
+            if event.pos is None:
+                return False
             if not self.rect.collidepoint(event.pos):
                 return False
             # Use unified caret placement logic
@@ -276,6 +288,8 @@ class TextAreaControl(AbstractTextInputControl):
             return True
 
         if event.kind == EventType.MOUSE_MOTION and self._drag_selecting:
+            if event.pos is None:
+                return False
             idx = self.get_char_index_at_pixel(event.pos[0], event.pos[1], theme)
             self._sel_active = idx
             self._cursor_pos = idx

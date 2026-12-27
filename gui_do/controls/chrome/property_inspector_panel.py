@@ -260,6 +260,8 @@ class PropertyInspectorPanel(UiNode):
             sb = self._scrollbar_rect(theme)
             handle = self._scrollbar_handle_rect(theme)
             pos = event.pos
+            if pos is None:
+                return False
             drawn_point = to_drawn_space(self, pos, self._drawn_zoom)
             if drawn_point is not None and self._drawn_handle is not None:
                 hit_handle = self._drawn_handle.collidepoint(drawn_point)
@@ -282,8 +284,13 @@ class PropertyInspectorPanel(UiNode):
                 self.invalidate()
                 return True
 
-        if event.kind == EventType.MOUSE_WHEEL and self.rect.collidepoint(event.pos):
-            self._scroll_offset -= event.wheel_delta * self._row_height
+        if (
+            event.kind == EventType.MOUSE_WHEEL
+            and event.pos is not None
+            and self.rect.collidepoint(event.pos)
+        ):
+            # wheel_delta is a float notch count; the offset model is integer design pixels.
+            self._scroll_offset -= int(event.wheel_delta * self._row_height)
             self._clamp_scroll(theme)
             self.invalidate()
             return True

@@ -428,9 +428,12 @@ class MenuStripControl(UiNode):
         er = self._entry_rects(theme)
 
         if event.kind == EventType.MOUSE_MOTION:
+            pos = event.pos
+            if pos is None:
+                return False
             self._hovered_index = -1
             for i, r in enumerate(er):
-                if r.collidepoint(event.pos):
+                if r.collidepoint(pos):
                     self._hovered_index = i
                     break
             if (
@@ -441,15 +444,17 @@ class MenuStripControl(UiNode):
             ):
                 self._open_flyout(self._hovered_index, app, er)
             self._sync_open_menu_with_highlight(app, er)
-            if self._hovered_index < 0 and not self._pointer_in_open_menu_elements(event.pos):
+            if self._hovered_index < 0 and not self._pointer_in_open_menu_elements(pos):
                 if self._open_index >= 0:
                     self._dismiss_flyout(app)
                 self._hovered_index = -1
             self.invalidate()
-            return self.rect.collidepoint(event.pos)
+            return self.rect.collidepoint(pos)
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             pos = event.pos
+            if pos is None:
+                return False
             for i, r in enumerate(er):
                 if r.collidepoint(pos) and self._entries[i].enabled:
                     if self._open_index == i:
@@ -831,15 +836,15 @@ class MenuStripControl(UiNode):
                 pairs = None
 
             if pairs is not None:
-                items: list[ContextMenuItem] = []
+                window_items: list[ContextMenuItem] = []
                 for _binding, window in pairs:
                     window_name = str(getattr(window, "title", "") or window.control_id)
                     item = ContextMenuItem(window_name, action=lambda target=window: self._toggle_window(target))
                     item._menu_window_checkbox = True
                     item._menu_window_visible = bool(window.visible)
-                    items.append(item)
-                self._set_auto_window_menu_flyout_min_width(self._window_menu.label, items, theme=getattr(self._app, "theme", None))
-                return items
+                    window_items.append(item)
+                self._set_auto_window_menu_flyout_min_width(self._window_menu.label, window_items, theme=getattr(self._app, "theme", None))
+                return window_items
 
         # Get all windows from the scene
         windows: list[UiNode] = [node for node in scene._walk_nodes() if node.is_window()]

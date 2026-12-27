@@ -46,6 +46,8 @@ from pygame import Rect, Surface
 if TYPE_CHECKING:
     from ..app.scene import Scene
     from .dirty_region import DirtyRegionTracker
+    from ..theme.color_theme import ColorTheme
+    from ..theme.font_manager import _FontInstance
 
 
 # Role → outline color
@@ -121,7 +123,7 @@ class DebugOverlay:
         self.show_hover = show_hover
         self._event_log: deque[str] = deque(maxlen=int(max_event_log))
         self._dirty_flash: list[Rect] = []
-        self._font: pygame.font.Font | None = None
+        self._font: _FontInstance | None = None
         #: Design-px font size, resolved by *display_scale* (the display-level
         #: scale factor) so the overlay text stays proportional at any resolution.
         self._font_size = int(font_size)
@@ -156,6 +158,7 @@ class DebugOverlay:
         self,
         surface: Surface,
         scene: Scene | None,
+        theme: ColorTheme | None = None,
         *,
         focused_id: str | None = None,
         hovered_id: str | None = None,
@@ -171,6 +174,10 @@ class DebugOverlay:
         scene:
             Active scene whose node tree is visualized.  Pass ``None`` to
             skip node-tree visualization.
+        theme:
+            Theme supplying the centralized font roles.  Required to create
+            the debug font on the first draw; if ``None`` and the font has
+            not been created yet, a ``RuntimeError`` is raised.
         focused_id:
             The ``control_id`` of the currently focused node (or ``None``).
         hovered_id:
@@ -183,13 +190,15 @@ class DebugOverlay:
         if not self.enabled:
             return
 
-        font = self._get_font()
+        font = self._get_font(theme)
 
         # --- Dirty flash ---
         if self.show_dirty:
             dirty_rects = list(self._dirty_flash)
             if dirty_tracker is not None:
-                dirty_rects.extend((dirty_tracker.dirty_union() and [dirty_tracker.dirty_union()]) or [])
+                dirty_union = dirty_tracker.dirty_union()
+                if dirty_union is not None:
+                    dirty_rects.append(dirty_union)
             self._dirty_flash = []
             for dr in dirty_rects:
                 if dr and dr.width > 0 and dr.height > 0:
@@ -238,7 +247,7 @@ class DebugOverlay:
         # --- Event log tail ---
         if self.show_event_log and font is not None and self._event_log:
             log_lines = list(self._event_log)
-            line_h = font.get_linesize()
+            line_h = font.line_height
             log_y = surface.get_height() - len(log_lines) * line_h - 4
             for line in log_lines:
                 text_surf = font.render(line, True, _LOG_COLOR)
@@ -252,7 +261,7 @@ class DebugOverlay:
     # Internal
     # ------------------------------------------------------------------
 
-    def _get_font(self, theme=None) -> pygame.font.Font | None:
+    def _get_font(self, theme: ColorTheme | None = None) -> _FontInstance | None:
         if self._font is None:
             if theme is not None and hasattr(theme, "fonts"):
                 size = max(1, round(self._font_size * self.display_scale))

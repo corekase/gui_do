@@ -136,7 +136,8 @@ class BuiltInGraphicsFactory:
                 while right < width - 1 and pixels[right + 1, y] == old_colour:
                     right += 1
                 for fill_x in range(left, right + 1):
-                    pixels[fill_x, y] = new_colour
+                    # pygame-ce 2.5.8 stubs lack PixelArray.__setitem__; runtime supports it.
+                    pixels[fill_x, y] = new_colour  # type: ignore[index]
                 for next_y in (y - 1, y + 1):
                     if 0 <= next_y < height:
                         fill_x = left
@@ -147,7 +148,8 @@ class BuiltInGraphicsFactory:
                                     fill_x += 1
                             else:
                                 fill_x += 1
-            blit_array(surface, pixels)
+            # blit_array accepts PixelArray at runtime; its stubs type ndarray only.
+            blit_array(surface, pixels)  # type: ignore[arg-type]
         finally:
             if pixels is not None:
                 del pixels

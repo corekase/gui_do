@@ -127,7 +127,7 @@ class GuiApplication:
         # the pointer reaches the inner 80% box). Locked drags read relative
         # deltas, so the warp is unnecessary: off by default.
         self.lock_point_recenter_enabled = False
-        self._cursor_assets = {}
+        self._cursor_assets: dict[str, tuple[pygame.Surface, tuple[int, int]]] = {}
         self._active_cursor_name = None
         self._screen_preamble: Callable[[], None] | None = None
         self._screen_event_handler: Callable[[object], bool] | None = None

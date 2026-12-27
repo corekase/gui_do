@@ -244,7 +244,8 @@ class CanvasControl(UiNode):
             wheel_delta=event.wheel_delta,
         )
 
-        if len(self._events) >= self._events.maxlen:
+        maxlen = self._events.maxlen
+        if maxlen is not None and len(self._events) >= maxlen:
             self._dropped_events += 1
             if self.overflow_mode == "drop_newest":
                 if self.on_overflow is not None:

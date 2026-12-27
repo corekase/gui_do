@@ -413,6 +413,8 @@ class DataGridControl(_VirtualizedScrollListBase):
 
     def _handle_mouse_down(self, event: GuiEvent, theme=None) -> bool:
         pos = event.pos
+        if pos is None:
+            return False
         header = self._header_rect(theme)
         cr = self._content_rect(theme)
 
@@ -469,6 +471,8 @@ class DataGridControl(_VirtualizedScrollListBase):
 
     def _handle_mouse_motion(self, event: GuiEvent, theme=None) -> bool:
         if self._resize_col is None:
+            return False
+        if event.pos is None:
             return False
         # The pointer delta arrives in the event's space (physical at scene level,
         # window space inside a zoomed window); column widths are design pixels, so

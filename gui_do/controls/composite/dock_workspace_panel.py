@@ -184,6 +184,8 @@ class DockWorkspacePanel(UiNode):
             if tabs is None:
                 return False
             pos = event.pos
+            if pos is None:
+                return False
             if not self.rect.collidepoint(pos):
                 return False
             tab_rects = self._tab_rects(tabs, theme)

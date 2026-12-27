@@ -145,18 +145,24 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         rects = self._item_rects()
 
         if event.kind == EventType.MOUSE_MOTION:
+            pos = event.pos
+            if pos is None:
+                return False
             self._hovered_index = -1
             for i, r in enumerate(rects):
-                if r.collidepoint(event.pos) and not bool(getattr(self._items[i], "separator", False)):
+                if r.collidepoint(pos) and not bool(getattr(self._items[i], "separator", False)):
                     self._hovered_index = i
                     self._keyboard_index = i
                     break
             self.invalidate()
-            return self.rect.collidepoint(event.pos)
+            return self.rect.collidepoint(pos)
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
+            pos = event.pos
+            if pos is None:
+                return False
             for i, r in enumerate(rects):
-                if r.collidepoint(event.pos) and not bool(getattr(self._items[i], "separator", False)):
+                if r.collidepoint(pos) and not bool(getattr(self._items[i], "separator", False)):
                     if bool(getattr(self._items[i], "enabled", True)):
                         self._activate_item(i)
                     return True

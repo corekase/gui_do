@@ -1614,7 +1614,7 @@ class Feature:
         self._feature_manager = None
         self._message_queue: Deque[FeatureMessage] = deque()
         self._font_roles: dict[str, str] = {}
-        self._runtime_subscriptions = []
+        self._runtime_subscriptions: list[Callable] = []
 
     def _track_runtime_subscription(self, unsubscribe):
         if unsubscribe is None or not callable(unsubscribe):

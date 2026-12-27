@@ -229,6 +229,7 @@ class DropdownControl(UiNode):
         if (
             event.kind == EventType.MOUSE_BUTTON_DOWN
             and event.button == 1
+            and event.pos is not None
             and self.rect.collidepoint(event.pos)
         ):
             if self._is_open:

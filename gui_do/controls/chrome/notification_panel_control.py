@@ -18,6 +18,7 @@ from ..base._virtualized_scroll_list_base import hit_scroll_offset, project_scro
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 
 _ROW_H = 60
@@ -136,7 +137,8 @@ class NotificationPanelControl(OverlayPanelControl):
                 return True
 
         if event.kind == EventType.MOUSE_WHEEL and isinstance(pointer, tuple) and self.rect.collidepoint(pointer):
-            self._scroll_offset -= event.wheel_delta * _ROW_H
+            # wheel_delta is a float notch count; the offset model is integer design pixels.
+            self._scroll_offset -= int(event.wheel_delta * _ROW_H)
             self._clamp_scroll(theme)
             self.invalidate()
             return True
@@ -147,19 +149,22 @@ class NotificationPanelControl(OverlayPanelControl):
             return isinstance(pointer, tuple) and self.rect.collidepoint(pointer)
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
+            pos = event.pos
+            if pos is None:
+                return False
             # Mark all read button
-            if self._mark_all_rect and self._mark_all_rect.collidepoint(event.pos):
+            if self._mark_all_rect and self._mark_all_rect.collidepoint(pos):
                 self._center.mark_all_read()
                 self.invalidate()
                 return True
-            row_idx = self._row_at(event.pos, theme)
+            row_idx = self._row_at(pos, theme)
             if row_idx >= 0:
                 records = self._center.all_records
                 if 0 <= row_idx < len(records):
                     self._center.mark_read(records[row_idx])
                     self.invalidate()
                 return True
-            return self.rect.collidepoint(event.pos)
+            return self.rect.collidepoint(pos)
 
         if event.kind == EventType.KEY_DOWN and event.key == pygame.K_ESCAPE:
             app.overlay.hide(self.control_id)
@@ -278,7 +283,7 @@ class NotificationPanelControl(OverlayPanelControl):
         return int(font.size(text)[0])
 
     def _render_cached_text(self, font, text: str, color: tuple[int, int, int]) -> pygame.Surface:
-        cache_key = (font, str(text), tuple(color))
+        cache_key = (font, str(text), color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:
             return cached
@@ -374,6 +379,11 @@ class NotificationPanelControl(OverlayPanelControl):
             records = self._center.all_records
             if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
                 raise RuntimeError("NotificationPanelControl requires a non-None theme with a valid 'fonts' attribute. Ensure theme is passed everywhere this control is used.")
+            # Font loads are all-or-nothing: a failure None-outs all three, and the
+            # row draw guards its text rendering on ``body_font``.
+            body_font: _FontInstance | None
+            title_font: _FontInstance | None
+            ts_font: _FontInstance | None
             try:
                 body_font = theme.fonts.font_instance(self._body_font_role, size=theme.fonts.scaled_size(self._BODY_SCALE))
                 title_font = theme.fonts.font_instance(self._title_font_role, size=theme.fonts.scaled_size(self._TITLE_SCALE))

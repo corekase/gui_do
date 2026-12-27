@@ -190,7 +190,9 @@ class OverlayManager:
                 continue
             if event.kind in (EventType.KEY_DOWN, EventType.KEY_UP, EventType.TEXT_INPUT, EventType.TEXT_EDITING):
                 consume_unhandled_keys = consume_unhandled_keys or rec.consume_unhandled_keys
-            if await_inside_hit:
+            # await_inside_hit implies pointer_pos is not None; the explicit
+            # conjunct narrows the Optional (mypy doesn't narrow through bool aliases).
+            if await_inside_hit and pointer_pos is not None:
                 if rec.control.rect.collidepoint(pointer_pos):
                     inside_hit = True
                     await_inside_hit = False

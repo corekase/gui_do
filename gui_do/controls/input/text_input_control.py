@@ -15,11 +15,16 @@ from ...overlays.clipboard import ClipboardManager
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 _H_PADDING = 4
 
 
 class TextInputControl(AbstractTextInputControl):
+    # Declared at class level: the assigning method (_measure_display_prefix)
+    # precedes __init__ in source order, so an __init__ annotation trips no-redef.
+    _prefix_width_cache_key: tuple[int, str] | None
+
     def _display_mapping_key(self, display: str) -> tuple[object, ...]:
         return (
             display,
@@ -164,13 +169,18 @@ class TextInputControl(AbstractTextInputControl):
 
     def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
         font = self._get_font(theme)
+        if font is None:
+            # No theme/fonts in effect: cannot measure glyph widths. Return the
+            # left edge of the current scroll view rather than crashing (the
+            # theme=None default is a documented themeless-caller path).
+            return (self.rect.left + self._pad(theme) - self._scroll_offset_px, self.rect.top)
         display = self._get_display_value()
         _, raw_to_display = self._build_display_raw_mapping()
         disp_idx = raw_to_display[index] if index < len(raw_to_display) else len(display)
         px, _ = font.text_size(display[:disp_idx])
         return (self.rect.left + self._pad(theme) - self._scroll_offset_px + px, self.rect.top)
 
-    def _get_font(self, theme) -> pygame.font.Font | None:
+    def _get_font(self, theme) -> _FontInstance | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
         return None
@@ -311,6 +321,8 @@ class TextInputControl(AbstractTextInputControl):
 
         # Mouse events
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
+            if event.pos is None:
+                return False
             if not self.rect.collidepoint(event.pos):
                 return False
             # Reset scroll offset so mapping is always relative to visible text
@@ -326,6 +338,8 @@ class TextInputControl(AbstractTextInputControl):
             return True
 
         if event.kind == EventType.MOUSE_MOTION and self._drag_selecting:
+            if event.pos is None:
+                return False
             idx = self.get_char_index_at_pixel(event.pos[0], None, theme)
             self._sel_active = idx
             self._cursor_pos = idx

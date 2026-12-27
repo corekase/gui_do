@@ -29,7 +29,7 @@ class FocusManager:
         self._hint_elapsed_seconds = 0.0
         self._armed_focus_target = None
         self._armed_focus_elapsed_seconds = 0.0
-        self._scope_focus_memory = {"__screen__": None}
+        self._scope_focus_memory: dict[object, UiNode | None] = {"__screen__": None}
         # Stack of root nodes that constrain Tab traversal (focus scopes).
         self._scope_stack: list = []
         self._focus_change_listeners: list[Callable[[UiNode | None, UiNode | None], None]] = []

@@ -336,7 +336,7 @@ class UiNode:
             if event.propagation_stopped:
                 return True
 
-        if has_point:
+        if isinstance(event.pos, tuple) and len(event.pos) == 2:
             point = (int(event.pos[0]), int(event.pos[1]))
             under_pointer = [
                 child

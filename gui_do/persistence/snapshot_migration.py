@@ -154,7 +154,7 @@ class MigrationRegistry:
             adj.setdefault(step.from_version, []).append(step)
 
         # BFS
-        queue = deque([(from_version, [])])
+        queue: deque[tuple[SchemaVersion, list[MigrationStep]]] = deque([(from_version, [])])
         visited: set[SchemaVersion] = {from_version}
 
         while queue:

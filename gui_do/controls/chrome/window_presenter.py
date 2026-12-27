@@ -1,4 +1,5 @@
 from pygame import Rect
+from ..base.ui_node import UiNode
 from .window_control import WindowControl
 
 
@@ -12,7 +13,7 @@ class WindowPresenter:
 
     def __init__(self, window: WindowControl | None = None):
         self.window = window
-        self.controls = []
+        self.controls: list[UiNode] = []
 
     # ------------------------------------------------------------------
     # Lifecycle hooks

@@ -72,6 +72,8 @@ class DragDropManager:
 
         if event.kind == EventType.MOUSE_MOTION and self._session is not None:
             pos = event.pos
+            if pos is None:
+                return False
             self._session.current_pos = pos
             if not self._session.drag_threshold_met:
                 dx = pos[0] - self._session.start_pos[0]

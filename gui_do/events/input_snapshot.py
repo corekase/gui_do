@@ -154,7 +154,7 @@ class InputSnapshot:
         """
         from .gui_event import EventType
 
-        empty_int_set = frozenset()
+        empty_int_set: frozenset[int] = frozenset()
 
         prev_pos = previous.pointer_pos if previous is not None else (0, 0)
         prev_held = previous.buttons_held if previous is not None else empty_int_set

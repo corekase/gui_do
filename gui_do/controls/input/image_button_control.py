@@ -105,10 +105,11 @@ class ImageButtonControl(_HoverPressControlBase):
             return False
 
         raw = event.pos
-        has_pointer = isinstance(raw, tuple) and len(raw) == 2
-        is_hover = bool(has_pointer and self.rect.collidepoint(raw))
-        if has_pointer:
+        if isinstance(raw, tuple) and len(raw) == 2:
+            is_hover = bool(self.rect.collidepoint(raw))
             self.hovered = is_hover
+        else:
+            is_hover = False
 
         if event.is_mouse_down(1) and is_hover:
             self.pressed = True

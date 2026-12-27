@@ -232,7 +232,7 @@ class TextFlow:
 
     def _tokenize(self, theme: ColorTheme) -> list:
         """Return a list of _Word objects, with None for paragraph breaks."""
-        result = []
+        result: list[_Word | None] = []
         for span in self._spans:
             color = span.color if span.color is not None else theme.text
             font = self._get_font(span, theme)
@@ -273,7 +273,7 @@ class TextFlow:
             if self._spans:
                 font = self._get_font(self._spans[0], theme)
                 if font is not None:
-                    w, _ = font.size(" ")
+                    w, _ = font.text_size(" ")
                     return w
         except Exception:
             pass

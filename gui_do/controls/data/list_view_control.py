@@ -445,6 +445,8 @@ class ListViewControl(_VirtualizedScrollListBase):
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             pos = event.pos
+            if pos is None:
+                return False
             if not self.rect.collidepoint(pos):
                 return False
             sb_rect = self._scrollbar_rect(theme)
