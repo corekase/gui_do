@@ -12,6 +12,7 @@ from ...graphics import load_pristine_surface
 from ...graphics.frame_quality import animation_frame_serial, current_animation_quality
 from ...graphics.window_visibility_transition import WindowVisibilityTransitionController
 from ...app.error_handling import logical_error
+from ...app.virtual_resolution import virtual_resolution_for
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
@@ -326,6 +327,31 @@ class WindowControl(UiNode):
         self._sync_content_host_rect()
         if self.rect.size != previous.size:
             self._notify_presenter_resized()
+
+    def set_virtual_size(self, width: int, height: int) -> None:
+        """Resize this window in virtual (authoring) space.
+
+        The virtual size is converted to physical pixels through this window's
+        own virtual-resolution profile (the feature's reference calibration,
+        set by ``attach_feature_virtual_resolution``), then the window is
+        resized in physical pixels via :meth:`resize`. The presenter's
+        :meth:`~gui_do.WindowPresenter.on_virtual_size_changed` hook fires
+        afterwards with the virtual size so user code can re-sync.
+
+        This is the runtime grow/shrink knob expressed in the feature's
+        authoring space; callers never apply a scale factor by hand. The
+        window's physical rect is updated by the resize. A canvas whose logical
+        size was pinned with :meth:`~gui_do.CanvasControl.set_logical_size`
+        keeps its drawing space stable — presentation scales the fixed logical
+        buffer to the new physical rect.
+        """
+        profile = virtual_resolution_for(self)
+        virtual_w = max(1, int(width))
+        virtual_h = max(1, int(height))
+        physical_w, physical_h = profile.virtual_to_physical_size((virtual_w, virtual_h))
+        self.resize(physical_w, physical_h)
+        if self.presenter is not None and hasattr(self.presenter, "on_virtual_size_changed"):
+            self.presenter.on_virtual_size_changed(virtual_w, virtual_h)
 
     # set_pos is removed; window position is managed by the tiler only.
 

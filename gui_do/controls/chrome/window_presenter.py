@@ -40,6 +40,17 @@ class WindowPresenter:
     def on_resize(self, new_rect: Rect):
         """Called when the window's outer rect size changes."""
 
+    def on_virtual_size_changed(self, width: int, height: int):
+        """Called when the window's virtual size changes via ``set_virtual_size``.
+
+        The window's physical rect has already been updated when this fires.
+        Override to re-sync user code (canvas logical space, hit-math, feature
+        state) after a programmatic virtual resize. Features that pin their
+        canvas logical size (via :meth:`~gui_do.CanvasControl.set_logical_size`)
+        do not need this hook — their logical space is stable by construction;
+        it exists for features whose user code tracks the window's virtual size.
+        """
+
     def before_update(self, dt_seconds: float):
         """Called before window child updates run for this frame."""
 

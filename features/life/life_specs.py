@@ -83,6 +83,7 @@ _LIFE_WINDOW_SPEC = AnchoredWindowSpec(
     anchor="top_right",
     margin=(28, 92),
     use_frame_backdrop=True,
+    virtual_resolution=(1280, 720),
 )
 
 _LIFE_LOGIC_BINDINGS = (

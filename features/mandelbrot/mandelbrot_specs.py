@@ -71,6 +71,7 @@ MANDEL_WINDOW_SPEC = AnchoredWindowSpec(
     anchor="top_left",
     margin=(28, 92),
     use_frame_backdrop=True,
+    virtual_resolution=(1920, 1080),
 )
 
 MANDEL_LOGIC_BINDINGS = (

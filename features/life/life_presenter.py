@@ -69,6 +69,12 @@ class LifePresenter(WindowPresenter):
         canvas_layout.add(canvas_control, grow=1, basis=canvas_size)
         canvas_layout.apply(canvas_area)
         self.canvas = self._add_presenter_control(canvas_control)
+        # Pin the logical (backend) drawing size at build time. A later
+        # set_virtual_size / window resize changes the physical rect, but the
+        # pinned logical space stays stable, so user code sized against the
+        # initial logical space (life_origin, cell_size, hit-math) never
+        # desyncs; presentation scales the fixed buffer to the new rect.
+        self.canvas.set_logical_size(self.canvas.logical_size[0], self.canvas.logical_size[1])
         self.feature.canvas = self.canvas
 
         # Control strip (horizontal flex)

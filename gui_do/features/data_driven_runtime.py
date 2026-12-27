@@ -248,6 +248,11 @@ class AnchoredWindowSpec:
     use_frame_backdrop: bool = True
     titlebar_controls: WindowTitlebarControlsSpec | None = None
     startup_visible: bool = False
+    # Per-feature reference virtual resolution. The window is authored against
+    # this reference; at runtime it is calibrated against the live display
+    # geometry (fixed at bootstrap), so the feature scales up on larger screens
+    # and down on smaller ones. ``None`` inherits the host/session resolution.
+    virtual_resolution: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)

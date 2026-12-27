@@ -20,6 +20,7 @@ CONTROLS_DEMO_WINDOW_SPEC = AnchoredWindowSpec(
     anchor="center",
     margin=(0, 0),
     use_frame_backdrop=True,
+    virtual_resolution=(1920, 1080),
 )
 
 # Category tabs, identical (key, label, order) to the showcase's top bar. Drift

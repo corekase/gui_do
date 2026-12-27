@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 
 from pygame import Rect
 
+from ..app.virtual_resolution import VirtualResolution
 from ..controls.chrome.window_control import WindowControl
 from ..controls.data.tab_control import TabControl, TabItem
 from .feature_lifecycle import create_anchored_feature_window
@@ -181,6 +182,25 @@ def create_presented_anchored_window(
     return window
 
 
+def attach_feature_virtual_resolution(host, window, reference: tuple[int, int] | None):
+    """Calibrate a feature window's reference resolution against the live display.
+
+    ``reference`` is the virtual resolution the feature was authored against.
+    The live display geometry (fixed at bootstrap) is the calibration baseline:
+    the resolved profile maps the feature's authoring space onto the actual
+    screen, so the feature scales up on larger displays and down on smaller
+    ones. The window carries the profile so ``virtual_resolution_for(window)``
+    returns it. ``reference=None`` inherits the host/session resolution.
+    """
+    if reference is None:
+        return window
+    host_vr = getattr(host, "virtual_resolution", None)
+    if host_vr is None:
+        return window
+    window.virtual_resolution = VirtualResolution.for_display(host_vr.display_size, reference)
+    return window
+
+
 def create_presented_window_from_spec(
     host,
     *,
@@ -193,7 +213,7 @@ def create_presented_window_from_spec(
     if create_presented_anchored_window_fn is None:
         create_presented_anchored_window_fn = create_presented_anchored_window
 
-    return create_presented_anchored_window_fn(
+    window = create_presented_anchored_window_fn(
         host,
         control_id=spec.control_id,
         title=spec.title,
@@ -205,6 +225,8 @@ def create_presented_window_from_spec(
         use_frame_backdrop=spec.use_frame_backdrop,
         titlebar_controls=getattr(spec, "titlebar_controls", None),
     )
+    attach_feature_virtual_resolution(host, window, getattr(spec, "virtual_resolution", None))
+    return window
 
 
 def create_feature_presented_window(
