@@ -29,6 +29,49 @@ Orientation for coding agents working in this repository. Read this before chang
 3. **Demo layout standard.** One folder per feature/scene with a clean `__init__.py` export surface, `*_feature.py` + `*_specs.py` modules, and bootstrap wiring only in `features/config.py`. Contract: `docs/demo_feature_layout.md`.
 4. **Tier structure.** Subsystem packages are tiered (root → events/data/scheduling → graphics → layout → theme → focus → actions → controls → overlays → app/features → specialized). See `docs/architecture.md` before placing a new module.
 
+## Resolution independence and graphics wrappers (mandatory)
+
+When creating or modifying controls, presenters, features, or any graphical
+element, coordinate conversion goes through the resolution-independence
+authorities — never by hand:
+
+- **Direct drawing** goes through `VirtualCanvas` (`gui_do/graphics/virtual_canvas.py`):
+  pygame-style methods take **virtual** destinations and resolve widths/radii
+  through the profile; source surfaces (fonts, factory bitmaps) are already
+  physical, and `blit`'s `area` indexes the source in source pixels. Never call
+  `pygame.draw.*` with hand-scaled coordinates. Reference consumer:
+  `features/moving_shapes/moving_shapes_backdrop_feature.py`.
+- **Canvas widgets** draw in `CanvasControl`'s logical (virtual) space: author in
+  virtual units, read `logical_size` after mount, convert physical deltas/points
+  with `delta_to_logical` / `local_to_logical`, and pin with `set_logical_size`
+  when the window's virtual size can change at runtime. Reference consumer:
+  `features/life/life_presenter.py`.
+- **Geometry conversion**: `gui_do/app/virtual_resolution.py` —
+  `virtual_resolution_for(owner)` plus the resolvers `resolve_virtual_size/point/metric/offset`
+  (metric floors at 1 physical pixel; offset does not). Per-feature authoring
+  references are declared on `AnchoredWindowSpec.virtual_resolution`; presenters
+  resolve through the window's own profile, not the host's.
+- **Pixel metrics**: the theme graphics-factory channel — `resolve_design_size(theme, pixels)`
+  for drawn sizes, `draw_ratio(theme)` for hairlines/insets,
+  `FontManager.display_scale` / `ColorTheme.display_scale` for fonts. Spec
+  constants (`*_specs.py`) and control APIs stay **design-valued**; the
+  control/builder resolves exactly once at draw/build time. Font sizes are
+  design-valued too — never pre-resolve them into `font_size`.
+- **Hit paths mirror the draw projection**: thread `theme` through forwarding
+  loops and hit helpers; a hit rect built from raw design constants while paint
+  draws resolved geometry is the same defect class.
+- Window render zoom is a separate composing mechanism
+  (`gui_do/app/view_transform.py`; see *Fixes belong in the control* below).
+  Display scale and zoom compose through the theme/factory scale channels —
+  apply each exactly once.
+
+After any graphical change, grep `features/` for hand-scaled math (`scale_factor`,
+manual `* scale`) or control-internal access — it should return nothing. Key
+tests: `tests/test_virtual_resolution.py`, `test_virtual_canvas.py`,
+`test_screen_setup.py`, `test_life_resolution_independence.py`,
+`test_feature_virtual_resolution.py`, `test_spec_geometry_resolution.py`,
+`test_control_display_scaling.py`.
+
 ## Contract-first docs
 
 `docs/*.md` files are not passive prose — tests parse them. **If you edit a contract doc, run the contract subset (below) before committing.**
@@ -146,9 +189,12 @@ feature. Never compensate for a control's geometry, scale math or hit-testing in
 - If a feature needs a capability the control lacks, add the smallest public API to the control
   (`ScrollViewControl.viewport_rect()`, `set_child_content_rect()`, `ExpanderControl.body_rect()`
   / `layout_children()`) rather than reaching around it.
-- Scaling and space conversion have exactly two authorities: `gui_do/app/view_transform.py` for
-  coordinates and the theme's graphics factory (`resolve_design_size`) for pixel metrics. A
-  control resolves both; a feature never applies a zoom factor by hand.
+- Scaling and space conversion go through the authorities only:
+  `gui_do/app/view_transform.py` for window-zoom coordinates, the theme's graphics
+  factory (`resolve_design_size`) for pixel metrics, and the `VirtualResolution`
+  resolvers for display-scale geometry (see *Resolution independence and graphics
+  wrappers* above). A control resolves them; a feature never applies a zoom factor
+  by hand.
 - Verify the general fix at the control level first (its `tests/test_control_scaling_*` module +
   the full suite), and grep `features` for control-internal access afterwards — it should
   return nothing.

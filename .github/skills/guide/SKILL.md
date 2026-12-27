@@ -169,6 +169,7 @@ README.md content rules:
 7. In Installation, state that manual dependency installation is required because building binary dependencies can be problematic on Windows.
 8. Keep code examples minimal and orientation-focused; defer deep implementation to TUTORIAL.md and MANUAL.md.
 9. When showing the application entry point, document the frame-rate default: `run()` with no `target_fps` follows the detected monitor refresh rate (60 fallback when undeterminable); pass `target_fps=` to pin a fixed rate. Present the choice so readers can decide what they want.
+10. In Overview or Strengths, mention resolution independence as a headline capability: one authored layout (a virtual reference resolution) renders at any display resolution through the `VirtualResolution`/`VirtualCanvas` wrappers. Link to the TUTORIAL.md resolution-independence section and the MANUAL.md screen-setup anchor; keep it to a sentence or two — the depth belongs in TUTORIAL.md and MANUAL.md.
 
 ### TUTORIAL.md contract
 
@@ -183,10 +184,11 @@ TUTORIAL.md required section order:
 5. Reactive State: Making the UI Respond
 6. Feature Types
 7. A Second Feature and Feature Communication
-8. Actions and Keyboard Shortcuts
-9. Spec Reference for Builders
-10. Complete Project Listing
-11. Next Steps
+8. Resolution Independence and Virtual Coordinates
+9. Actions and Keyboard Shortcuts
+10. Spec Reference for Builders
+11. Complete Project Listing
+12. Next Steps
 
 TUTORIAL.md content rules:
 1. Keep one continuous project narrative across all sections.
@@ -199,6 +201,71 @@ TUTORIAL.md content rules:
 8. In Installation and Setup, list the discovered dependencies users must install manually because `--no-deps` skips dependency installation.
 9. In Installation and Setup, state that manual dependency installation is required because building binary dependencies can be problematic on Windows.
 10. When the tutorial project starts its loop, document the `run(target_fps, ...)` frame-rate default: omitting `target_fps` follows the detected monitor refresh rate (60 fallback when undeterminable); an explicit `target_fps=` keyword pins a fixed rate. Present the follow-the-display vs pin choice so readers can decide what they want.
+11. The Resolution Independence and Virtual Coordinates section (after feature communication, before actions) teaches how to use the resolution-independence additions in the tutorial project:
+    - Model: features author geometry against a virtual reference resolution; the runtime maps virtual authoring coordinates onto whatever physical display the session opens at (`VirtualResolution`, default `AspectPolicy.EXPAND` extends the virtual canvas on the surplus axis; identity profile when no reference is declared).
+    - Declaration: `HostApplicationBindingSpec` screen-setup/authoring fields (`display_size`, `virtual_resolution`, `fullscreen`, `screen_mode`, `windowed_size`) and per-feature `AnchoredWindowSpec.virtual_resolution` (demo features declare `(1920, 1080)`; life declares `(1280, 720)` as the different-reference smoke test).
+    - Canvas widgets: `CanvasControl` logical drawing space — `logical_size` derived at mount (rect ÷ display scale), `set_logical_size` pinning for runtime virtual-size changes, `local_pos` events already logical, `delta_to_logical`/`local_to_logical` for physical input conversion. Adapt from `features/life/life_presenter.py` (origin in logical space; drag-delta and wheel-anchor conversion).
+    - Direct drawing: `VirtualCanvas` pygame-style facade — virtual destinations, physical source surfaces, `blit` area in source pixels, widths/radii resolved through the profile, identity zero-overhead delegation. Adapt from `features/moving_shapes/moving_shapes_backdrop_feature.py` (`draw_direct` blit; motion integrates in virtual pixels; sprite caches rebuilt physical at bind time).
+    - Rules to state: never apply a scale factor by hand; geometry resolves through the `VirtualResolution` resolvers and pixel metrics through the theme graphics factory; spec constants stay design-valued.
+    - Link to MANUAL.md's Screen setup and resolution independence anchor and the Graphics chapter for depth.
+12. Resolution-independence fenced examples must use root exports only (`CanvasControl`, `VirtualCanvas`, `VirtualResolution`, `AspectPolicy`, `ScreenMode`, `HostApplicationBindingSpec`, `AnchoredWindowSpec`). The `resolve_virtual_*` helpers live in `gui_do.app.virtual_resolution` — module-level, not root exports — so keep their usage in prose/inline code or express conversions through root-exported `VirtualResolution` methods; never put a `gui_do.*` submodule import in a fenced block (`scripts/verify_docs_examples.py` rejects it).
+
+Pinned example skeletons for the resolution-independence section (discovery anchors — re-verify signatures against current source at generation time; prefer adapting the cited real snippets):
+
+```python
+from gui_do import AnchoredWindowSpec, HostApplicationBindingSpec, ScreenMode
+
+# Session display + authoring reference.
+config_spec = HostApplicationBindingSpec(
+    display_size=(1920, 1080),        # exact physical size; None auto-detects
+    virtual_resolution=(1920, 1080),  # authoring reference features are written against
+    screen_mode=ScreenMode.WINDOWED,
+    windowed_size=(1280, 800),
+    window_title="Resolution-independent app",
+    fonts={"default": {"size": 14}},
+    initial_scene_name="main",
+)
+
+# Per-feature authoring reference (calibrated against the live display).
+window_spec = AnchoredWindowSpec(
+    control_id="life_window",
+    title="Life",
+    size=(640, 480),
+    anchor="center",
+    margin=(16, 16),
+    virtual_resolution=(1280, 720),
+)
+```
+
+```python
+from pygame import Rect
+
+from gui_do import CanvasControl
+
+canvas = CanvasControl("viz", Rect(0, 0, 640, 480), max_events=256)
+# logical_size derives from the rect / display scale at mount (e.g. 320x240 at 2x);
+# pin it when the window's virtual size can change at runtime:
+canvas.set_logical_size(320, 240)
+
+# Feature math lives in logical units; convert physical input before applying:
+origin = [canvas.logical_size[0] / 2.0, canvas.logical_size[1] / 2.0]
+delta_logical = canvas.delta_to_logical((10, 5))      # physical drag delta -> logical
+anchor_logical = canvas.local_to_logical((160, 120))  # physical local point -> logical
+```
+
+```python
+import pygame
+
+from gui_do import VirtualCanvas, VirtualResolution
+
+surface = pygame.Surface((3840, 2160))
+resolution = VirtualResolution.for_display((3840, 2160), reference_size=(1920, 1080))
+canvas = VirtualCanvas(surface, resolution)
+
+# Author in virtual 1920x1080 coordinates; rendered at 2x physical.
+canvas.rectf((30, 144, 220), pygame.Rect(100, 100, 200, 120))
+canvas.circle((255, 80, 80), (960, 540), 40)  # 40 virtual px -> 80 physical px
+```
 
 TUTORIAL.md depth contract:
 1. Each major section must include purpose, implementation steps, and expected runtime outcome.
@@ -261,6 +328,7 @@ After generating README.md and TUTORIAL.md, verify and fix:
 12. TUTORIAL.md sections include introspected examples wherever evidence allows.
 13. Any inferred examples are explicitly labeled and justified by nearby verified patterns.
 14. TUTORIAL.md progression remains continuous with no forward references to not-yet-introduced code.
+15. TUTORIAL.md Resolution Independence section examples use root exports only (no `gui_do.*` submodule imports in fenced blocks) and cover the VirtualResolution model, declaration fields, CanvasControl logical space, and VirtualCanvas facade.
 
 ### Final enrichment pass (required and single)
 
@@ -288,6 +356,7 @@ Before finishing, verify:
 9. Any inferred tutorial examples are clearly labeled and behaviorally consistent with discovered patterns.
 10. TUTORIAL.md maintains a continuous, runnable project narrative from first feature to complete listing.
 11. All mechanical verification gates below pass.
+12. TUTORIAL.md includes the Resolution Independence and Virtual Coordinates section with verified root-export examples for CanvasControl logical-space authoring and VirtualCanvas direct drawing.
 
 ### Mechanical verification gates
 
@@ -324,13 +393,14 @@ For each TUTORIAL.md item, include motivation, implementation steps, introspecte
 17. TUTORIAL.md Reactive State section
 18. TUTORIAL.md Feature Types section
 19. TUTORIAL.md Second Feature and Communication section
-20. TUTORIAL.md Actions and Keyboard Shortcuts section
-21. TUTORIAL.md Spec Reference for Builders section
-22. TUTORIAL.md Complete Project Listing section
-23. TUTORIAL.md Next Steps section
-24. Cross-link pass to MANUAL.md anchors and docs navigation targets (verify each anchor resolves against MANUAL.md's current headings)
-25. Compliance pass for structure, API validity, imports, placeholders, and pygame naming
-26. Single final enrichment pass across README.md and TUTORIAL.md
+20. TUTORIAL.md Resolution Independence and Virtual Coordinates section (virtual-vs-physical model, declaration fields, CanvasControl logical space, VirtualCanvas facade — see content rules 11-12 and the pinned example skeletons)
+21. TUTORIAL.md Actions and Keyboard Shortcuts section
+22. TUTORIAL.md Spec Reference for Builders section
+23. TUTORIAL.md Complete Project Listing section
+24. TUTORIAL.md Next Steps section
+25. Cross-link pass to MANUAL.md anchors and docs navigation targets (verify each anchor resolves against MANUAL.md's current headings)
+26. Compliance pass for structure, API validity, imports, placeholders, and pygame naming
+27. Single final enrichment pass across README.md and TUTORIAL.md
 
 ## Operating note
 

@@ -198,7 +198,7 @@ Instruction-only block: this section defines mandatory coverage requirements.
 Do not create a standalone MANUAL.md heading named "Required topical coverage" or "Required Topical Coverage Matrix".
 Integrate these topics into the relevant system chapters and appendices, with cross-links and evidence notes inline.
 
-Pinned-name rule: where items below name concrete symbols, fields, or signatures (for example items 13-17), those names are discovery anchors, not ground truth. Verify every named symbol and signature against current code at generation time; document the current form when it differs, and document the replacement when a pinned name no longer exists instead of copying stale text.
+Pinned-name rule: where items below name concrete symbols, fields, or signatures (for example items 13-17 and 40-44), those names are discovery anchors, not ground truth. Verify every named symbol and signature against current code at generation time; document the current form when it differs, and document the replacement when a pinned name no longer exists instead of copying stale text.
 
 The generated manual must include and correctly cross-link:
 1. Data-driven runtime model and lifecycle model
@@ -267,6 +267,88 @@ The generated manual must include and correctly cross-link:
     refresh rate (60 fallback when undeterminable); an explicit `target_fps=` keyword pins a
     fixed rate. Document the follow-the-display vs pin-a-fixed-rate decision in the
     Application Bootstrap and Host Configuration chapter.
+40. Resolution independence core model (`gui_do/app/virtual_resolution.py`):
+    `VirtualResolution` (frozen dataclass — `reference_size`, `display_size`,
+    `aspect_policy`; derived `scale_x`/`scale_y`/`offset`), `AspectPolicy`
+    (FIT/STRETCH/EXPAND; EXPAND default extends the virtual canvas on the surplus
+    axis, the reference is the minimum guaranteed authoring region anchored at
+    the origin), `VirtualResolution.for_display()`, the `IDENTITY` profile, the
+    conversion family (`resolve` — uniform scale, floor 1 physical pixel;
+    `virtual_to_physical_point/rect/size/delta`; `physical_to_virtual_*`;
+    `virtual_size`; `content_rect`; `is_identity`), and the resolver helpers
+    `virtual_resolution_for(owner)` + `resolve_virtual_size/point/metric/offset`
+    (host→app→identity fallback; metric floors at 1 physical pixel, offset does
+    not). Document the two-authorities rule — geometry through
+    `VirtualResolution`, pixel metrics through the theme graphics factory — and
+    the never-scale-by-hand contract for features/presenters. Note: the resolver
+    helpers are module-level (consumed by runtime builders and feature
+    presenters, not root exports), so fenced doc examples use the root-exported
+    `VirtualResolution` methods. Primary chapter: Application Bootstrap and Host
+    Configuration (Screen setup and resolution independence); cross-link from
+    the Controls, Layout, Graphics, and Theme chapters.
+41. Graphics wrapper `VirtualCanvas` (`gui_do/graphics/virtual_canvas.py`):
+    the pygame-style facade for resolution-independent direct drawing — every
+    pygame drawing command has a same-named equivalent (`rect`, `rectf`, `line`,
+    `lines`, `circle`, `circlef`, `ellipse`, `ellipsef`, `arc`, `polygon`,
+    `polygonf`, `aaline`, `aalines`, `aacircle`, `flood_fill`, `blit`, `fill`,
+    `set_clip`/`get_clip`) taking **virtual** destinations with widths/radii
+    resolved through the profile; source surfaces (fonts, factory bitmaps) are
+    expected already physical; `blit`'s `area` indexes the source in source
+    pixels; the identity profile delegates straight to pygame at zero overhead;
+    introspection (`surface`, `resolution`, `is_identity`, `scale_factor`,
+    `virtual_size`, `resolve`, `to_physical_point/rect`). Document the selection
+    boundary: `VirtualCanvas` for direct-draw features vs `CanvasControl`
+    (item 42) for embedded canvas widgets vs control chrome (theme factory).
+    Chapter: Graphics and Audio Integration Points. Evidence:
+    `features/moving_shapes/moving_shapes_backdrop_feature.py`,
+    `tests/test_virtual_canvas.py`.
+42. `CanvasControl` virtual drawing space
+    (`gui_do/controls/canvas/canvas_control.py`): `logical_size` is derived from
+    the physical rect by the app-level display scale, stamped at mount
+    (`UiNode.set_display_scale` before `on_mount`), so features authoring against
+    the virtual reference receive the same drawing dimensions at any display
+    resolution; `set_logical_size(w, h)` pins an explicit logical size (opts out
+    of derivation — pin at build time when the window's virtual size can change
+    at runtime, so feature user code keyed to the initial logical space stays in
+    sync); events carry `local_pos` already mapped into logical space, and
+    physical deltas/points convert via `delta_to_logical` / `local_to_logical`;
+    presentation (`_scaled_canvas`) scales the fixed logical buffer to the
+    current rect; at display scale 1.0 logical == rect and the unscaled path is
+    byte-identical. Chapter: Controls and Control Composition. Evidence:
+    `features/life/life_presenter.py`, `tests/test_life_resolution_independence.py`.
+43. Display-scale channel and pixel-metric authorities: `FontManager.display_scale`
+    is the single storage (set by bootstrap from the virtual resolution profile);
+    `ColorTheme.display_scale` delegates to it; `factory_for` composes effective
+    scale = display_scale × window zoom ratio; unresolved font sizes resolve to
+    `round(design * display_scale)`. Helper authorities for pixel metrics:
+    `resolve_design_size(theme, pixels)` (`gui_do/theme/design_metrics.py`) and
+    `draw_ratio(theme)` (`gui_do/controls/base/_hit_space.py`) — module-level,
+    document by name in prose/tables (not root exports; fenced examples cannot
+    import them). Rules to document: spec constants (`*_specs.py`) and control
+    APIs stay design-valued and resolve exactly once at draw/build; font sizes
+    are design-valued too (controls resolve via `resolve_design_size` at draw —
+    never pre-resolve into `font_size`); hairlines/padding insets resolve through
+    `draw_ratio(theme)`; every hit path mirrors the same projection as its paint
+    path (thread `theme` through forwarding loops and hit helpers). Chapter:
+    Theme, Styling, and Visual Systems; cross-link from Controls and Layout.
+44. Screen-setup and per-feature authoring-reference declarations: the three
+    primary `HostApplicationBindingSpec` knobs — `display_size` (exact in both
+    modes; `None` auto-detects the session maximum), `virtual_resolution`
+    (authoring reference; `None` = identity), `fullscreen` (True/False force;
+    `None` defers to `screen_mode`) — plus `screen_mode` (`ScreenMode.FULLSCREEN`
+    default / `WINDOWED`) and `windowed_size`; and
+    `AnchoredWindowSpec.virtual_resolution` giving each feature window its own
+    authoring reference, calibrated at bootstrap against the live display
+    geometry (`attach_feature_virtual_resolution`), propagated through the
+    content subtree (`UiNode.virtual_resolution`), and consumed by presenters
+    resolving layout metrics through the window's own profile. Demo
+    declarations: features declare `(1920, 1080)`; life declares `(1280, 720)`
+    as the different-reference smoke test. Chapters: Application Bootstrap and
+    Host Configuration (Screen setup and resolution independence) and Scene,
+    Window, and Task-Panel Presentation Models (per-feature reference).
+    Evidence: `tests/test_screen_setup.py`,
+    `tests/test_feature_virtual_resolution.py`,
+    `tests/test_spec_geometry_resolution.py`.
 
 For each required topical item above, provide:
 1. Scope definition and motivation.
@@ -302,7 +384,10 @@ Appendix D is mandatory as a true API coverage index and must include:
 2. A chapter or appendix target for every exported symbol family
 3. Tier-to-chapter mapping for all current tiers discovered from `gui_do/__init__.py`
 4. Explicit entries for advanced-runtime helpers, optional facilities, and public-but-not-primary APIs
-5. Short selection guidance for high-confusion symbol families (when to use one API family over another)
+5. Short selection guidance for high-confusion symbol families (when to use one API family over another),
+   including the resolution-independence family: `VirtualCanvas` (direct-draw facade) vs `CanvasControl`
+   (embedded canvas widget with a derived logical space) vs raw `pygame.draw`, and the `VirtualResolution`
+   geometry channel vs the theme graphics-factory pixel-metric channel
 
 ### Special normalization and cleanup
 
@@ -346,6 +431,7 @@ Before finishing, verify:
 15. All examples are introspected against current implementation and use current symbol names and fields.
 16. Any inferred examples are explicitly labeled as inferred and justified by nearby verified patterns.
 17. All mechanical verification gates below pass.
+18. The resolution-independence coverage (required topical items 40-44) is present and cross-linked: the VirtualResolution model and resolvers in Application Bootstrap and Host Configuration, VirtualCanvas in Graphics and Audio Integration Points, CanvasControl logical space in Controls and Control Composition, the display-scale channel in Theme, Styling, and Visual Systems, and the per-feature authoring reference in Scene, Window, and Task-Panel Presentation Models.
 
 ### Mechanical verification gates
 
@@ -377,12 +463,16 @@ For each item, include introspected code examples whenever possible, and include
 8. Core workflow:
    build, bind_runtime, route, update, draw; message coordination; routed lifecycle helpers
 9. Systems: Application Bootstrap and Host Configuration through State and Observables
+9a. In Application Bootstrap and Host Configuration, keep the Screen setup and resolution independence subsection current: screen-mode knobs (display_size exactness, auto-detect, ScreenMode, windowed_size, fullscreen precedence), the VirtualResolution/AspectPolicy model, the two-authorities rule, and the per-feature authoring reference (required topical items 40, 44)
 10. Systems: Controls and Control Composition through Overlays, Dialogs, Notifications, and Command Surfaces (include command palette two-bind model in Overlays, Dialogs, Notifications, and Command Surfaces)
+10a. In Controls and Control Composition, document CanvasControl's logical (virtual) drawing space: logical_size derivation at mount, set_logical_size pinning, local_pos/local_to_logical/delta_to_logical event mapping, scaled presentation, byte-identical identity behavior (required topical item 42)
 11. Systems: Scene, Window, and Task-Panel Presentation Models through Theme, Styling, and Visual Systems (include unified window-visibility guidance and automatic-layout API guidance in Scene, Window, and Task-Panel Presentation Models)
 11a. In Scene, Window, and Task-Panel Presentation Models, explicitly document task-panel window-toggle placement and geometry reporting APIs with verified demo usage examples
 11b. In Layout Systems and Scene, Window, and Task-Panel Presentation Models, explicitly document automatic layout enable/disable semantics, handler-controlled raise relayout behavior (demotion is handler-internal), compatibility tiling aliases, the caller-driven one-time relayout path using `tile_windows(..., force=True)` (no keyboard shortcut is registered for layout), and the row-layout window model of required topical item 16a (row packing, border-contact drop classification, row-local drag preview, drop hint)
+11c. In Theme, Styling, and Visual Systems, document the display-scale channel and pixel-metric authorities: FontManager.display_scale (single storage), ColorTheme.display_scale delegation, factory_for composition (display × zoom), resolve_design_size/draw_ratio helpers, design-valued spec constants and font sizes, hairline resolution, and hit-paths-mirror-draw (required topical item 43)
 12. Systems: Text, Input, Forms, and Validation Systems through Telemetry, Introspection, and Operational Hooks
 12a. Within the existing system chapters, explicitly cover the remaining exported public tiers that may not be obvious from chapter names: text/localization, advanced data/collections, graphics/rendering, introspection/inspection, advanced runtime/bootstrap helpers, audio, accessibility, theme invalidation, undo-context routing, async form validation, scoped service graph, cancelable dataflow pipeline, transactional app state store, adaptive constraint layout v2, virtualization core, interaction state machines, schema-driven form runtime, and snapshot/migration APIs
+12b. In Graphics and Audio Integration Points, document VirtualCanvas as the resolution-independent direct-draw facade with a verified virtual-coordinate example and the selection boundary against CanvasControl and control chrome (required topical item 41)
 13. Integration patterns and composition recipes
 14. End-to-end reference application listing with validation checklist
 15. Testing, diagnostics, reliability, maintainer diff checklist, including current lint/typecheck gates and CI workflows

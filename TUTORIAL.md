@@ -70,7 +70,7 @@ python gui_do_demo.py
 
 Expected runtime outcome: the demo opens using the configuration assembled in `features/config.py`.
 
-Troubleshooting: if the app fails before opening a window, check that `pygame-ce` and `numpy` are installed in the active environment and that the editable install was done from the repository root.
+Troubleshooting: if the app fails before opening a window, check that `pygame-ce` and `numpy` are installed in the active environment and that the editable install was done from the repository root. If importing `gui_do` exits immediately with a "gui_do requires pygame-ce" message, the environment has the classic `pygame` distribution installed — the package entry point checks for the pygame-ce `IS_CE` marker and fails fast with that error instead of obscure attribute errors deeper in the framework.
 
 Why this section now: once the environment can launch the demo, every later step becomes easy to verify against a real runtime instead of a hypothetical one.
 
@@ -99,7 +99,7 @@ if __name__ == "__main__":
 
 Note the frame-rate choice: `run()` is called with no `target_fps`, so the loop follows the detected monitor refresh rate (falling back to 60 when it cannot be determined); pass `target_fps=` to `run()` to pin a fixed rate instead. Follow the display, or pin — an application decision, not a framework default.
 
-The demo config also declares how the session display is opened and how geometry is authored. `features/config.py` sets `virtual_resolution=(1920, 1080)`: features author geometry against that virtual reference resolution, and the runtime maps it onto whatever physical display the session opens at. Screen setup defaults to `ScreenMode.FULLSCREEN`, which opens at the declared `display_size` when one is declared, or at the maximum resolution the display offers when `display_size=None` (auto-detect); a windowed session declares `screen_mode=ScreenMode.WINDOWED` with `windowed_size` physical pixels instead. The authored layout is identical either way — a 4K display simply renders at twice the physical fidelity. The manual's [Screen setup and resolution independence](MANUAL.md#screen-setup-and-resolution-independence) section covers the aspect-reconciliation policy (`AspectPolicy.EXPAND` extends the virtual canvas on the surplus axis instead of letterboxing) in depth.
+The demo config also declares how the session display is opened and how geometry is authored. `features/config.py` sets `virtual_resolution=(1920, 1080)`: features author geometry against that virtual reference resolution, and the runtime maps it onto whatever physical display the session opens at. Screen setup defaults to `ScreenMode.FULLSCREEN`, which opens at the declared `display_size` when one is declared, or at the maximum resolution the display offers when `display_size=None` (auto-detect); a windowed session declares `screen_mode=ScreenMode.WINDOWED` with `windowed_size` physical pixels instead. The authored layout is identical either way — a 4K display simply renders at twice the physical fidelity. The [Resolution Independence and Virtual Coordinates](#resolution-independence-and-virtual-coordinates) section below builds on this declaration, and the manual's [Screen setup and resolution independence](MANUAL.md#screen-setup-and-resolution-independence) covers the aspect-reconciliation policy in depth.
 
 The main feature itself is built as a normal `Feature` subclass. In the repo, [features/main/main_feature.py](features/main/main_feature.py) does two things that matter for this tutorial:
 
@@ -324,6 +324,103 @@ Milestone listing now includes the second feature path:
 - `features/mandelbrot/mandelbrot_logic_feature.py`
 
 Why this section now: once one feature can talk to another, you can separate compute from presentation without inventing new coupling rules for every subsystem.
+
+## Resolution Independence and Virtual Coordinates
+
+The demo opens on whatever display the session discovers, and the same layout must render identically on a 1080p monitor and a 4K display. The declaration you saw in `features/config.py` — `virtual_resolution=(1920, 1080)` — is what makes that possible: features author geometry against a **virtual reference resolution**, and the runtime maps those authoring coordinates onto whatever physical display the session opens at. This section shows how to declare the reference, how canvas widgets draw inside it, and how direct-draw features paint through it.
+
+The model: `VirtualResolution` is a frozen profile (`reference_size`, `display_size`, `aspect_policy`, plus derived `scale_x`/`scale_y`/`offset`). The default `AspectPolicy.EXPAND` uses one uniform scale factor and **extends the virtual canvas on the surplus axis** — the reference resolution is the minimum guaranteed authoring region anchored at the origin, so a 1920×1080 reference on a 1280×800 windowed session renders against a 1920×1200 virtual canvas instead of letterboxing. `AspectPolicy.FIT` letterboxes with a centered offset; `AspectPolicy.STRETCH` scales per axis and distorts. When no reference is declared, the profile is the identity: authoring space equals physical pixels and every conversion is a zero-overhead pass-through.
+
+Declaration happens at two levels. The session declares its display and authoring reference on `HostApplicationBindingSpec`; each feature window may additionally declare its own reference on `AnchoredWindowSpec.virtual_resolution`, which bootstrap calibrates against the live display geometry and propagates through the window's content subtree so the window's presenter resolves layout metrics through the window's own profile:
+
+```python
+from gui_do import AnchoredWindowSpec, HostApplicationBindingSpec, ScreenMode
+
+# Session display + authoring reference.
+config_spec = HostApplicationBindingSpec(
+    display_size=(1920, 1080),        # exact physical size; None auto-detects
+    virtual_resolution=(1920, 1080),  # authoring reference features are written against
+    screen_mode=ScreenMode.WINDOWED,
+    windowed_size=(1280, 800),
+    window_title="Resolution-independent app",
+    fonts={"default": {"size": 14}},
+    initial_scene_name="main",
+)
+
+# Per-feature authoring reference (calibrated against the live display).
+window_spec = AnchoredWindowSpec(
+    control_id="life_window",
+    title="Life",
+    size=(640, 480),
+    anchor="center",
+    margin=(16, 16),
+    virtual_resolution=(1280, 720),
+)
+```
+
+Expected runtime outcome: the session opens at the physical 1280×800 window; features author against the 1920×1080 session reference, and the Life window authors against its own 1280×720 reference. The demo mirrors this exactly — Mandelbrot and Controls Demo windows declare `(1920, 1080)`, while Life declares `(1280, 720)` (`features/life/life_specs.py`) as a different-reference smoke test. The builder that assembles this spec into the full host config is covered in [Spec Reference for Builders](#spec-reference-for-builders) below.
+
+Caution: keep `virtual_resolution` as the authoring reference, not the target display size — the physical geometry is chosen by screen setup (`display_size`, `screen_mode`, `windowed_size`), and features resolve their spec geometry through the runtime rather than converting coordinates by hand.
+
+Troubleshooting: if geometry looks correct on one display and wrong on another, check whether feature code is multiplying by a scale factor — that is the defect class this whole section exists to prevent.
+
+**Canvas widgets — `CanvasControl` logical drawing space.** A canvas control draws in a *logical* (virtual-resolution) pixel space rather than physical pixels. `logical_size` is derived from the physical rect by the app-level display scale at mount, so a feature authoring against the virtual reference receives the same drawing dimensions at any display resolution; `set_logical_size` pins an explicit logical size when the window's virtual size can change at runtime, keeping feature math keyed to the initial logical space in sync. Mouse events carry `local_pos` already mapped into logical space; physical deltas and points convert through `delta_to_logical` / `local_to_logical`. The Life presenter is the reference consumer — its origin lives in logical space, and its drag handler converts the physical lock-point delta before moving it:
+
+```python
+from pygame import Rect
+
+from gui_do import CanvasControl
+
+canvas = CanvasControl("viz", Rect(0, 0, 640, 480), max_events=256)
+# logical_size derives from the rect / display scale at mount (e.g. 320x240 at 2x);
+# pin it when the window's virtual size can change at runtime:
+canvas.set_logical_size(320, 240)
+
+# Feature math lives in logical units; convert physical input before applying:
+origin = [canvas.logical_size[0] / 2.0, canvas.logical_size[1] / 2.0]
+delta_logical = canvas.delta_to_logical((10, 5))      # physical drag delta -> logical
+anchor_logical = canvas.local_to_logical((160, 120))  # physical local point -> logical
+```
+
+Expected runtime outcome: at display scale 2.0 the 640×480 rect presents a 320×240 logical canvas; the pinned logical space stays stable across window resizes, and the drag/wheel handlers in [features/life/life_presenter.py](features/life/life_presenter.py) convert physical input into logical coordinates exactly as shown above.
+
+Caution: `local_pos` events are already logical — converting them again double-divides by the display scale. Convert only *physical* values (lock-point deltas, raw pointer positions measured in the rect) with `delta_to_logical` / `local_to_logical`.
+
+**Direct drawing — the `VirtualCanvas` facade.** Features that paint straight onto a window or scene surface (backdrops, canvas effects) draw through `VirtualCanvas`: a pygame-style facade where every drawing command has a same-named equivalent taking **virtual** destinations, with widths and radii resolved through the profile. Source surfaces (fonts, factory bitmaps) are expected already physical, and `blit`'s `area` argument indexes the source in source pixels — only destinations are virtual. Under the identity profile every call delegates straight to pygame at zero overhead. The Moving Shapes backdrop is the reference consumer — shape motion integrates in virtual pixels, bounce bounds convert through the host's profile, and cached sprites are blitted at virtual coordinates:
+
+```python
+import pygame
+
+from gui_do import VirtualCanvas, VirtualResolution
+
+surface = pygame.Surface((3840, 2160))
+resolution = VirtualResolution.for_display((3840, 2160), reference_size=(1920, 1080))
+canvas = VirtualCanvas(surface, resolution)
+
+# Author in virtual 1920x1080 coordinates; rendered at 2x physical.
+canvas.rectf((30, 144, 220), pygame.Rect(100, 100, 200, 120))
+canvas.circle((255, 80, 80), (960, 540), 40)  # 40 virtual px -> 80 physical px
+```
+
+Expected runtime outcome: the rect and circle paint at double physical size with the same authored virtual geometry — see [features/moving_shapes/moving_shapes_backdrop_feature.py](features/moving_shapes/moving_shapes_backdrop_feature.py) for the real `draw_direct` blit loop and the physical sprite-cache rebuild at bind time.
+
+Caution: never mix the two drawing paths by hand. `VirtualCanvas` is for direct drawing onto a surface; `CanvasControl` is for an embedded canvas widget with its own event queue and logical space; control chrome and design-valued pixel metrics resolve through the theme graphics factory instead.
+
+The rules that keep all three paths honest:
+
+- never apply a scale factor by hand in feature code;
+- geometry resolves through the `VirtualResolution` profile and its module-level resolvers (`virtual_resolution_for`, `resolve_virtual_size/point/metric/offset` in `gui_do/app/virtual_resolution.py` — presenters call these directly; they are not root exports, so the fenced examples above use root-exported profile methods);
+- pixel metrics (chrome thicknesses, fonts, hairlines, insets) resolve through the theme graphics factory — `resolve_design_size` and `draw_ratio` — and spec constants (`*_specs.py`) stay design-valued, resolving exactly once at draw/build time.
+
+Deeper coverage: the manual's [Screen setup and resolution independence](MANUAL.md#screen-setup-and-resolution-independence) section documents the profile model, aspect policies, and per-feature calibration; [Graphics and Audio Integration Points](MANUAL.md#graphics-and-audio-integration-points) documents the `VirtualCanvas` facade; [Controls and Control Composition](MANUAL.md#controls-and-control-composition) documents the `CanvasControl` logical space.
+
+Milestone listing now includes the resolution-independent authoring path:
+
+- `features/config.py` declares the session reference `(1920, 1080)`.
+- `features/life/life_specs.py` declares the window reference `(1280, 720)`; `features/life/life_presenter.py` resolves metrics through it.
+- `features/moving_shapes/moving_shapes_backdrop_feature.py` draws through `VirtualCanvas` in virtual coordinates.
+
+Why this section now: geometry is now resolution-independent, so the next layer — actions and keyboard shortcuts — can bind behavior without ever touching coordinates.
 
 ## Actions and Keyboard Shortcuts
 

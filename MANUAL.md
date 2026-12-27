@@ -235,6 +235,7 @@ Expected behavior: this creates a host object with a configured `GuiApplication`
 
 Common failure modes:
 
+- importing `gui_do` with the classic `pygame` distribution installed — the package entry point checks for the pygame-ce `IS_CE` marker before any subsystem import and exits with a clear "requires pygame-ce" error instead of obscure attribute errors deeper in the framework (pinned by `tests/test_pygame_guard.py`);
 - forgetting to declare a scene but setting it as `initial_scene_name`;
 - declaring palette, task-panel, or menu-strip behavior without scene-scoped specs, then expecting the facility to appear automatically;
 - using relative asset paths without understanding they resolve from the process working directory;
@@ -406,6 +407,12 @@ Screen setup decides the physical geometry for the session, and a declared `disp
 
 Resolution independence maps that physical geometry onto the virtual authoring space. `virtual_resolution` declares the reference resolution features are authored against (e.g. `(1920, 1080)`); `bootstrap()` computes a `VirtualResolution` profile for the actual display size and stores it on the host. The default `AspectPolicy.EXPAND` uses one uniform scale factor (the smaller of the per-axis ratios) and extends the virtual canvas on the axis with surplus aspect, so the virtual space fills the physical geometry exactly — no letterbox bars, no distortion. Uncommon fullscreen modes (21:9, 16:10) and windowed sizes reconcile the same way: the reference resolution is the minimum guaranteed authoring region anchored at the canvas origin, and `VirtualResolution.virtual_size` reports the extended extent. `AspectPolicy.FIT` letterboxes with a centered offset; `AspectPolicy.STRETCH` scales per axis and distorts.
 
+The `VirtualResolution` profile itself is a frozen dataclass with three declared fields — `reference_size`, `display_size`, and `aspect_policy` — plus derived `scale_x`, `scale_y`, and `offset`. `scale_factor` reports the uniform factor (`min(scale_x, scale_y)`); `is_identity` reports whether the profile is a pass-through (scale 1.0, zero offset). `VirtualResolution.for_display(display_size, reference_size=None, aspect_policy=AspectPolicy.EXPAND)` builds a profile for a real display; with no explicit reference the profile is the identity, so authoring space equals physical pixels. The module-level `IDENTITY` profile is the canonical zero-overhead instance. The conversion family maps between the two spaces: `resolve(pixels)` resolves one axis-independent design metric (chrome, border, font size) through the uniform scale with a floor of 1 physical pixel; `virtual_to_physical_point/rect/size/delta` and `physical_to_virtual_point/rect/size/delta` convert coordinates and extents; `virtual_size` reports the extended canvas extent; `content_rect` reports the physical rect occupied by the virtual canvas (letterbox bars excluded — under EXPAND the full display rect).
+
+Module-level resolver helpers consume the profile on behalf of runtime builders and feature presenters: `virtual_resolution_for(owner)` returns the profile owned by a host or app — the host-level profile (set during bootstrap) wins, falling back to `owner.app` and finally to `IDENTITY`, so callers never need an explicit None check — and `resolve_virtual_size/point/metric/offset(owner, value)` resolve authoring values through it. `resolve_virtual_metric` floors at 1 physical pixel (thicknesses, padding, font sizes must never collapse); `resolve_virtual_offset` scales without clamping (positions and spacing may legitimately be zero). These helpers live in `gui_do/app/virtual_resolution.py` and are not root exports, so the fenced examples below use the root-exported `VirtualResolution` methods instead; presenters call the helpers directly (see [Controls and Control Composition](#controls-and-control-composition) for the `CanvasControl` consumer side).
+
+Per-feature authoring references: `AnchoredWindowSpec.virtual_resolution` gives each feature window its own authoring reference instead of inheriting the session's. Bootstrap calibrates it against the live display geometry through `attach_feature_virtual_resolution()` (`gui_do/features/runtime_tab_helpers.py`): the feature's reference is mapped onto the session's display size, the resolved profile is stamped on the window via `set_virtual_resolution()`, and it propagates through the window's content subtree (`UiNode.virtual_resolution`), so presenters resolve layout metrics through the window's own profile rather than the host's. `reference=None` inherits the host/session resolution. The demo exercises both references: Mandelbrot and Controls Demo windows declare `(1920, 1080)` (`features/mandelbrot/mandelbrot_specs.py`, `features/controls_demo/controls_demo_specs.py`), while Life declares `(1280, 720)` (`features/life/life_specs.py`) as a different-reference smoke test — its presenter resolves pad/gap/canvas metrics through `resolve_virtual_metric`/`resolve_virtual_offset` against the window's calibrated profile.
+
 Direct example combining both declarations:
 
 ```python
@@ -439,11 +446,31 @@ assert wide.scale_factor == 1.0
 assert wide.virtual_size == (2560, 1080)
 ```
 
-Expected behavior: the windowed session opens at the physical 1280×800 window; features author against the 1920×1080 virtual reference, and the profile extends the virtual canvas to 1920×1200 so the reference always fits. On a 21:9 fullscreen display the profile keeps scale 1.0 and extends the virtual width to 2560 — identical authored geometry, wider canvas.
+Conversion family, exercised through the root-exported profile methods:
 
-Caution: features must not apply the scale factor by hand. Coordinate conversion has exactly two authorities — `VirtualResolution` for geometry and the theme's graphics factory for pixel metrics — and the demo's features resolve their spec geometry through the runtime builders rather than multiplying by `scale_factor` themselves.
+```python
+from gui_do import VirtualResolution
 
-Evidence: direct, from `gui_do/app/display.py` (`ScreenMode`, `discover_max_display_size()`, `resolve_session_display_size()`), `gui_do/app/virtual_resolution.py`, `features/config.py`, and the tests `tests/test_screen_setup.py`, `tests/test_virtual_resolution.py`, and `tests/test_resolution_independence.py`.
+# Authoring against a 1920x1080 reference on a 4K display: uniform 2x scale.
+profile = VirtualResolution.for_display((3840, 2160), reference_size=(1920, 1080))
+assert profile.scale_factor == 2.0
+assert profile.virtual_to_physical_point((960, 540)) == (1920, 1080)
+assert profile.physical_to_virtual_size((1920, 1080)) == (960, 540)
+assert profile.resolve(2) == 4  # design metric floors at 1 physical pixel
+assert profile.is_identity is False
+
+# No declared reference: the profile is the identity and every conversion is
+# a pass-through (the zero-overhead fast path).
+identity = VirtualResolution.for_display((1920, 1080))
+assert identity.is_identity
+assert identity.virtual_to_physical_point((10, 20)) == (10, 20)
+```
+
+Expected behavior: the windowed session opens at the physical 1280×800 window; features author against the 1920×1080 virtual reference, and the profile extends the virtual canvas to 1920×1200 so the reference always fits. On a 21:9 fullscreen display the profile keeps scale 1.0 and extends the virtual width to 2560 — identical authored geometry, wider canvas. The conversion example shows the same profile from both directions: virtual authoring coordinates scale up to physical pixels, physical pixels divide back down, and the identity profile passes everything through unchanged.
+
+Caution: features must not apply the scale factor by hand. Coordinate conversion has exactly two authorities — `VirtualResolution` for geometry and the theme's graphics factory for pixel metrics — and the demo's features resolve their spec geometry through the runtime builders rather than multiplying by `scale_factor` themselves. The module-level resolver helpers (`virtual_resolution_for`, `resolve_virtual_size/point/metric/offset`) are the presenter-facing path to the geometry authority; the theme-side pixel-metric authorities are documented in [Theme, Styling, and Visual Systems](#theme-styling-and-visual-systems), and the `VirtualCanvas` direct-draw facade in [Graphics and Audio Integration Points](#graphics-and-audio-integration-points).
+
+Evidence: direct, from `gui_do/app/display.py` (`ScreenMode`, `discover_max_display_size()`, `resolve_session_display_size()`), `gui_do/app/virtual_resolution.py` (`VirtualResolution`, `IDENTITY`, resolver helpers), `gui_do/features/runtime_tab_helpers.py` (`attach_feature_virtual_resolution()`), `features/config.py`, `features/life/life_specs.py`, and the tests `tests/test_screen_setup.py`, `tests/test_virtual_resolution.py`, `tests/test_resolution_independence.py`, `tests/test_feature_virtual_resolution.py`, and `tests/test_spec_geometry_resolution.py`.
 
 ### Feature Lifecycle and Feature Types
 [Back to Table of Contents](#table-of-contents)
@@ -588,6 +615,40 @@ Expected behavior: the panel owns its child control tree, which can then be plac
 Caution: when a control participates in scene-level bounded layout, window raising/lowering, or task-panel/menu-strip chrome, prefer the higher-level helpers and presenters rather than manually placing everything into a generic panel.
 
 Evidence: inferred from exported controls and helper patterns in `gui_do/features/data_driven_runtime.py` and the showcase demo packages.
+
+#### CanvasControl logical drawing space
+[Back to Table of Contents](#table-of-contents)
+
+`CanvasControl` draws in a **logical** (virtual-resolution) pixel space rather than physical pixels. `logical_size` is derived from the physical `rect` by the app-level display scale, stamped at mount (`UiNode.set_display_scale()` runs before `on_mount()`), so a feature authoring its geometry against the virtual reference receives the same drawing dimensions at any display resolution; the finished virtual buffer is presented scaled to fill the physical rect (`_scaled_canvas`). At display scale 1.0 the logical size equals the rect and the unscaled draw path is byte-identical.
+
+`set_logical_size(width, height)` pins an explicit logical size and opts out of the display-scale derivation. Pin at build time when the window's virtual size can change at runtime (a zoomed window re-fits its canvases constantly): the pinned logical space stays stable, so feature user code keyed to the initial logical space — origin, cell size, hit-math — never desyncs, and presentation scales the fixed buffer to the new rect.
+
+Events carry `local_pos` already mapped into logical space; physical-space points and deltas convert through `local_to_logical(point)` and `delta_to_logical(delta)`. The geometry authority behind the display scale is the [VirtualResolution profile](#screen-setup-and-resolution-independence) stamped at bootstrap; the consumer-side rule is that feature math lives in logical units and physical input is converted before applying it — never a hand-applied scale factor.
+
+Direct example adapted from `features/life/life_presenter.py` (origin in logical space; drag-delta and wheel-anchor conversion):
+
+```python
+from pygame import Rect
+
+from gui_do import CanvasControl
+
+canvas = CanvasControl("life_canvas", Rect(0, 0, 640, 480), max_events=256)
+# Pin the logical size at build time when the window's virtual size can change
+# at runtime, so feature math keyed to the logical space stays in sync.
+canvas.set_logical_size(canvas.logical_size[0], canvas.logical_size[1])
+
+# Feature math lives in logical units ...
+origin = [canvas.logical_size[0] / 2.0, canvas.logical_size[1] / 2.0]
+# ... and physical input converts before applying:
+delta_logical = canvas.delta_to_logical((10, 5))      # physical drag delta -> logical
+anchor_logical = canvas.local_to_logical((160, 120))  # physical local point -> logical
+```
+
+Expected behavior: the presenter's drag handler converts the lock-point motion delta with `delta_to_logical()` before moving the logical-space origin, and the wheel handler maps the physical anchor with `local_to_logical()` before zooming about it — the same pattern shown above. At display scale 2.0 a 640×480 rect presents a 320×240 logical canvas; pinning keeps that mapping stable across window resizes.
+
+Caution: do not convert coordinates by hand inside feature code. The canvas owns the physical→logical mapping (`local_pos` events are already logical); reaching for `rect.width / 2` style math re-introduces the scale-by-hand defect class this section exists to prevent. For direct drawing onto a window or scene surface (not an embedded control), use the `VirtualCanvas` facade instead — see [Graphics and Audio Integration Points](#graphics-and-audio-integration-points) and the selection guidance in [Appendix D.2](#appendix-d2-public-api-selection-heuristics).
+
+Evidence: direct, from `gui_do/controls/canvas/canvas_control.py` (docstring and `logical_size`/`set_logical_size`/`local_to_logical`/`delta_to_logical`/`_scaled_canvas`), `features/life/life_presenter.py` (build-time pinning comment; drag/wheel conversion), and `tests/test_life_resolution_independence.py`.
 
 ### Layout Systems
 [Back to Table of Contents](#table-of-contents)
@@ -820,7 +881,9 @@ Automatic layout and z-order interactions:
 
 This operating contract is important because window z-order and layout are intentionally unified when automatic layout is active. You are not merely changing stacking order; you are potentially asking the handler to recompute the scene's window arrangement. The row geometry it recomputes — packing, row-local drag preview, and border-contact drop classification — is documented in the [Window tiling model](#window-tiling-model) subsection of Layout Systems.
 
-Verification touchpoints: `docs/public_api_spec.md`, `docs/runtime_operating_contracts.md`, `tests/test_scene_chrome_contracts.py`, `tests/test_window_visibility_transition_and_window_list_routing.py`, `tests/test_gui_application_wheel_pointer_sync.py`, and the `features/main/` scene specs and feature methods.
+Per-feature authoring references: a feature window can declare its own `AnchoredWindowSpec.virtual_resolution` instead of inheriting the session's authoring reference. Bootstrap calibrates the declaration against the live display geometry (`attach_feature_virtual_resolution()`), stamps the resolved profile on the window, and propagates it through the window's content subtree, so the window's presenter resolves layout metrics through the window's own profile. The demo uses this for two references: Mandelbrot and Controls Demo windows declare `(1920, 1080)`; Life declares `(1280, 720)` as a different-reference smoke test, and `features/life/life_presenter.py` resolves its pad/gap/canvas metrics through the window's calibrated profile. The model, resolvers, and screen-setup knobs are documented in [Screen setup and resolution independence](#screen-setup-and-resolution-independence); verification touchpoints are `tests/test_feature_virtual_resolution.py` and `tests/test_spec_geometry_resolution.py`.
+
+Verification touchpoints: `docs/public_api_spec.md`, `docs/runtime_operating_contracts.md`, `tests/test_scene_chrome_contracts.py`, `tests/test_window_visibility_transition_and_window_list_routing.py`, `tests/test_gui_application_wheel_pointer_sync.py`, `tests/test_feature_virtual_resolution.py`, and the `features/main/` scene specs and feature methods.
 
 ### Scheduling, Timing, Animation, and Transitions
 [Back to Table of Contents](#table-of-contents)
@@ -925,7 +988,21 @@ Expected behavior: unresolved role sizes and design-scaled sizes both pick up th
 
 Caution: do not multiply font sizes or factory metrics by the display scale in feature code — the font manager and graphics factory own that composition, and a second application is how double-scaling bugs reappear.
 
-Evidence: direct, from `gui_do/theme/font_manager.py`, `gui_do/theme/color_theme.py`, and `tests/test_resolution_scale_composition.py`.
+Pixel metrics beyond fonts resolve through two module-level authorities, documented here by name (they are not root exports, so fenced examples cannot import them):
+
+- `resolve_design_size(theme, pixels)` (`gui_do/theme/design_metrics.py`) scales a design-pixel metric for the theme in effect — the scaled view during a zoomed draw, the application theme otherwise. A control never needs to know its own zoom: it routes design-pixel constants through this accessor and the factory applies the ratio exactly once. The `minimum` floor applies after scaling, so a caller that needs a value to survive deep zoom passes its own floor.
+- `draw_ratio(theme)` (`gui_do/controls/base/_hit_space.py`) reports the ratio a theme resolves draw geometry at (1.0 for an unscaled theme) — hairlines and padding insets route through it, and it is the comparison a control uses to decide whether its cached hit layout is still the one on screen.
+
+The authoring rules that keep these channels honest:
+
+- spec constants (`*_specs.py`) and control APIs stay **design-valued** and resolve exactly once at draw/build time;
+- font sizes are design-valued too — controls resolve them via `resolve_design_size` at draw and never pre-resolve into `font_size`;
+- hairlines and padding insets resolve through `draw_ratio(theme)`;
+- every hit path mirrors the same projection as its paint path: `theme` is threaded through forwarding loops and hit helpers, because a hit rect built from raw design constants while paint draws resolved geometry is the same defect class as hand-scaling.
+
+Cross-links: the [Controls and Control Composition](#controls-and-control-composition) chapter documents the `CanvasControl` logical-space consumer side, and [Layout Systems](#layout-systems) documents the row-zoom model whose paint/hit parity depends on these authorities. The geometry counterpart of this channel is the `VirtualResolution` profile described in [Screen setup and resolution independence](#screen-setup-and-resolution-independence).
+
+Evidence: direct, from `gui_do/theme/font_manager.py`, `gui_do/theme/color_theme.py` (`display_scale` delegation, `factory_for` composition), `gui_do/theme/design_metrics.py` (`resolve_design_size`), `gui_do/controls/base/_hit_space.py` (`draw_ratio`), and `tests/test_resolution_scale_composition.py`.
 
 ### Text, Input, Forms, and Validation Systems
 [Back to Table of Contents](#table-of-contents)
@@ -1018,7 +1095,9 @@ Graphics APIs include `DrawContext`, `DrawPhase`, `AssetRegistry`, `DebugOverlay
 
 These are integration points rather than the only rendering path. Most applications will still spend most of their time in scene/window/control composition. Reach for the graphics layer when you need custom draw phases, offscreen composition, particle or tile-map rendering, scene graph structure, or explicit render-target workflows.
 
-`VirtualCanvas` is the drawing facade for resolution-independent consumer code: every pygame drawing command has a same-named equivalent (`rect`, `rectf`, `line`, `circle`, `blit`, `fill`, ...) whose position and size arguments are **virtual** authoring coordinates, while widths and radii resolve through the display scale so thicknesses stay proportional at any resolution. Source surfaces (fonts, factory bitmaps) are expected already physical — the graphics factory and font facade render at display scale — and when the profile is the identity every call delegates straight to pygame at zero overhead. Direct-draw features (backdrops, canvas effects) should draw through the canvas rather than calling `pygame.draw` with hand-scaled coordinates.
+`VirtualCanvas` is the drawing facade for resolution-independent direct drawing: every pygame drawing command has a same-named equivalent taking **virtual** destinations with widths/radii resolved through the profile — `rect`, `rectf`, `line`, `lines`, `circle`, `circlef`, `ellipse`, `ellipsef`, `arc`, `polygon`, `polygonf`, `aaline`, `aalines`, `aacircle`, `flood_fill`, `blit`, `fill`, and `set_clip`/`get_clip`. Source surfaces (fonts, factory bitmaps) are expected already physical — the graphics factory and font facade render at display scale — and when the profile is the identity every call delegates straight to pygame at zero overhead. Introspection members: `surface`, `resolution`, `is_identity`, `scale_factor`, `virtual_size`, `resolve`, and `to_physical_point`/`to_physical_rect`. Direct-draw features (backdrops, canvas effects) should draw through the canvas rather than calling `pygame.draw` with hand-scaled coordinates.
+
+Selection boundary: `VirtualCanvas` for features that draw directly onto a window or scene surface; `CanvasControl` for an embedded canvas widget with a derived logical drawing space and event queue (see [Controls and Control Composition](#controls-and-control-composition)); control chrome and design-valued pixel metrics through the theme graphics factory (see [Theme, Styling, and Visual Systems](#theme-styling-and-visual-systems)). Raw `pygame.draw` belongs only inside these wrappers — never with hand-scaled coordinates in feature code.
 
 Direct example of virtual-coordinate drawing:
 
@@ -1038,6 +1117,22 @@ canvas.circle((255, 80, 80), (960, 540), 40)
 ```
 
 Expected behavior: the rect and circle are painted at double physical size with the same authored virtual geometry; a 40-virtual-pixel radius resolves to 80 physical pixels.
+
+Direct blit example adapted from `features/moving_shapes/moving_shapes_backdrop_feature.py` (`draw_direct`): the feature integrates shape motion in virtual pixels, converts the physical screen bounds through the host's profile, and blits cached sprites through a canvas built from that same profile — sprite caches are rebuilt physical at bind time, so the source surface is already physical. The real feature obtains the profile through the module-level `virtual_resolution_for(host)` helper (`gui_do/app/virtual_resolution.py`; not a root export, so the runnable example below takes the profile as a parameter instead):
+
+```python
+import pygame
+
+from gui_do import VirtualCanvas, VirtualResolution
+
+
+def draw_direct(host_resolution: VirtualResolution, surface: pygame.Surface, shapes) -> None:
+    canvas = VirtualCanvas(surface, host_resolution)
+    for shape in shapes:
+        left = round(shape.center_x - shape.radius)
+        top = round(shape.center_y - shape.radius)
+        canvas.blit(shape.sprite, (left, top))  # area indexes the source in source pixels
+```
 
 Caution: `blit`'s `area` argument indexes the *source* surface and passes through in source pixels — only destinations are virtual.
 
@@ -1259,6 +1354,10 @@ It should not if the validator is being updated correctly. Confirm the validator
 Why does my app open at a different resolution than the declared `display_size`?
 
 A declared `display_size` is opened exactly in both screen modes, so this should not happen. The session maximum (discovered at startup) applies only when `display_size=None` (auto-detect). If the driver cannot provide the declared geometry, display creation clamps it to what the display offers and warns.
+
+Why does importing `gui_do` fail with "gui_do requires pygame-ce"?
+
+Because the installed package is the classic `pygame` distribution. The root package checks the `IS_CE` marker at import time and exits with that message before any subsystem import runs. Install pygame-ce instead: `python -m pip install pygame-ce`.
 
 Why are my theme changes not affecting my custom cached visuals?
 
@@ -1521,6 +1620,8 @@ Choose `set_window_layout_enabled()` names over the compatibility `*_window_tili
 
 Choose virtualization and proxy/data-source APIs when list size or refresh rate can grow; do not wait for performance problems to become visible before introducing them.
 
+Choose among the resolution-independence drawing APIs by what you are drawing: `VirtualCanvas` is the direct-draw facade for features that paint straight onto a window or scene surface (virtual destinations, physical source surfaces); `CanvasControl` is the embedded canvas widget with a derived logical drawing space, event queue, and pinned-logical-size support; raw `pygame.draw` belongs only inside those wrappers, never with hand-scaled coordinates in feature code. For metrics, geometry resolves through the `VirtualResolution` channel (points, rects, sizes, deltas via the profile and its module-level resolvers) while pixel metrics — chrome thicknesses, fonts, hairlines, insets — resolve through the theme graphics-factory channel (`resolve_design_size`, `draw_ratio`, `FontManager.display_scale`). The two channels compose independently; apply each exactly once and never by hand.
+
 Choose `UiEngine` only when working on framework internals.
 
 ### Appendix E: Architecture Templates
@@ -1619,7 +1720,7 @@ This appendix lists the major discovered spec families and their key fields/opti
 | `FeatureWindowBundleBindingSpec` | feature attr, factory/type, `window_key`, `task_panel_label`, `task_panel_slot_index` | Feature-backed window composition | Bridges feature lifecycle and window presentation | Scene, Window, and Task-Panel Presentation Models | Direct: demo config |
 | `FeatureSpec` | feature id, runtime/service/effect families | Declarative feature description | Advanced composition surface | Conceptual Foundations; Feature Lifecycle and Feature Types | Direct on type; examples partly inferred |
 | `WindowSpec` | title, sizing, management/visibility fields | Window declaration | Participates in unified window management unless opted out | Scene, Window, and Task-Panel Presentation Models | Direct on public spec surface |
-| `AnchoredWindowSpec` | anchor/relative placement fields | Anchored presentation | Specialized window positioning | Scene, Window, and Task-Panel Presentation Models | Direct on type |
+| `AnchoredWindowSpec` | anchor/relative placement fields, `virtual_resolution` | Anchored presentation; per-feature authoring reference | Specialized window positioning; `virtual_resolution` is calibrated at bootstrap against the live display (`attach_feature_virtual_resolution`) and propagated through the window's content subtree | Scene, Window, and Task-Panel Presentation Models; Screen setup and resolution independence | Direct: `tests/test_feature_virtual_resolution.py`, `tests/test_spec_geometry_resolution.py` |
 | `RuntimeSceneSpec` | scene identity and runtime facilities | Scene-level declarative runtime | Optional facilities remain absent unless declared | Application Bootstrap and Host Configuration | Direct via routed runtime docs and demo |
 | `ActionSpec` | action id/label/handler grouping | Declarative action family | Feeds action catalog and command surfaces | Events, Actions, Input Mapping, and Routing | Direct via builders and demo |
 | `ActionBindingSpec` | `kind`, `action_id`, `label`, `category` | Host action declaration | Used by bootstrap helpers | Application Bootstrap and Host Configuration | Direct: demo config |

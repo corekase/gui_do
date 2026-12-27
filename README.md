@@ -18,7 +18,7 @@ If you want the shortest path from “I want to see it run” to “I want to un
 
 The public surface is organized around the root package exports in [`gui_do/__init__.py`](gui_do/__init__.py), so application code can stay on the supported API instead of reaching into private internals. The runtime also emphasizes scene isolation, deterministic routing, and explicit teardown for subscriptions, tasks, and feature-owned state.
 
-Resolution independence is built in: features author geometry against a virtual reference resolution, and screen setup opens the session at the display's maximum resolution (fullscreen) or a configured window size — the same layout renders identically on a 1080p or 4K display, with the denser display simply providing finer physical detail.
+Resolution independence is a headline capability: one authored layout — a virtual reference resolution — renders at any display resolution through the `VirtualResolution` and `VirtualCanvas` wrappers, so the same layout renders identically on a 1080p or 4K display. The [tutorial's resolution independence section](TUTORIAL.md#resolution-independence-and-virtual-coordinates) and the manual's [Screen setup and resolution independence](MANUAL.md#screen-setup-and-resolution-independence) cover the model and declarations.
 
 The demo layout mirrors the intended application structure: feature packages live under `features/`, each package owns its own `__init__.py` boundary, and bootstrap wiring stays in `features/config.py` instead of being scattered across feature modules.
 
