@@ -33,19 +33,22 @@ def _build_demo_palette_entries(app):
 
 BOOTSTRAP = build_host_application_config(
     HostApplicationBindingSpec(
-        display_size=(1920, 1080),
-        # Screen setup: FULLSCREEN (the default) opens at the maximum display
-        # resolution offered for the session (falling back to display_size
-        # when the driver cannot report a larger mode). WINDOWED opens at
-        # ``windowed_size`` physical pixels instead, e.g.:
+        # --- Screen setup: the three primary knobs ---
+        # display_size: None auto-detects the maximum resolution the display
+        #   offers for the session; a (width, height) tuple declares it instead
+        #   (the floor in FULLSCREEN, the exact size in WINDOWED).
+        display_size=None,
+        # virtual_resolution: the standard-reference resolution features are
+        #   authored against. When the display runs larger (e.g. 3840x2160) the
+        #   same authored layout renders at the matching scale; when it is
+        #   smaller the GUI scales down to match; identity when equal.
+        virtual_resolution=(1920, 1080),
+        # fullscreen: True opens fullscreen, False opens windowed. None (the
+        #   default) defers to ``screen_mode``/``windowed_size``, e.g.:
         #     screen_mode=ScreenMode.WINDOWED, windowed_size=(1280, 800)
         # The physical geometry chosen here is what the virtual resolution
-        # below resolves against, so authored layout is identical either way.
-        # Features are authored against a 1920x1080 virtual reference resolution.
-        # When the display runs larger (e.g. 3840x2160), the same authored layout
-        # renders at the matching scale with finer physical detail; identity when
-        # the display equals the reference.
-        virtual_resolution=(1920, 1080),
+        # above resolves against, so authored layout is identical either way.
+        fullscreen=True,
         window_title="gui_do demo",
         fonts={
             "default": {"file": "features/data/fonts/Gimbot.ttf", "size": 14},

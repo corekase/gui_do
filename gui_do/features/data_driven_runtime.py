@@ -858,10 +858,22 @@ class PaletteBindingSpec:
 class HostApplicationBindingSpec:
     """Input descriptor for building a complete HostApplicationConfig."""
 
-    display_size: tuple[int, int]
+    display_size: tuple[int, int] | None
     window_title: str
     fonts: Mapping[str, object]
     initial_scene_name: str
+    # --- Screen setup: the three primary knobs, then the legacy mode pair ---
+    # display_size: None auto-detects the session-maximum resolution; a tuple
+    #   declares it (the floor in FULLSCREEN, the exact size in WINDOWED).
+    # virtual_resolution: the standard reference features author against
+    #   (None = identity). When the display is smaller than the reference the
+    #   GUI scales down to match.
+    # fullscreen: True/False force fullscreen/windowed; None defers to
+    #   ``screen_mode``/``windowed_size``.
+    virtual_resolution: tuple[int, int] | None = None
+    fullscreen: bool | None = None
+    screen_mode: ScreenMode = ScreenMode.FULLSCREEN
+    windowed_size: tuple[int, int] | None = None
     scene_entries: Sequence[SceneSetupBindingSpec | SceneSetupSpec | tuple] = field(default_factory=tuple)
     feature_entries: Sequence[tuple[str, Callable[[], object]] | FeatureSpec] = field(default_factory=tuple)
     window_entries: Sequence[WindowToggleBindingSpec | WindowSpec] = field(default_factory=tuple)
@@ -881,15 +893,6 @@ class HostApplicationBindingSpec:
     runtime_default_bind_escape_to_exit: bool = False
     static_accessibility_role: str = "button"
     palette_spec: PaletteBindingSpec | None = None
-    # Virtual reference resolution for features to author against (see
-    # ``HostApplicationConfig.virtual_resolution``). None = identity scale.
-    virtual_resolution: tuple[int, int] | None = None
-    # Screen setup: FULLSCREEN (default) opens at the maximum resolution the
-    # display offers for the session; WINDOWED opens at ``windowed_size``
-    # physical pixels (falling back to ``display_size``). The chosen physical
-    # geometry is what the virtual resolution resolves against.
-    screen_mode: ScreenMode = ScreenMode.FULLSCREEN
-    windowed_size: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -968,15 +971,25 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
     from ..theme.font_role_registry import FontRoleRegistry
     from ..persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
 
-    # 1 – Display. Screen setup: FULLSCREEN opens at the session-maximum
-    # display resolution (falling back to the declared size); WINDOWED opens
-    # at ``windowed_size`` physical pixels. The resulting physical geometry is
-    # what the virtual resolution is computed against.
+    # 1 – Display. Screen setup: ``display_size=None`` auto-detects the
+    # session-maximum resolution; a declared tuple is the floor (FULLSCREEN)
+    # or the exact size (WINDOWED). The ``fullscreen`` flag overrides
+    # ``screen_mode`` when set (None defers to it). The resulting physical
+    # geometry is what the virtual resolution is computed against.
     screen_mode = ScreenMode(config.screen_mode)
+    if config.fullscreen is True:
+        effective_mode = ScreenMode.FULLSCREEN
+    elif config.fullscreen is False:
+        effective_mode = ScreenMode.WINDOWED
+    else:
+        effective_mode = screen_mode
     session_size = resolve_session_display_size(
-        config.display_size, screen_mode, config.windowed_size
+        config.display_size,
+        effective_mode,
+        config.windowed_size,
+        fallback=config.virtual_resolution,
     )
-    host.screen = create_display(session_size, fullscreen=screen_mode is ScreenMode.FULLSCREEN)
+    host.screen = create_display(session_size, fullscreen=effective_mode is ScreenMode.FULLSCREEN)
     pygame.display.set_caption(config.window_title)
     host.screen_rect = host.screen.get_rect()
     # Resolution independence: map the real display onto the virtual reference

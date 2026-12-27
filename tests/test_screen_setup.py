@@ -118,6 +118,54 @@ class TestResolveSessionDisplaySize(unittest.TestCase):
             (640, 480),
         )
 
+    def test_fullscreen_none_display_size_uses_discovered_maximum(self):
+        # display_size=None auto-detects: the discovered maximum is used.
+        with mock.patch(
+            "gui_do.app.display.discover_max_display_size", return_value=(2560, 1440)
+        ):
+            self.assertEqual(
+                resolve_session_display_size(None, ScreenMode.FULLSCREEN),
+                (2560, 1440),
+            )
+
+    def test_fullscreen_none_display_size_falls_back_when_undetectable(self):
+        # display_size=None with no discoverable mode falls back to the given
+        # fallback geometry.
+        with mock.patch(
+            "gui_do.app.display.discover_max_display_size", return_value=None
+        ):
+            self.assertEqual(
+                resolve_session_display_size(None, ScreenMode.FULLSCREEN, fallback=(1280, 720)),
+                (1280, 720),
+            )
+
+    def test_fullscreen_none_display_size_default_fallback(self):
+        # With no fallback given, a sane headless geometry is used.
+        with mock.patch(
+            "gui_do.app.display.discover_max_display_size", return_value=None
+        ):
+            self.assertEqual(
+                resolve_session_display_size(None, ScreenMode.FULLSCREEN),
+                (1280, 720),
+            )
+
+    def test_windowed_none_display_size_uses_windowed_size(self):
+        self.assertEqual(
+            resolve_session_display_size(None, ScreenMode.WINDOWED, (1280, 800)),
+            (1280, 800),
+        )
+
+    def test_windowed_none_display_size_and_no_size_uses_discovery(self):
+        # Windowed with neither windowed_size nor display_size falls through to
+        # the discovered maximum.
+        with mock.patch(
+            "gui_do.app.display.discover_max_display_size", return_value=(1024, 768)
+        ):
+            self.assertEqual(
+                resolve_session_display_size(None, ScreenMode.WINDOWED),
+                (1024, 768),
+            )
+
 
 def _bootstrap_demo(**overrides):
     from features.config import BOOTSTRAP
@@ -141,11 +189,13 @@ class TestBootstrapScreenSetup(unittest.TestCase):
     def tearDownClass(cls):
         pygame.quit()
 
-    def test_default_fullscreen_keeps_declared_geometry_on_dummy_driver(self):
-        # The dummy driver reports (1024, 768); below the declared (1920, 1080)
-        # floor, so the session keeps the declared geometry.
+    def test_default_fullscreen_auto_detects_on_dummy_driver(self):
+        # display_size=None auto-detects the session maximum; the dummy driver
+        # reports (1024, 768), so the session opens there. The 1920x1080 virtual
+        # reference is larger, so the GUI scales down to match.
         host = _bootstrap_demo()
-        self.assertEqual(host.screen_rect.size, (1920, 1080))
+        self.assertEqual(host.screen_rect.size, (1024, 768))
+        self.assertLess(host.virtual_resolution.scale_factor, 1.0)
         self.assertIs(host.virtual_resolution.aspect_policy, AspectPolicy.EXPAND)
 
     def test_fullscreen_session_maximum_when_driver_offers_one(self):
@@ -159,7 +209,7 @@ class TestBootstrapScreenSetup(unittest.TestCase):
 
     def test_windowed_mode_uses_physical_window_geometry(self):
         host = _bootstrap_demo(
-            screen_mode=ScreenMode.WINDOWED,
+            fullscreen=False,
             windowed_size=(1280, 800),
             virtual_resolution=(1920, 1080),
         )
@@ -174,7 +224,8 @@ class TestBootstrapScreenSetup(unittest.TestCase):
 
     def test_windowed_without_size_falls_back_to_display_size(self):
         host = _bootstrap_demo(
-            screen_mode=ScreenMode.WINDOWED,
+            fullscreen=False,
+            display_size=(1920, 1080),
             virtual_resolution=(1920, 1080),
         )
         self.assertEqual(host.screen_rect.size, (1920, 1080))
@@ -186,7 +237,7 @@ class TestBootstrapScreenSetup(unittest.TestCase):
         # authored point round-trips to the same virtual coordinate either way.
         fullscreen = _bootstrap_demo(virtual_resolution=(1920, 1080))
         windowed = _bootstrap_demo(
-            screen_mode=ScreenMode.WINDOWED,
+            fullscreen=False,
             windowed_size=(1280, 800),
             virtual_resolution=(1920, 1080),
         )
@@ -204,6 +255,36 @@ class TestBootstrapScreenSetup(unittest.TestCase):
         # Both virtual canvases cover the full reference width.
         self.assertEqual(fullscreen.virtual_resolution.virtual_size[0], 1920)
         self.assertEqual(windowed.virtual_resolution.virtual_size[0], 1920)
+
+    def test_fullscreen_flag_overrides_windowed_screen_mode(self):
+        # fullscreen=True is the controlling flag: it forces fullscreen even
+        # when the legacy screen_mode says WINDOWED. display_size=None then
+        # auto-detects the session maximum.
+        host = _bootstrap_demo(
+            screen_mode=ScreenMode.WINDOWED,
+            windowed_size=(1280, 800),
+            virtual_resolution=(1920, 1080),
+        )
+        self.assertEqual(host.screen_rect.size, (1024, 768))
+
+    def test_fullscreen_flag_false_forces_windowed(self):
+        # fullscreen=False forces windowed even when screen_mode is FULLSCREEN.
+        host = _bootstrap_demo(
+            fullscreen=False,
+            windowed_size=(1280, 800),
+            virtual_resolution=(1920, 1080),
+        )
+        self.assertEqual(host.screen_rect.size, (1280, 800))
+
+    def test_none_display_size_falls_back_to_virtual_reference_when_undetectable(self):
+        # display_size=None with no detectable display falls back to the virtual
+        # reference resolution, so the session still resolves a geometry.
+        with mock.patch(
+            "gui_do.app.display.discover_max_display_size", return_value=None
+        ):
+            host = _bootstrap_demo(virtual_resolution=(1920, 1080))
+        self.assertEqual(host.screen_rect.size, (1920, 1080))
+        self.assertTrue(host.virtual_resolution.is_identity)
 
 
 if __name__ == "__main__":

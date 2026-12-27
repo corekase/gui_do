@@ -83,7 +83,7 @@ class TelemetryConfig:
 class HostApplicationConfig:
     """Complete declarative configuration for bootstrapping a host application."""
 
-    display_size: tuple[int, int]
+    display_size: tuple[int, int] | None
     window_title: str
     fonts: dict
     font_role_specs: tuple[dict, ...]
@@ -95,19 +95,20 @@ class HostApplicationConfig:
     action_specs: tuple
     static_accessibility_specs: tuple
     initial_scene_name: str
+    # --- Screen setup ---
+    # display_size: None auto-detects the session-maximum resolution; a tuple
+    #   declares it (the floor in FULLSCREEN, the exact size in WINDOWED).
+    # virtual_resolution: the standard reference features author against
+    #   (None = identity scale). At runtime the display's real size is mapped
+    #   onto this reference through ``VirtualResolution``; when the display is
+    #   smaller than the reference the GUI scales down to match.
+    # fullscreen: True/False force fullscreen/windowed; None defers to
+    #   ``screen_mode``.
+    virtual_resolution: tuple[int, int] | None = None
+    fullscreen: bool | None = None
+    screen_mode: ScreenMode = ScreenMode.FULLSCREEN
+    windowed_size: tuple[int, int] | None = None
     scene_roots: tuple = field(default_factory=tuple)
     telemetry: TelemetryConfig = field(default_factory=TelemetryConfig)
     target_fps: int = 120
     palette_spec: object | None = None
-    # Resolution independence: the virtual reference resolution features are
-    # authored against. None means the reference equals ``display_size``
-    # (identity scale — today's behavior). At runtime the display's real size
-    # is mapped onto this reference through ``VirtualResolution``.
-    virtual_resolution: tuple[int, int] | None = None
-    # Screen setup: how the session display is presented. FULLSCREEN (default)
-    # opens at the maximum resolution the display offers; WINDOWED opens at
-    # ``windowed_size`` physical pixels (falling back to ``display_size``).
-    # The chosen physical geometry is what the virtual resolution resolves
-    # against, so authored virtual layout is identical in either mode.
-    screen_mode: ScreenMode = ScreenMode.FULLSCREEN
-    windowed_size: tuple[int, int] | None = None

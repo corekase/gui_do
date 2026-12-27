@@ -729,8 +729,13 @@ class ControlsDemoRealAppProbe(unittest.TestCase):
                     self.app.pointer_capture.owner_id,
                     f"{type(node).__name__} kept pointer capture after release",
                 )
+                # The drag mechanism scrolls to the theme-aware max (the draw's
+                # design viewport, rect.height / ratio); it differs from the
+                # themeless design-rect metric whenever display scale != 1.0.
                 self.assertEqual(
-                    after, int(max_scroll()), f"{type(node).__name__} did not reach its end"
+                    after,
+                    int(max_scroll(self.app.theme)),
+                    f"{type(node).__name__} did not reach its end",
                 )
                 self.assertGreaterEqual(after, before)
                 dragged += 1

@@ -371,7 +371,11 @@ def build_host_application_config(
     window_specs = (*bundle_window_specs, *build_window_toggle_specs_fn(config.window_entries))
 
     return host_application_config_cls(
-        display_size=(int(config.display_size[0]), int(config.display_size[1])),
+        display_size=(
+            None
+            if config.display_size is None
+            else (int(config.display_size[0]), int(config.display_size[1]))
+        ),
         window_title=str(config.window_title),
         fonts=dict(config.fonts),
         virtual_resolution=(
@@ -379,6 +383,7 @@ def build_host_application_config(
             if config.virtual_resolution is None
             else (int(config.virtual_resolution[0]), int(config.virtual_resolution[1]))
         ),
+        fullscreen=config.fullscreen,
         font_role_specs=build_font_role_specs_fn(config.font_role_entries),
         cursors=build_cursor_specs_fn(config.cursor_entries),
         scene_specs=scene_specs,

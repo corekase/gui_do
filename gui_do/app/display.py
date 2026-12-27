@@ -60,31 +60,55 @@ def discover_max_display_size() -> tuple[int, int] | None:
 
 
 def resolve_session_display_size(
-    display_size: tuple[int, int],
+    display_size: tuple[int, int] | None,
     screen_mode: ScreenMode | str = ScreenMode.FULLSCREEN,
     windowed_size: tuple[int, int] | None = None,
+    fallback: tuple[int, int] | None = None,
 ) -> tuple[int, int]:
     """Resolve the physical display size for the session.
 
-    - ``WINDOWED``: the configured ``windowed_size`` (physical pixels),
-      falling back to ``display_size`` when unset.
-    - ``FULLSCREEN``: the discovered maximum display mode when it is at least
-      ``display_size`` on both axes, otherwise ``display_size`` (the declared
-      size is the floor — headless/CI keeps the declared geometry while real
-      displays open at their maximum).
+    ``display_size`` may be ``None`` -- auto-detect the maximum resolution the
+    display offers -- or an explicit ``(width, height)`` tuple.
+
+    - ``WINDOWED``: ``windowed_size``, else the declared ``display_size``, else
+      the discovered maximum, else ``fallback``.
+    - ``FULLSCREEN`` with a declared ``display_size``: the discovered maximum
+      when it is at least ``display_size`` on both axes (the declared size is
+      the floor -- headless/CI keeps the declared geometry while real displays
+      open at their maximum), otherwise ``display_size``.
+    - ``FULLSCREEN`` with ``display_size=None``: the discovered maximum, else
+      ``fallback``.
+
+    ``fallback`` is consulted only when no size could be declared or detected;
+    it defaults to a sane headless geometry so the session always resolves.
     """
     mode = ScreenMode(screen_mode)
     if mode is ScreenMode.WINDOWED:
-        chosen = windowed_size if windowed_size is not None else display_size
-        return (int(chosen[0]), int(chosen[1]))
-    discovered = discover_max_display_size()
-    if (
-        discovered is not None
-        and discovered[0] >= int(display_size[0])
-        and discovered[1] >= int(display_size[1])
-    ):
-        return discovered
-    return (int(display_size[0]), int(display_size[1]))
+        if windowed_size is not None:
+            return (int(windowed_size[0]), int(windowed_size[1]))
+        if display_size is not None:
+            return (int(display_size[0]), int(display_size[1]))
+    else:
+        discovered = discover_max_display_size()
+        if display_size is not None:
+            if (
+                discovered is not None
+                and discovered[0] >= int(display_size[0])
+                and discovered[1] >= int(display_size[1])
+            ):
+                return discovered
+            return (int(display_size[0]), int(display_size[1]))
+        if discovered is not None:
+            return discovered
+    # Windowed with neither windowed_size nor display_size, or fullscreen with
+    # display_size=None and no discoverable mode: try discovery, then fallback.
+    if mode is ScreenMode.WINDOWED:
+        discovered = discover_max_display_size()
+        if discovered is not None:
+            return discovered
+    if fallback is not None:
+        return (int(fallback[0]), int(fallback[1]))
+    return (1280, 720)
 
 
 def detect_display_refresh_rate(fallback: int = DEFAULT_DISPLAY_REFRESH_RATE) -> int:
