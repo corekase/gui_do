@@ -11,11 +11,11 @@ Requires Python 3.11+.
 
 ```bash
 python -m pip install -e . --no-deps
-python -m pip install pygame numpy coverage
+python -m pip install pygame-ce numpy coverage
 ```
 
 The editable install is intentionally `--no-deps`: dependency resolution is
-manual because binary builds (pygame) are problematic on some platforms.
+manual because binary builds (pygame-ce) are problematic on some platforms.
 `make install` and `make deps` do the same two steps.
 
 ## Running tests

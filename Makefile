@@ -14,7 +14,7 @@ CONTRACT_TESTS = tests.test_boundary_contracts tests.test_public_api_exports \
 
 help:
 	@echo "install         editable install (--no-deps, per repo convention)"
-	@echo "deps            install runtime + test dependencies (pygame, numpy, coverage)"
+	@echo "deps            install runtime + test dependencies (pygame-ce, numpy, coverage)"
 	@echo "test            run the full unittest suite (headless)"
 	@echo "test-contracts  run the CI contract subset (fast)"
 	@echo "lint            run ruff over the codebase"
@@ -28,7 +28,7 @@ install:
 	$(PY) -m pip install -e . --no-deps
 
 deps:
-	$(PY) -m pip install pygame numpy coverage
+	$(PY) -m pip install pygame-ce numpy coverage
 
 test:
 	$(SDL) $(PY) -m unittest discover -s tests
