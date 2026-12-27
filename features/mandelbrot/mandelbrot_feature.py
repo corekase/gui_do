@@ -1,4 +1,4 @@
-﻿"""Mandelbrot demo feature.
+"""Mandelbrot demo feature.
 
 Illustrates async task scheduling by rendering the Mandelbrot set with four strategies:
 

@@ -1,4 +1,4 @@
-﻿# Architecture Boundary Specification
+# Architecture Boundary Specification
 
 ## Purpose
 

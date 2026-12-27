@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 
 from gui_do import (
     build_host_main_tab_order,

@@ -1,4 +1,4 @@
-﻿"""Layout constants and status event kind constants for the Mandelbrot demo feature."""
+"""Layout constants and status event kind constants for the Mandelbrot demo feature."""
 
 from __future__ import annotations
 
