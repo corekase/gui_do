@@ -125,11 +125,15 @@ class RichLabelControl(UiNode):
 
         An explicit ``font_size`` is a design value, so it resolves through the
         graphics factory of the draw; ``theme=None`` means no draw ratio is in
-        effect (geometry-only callers) and the design value stands.
+        effect (geometry-only callers) and the design value stands. With neither
+        a theme nor an explicit size, the body-size design value stands
+        (mirrors ``TextAreaControl._resolve_fs``).
         """
-        if self._font_size is None:
+        if self._font_size is not None:
+            return resolve_design_size(theme, self._font_size)
+        if theme is not None and theme.fonts is not None:
             return theme.fonts.scaled_size(self._FONT_SCALE)
-        return resolve_design_size(theme, self._font_size)
+        return max(8, round(16 * float(self._FONT_SCALE)))
 
     # ------------------------------------------------------------------
     # Rendering

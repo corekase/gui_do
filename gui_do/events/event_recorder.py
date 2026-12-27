@@ -141,7 +141,11 @@ class EventRecorder:
             return
         offset_ms = (time.perf_counter() - self._start_time) * 1000.0
         kind = getattr(event, "kind", None)
-        event_type = kind.value if hasattr(kind, "value") else str(kind) if kind else "UNKNOWN"
+        event_type = (
+            kind.value
+            if kind is not None and hasattr(kind, "value")
+            else str(kind) if kind else "UNKNOWN"
+        )
         pos = list(getattr(event, "pos", [0, 0]) or [0, 0])
         rec = RecordedEvent(
             time_offset_ms=round(offset_ms, 2),

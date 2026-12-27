@@ -140,7 +140,9 @@ class EventBus:
                 snapshot = None
             else:
                 snapshot = unscoped if unscoped else scoped
-                count = len(snapshot)
+                # Exactly one list is non-empty here (the both-empty case
+                # returned above); `or ()` records that invariant for the checker.
+                count = len(snapshot or ())
 
         collector = telemetry_collector()
         # Fast path: skip all span/metadata overhead when telemetry is off.
@@ -151,7 +153,9 @@ class EventBus:
                 for sub in scoped:
                     sub.handler(payload)
                 return
-            for sub in snapshot:
+            # snapshot is None only when unscoped and scoped both exist, which the
+            # branch above handles; ``or ()`` keeps the iteration total for mypy.
+            for sub in snapshot or ():
                 if scope is None or sub.scope is None or sub.scope == scope:
                     sub.handler(payload)
             return
@@ -170,7 +174,7 @@ class EventBus:
                 for sub in scoped:
                     sub.handler(payload)
             else:
-                for sub in snapshot:
+                for sub in snapshot or ():
                     if scope is None or sub.scope is None or sub.scope == scope:
                         sub.handler(payload)
 

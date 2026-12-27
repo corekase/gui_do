@@ -135,7 +135,7 @@ class SpinnerControl(_TextEditFocusBase):
                     self.decrement()
                 return True
 
-        if event.kind == EventType.KEY_DOWN and self._focused:
+        if event.kind == EventType.KEY_DOWN and self._focused and event.key is not None:
             return self._handle_key(event.key, event.mod)
 
         if event.kind == EventType.TEXT_INPUT and self._focused and self._editing:

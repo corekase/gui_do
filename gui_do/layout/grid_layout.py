@@ -302,8 +302,17 @@ class GridLayout:
             remaining -= resolved
 
         # Pass 3: fr tracks
-        fr_indices = [i for i, t in enumerate(tracks) if isinstance(t.size, str) and t.size.strip().lower().endswith("fr") and t.size.strip().lower() != "auto"]
-        fr_values = [float(tracks[i].size.strip().lower()[:-2] or "1") for i in fr_indices]
+        # Single pass keeps fr_indices and fr_values aligned, and the isinstance
+        # narrowing on ``size`` covers both (mypy can't correlate two comprehensions).
+        fr_indices: list[int] = []
+        fr_values: list[float] = []
+        for i, t in enumerate(tracks):
+            size = t.size
+            if isinstance(size, str):
+                lowered = size.strip().lower()
+                if lowered.endswith("fr") and lowered != "auto":
+                    fr_indices.append(i)
+                    fr_values.append(float(lowered[:-2] or "1"))
         total_fr = sum(fr_values)
         if total_fr > 0 and fr_indices:
             # Largest-remainder distribution: the fr tracks partition

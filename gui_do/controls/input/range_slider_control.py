@@ -158,7 +158,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
             self._sync_pointer(app)
             return True
 
-        if event.kind == EventType.KEY_DOWN and self._focused:
+        if event.kind == EventType.KEY_DOWN and self._focused and event.key is not None:
             return self._handle_key(event.key)
 
         return False

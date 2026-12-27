@@ -1,7 +1,7 @@
 """TextAreaControl — multi-line editable text field with word wrap and scrolling."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from collections.abc import Callable
 
 import pygame
@@ -169,7 +169,8 @@ class TextAreaControl(AbstractTextInputControl):
         # Render cache
         self._line_cache_key: tuple | None = None
         self._wrapped_lines: list[str] = []  # wrapped text segments
-        self._measure_font = None
+        # Tri-state cache: None = untried, _FontInstance = font loaded, False = load failed (no retry).
+        self._measure_font: _FontInstance | bool | None = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -267,6 +268,10 @@ class TextAreaControl(AbstractTextInputControl):
         if event.kind == EventType.KEY_DOWN:
             if not self._focused:
                 return False
+            if event.key is None:
+                # A focused area consumes every KEY_DOWN (the dispatch ends in
+                # `handled or True`); a keyless event is consumed but unhandled.
+                return True
             if self._is_focus_traversal_key(event.key, event.mod):
                 return False
             handled = self._handle_key(event.key, event.mod, app)
@@ -588,9 +593,12 @@ class TextAreaControl(AbstractTextInputControl):
                     self._measure_font = False
 
             if self._measure_font:
+                # Truthy means a real font (None/False are the failure sentinels);
+                # the cast carries the type into the closure, which mypy doesn't narrow.
+                measure_font = cast("_FontInstance", self._measure_font)
 
                 def _measure(n: int) -> int:
-                    w, _ = self._measure_font.text_size(line_text[:n])
+                    w, _ = measure_font.text_size(line_text[:n])
                     return int(w)
 
                 return _measure

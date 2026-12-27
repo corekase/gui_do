@@ -406,7 +406,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             self.invalidate()
             return True
 
-        if event.kind == EventType.KEY_DOWN and self._focused:
+        if event.kind == EventType.KEY_DOWN and self._focused and event.key is not None:
             return self._handle_key(event.key, theme)
 
         return False

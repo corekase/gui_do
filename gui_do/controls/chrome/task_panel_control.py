@@ -317,7 +317,8 @@ class TaskPanelControl(PanelControl):
         elif isinstance(raw, tuple) and len(raw) == 2:
             overlay = getattr(app, "overlay", None)
             has_palette = (
-                callable(getattr(overlay, "has_overlay", None))
+                overlay is not None
+                and callable(getattr(overlay, "has_overlay", None))
                 and overlay.has_overlay("__command_palette__")
             )
             if not has_palette:

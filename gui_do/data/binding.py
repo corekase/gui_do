@@ -131,6 +131,11 @@ class Binding:
     def _install_control_callback(self) -> None:
         """Save the existing callback (if any) and chain our own hook."""
         signal = self._control_change_signal
+        if signal is None:
+            # __init__ rejects two-way modes without a signal and _setup guards
+            # the call; the guard keeps the method total — getattr/setattr with
+            # None raises TypeError, which the except below would not catch.
+            return
         try:
             self._prev_control_signal = getattr(self._target, signal)
         except AttributeError:

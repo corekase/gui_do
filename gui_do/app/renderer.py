@@ -22,6 +22,8 @@ class Renderer:
         render at half its intended size.
         """
         vr = getattr(app, "virtual_resolution", None)
+        if vr is None:
+            return 1.0
         try:
             return max(0.05, float(vr.scale_factor))
         except AttributeError:

@@ -147,7 +147,11 @@ class FocusVisualizer:
             return
         # Suppress while command palette is open.
         overlay = getattr(self.app, "overlay", None)
-        if callable(getattr(overlay, "has_overlay", None)) and overlay.has_overlay("__command_palette__"):
+        if (
+            overlay is not None
+            and callable(getattr(overlay, "has_overlay", None))
+            and overlay.has_overlay("__command_palette__")
+        ):
             return
         self._draw_dashed_rect(surface, window, theme=theme)
 

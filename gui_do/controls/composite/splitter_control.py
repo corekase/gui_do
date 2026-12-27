@@ -177,6 +177,7 @@ class SplitterControl(UiNode):
         if (
             event.kind == EventType.MOUSE_BUTTON_DOWN
             and event.button == 1
+            and event.pos is not None
             and self._in_divider(event.pos)
         ):
             self._dragging = True
@@ -188,8 +189,13 @@ class SplitterControl(UiNode):
             return True
 
         if event.kind == EventType.MOUSE_MOTION:
+            pos = event.pos
+            if pos is None:
+                # Positionless motion can't hit-test; both helpers index or
+                # collidepoint the position and would raise on None.
+                return False
             if self._dragging:
-                new_ratio = self._clamp_ratio(self._ratio_from_pos(event.pos))
+                new_ratio = self._clamp_ratio(self._ratio_from_pos(pos))
                 if new_ratio != self._ratio:
                     self._ratio = new_ratio
                     if self._on_ratio_changed is not None:
@@ -199,7 +205,7 @@ class SplitterControl(UiNode):
                             pass
                     self.invalidate()
                 return True
-            hovered = self._in_divider(event.pos)
+            hovered = self._in_divider(pos)
             if hovered != self._hovered:
                 self._hovered = hovered
                 self.invalidate()
@@ -213,7 +219,7 @@ class SplitterControl(UiNode):
                 pass
             return True
 
-        if event.kind == EventType.KEY_DOWN and self._focused:
+        if event.kind == EventType.KEY_DOWN and self._focused and event.key is not None:
             return self._handle_key(event.key, event.mod)
 
         return False

@@ -1207,7 +1207,11 @@ class WindowControl(UiNode):
             and canvas is not None
             and canvas.get_size() == render_size
         )
-        if (not hold_target and quality.buffer_redraw_divisor <= 1) or not cache_valid:
+        if (
+            canvas is None
+            or (not hold_target and quality.buffer_redraw_divisor <= 1)
+            or not cache_valid
+        ):
             canvas = self._render_zoomed_canvas(theme, render_zoom)
             self._zoom_canvas_token = cache_token
 

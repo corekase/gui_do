@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...app.virtual_resolution import VirtualResolution
     from ...theme.scoped_theme import ScopedTheme
+    from ...overlays.drag_drop_manager import DragPayload
 
 
 class UiNode:
@@ -319,7 +320,8 @@ class UiNode:
         self, event: GuiEvent, app: "GuiApplication", *, reverse: bool, theme=None
     ) -> bool:
         children = self.children
-        has_point = isinstance(getattr(event, "pos", None), tuple) and len(event.pos) == 2
+        pos = getattr(event, "pos", None)
+        has_point = isinstance(pos, tuple) and len(pos) == 2
 
         # Keyboard/abstract events prioritise the focused child. Pointer events are
         # routed by where they land: a focused control used to swallow every press
@@ -465,24 +467,24 @@ class UiNode:
     # Drag-and-drop hooks
     # ------------------------------------------------------------------
 
-    def on_drag_start(self, event: "GuiEvent") -> "object | None":
+    def on_drag_start(self, event: "GuiEvent") -> "DragPayload | None":
         """Return a DragPayload to initiate drag, or None to ignore."""
         return None
 
     def on_drag_end(self, accepted: bool) -> None:
         """Called when a drag initiated by this node ends."""
 
-    def accepts_drop(self, payload: "object") -> bool:
+    def accepts_drop(self, payload: "DragPayload") -> bool:
         """Return True if this node can accept the given drag payload."""
         return False
 
-    def on_drag_enter(self, payload: "object") -> None:
+    def on_drag_enter(self, payload: "DragPayload") -> None:
         """Called when a dragged payload enters this node's bounds."""
 
-    def on_drag_leave(self, payload: "object") -> None:
+    def on_drag_leave(self, payload: "DragPayload") -> None:
         """Called when a dragged payload leaves this node's bounds."""
 
-    def on_drop(self, payload: "object", pos: tuple) -> bool:
+    def on_drop(self, payload: "DragPayload", pos: tuple[int, int]) -> bool:
         """Called when a payload is dropped onto this node. Return True if accepted."""
         return False
 

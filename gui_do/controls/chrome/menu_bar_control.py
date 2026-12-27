@@ -790,7 +790,7 @@ class MenuStripControl(UiNode):
         features = getattr(self._app, "features", None)
         feature_map = getattr(features, "_features", None)
         active = str(getattr(self._app, "active_scene_name", ""))
-        if not hasattr(feature_map, "values"):
+        if feature_map is None or not hasattr(feature_map, "values"):
             return [name for name in names if name != "default"]
 
         scene_counts: Counter[str] = Counter()

@@ -312,6 +312,10 @@ class TextInputControl(AbstractTextInputControl):
                 return False
             key = event.key
             mod = event.mod
+            if key is None:
+                # A focused input consumes every KEY_DOWN (the dispatch ends in
+                # `handled or True`); a keyless event is consumed but unhandled.
+                return True
             if self._is_focus_traversal_key(key, mod):
                 return False
             ctrl = bool(mod & pygame.KMOD_CTRL)

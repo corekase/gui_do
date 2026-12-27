@@ -105,11 +105,13 @@ class LabelControl(UiNode):
             else theme.fonts.scaled_size(self._FONT_SCALE)
         )
         render_key = (self._text, self._font_role, fs, colour, font_revision)
-        if self._render_key != render_key:
+        rendered = self._rendered_surface
+        if self._render_key != render_key or rendered is None:
             start = perf_counter()
-            self._rendered_surface = theme.render_text(
+            rendered = theme.render_text(
                 self._text, role=self._font_role, size=fs, color=colour
             )
+            self._rendered_surface = rendered
             self._render_key = render_key
             first_frame_profiler().record_once(
                 "control.first_draw",
@@ -117,7 +119,6 @@ class LabelControl(UiNode):
                 (perf_counter() - start) * 1000.0,
                 detail=f"role={self._font_role} size={fs}",
             )
-        rendered = self._rendered_surface
         rw, rh = rendered.get_size()
         y = self.rect.top + max(0, (self.rect.height - rh) // 2)
         if self._align == "center":

@@ -219,10 +219,12 @@ class SurfaceCompositor:
             (clips each :meth:`pygame.Surface.blit` call to the dirty region).
             Pass ``None`` (default) to blit the full layer unconditionally.
         """
+        union: Rect | None
         if dirty_rects:
-            union: Rect | None = dirty_rects[0].copy()
+            merged = dirty_rects[0].copy()
             for r in dirty_rects[1:]:
-                union = union.union(r)
+                merged = merged.union(r)
+            union = merged
         else:
             union = None
 

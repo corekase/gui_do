@@ -299,9 +299,10 @@ class WindowVisibilityTransitionController:
             # Always trust the latest solved target; a relayout during the show
             # fade has already moved the visual center with it.
             target_rect = pygame.Rect(target_rect)
-        elif frozen_target is not None:
+        else:
             # No tiled target to hand off to: keep the live position (the fade
-            # was centered there).
+            # was centered there). The guard above returns when frozen_target is
+            # None, so this branch is only reached with a frozen target set.
             target_rect = pygame.Rect(current)
 
         move_by = getattr(self.window, "move_by", None)

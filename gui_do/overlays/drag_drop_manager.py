@@ -57,6 +57,10 @@ class DragDropManager:
         """Process mouse events for drag-and-drop. Returns True if consumed."""
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             pos = event.pos
+            if pos is None:
+                # A positionless press can't hit-test; _find_draggable would
+                # raise in Rect.collidepoint(None).
+                return False
             node = self._find_draggable(scene, pos)
             if node is not None:
                 payload = node.on_drag_start(event)
@@ -106,6 +110,15 @@ class DragDropManager:
             if not session.drag_threshold_met:
                 return False
             pos = event.pos
+            if pos is None:
+                # A positionless release can't resolve a drop target; end the
+                # drag as rejected, mirroring the no-target cleanup below.
+                try:
+                    session.source.on_drag_end(False)
+                except Exception:
+                    pass
+                app.invalidation.invalidate_all()
+                return True
             target = self._find_drop_target(scene, pos, session.payload)
             accepted = False
             if target is not None:

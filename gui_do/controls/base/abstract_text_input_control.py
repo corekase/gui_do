@@ -11,13 +11,15 @@ class AbstractTextInputControl(_TextEditFocusBase):
         super().__init__(control_id, rect)
         self._value = ""
         self._cursor_pos = 0
-        self._sel_anchor = None
-        self._sel_active = None
+        # None when no selection is active; handlers assign int char offsets.
+        self._sel_anchor: int | None = None
+        self._sel_active: int | None = None
         self._focused = False
         self._drag_selecting = False
         self._scroll_offset_px = 0
         self._font_role = "body"
-        self._font_size = 16
+        # Subclasses accept an explicit None (design-value fallback in _resolve_fs).
+        self._font_size: int | None = 16
 
     # --- Abstract pixel/char mapping ---
     def get_char_index_at_pixel(self, x: int, y: int | None = None, theme=None) -> int:

@@ -1194,7 +1194,7 @@ class CommandPaletteManager:
         names = [str(name) for name in scene_names_fn()]
         features = getattr(app, "features", None)
         feature_map = getattr(features, "_features", None)
-        if not hasattr(feature_map, "values"):
+        if feature_map is None or not hasattr(feature_map, "values"):
             return [name for name in names if name != active]
 
         scene_counts: Counter[str] = Counter()

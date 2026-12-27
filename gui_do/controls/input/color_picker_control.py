@@ -150,7 +150,7 @@ class ColorPickerControl(UiNode):
             self._dragging_sv = False
             self._dragging_hue = False
 
-        if event.kind == EventType.KEY_DOWN and self._focused:
+        if event.kind == EventType.KEY_DOWN and self._focused and event.key is not None:
             return self._handle_key(event.key)
 
         if event.kind == EventType.TEXT_INPUT and self._focused and self._hex_editing:
