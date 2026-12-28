@@ -292,9 +292,9 @@ class SliderControl(_AxisDragControlBase):
                 # changes during the drag cannot drift out of space.
                 from ...app.view_transform import ViewTransform
 
-                transform = ViewTransform(
-                    zoom=float(getattr(event, "view_zoom", 1.0) or 1.0),
-                    origin=tuple(getattr(event, "view_origin", (0, 0)) or (0, 0)),
+                transform: ViewTransform | None = ViewTransform(
+                    zoom=float(event.view_zoom or 1.0),
+                    origin=event.view_origin or (0, 0),
                 )
 
                 self._drag_view_transform = transform

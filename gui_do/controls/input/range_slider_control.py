@@ -128,8 +128,8 @@ class RangeSliderControl(_FocusActivatableControlBase):
             # *deltas*, so overshooting an end is not debt the user has to pay back
             # before the handle responds again.
             self._drag_view_transform = ViewTransform(
-                zoom=float(getattr(event, "view_zoom", 1.0) or 1.0),
-                origin=tuple(getattr(event, "view_origin", (0, 0)) or (0, 0)),
+                zoom=float(event.view_zoom or 1.0),
+                origin=event.view_origin or (0, 0),
             )
             app.pointer_capture.begin(
                 self.control_id,
