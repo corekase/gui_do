@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from collections.abc import Callable, Mapping
+
+if TYPE_CHECKING:
+    from ..overlays.command_palette_manager import CommandEntry
+    from ..overlays.context_menu_manager import ContextMenuItem
 
 
 ActionCallback = Callable[[Any, object | None], bool | None]
@@ -45,6 +49,15 @@ class ActionDescriptor:
         if not self.is_enabled(context):
             return False
         return bool(self.callback(context, event))
+
+
+def _make_descriptor_action(descriptor: ActionDescriptor, context: Any) -> Callable[[], None]:
+    """Bind a descriptor's invoke to its context as a zero-argument action."""
+
+    def _invoke() -> None:
+        descriptor.invoke(context)
+
+    return _invoke
 
 
 class ActionRegistry:
@@ -132,14 +145,14 @@ class ActionRegistry:
                 lambda event, _descriptor=descriptor, _context=context: _descriptor.invoke(_context, event),
             )
 
-    def command_entries(self, *, context: Any = None) -> list[object]:
+    def command_entries(self, *, context: Any = None) -> list[CommandEntry]:
         from ..overlays.command_palette_manager import CommandEntry
 
         entries: list[CommandEntry] = [
             CommandEntry(
                 entry_id=descriptor.action_id,
                 title=descriptor.label,
-                action=lambda _descriptor=descriptor, _context=context: _descriptor.invoke(_context),
+                action=_make_descriptor_action(descriptor, context),
                 description=descriptor.description,
                 category=descriptor.category,
             )
@@ -147,7 +160,7 @@ class ActionRegistry:
         ]
         return entries
 
-    def context_menu_items(self, *, context: Any = None, category: str | None = None) -> list[object]:
+    def context_menu_items(self, *, context: Any = None, category: str | None = None) -> list[ContextMenuItem]:
         from ..overlays.context_menu_manager import ContextMenuItem
 
         items: list[ContextMenuItem] = []
@@ -157,7 +170,7 @@ class ActionRegistry:
             items.append(
                 ContextMenuItem(
                     descriptor.label,
-                    action=lambda _descriptor=descriptor, _context=context: _descriptor.invoke(_context),
+                    action=_make_descriptor_action(descriptor, context),
                     enabled=descriptor.is_enabled(context),
                 )
             )
