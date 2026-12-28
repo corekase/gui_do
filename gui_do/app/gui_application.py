@@ -18,6 +18,7 @@ from . import view_transform
 from .display import detect_display_refresh_rate
 from .virtual_resolution import VirtualResolution
 from .scene import Scene
+from ..controls.base.ui_node import UiNode
 from .renderer import Renderer
 from .frame_governor import FrameQualityGovernor
 from .first_frame_profiler import first_frame_profiler
@@ -78,7 +79,7 @@ class GuiApplication:
         self.focus.add_focus_change_listener(self._on_focus_changed)
         self.window_focus = WindowFocusManager()
         self.task_panel_focus = TaskPanelFocusManager()
-        self._last_active_window = None
+        self._last_active_window: UiNode | None = None
         self.actions = ActionManager()
         self.frame_governor = FrameQualityGovernor()
         quality_mode = os.environ.get("GUI_DO_ANIMATION_QUALITY", "").strip()
@@ -111,14 +112,14 @@ class GuiApplication:
         self.running = True
         self._logical_pointer_pos = (0, 0)
         self._last_dispatched_pointer_pos = self._logical_pointer_pos
-        self._pending_warp_target = None
+        self._pending_warp_target: tuple[int, int] | None = None
         self._pending_warp_ignore_budget = 0
         self.mouse_point_locked = False
-        self.lock_point_pos = None
+        self.lock_point_pos: tuple[int, int] | None = None
         self.locking_object = None
-        self.lock_area = None
+        self.lock_area: Rect | None = None
         self._point_lock_recenter_rect = self._build_point_lock_recenter_rect()
-        self._lock_point_last_raw_pos = None
+        self._lock_point_last_raw_pos: tuple[int, int] | None = None
         # Set when the pointer is warped back to the lock point; the motion
         # event pygame emits for that warp is not user movement.
         self._lock_point_warp_pending = False
@@ -128,7 +129,7 @@ class GuiApplication:
         # deltas, so the warp is unnecessary: off by default.
         self.lock_point_recenter_enabled = False
         self._cursor_assets: dict[str, tuple[pygame.Surface, tuple[int, int]]] = {}
-        self._active_cursor_name = None
+        self._active_cursor_name: str | None = None
         self._screen_preamble: Callable[[], None] | None = None
         self._screen_event_handler: Callable[[object], bool] | None = None
         self._screen_postamble: Callable[[], None] | None = None
@@ -1454,10 +1455,15 @@ class GuiApplication:
         return int(getattr(tiling, "current_workspace", 0))
 
     def switch_workspace(self, delta: int = 1, *, immediate: bool = False, scene_name: str | None = None) -> int:
-        """Cycle forwards/backwards through the available workspaces."""
-        count = max(1, self.workspace_count(scene_name=scene_name))
-        target = (self.current_workspace(scene_name=scene_name) + int(delta)) % count
-        return self.set_workspace(target, immediate=immediate, scene_name=scene_name)
+        """Cycle forwards/backwards through the available workspaces.
+
+        The window layout handler has no workspace pagination (LAY-035:
+        "there are no pages or workspaces"), so the available count is
+        always one and cycling is the identity: the current workspace
+        index is returned unchanged. Kept as a stable entry point for
+        callers written against the earlier workspace API.
+        """
+        return self.current_workspace(scene_name=scene_name)
 
     def tile_windows(
         self,
