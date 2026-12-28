@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from pygame import Rect
 
 from ..app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
 from ..controls.input.button_control import ButtonControl
+
+if TYPE_CHECKING:
+    # data_driven_runtime imports this module at runtime; the spec type is
+    # type-only here (lazy annotations) so the cycle never executes.
+    from .data_driven_runtime import TaskPanelButtonSpec
 
 
 def add_task_panel_button(
@@ -34,7 +40,7 @@ def add_task_panel_button(
     return button
 
 
-def add_task_panel_buttons(host, task_panel, app_layout, specs: Sequence[object], *, add_task_panel_button_fn) -> None:
+def add_task_panel_buttons(host, task_panel, app_layout, specs: Sequence[TaskPanelButtonSpec], *, add_task_panel_button_fn) -> None:
     """Create and assign host-owned task-panel buttons from declarative specs."""
     next_slot = 0
     used_slots: set[int] = set()
