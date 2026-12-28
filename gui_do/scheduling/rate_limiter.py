@@ -40,6 +40,8 @@ from __future__ import annotations
 from typing import Any, Optional
 from collections.abc import Callable, Hashable
 
+from .timers import Timers
+
 
 # ---------------------------------------------------------------------------
 # Debouncer
@@ -69,7 +71,7 @@ class Debouncer:
         self,
         delay_ms: int,
         callback: Callable,
-        timers,
+        timers: Timers,
         *,
         timer_id: Hashable | None = None,
     ) -> None:
@@ -165,7 +167,7 @@ class Throttler:
         self,
         interval_ms: int,
         callback: Callable,
-        timers,
+        timers: Timers,
         *,
         timer_id: Hashable | None = None,
         leading: bool = True,
