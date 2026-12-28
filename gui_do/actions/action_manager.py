@@ -341,7 +341,8 @@ class ActionManager:
                 event_mod = 0
 
         if has_window:
-            candidate_scopes = (
+            # Variadic: the windowed branch lists four scopes, the plain branch two.
+            candidate_scopes: tuple[tuple[str | None, bool], ...] = (
                 (scene_name, True),
                 (scene_name, False),
                 (None, True),

@@ -165,6 +165,9 @@ class DataGridControl(_VirtualizedScrollListBase):
                 continue
             target_data = item if isinstance(item, dict) else {"value": item}
 
+            # Same (tag, value) shape as _row_key; the value is a dict or an int,
+            # so it is typed Any to match the reusable-map key type.
+            key: tuple[str, Any]
             try:
                 hash(target_data)
                 key = ("h", target_data)

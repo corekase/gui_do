@@ -57,7 +57,7 @@ Usage::
 from __future__ import annotations
 
 import threading
-from typing import Optional, TYPE_CHECKING
+from typing import cast, Optional, TYPE_CHECKING
 from collections.abc import Callable
 
 from ..data.presentation_model import ObservableValue
@@ -229,7 +229,9 @@ class AsyncFieldValidator:
         if is_error:
             self.async_error.value = f"Validation error: {payload}"
         else:
-            self.async_error.value = payload  # None = valid, str = error
+            # payload is the async_check result (str | None) when is_error is
+            # False; _result_slot is object-typed so it can also carry exceptions.
+            self.async_error.value = cast(str | None, payload)
 
     # ------------------------------------------------------------------
     # Lifecycle

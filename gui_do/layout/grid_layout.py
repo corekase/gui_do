@@ -130,8 +130,8 @@ class GridPlacement:
         for name, val in (("rowspan", self.rowspan), ("colspan", self.colspan)):
             if val < 1:
                 raise ValueError(f"{name} must be >= 1")
-        for name, val in (("align_x", self.align_x), ("align_y", self.align_y)):
-            if val not in ("start", "center", "end", "stretch"):
+        for name, align in (("align_x", self.align_x), ("align_y", self.align_y)):
+            if align not in ("start", "center", "end", "stretch"):
                 raise ValueError(f"{name} must be one of 'start', 'center', 'end', 'stretch'")
 
 
