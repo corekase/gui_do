@@ -453,7 +453,7 @@ class FocusManager:
         self.set_focus(candidates[0])
 
     @staticmethod
-    def _find_ancestor_window(node) -> object | None:
+    def _find_ancestor_window(node) -> UiNode | None:
         """Walk ancestors to find the nearest enclosing WindowControl, or None."""
         current = node.parent
         while current is not None:
@@ -467,7 +467,7 @@ class FocusManager:
         window = self._find_ancestor_window(node)
         if window is None:
             return True
-        return bool(window.visible and window.enabled and window.active)
+        return bool(window.visible and window.enabled and getattr(window, "active", False))
 
     def focusable_count(self, scene, *, window=None) -> int:
         """Return the number of focusable nodes in *scene*, optionally scoped to *window*."""

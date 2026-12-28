@@ -20,7 +20,7 @@ class TaskPanelFocusManager:
     ))
 
     def __init__(self) -> None:
-        self._active_panel = None
+        self._active_panel: TaskPanelControl | None = None
         self._remembered_control_id_by_scope: dict[str, str] = {}
         self._saved_focus_node = None
 
