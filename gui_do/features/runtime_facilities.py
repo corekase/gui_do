@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
+from typing import cast
 from uuid import uuid4
 
 from ..app.error_handling import report_nonfatal_error
@@ -243,7 +244,7 @@ class FeatureOperationBus:
             return handle
         _handler, failure_policy_name = entry
         policy = self._failure_policies.get(str(failure_policy_name), _EMPTY_FAILURE_POLICY) if failure_policy_name is not None else _EMPTY_FAILURE_POLICY
-        effective_timeout = timeout_seconds
+        effective_timeout: object = timeout_seconds
         if effective_timeout is None:
             effective_timeout = policy.get("timeout_seconds")
         if isinstance(effective_timeout, (int, float)) and float(effective_timeout) > 0.0:
@@ -332,10 +333,10 @@ class FeatureOperationBus:
         policy = self._failure_policies.get(str(failure_policy_name))
         if not policy:
             return False
-        retries = int(policy.get("retries", 0))
+        retries = int(cast(int, policy.get("retries", 0)))
         if attempt_index >= retries:
             return False
-        delay_seconds = float(policy.get("retry_delay_seconds", 0.0))
+        delay_seconds = float(cast(float, policy.get("retry_delay_seconds", 0.0)))
         if delay_seconds <= 0.0 or self._timers is None:
             self._report_failure(handle.operation_name, error, failure_policy_name=failure_policy_name, attempt_index=attempt_index, retrying=True)
             self._dispatch(handle, payload, attempt_index=attempt_index + 1)
