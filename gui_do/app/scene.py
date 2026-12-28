@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
 
 
-def _hit_rect(node: object) -> Rect:
+def _hit_rect(node: UiNode) -> Rect:
     """Geometry used for hit-testing: the on-screen rect when zoomed.
 
     A render-zoomed window keeps its natural rect for layout and draws into
@@ -193,7 +193,7 @@ class Scene:
     def active_window(self) -> UiNode | None:
         windows, _task_panels = self._window_query_nodes()
         for node in reversed(windows):
-            if node.active and _shown(node) and node.enabled:
+            if bool(getattr(node, "active", False)) and _shown(node) and node.enabled:
                 return node
         return None
 
@@ -293,7 +293,7 @@ class Scene:
 
     @staticmethod
     def _is_descendant_of(node: UiNode, ancestor: UiNode) -> bool:
-        current = node
+        current: UiNode | None = node
         while current is not None:
             if current is ancestor:
                 return True
@@ -303,7 +303,7 @@ class Scene:
     @staticmethod
     def _is_effectively_interactive(node: UiNode) -> bool:
         """Return True when node and all ancestors are visible/enabled."""
-        current = node
+        current: UiNode | None = node
         while current is not None:
             if not _shown(current) or not current.enabled:
                 return False
