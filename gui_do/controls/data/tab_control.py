@@ -228,7 +228,8 @@ class TabControl(UiNode):
         row_h, pad_h = self._tab_metrics(theme)
         rects: list[Rect] = []
         strip_left = self.rect.left + self._horizontal_padding
-        x = strip_left
+        # Float: tab widths are measured floats; x accumulates them (Rect truncates).
+        x: float = strip_left
         y = self.rect.top
         right_padding = max(0, self._horizontal_padding - 1) if self._horizontal_padding > 0 else 0
         max_x = self.rect.right - right_padding

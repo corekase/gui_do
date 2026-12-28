@@ -301,7 +301,7 @@ class ShearWindowController:
             max(0, overlap_px - overlap_drop),
         )
 
-    def _should_use_per_pixel_shear(self, h: int, tile_h: int, max_shear_extent: int, area: int) -> bool:
+    def _should_use_per_pixel_shear(self, h: int, tile_h: int, max_shear_extent: float, area: int) -> bool:
         # Per-pixel rows are visually smoother for short windows under strong shear,
         # but are significantly more expensive. Keep them for small/high-quality cases only.
         if area >= 160_000:

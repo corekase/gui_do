@@ -365,7 +365,7 @@ class TreeControl(_VirtualizedScrollListBase):
 
         # Mouse wheel scrolling
         if event.kind == EventType.MOUSE_WHEEL and isinstance(pointer, tuple) and self.rect.collidepoint(pointer):
-            self._scroll_offset -= event.wheel_delta * self._row_height
+            self._scroll_offset -= int(event.wheel_delta) * self._row_height
             self._clamp_scroll(theme)
             self.invalidate()
             return True
