@@ -141,7 +141,7 @@ class ColorTheme:
         self.fonts = FontManager()
         self._background_bitmap = None
         self._scaled_factories: dict[float, object] = {}
-        self._scaled_views: dict[float, object] = {}
+        self._scaled_views: dict[float, ScaledThemeView] = {}
         self._scaled_fonts: dict[float, object] = {}
 
     @property

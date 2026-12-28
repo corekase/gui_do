@@ -30,7 +30,9 @@ def _enable_windows_dpi_awareness() -> None:
     if os.name != "nt":
         return
     # Keep strict behavior: let platform/ctypes errors surface for visibility.
-    ctypes.windll.user32.SetProcessDPIAware()
+    # ``windll`` is Windows-only; the ``os.name`` guard above keeps this call off
+    # every other platform (mypy on non-Windows cannot see the attribute).
+    ctypes.windll.user32.SetProcessDPIAware()  # type: ignore[attr-defined]
 
 
 _enable_windows_dpi_awareness()

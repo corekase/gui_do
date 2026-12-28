@@ -112,7 +112,8 @@ def add_window_toggle_task_panel_controls(
 
         # Mark this callback so the button can avoid duplicate set_visible
         # when it already routed through app.window_presentation directly.
-        _toggle_visibility._window_presentation_visibility_handler = True
+        # Undeclared dynamic stamp on the closure; the button reads it via getattr.
+        _toggle_visibility._window_presentation_visibility_handler = True  # type: ignore[attr-defined]
 
         toggle = task_panel.add(
             WindowToggleButtonControl(

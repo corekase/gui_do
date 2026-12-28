@@ -77,7 +77,9 @@ class SceneTransitionManager:
         self._progress: float = 0.0
         self._active_style: SceneTransitionStyle | None = None
         # Register with app draw pipeline (GuiApplication checks this attribute).
-        self._app._scene_transition_manager = self
+        # Undeclared dynamic stamp: gui_application reads it back via getattr,
+        # so it is intentionally not a static field of GuiApplication.
+        self._app._scene_transition_manager = self  # type: ignore[attr-defined]
 
     # ------------------------------------------------------------------
     # Configuration
