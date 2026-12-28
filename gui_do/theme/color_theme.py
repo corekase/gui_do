@@ -1,10 +1,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+import pygame
 
 from ..graphics.built_in_definitions import BUILT_IN_COLOURS
-from .font_manager import FontManager
+from .font_manager import FontManager, _FontInstance
 
 if TYPE_CHECKING:
     from ..graphics.built_in_factory import BuiltInGraphicsFactory
@@ -23,7 +25,7 @@ class _ScaledFonts:
         object.__setattr__(self, "_fonts", fonts)
         object.__setattr__(self, "_zoom", float(zoom))
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Any:
         return getattr(self._fonts, name)
 
     def _scaled_size(self, role_name: str, size: int | None) -> int:
@@ -37,18 +39,18 @@ class _ScaledFonts:
         base = self._fonts.font_instance(role_name).point_size
         return max(1, round(base * self._zoom))
 
-    def font_instance(self, role_name: str, *, size: int | None = None):
+    def font_instance(self, role_name: str, *, size: int | None = None) -> _FontInstance:
         return self._fonts.font_instance(role_name, size=self._scaled_size(role_name, size))
 
-    def get_font(self, role_name: str, *, size: int | None = None):
+    def get_font(self, role_name: str, *, size: int | None = None) -> pygame.font.Font:
         return self._fonts.get_font(role_name, size=self._scaled_size(role_name, size))
 
-    def render_text(self, text, color, *, role_name: str, size: int | None = None):
+    def render_text(self, text: str, color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface:
         return self._fonts.render_text(
             text, color, role_name=role_name, size=self._scaled_size(role_name, size)
         )
 
-    def render_text_with_shadow(self, text, color, shadow_color, *, role_name: str, size: int | None = None):
+    def render_text_with_shadow(self, text: str, color: tuple[int, int, int], shadow_color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface:
         return self._fonts.render_text_with_shadow(
             text, color, shadow_color, role_name=role_name, size=self._scaled_size(role_name, size)
         )
@@ -83,7 +85,7 @@ class ScaledThemeView:
         object.__setattr__(self, "_scale", float(scale))
 
     @property
-    def graphics_factory(self):
+    def graphics_factory(self) -> object:
         return self._theme.factory_for(self._scale)
 
     @property
@@ -92,10 +94,10 @@ class ScaledThemeView:
         return float(self._scale)
 
     @property
-    def fonts(self):
+    def fonts(self) -> _ScaledFonts:
         return self._theme.fonts_for(self._scale)
 
-    def render_text(self, text, *, role: str = "body", size=None, color=None, shadow: bool = True):
+    def render_text(self, text: str, *, role: str = "body", size: int | None = None, color: tuple[int, int, int] | None = None, shadow: bool = True) -> pygame.Surface:
         """Font-rendered text, scaled to this view's ratio.
 
         Controls call ``theme.render_text`` directly rather than the factory, so
@@ -117,7 +119,7 @@ class ScaledThemeView:
         """
         return ScaledThemeView(self._theme, self._scale * float(scale))
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Any:
         return getattr(self._theme, name)
 
 
@@ -142,7 +144,7 @@ class ColorTheme:
         self._background_bitmap = None
         self._scaled_factories: dict[float, object] = {}
         self._scaled_views: dict[float, ScaledThemeView] = {}
-        self._scaled_fonts: dict[float, object] = {}
+        self._scaled_fonts: dict[float, _ScaledFonts] = {}
 
     @property
     def display_scale(self) -> float:
@@ -158,7 +160,7 @@ class ColorTheme:
     def display_scale(self, value: float) -> None:
         self.fonts.display_scale = max(0.05, float(value))
 
-    def fonts_for(self, scale: float = 1.0):
+    def fonts_for(self, scale: float = 1.0) -> _ScaledFonts:
         """Font facade for a render ratio (cached per ratio).
 
         The cache key is rounded so near-identical ratios share one facade; the
@@ -216,10 +218,10 @@ class ColorTheme:
         return factory
 
     @property
-    def background_bitmap(self):
+    def background_bitmap(self) -> pygame.Surface | None:
         return self._background_bitmap
 
-    def render_text(self, text: str, *, role: str = "body", size: int | None = None, color=None, shadow: bool = True):
+    def render_text(self, text: str, *, role: str = "body", size: int | None = None, color: tuple[int, int, int] | None = None, shadow: bool = True) -> pygame.Surface:
         text_color = self.text if color is None else color
         if not shadow:
             return self.fonts.render_text(text, text_color, role_name=role, size=size)
@@ -230,8 +232,8 @@ class ColorTheme:
         role_name: str,
         *,
         size: int,
-        file_path=None,
-        system_name=None,
+        file_path: str | None = None,
+        system_name: str | None = None,
         bold: bool = False,
         italic: bool = False,
     ) -> None:

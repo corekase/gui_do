@@ -38,6 +38,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections.abc import Sequence
+from typing import TYPE_CHECKING, NoReturn
+
+if TYPE_CHECKING:
+    from ..app.gui_application import GuiApplication
 
 
 @dataclass(frozen=True)
@@ -62,7 +66,7 @@ class FontRoleRegistry:
         self._defs: dict[str, FontRoleDef] = {}
         self._order: list[str] = []
 
-    def font_instance(self, role_name: str, *, size: int | None = None):
+    def font_instance(self, role_name: str, *, size: int | None = None) -> NoReturn:
         """
         FontRoleRegistry does not provide font_instance. Use the FontManager from the current scene/theme.
         """
@@ -132,7 +136,7 @@ class FontRoleRegistry:
 
     def apply(
         self,
-        app,
+        app: GuiApplication,
         *,
         scene_name: str | None = None,
         names: Sequence[str] | None = None,

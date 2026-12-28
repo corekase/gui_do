@@ -51,9 +51,9 @@ class _FontInstance:
         self,
         text: str,
         antialias: bool,
-        color,
+        color: tuple[int, ...],
         shadow: bool = True,
-        shadow_color=None,
+        shadow_color: tuple[int, ...] | None = None,
         shadow_offset: tuple[int, int] = (1, 1),
     ) -> pygame.Surface:
         str_text = str(text)
@@ -248,7 +248,7 @@ class FontManager:
         self._instance_cache[cache_key] = inst
         return inst
 
-    def render_text(self, text: str, color, *, role_name: str, size: int | None = None) -> pygame.Surface:
+    def render_text(self, text: str, color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface:
         str_text = str(text)
         timer = first_frame_profiler().time_once(
             "text.render",
@@ -263,8 +263,8 @@ class FontManager:
     def render_text_with_shadow(
         self,
         text: str,
-        color,
-        shadow_color,
+        color: tuple[int, int, int],
+        shadow_color: tuple[int, int, int],
         *,
         role_name: str,
         size: int | None = None,
