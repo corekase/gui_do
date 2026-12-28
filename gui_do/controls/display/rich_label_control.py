@@ -13,6 +13,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 _V_PAD = 4
 _H_PAD = 6
@@ -90,7 +91,7 @@ class RichLabelControl(UiNode):
         self.invalidate()
 
     @property
-    def font_size(self) -> int:
+    def font_size(self) -> int | None:
         return self._font_size
 
     @font_size.setter
@@ -333,7 +334,7 @@ class RichLabelControl(UiNode):
         *,
         resolved_size: int | None = None,
         style_roles: dict[str, str] | None = None,
-        style_fonts: dict[str, object] | None = None,
+        style_fonts: dict[str, _FontInstance] | None = None,
     ) -> int:
         if style_fonts is not None:
             font_inst = style_fonts.get(style) or style_fonts.get("base")
@@ -372,7 +373,7 @@ class RichLabelControl(UiNode):
         *,
         resolved_size: int | None = None,
         style_roles: dict[str, str] | None = None,
-        style_fonts: dict[str, object] | None = None,
+        style_fonts: dict[str, _FontInstance] | None = None,
     ) -> pygame.Surface:
         _ = style_fonts
         pieces = [
