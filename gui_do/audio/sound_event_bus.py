@@ -49,6 +49,10 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pygame.mixer import Sound as MixerSound
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +168,7 @@ class SoundEventBus:
 
         self._available: bool | None = None  # None = not yet attempted
         self._registry: SoundBankRegistry = SoundBankRegistry()
-        self._sound_cache: dict[str, object] = {}  # event_name -> pygame.mixer.Sound
+        self._sound_cache: dict[str, MixerSound] = {}
         self._muted: set = set()
         self._master_volume: float = 1.0
 
@@ -298,7 +302,7 @@ class SoundEventBus:
             return False
         return True
 
-    def _load_sound(self, event_name: str, cue: SoundCue) -> object | None:
+    def _load_sound(self, event_name: str, cue: SoundCue) -> MixerSound | None:
         """Load and cache the pygame.mixer.Sound for *cue*."""
         if event_name in self._sound_cache:
             return self._sound_cache[event_name]

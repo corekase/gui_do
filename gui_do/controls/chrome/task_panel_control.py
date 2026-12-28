@@ -4,6 +4,7 @@ from pygame import Rect
 
 from ...events.gui_event import GuiEvent, EventType
 from ...app.error_handling import logical_error
+from ..base.ui_node import UiNode
 from ..composite.panel_control import PanelControl
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ class TaskPanelControl(PanelControl):
         self._hovered = False
         self._focus_mode_active = False
         self._child_local_offsets: dict[object, tuple[int, int]] = {}
-        self._focus_cycle_controls: list[object] = []
+        self._focus_cycle_controls: list[UiNode] = []
         self._child_layout_dirty = True
         self._focus_cycle_dirty = True
 
@@ -125,7 +126,8 @@ class TaskPanelControl(PanelControl):
 
     def _reindex_focus_cycle_slots(self) -> None:
         for index, node in enumerate(self._focus_cycle_controls):
-            node.task_panel_focus_slot = int(index)
+            # Dynamic introspection stamp: UiNode does not declare the slot attribute.
+            node.task_panel_focus_slot = int(index)  # type: ignore[attr-defined]
 
     def _mark_child_layout_dirty(self) -> None:
         self._child_layout_dirty = True
