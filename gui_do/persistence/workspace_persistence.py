@@ -76,6 +76,31 @@ class _SettingsRegistryProtocol(Protocol):
     def set_value(self, namespace: str, key: str, value: Any) -> None: ...
 
 
+class _AppProtocol(Protocol):
+    """Structural contract for the application accepted by the manager.
+
+    :class:`~gui_do.app.gui_application.GuiApplication` satisfies it; any stub
+    exposing the same three members satisfies it too.  The concrete type is
+    not imported here because the app tier imports this module (runtime cycle).
+    """
+
+    scene: object
+    active_scene_name: str
+
+    def switch_scene(self, name: str) -> None: ...
+
+
+class _FeatureManagerProtocol(Protocol):
+    """Structural contract for the feature manager accepted by the manager.
+
+    :class:`~gui_do.features.feature_lifecycle.FeatureManager` satisfies it;
+    any stub exposing the same two methods satisfies it too.
+    """
+
+    def save_feature_states(self) -> dict[str, dict]: ...
+    def restore_feature_states(self, states: dict[str, dict]) -> None: ...
+
+
 class WorkspacePersistenceManager:
     """Coordinates save/restore across scene snapshots, features, and settings."""
 
@@ -94,7 +119,7 @@ class WorkspacePersistenceManager:
     def registered_blocks(self) -> list[str]:
         return sorted(self._settings_registries.keys())
 
-    def capture(self, app, *, feature_manager=None, metadata: dict[str, Any] | None = None) -> WorkspaceState:
+    def capture(self, app: _AppProtocol, *, feature_manager: _FeatureManagerProtocol | None = None, metadata: dict[str, Any] | None = None) -> WorkspaceState:
         scene_snapshot = SceneSnapshot.capture(app.scene).to_dict()
         feature_states = {} if feature_manager is None else feature_manager.save_feature_states()
         settings_blocks: dict[str, dict[str, Any]] = {}
@@ -108,7 +133,7 @@ class WorkspacePersistenceManager:
             metadata=dict(metadata or {}),
         )
 
-    def restore(self, state: WorkspaceState, app, *, feature_manager=None) -> dict[str, Any]:
+    def restore(self, state: WorkspaceState, app: _AppProtocol, *, feature_manager: _FeatureManagerProtocol | None = None) -> dict[str, Any]:
         """Restore workspace state and return a structured summary report."""
         report: dict[str, Any] = {
             "target_scene": str(state.active_scene_name),
@@ -154,7 +179,7 @@ class WorkspacePersistenceManager:
         return report
 
     @staticmethod
-    def _registry_values(registry) -> dict[str, dict[str, Any]]:
+    def _registry_values(registry: _SettingsRegistryProtocol) -> dict[str, dict[str, Any]]:
         result: dict[str, dict[str, Any]] = {}
         for namespace in registry.namespaces():
             result[namespace] = {}

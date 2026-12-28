@@ -142,7 +142,7 @@ class BreadcrumbControl(UiNode):
         self._hovered_index = -1
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self._hovered_index = -1
             return False

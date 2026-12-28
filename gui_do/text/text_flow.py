@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pygame
     from ..theme.color_theme import ColorTheme
+    from ..theme.font_manager import _FontInstance
 
 
 # ---------------------------------------------------------------------------
@@ -252,7 +253,7 @@ class TextFlow:
                         result.append(_Word(surface=surf, width=w, height=h, ascent=ascent))
         return result
 
-    def _render_word(self, text: str, font, color):
+    def _render_word(self, text: str, font: _FontInstance, color: tuple[int, ...]) -> pygame.Surface | None:
         try:
             if font is None:
                 return None
@@ -260,7 +261,7 @@ class TextFlow:
         except Exception:
             return None
 
-    def _get_font(self, span: TextSpan, theme: ColorTheme):
+    def _get_font(self, span: TextSpan, theme: ColorTheme) -> _FontInstance:
         try:
             fm = theme.fonts
             role = span.role if span.role else "body"

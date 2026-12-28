@@ -153,7 +153,7 @@ class SceneSpatialIndex:
             results.sort(key=lambda n: order_index.get(getattr(n, "control_id", ""), 0))
         return results
 
-    def query_rect(self, rect) -> list:
+    def query_rect(self, rect: Rect) -> list:
         """Return all visible, enabled nodes whose rects overlap *rect*.
 
         Results are in back-to-front scene-graph order.
