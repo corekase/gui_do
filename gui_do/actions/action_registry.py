@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from collections.abc import Callable, Mapping
 
 if TYPE_CHECKING:
+    from .action_manager import ActionHandler, ActionManager
     from ..overlays.command_palette_manager import CommandEntry
     from ..overlays.context_menu_manager import ContextMenuItem
 
@@ -58,6 +59,15 @@ def _make_descriptor_action(descriptor: ActionDescriptor, context: Any) -> Calla
         descriptor.invoke(context)
 
     return _invoke
+
+
+def _make_descriptor_handler(descriptor: ActionDescriptor, context: Any) -> ActionHandler:
+    """Bind a descriptor's invoke to its context as a one-argument action handler."""
+
+    def _handle(event: object) -> bool:
+        return descriptor.invoke(context, event)
+
+    return _handle
 
 
 class ActionRegistry:
@@ -133,7 +143,7 @@ class ActionRegistry:
     def invoke(self, action_id: str, context: Any = None, event: object | None = None) -> bool:
         return self.get(action_id).invoke(context, event)
 
-    def bind_into(self, action_manager, *, context: Any = None) -> None:
+    def bind_into(self, action_manager: ActionManager, *, context: Any = None) -> None:
         """Register all actions in an :class:`ActionManager`.
 
         Keyboard bindings remain owned by ``ActionManager`` / ``InputMap``.
@@ -142,7 +152,7 @@ class ActionRegistry:
         for descriptor in self._actions.values():
             action_manager.register_action(
                 descriptor.action_id,
-                lambda event, _descriptor=descriptor, _context=context: _descriptor.invoke(_context, event),
+                _make_descriptor_handler(descriptor, context),
             )
 
     def command_entries(self, *, context: Any = None) -> list[CommandEntry]:

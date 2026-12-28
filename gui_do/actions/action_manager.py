@@ -3,12 +3,16 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING
 
 import pygame
 
 from ..app.error_handling import logical_error
-from ..events.gui_event import EventType
+from ..events.gui_event import EventType, GuiEvent
 from .action_middleware import ActionContext, ActionMiddleware, build_middleware_chain
+
+if TYPE_CHECKING:
+    from ..app.gui_application import GuiApplication
 
 
 ActionHandler = Callable[[object], bool]
@@ -215,7 +219,7 @@ class ActionManager:
             self._global_pointer_map_fast.pop(self._pointer_binding_key(binding), None)
         return True
 
-    def trigger_global_key_from_event(self, event, app) -> bool:
+    def trigger_global_key_from_event(self, event: GuiEvent, app: GuiApplication) -> bool:
         """Fire the first matching global-key action for *event*, if any.
 
         Called at the very start of key routing — before focus, active-window, and
@@ -252,7 +256,7 @@ class ActionManager:
             return True
         return bool(_run_for_scope(None))
 
-    def trigger_global_pointer_from_event(self, event, app) -> bool:
+    def trigger_global_pointer_from_event(self, event: GuiEvent, app: GuiApplication) -> bool:
         """Fire the first matching global pointer action for *event*, if any."""
         if event.kind is not EventType.MOUSE_BUTTON_DOWN or event.button is None:
             return False
@@ -327,7 +331,7 @@ class ActionManager:
         self._keymap_fast.clear()
         self._bindings_by_action.clear()
 
-    def trigger_from_event(self, event, app) -> bool:
+    def trigger_from_event(self, event: GuiEvent, app: GuiApplication) -> bool:
         if event.kind is not EventType.KEY_DOWN or event.key is None:
             return False
         scene_name = app.active_scene_name
@@ -371,7 +375,7 @@ class ActionManager:
                         return True
         return False
 
-    def _dispatch(self, action_name: str, handler: ActionHandler, event) -> bool:
+    def _dispatch(self, action_name: str, handler: ActionHandler, event: GuiEvent) -> bool:
         """Run *handler* through the middleware pipeline and return consumed flag."""
         if not self._middlewares:
             return bool(handler(event))

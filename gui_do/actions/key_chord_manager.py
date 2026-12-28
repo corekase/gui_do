@@ -53,7 +53,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 
-from ..events.gui_event import EventType
+from ..events.gui_event import EventType, GuiEvent
+from .action_manager import ActionManager
+from ..scheduling.timers import Timers
 
 
 # ---------------------------------------------------------------------------
@@ -129,8 +131,8 @@ class KeyChordManager:
 
     def __init__(
         self,
-        actions,
-        timers=None,
+        actions: ActionManager,
+        timers: Timers | None = None,
         *,
         timeout_ms: int = 1500,
     ) -> None:
@@ -184,7 +186,7 @@ class KeyChordManager:
     # Event processing
     # ------------------------------------------------------------------
 
-    def process_event(self, event) -> bool:
+    def process_event(self, event: GuiEvent) -> bool:
         """Process *event* and return True if it was consumed by a chord.
 
         Call this from ``handle_event`` before any other key handling.  If the
@@ -255,8 +257,10 @@ class KeyChordManager:
     # Internal
     # ------------------------------------------------------------------
 
-    def _matching_candidates(self, event, *, step: int) -> list[tuple[KeyChord, str]]:
+    def _matching_candidates(self, event: GuiEvent, *, step: int) -> list[tuple[KeyChord, str]]:
         """Return chords that match *event* at *step* from the current active matches."""
+        if event.key is None:
+            return []
         if step > 0:
             pool = self._active_step_index.get(int(event.key), ())
         else:
@@ -272,7 +276,7 @@ class KeyChordManager:
                 result.append((chord, action_name))
         return result
 
-    def _fire(self, action_name: str, event) -> bool:
+    def _fire(self, action_name: str, event: GuiEvent) -> bool:
         """Invoke the action handler and return True if it consumed the event."""
         handler = self._actions._actions.get(action_name)
         if handler is None:
