@@ -176,7 +176,7 @@ class GridLayout:
         self._placements: list[tuple[UiNode, GridPlacement]] = []
 
     @staticmethod
-    def _parse_box_param(val):
+    def _parse_box_param(val: int | tuple[int, ...] | list[int]) -> tuple[int, ...]:
         if isinstance(val, int):
             return (val, val, val, val)
         if isinstance(val, (tuple, list)) and len(val) == 4:
@@ -329,7 +329,7 @@ class GridLayout:
         # Fill any remaining None with 0
         return [s if s is not None else 0 for s in sizes]
 
-    def _measure_auto_track(self, track_index: int, axis: str, placements) -> int:
+    def _measure_auto_track(self, track_index: int, axis: str, placements: list[tuple[UiNode, GridPlacement]]) -> int:
         """Return the max content size of all single-span children in *track_index*."""
         content = 0
         for node, placement in placements:

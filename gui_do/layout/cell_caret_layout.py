@@ -127,7 +127,7 @@ class CellCaretLayout:
 
     def bind_layout_manager(
         self,
-        layout_manager,
+        layout_manager: object,
         *,
         col: int | None = None,
         row: int | None = None,

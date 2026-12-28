@@ -67,7 +67,7 @@ class FlowLayout:
         self._last_rows: list[FlowRow] = []
 
     @staticmethod
-    def _parse_box_param(val):
+    def _parse_box_param(val: int | tuple[int, ...] | list[int]) -> tuple[int, ...]:
         if isinstance(val, int):
             return (val, val, val, val)
         if isinstance(val, (tuple, list)) and len(val) == 4:

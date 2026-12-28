@@ -60,6 +60,8 @@ from pygame import Rect
 from .row_layout import _oldest, layout_rows, row_scale
 
 if TYPE_CHECKING:
+    from ..app.gui_application import GuiApplication
+    from ..app.scene import Scene
     from ..controls.chrome.window_control import WindowControl
 
 WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
@@ -158,7 +160,7 @@ class WindowLayoutHandler:
     so existing callers and visual transitions continue to work.
     """
 
-    def __init__(self, app, scene=None) -> None:
+    def __init__(self, app: GuiApplication, scene: Scene | None = None) -> None:
         self.app = app
         self.scene = scene
         self.enabled = False
@@ -273,7 +275,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Scene traversal / window discovery
     # ------------------------------------------------------------------
-    def _bound_scene(self):
+    def _bound_scene(self) -> Scene:
         if self.scene is not None:
             return self.scene
         return self.app.scene

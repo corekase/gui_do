@@ -159,8 +159,8 @@ class LayoutAnimator:
             end_w, end_h = float(target.width), float(target.height)
             _node = node
 
-            def _apply(t: float, n=_node, sx=start_x, sy=start_y, sw=start_w, sh=start_h,
-                       ex=end_x, ey=end_y, ew=end_w, eh=end_h) -> None:
+            def _apply(t: float, n: UiNode = _node, sx: float = start_x, sy: float = start_y, sw: float = start_w, sh: float = start_h,
+                       ex: float = end_x, ey: float = end_y, ew: float = end_w, eh: float = end_h) -> None:
                 n.rect.x = int(sx + (ex - sx) * t)
                 n.rect.y = int(sy + (ey - sy) * t)
                 n.rect.width = int(sw + (ew - sw) * t)

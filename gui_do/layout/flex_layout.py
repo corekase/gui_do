@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, Protocol
+from typing import Any, Optional, Protocol
 
 from pygame import Rect
 
@@ -122,7 +122,7 @@ class FlexLayout:
         self._scratch_sizes: list[int] = []
 
     @staticmethod
-    def _parse_box_param(val):
+    def _parse_box_param(val: int | tuple[int, ...] | list[int]) -> tuple[int, ...]:
         if isinstance(val, int):
             return (val, val, val, val)
         if isinstance(val, (tuple, list)) and len(val) == 4:
@@ -275,7 +275,7 @@ class FlexLayout:
     # Convenience helpers
     # ------------------------------------------------------------------
 
-    def add(self, node: _FlexNode, **kwargs) -> FlexItem:
+    def add(self, node: _FlexNode, **kwargs: Any) -> FlexItem:
         """Append a new :class:`FlexItem` for *node* and return it."""
         item = FlexItem(node, **kwargs)
         self.items.append(item)

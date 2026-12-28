@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from .layout_registry import LayoutRegistry
 from typing import Any, Union, cast
 
+from pygame import Rect
+
 
 @dataclass(slots=True)
 class DockPane:
@@ -93,14 +95,14 @@ class DockWorkspace:
         self._margin = self._parse_box_param(margin)
 
     @staticmethod
-    def _parse_box_param(val):
+    def _parse_box_param(val: int | tuple[int, ...] | list[int]) -> tuple[int, ...]:
         if isinstance(val, int):
             return (val, val, val, val)
         if isinstance(val, (tuple, list)) and len(val) == 4:
             return tuple(int(x) for x in val)
         return (0, 0, 0, 0)
 
-    def adjust_container(self, container_rect):
+    def adjust_container(self, container_rect: Rect) -> tuple[int, int, int, int]:
         pad = self._padding
         inset_l, inset_t, inset_r, inset_b = self._inset
         margin_l, margin_t, margin_r, margin_b = self._margin
