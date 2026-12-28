@@ -18,6 +18,7 @@ from ..graphics.built_in_definitions import BUILT_IN_COLOURS
 
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
+    from ..theme.font_manager import _FontInstance
 
 _PAD = 6
 _ROW_H = 28
@@ -33,10 +34,10 @@ def _resolved_none_color(theme) -> tuple[int, int, int] | tuple[int, int, int, i
         return all(isinstance(component, int) and 0 <= component <= 255 for component in value)
 
     none_color = getattr(theme, "none", None)
-    if _valid_color(none_color):
+    if none_color is not None and _valid_color(none_color):
         return tuple(none_color)
     shadow_color = getattr(theme, "shadow", None)
-    if _valid_color(shadow_color):
+    if shadow_color is not None and _valid_color(shadow_color):
         return tuple(shadow_color)
     return (0, 0, 0)
 
@@ -51,7 +52,7 @@ def _resolved_highlight_color(theme) -> tuple[int, int, int] | tuple[int, int, i
         )
     ):
         return tuple(highlight_color)
-    return tuple(BUILT_IN_COLOURS["highlight"])
+    return BUILT_IN_COLOURS["highlight"]
 
 
 class _CommandPalettePanel(OverlayPanelControl):
@@ -148,7 +149,7 @@ class _CommandPaletteListView(ListViewControl):
         super().__init__(control_id, rect, items=items, row_height=row_height, selected_index=selected_index)
         self._toggle_visual_cache: dict[tuple, object] = {}
         self._scene_visual_cache: dict[tuple, object] = {}
-        self._draw_font = None
+        self._draw_font: _FontInstance | None = None
         self._draw_font_size = 0
 
     def draw(self, surface: pygame.Surface, theme) -> None:
@@ -1041,6 +1042,27 @@ class CommandPaletteManager:
             for entry in grouped_entries.get(group_name, ()):
                 self.register(entry)
 
+    def _make_scene_entry_action(
+        self,
+        app: GuiApplication,
+        scene_name: str,
+        on_scene_selected: Callable[[str], None] | None,
+    ) -> Callable[[], None]:
+        """Bind one scene entry's action to its scene name (closure factory)."""
+
+        def _action() -> None:
+            self._select_builtin_scene(app, scene_name, on_scene_selected)
+
+        return _action
+
+    def _make_window_entry_action(self, app: GuiApplication, window: object) -> Callable[[], None]:
+        """Bind one window entry's toggle action to its window (closure factory)."""
+
+        def _action() -> None:
+            self._toggle_builtin_window(app, window)
+
+        return _action
+
     def _collect_builtin_scene_entries(
         self,
         app: GuiApplication,
@@ -1057,7 +1079,7 @@ class CommandPaletteManager:
                 CommandEntry(
                     entry_id=f"scene:{scene_name}",
                     title=pretty_name,
-                    action=lambda target=scene_name: self._select_builtin_scene(app, target, on_scene_selected),
+                    action=self._make_scene_entry_action(app, scene_name, on_scene_selected),
                     category="Scenes",
                 )
             )
@@ -1074,7 +1096,7 @@ class CommandPaletteManager:
                 CommandEntry(
                     entry_id=f"window:{scene_key}:{control_id}",
                     title=window_title,
-                    action=lambda target=window: self._toggle_builtin_window(app, target),
+                    action=self._make_window_entry_action(app, window),
                     category="Windows",
                     render_kind="window_toggle",
                     window_visible=bool(getattr(window, "visible", False)),
