@@ -17,6 +17,7 @@ from ..base._hit_space import display_scale, draw_ratio, to_drawn_space
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 # Design (natural) pixels: the tab strip resolves both through the theme's
 # graphics factory for the draw ratio, so a render-zoomed window shrinks the bar
@@ -205,7 +206,7 @@ class TabControl(UiNode):
         height = self._tab_strip_h() if strip_h is None else int(strip_h)
         return Rect(self.rect.left, self.rect.top + height, self.rect.width, max(0, self.rect.height - height))
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
+    def _get_cached_text_surface(self, font: _FontInstance, cache_key: tuple, label: str, color: tuple[int, int, int]) -> pygame.Surface:
         surface = self._text_cache.get(cache_key)
         if surface is not None:
             self._text_cache.move_to_end(cache_key)
@@ -265,7 +266,7 @@ class TabControl(UiNode):
     # Event handling
     # ------------------------------------------------------------------
 
-    def _hit_geometry(self, pos) -> tuple[list[Rect], Rect, tuple[int, int]]:
+    def _hit_geometry(self, pos: tuple[int, int]) -> tuple[list[Rect], Rect, tuple[int, int]]:
         """``(tab rects, strip rect, point)`` for hit-testing *pos*.
 
         The layout the last draw produced is what the user sees, so that is the
@@ -299,12 +300,14 @@ class TabControl(UiNode):
         )
         return tab_rects, strip_rect, (int(pos[0]), int(pos[1]))
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
         if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1:
             pos = event.pos
+            if pos is None:
+                return False
             # Hit-test against the geometry that was actually drawn: the click must
             # land on the tab the user sees, whatever ratio the draw used.
             tab_rects, tab_strip_rect, point = self._hit_geometry(pos)
