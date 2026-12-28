@@ -247,7 +247,9 @@ class TooltipManager:
         y = min(pointer_pos[1] + 16, sh - h - 4)
 
         bg = pygame.Surface((w, h))
-        bg.fill(theme.surface)
-        pygame.draw.rect(bg, theme.outline, bg.get_rect(), 1)
+        # surface/outline are optional theme tokens (ColorTheme declares neither);
+        # custom themes may define them, so fall back to palette colors.
+        bg.fill(getattr(theme, "surface", theme.dark))
+        pygame.draw.rect(bg, getattr(theme, "outline", theme.light), bg.get_rect(), 1)
         bg.blit(font_surf, (pad, pad))
         surface.blit(bg, (x, y))

@@ -9,8 +9,8 @@ import inspect
 from queue import Empty, Queue
 from threading import Condition, RLock
 from time import perf_counter
-from typing import Any
-from collections.abc import Callable, Hashable
+from typing import Any, cast
+from collections.abc import Callable, Coroutine, Hashable
 
 from ..telemetry.telemetry import telemetry_collector
 
@@ -407,7 +407,7 @@ class TaskScheduler:
             self._wait_if_execution_paused()
             outcome = logic(task_id) if parameters is None else logic(task_id, parameters)
             if inspect.isawaitable(outcome):
-                return asyncio.run(outcome)
+                return asyncio.run(cast("Coroutine[Any, Any, Any]", outcome))
             return outcome
 
         return run
@@ -423,6 +423,14 @@ class TaskScheduler:
     def _enqueue_failure(self, task_id: Hashable, generation: int, error: str) -> None:
         self._incoming_failures.put(_TaskFailure(task_id=task_id, generation=generation, error=error))
 
+    def _make_completion_callback(self, task_id: Hashable, generation: int) -> Callable[[Future], None]:
+        """Done-callback factory: captures per-task identity at creation time."""
+
+        def _done(done_future: Future) -> None:
+            self._enqueue_completion(task_id, generation, done_future)
+
+        return _done
+
     def _submit_ready_tasks(self) -> None:
         collector = telemetry_collector()
         submitted = 0
@@ -433,9 +441,7 @@ class TaskScheduler:
             if task is None:
                 continue
             task.future = self._executor.submit(task.run_callable)
-            task.future.add_done_callback(
-                lambda done_future, _task_id=task_id, _generation=task.generation: self._enqueue_completion(_task_id, _generation, done_future)
-            )
+            task.future.add_done_callback(self._make_completion_callback(task_id, task.generation))
             self._running.add(task_id)
             submitted += 1
         if submitted:
