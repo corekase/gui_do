@@ -5,6 +5,9 @@ User code only specifies payload; event wiring is automatic.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 
 class StatusEventBase:
     """Typed, transport-safe status event model.
@@ -17,12 +20,12 @@ class StatusEventBase:
 
     def __init__(
         self,
-        payload=None,
+        payload: object | None = None,
         *,
         kind: str | None = None,
         detail: str | None = None,
-        **extra,
-    ):
+        **extra: Any,
+    ) -> None:
         resolved_kind = str(kind if kind is not None else self.DEFAULT_KIND)
         self.kind = resolved_kind
         self.detail = None if detail is None else str(detail)
@@ -33,7 +36,7 @@ class StatusEventBase:
             if self.detail is not None:
                 merged["detail"] = self.detail
             merged.update(self.extra)
-            self.payload = merged
+            self.payload: object = merged
         else:
             self.payload = payload
 
@@ -45,7 +48,7 @@ class StatusEventBase:
         return payload
 
     @classmethod
-    def from_payload(cls, payload):
+    def from_payload(cls, payload: object) -> StatusEventBase:
         if isinstance(payload, cls):
             return payload
         if isinstance(payload, dict):
@@ -57,14 +60,14 @@ class StatusEventBase:
             return cls(kind=kind, detail=detail, **data)
         return cls(kind=cls.DEFAULT_KIND, detail=str(payload))
 
-    def serialize(self):
+    def serialize(self) -> str:
         return str(self.to_payload())
 
 class StatusEventPublisher:
-    def __init__(self):
-        self._subscribers = []
-    def subscribe(self, handler):
+    def __init__(self) -> None:
+        self._subscribers: list[Callable[[StatusEventBase], None]] = []
+    def subscribe(self, handler: Callable[[StatusEventBase], None]) -> None:
         self._subscribers.append(handler)
-    def publish(self, event):
+    def publish(self, event: StatusEventBase) -> None:
         for handler in self._subscribers:
             handler(event)

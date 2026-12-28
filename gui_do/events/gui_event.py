@@ -150,11 +150,11 @@ class GuiEvent:
     def wheel_delta(self) -> float:
         return float(self.wheel_y)
 
-    def collides(self, rect) -> bool:
+    def collides(self, rect: pygame.Rect) -> bool:
         return self.pos is not None and rect.collidepoint(self.pos)
 
     @classmethod
-    def from_pygame(cls, event, pointer_pos: tuple[int, int] | None = None) -> GuiEvent:
+    def from_pygame(cls, event: pygame.event.Event, pointer_pos: tuple[int, int] | None = None) -> GuiEvent:
         try:
             event_type = event.type
             payload = event.dict

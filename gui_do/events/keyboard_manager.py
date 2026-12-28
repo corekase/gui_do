@@ -1,21 +1,26 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import pygame
 
-from .gui_event import EventType
+from .gui_event import EventType, GuiEvent
+
+if TYPE_CHECKING:
+    from ..app.gui_application import GuiApplication
+    from ..app.scene import Scene
 
 
 class KeyboardManager:
     """Routes key events through focused window-first keyboard dispatch."""
 
     @classmethod
-    def is_key_event(cls, event) -> bool:
+    def is_key_event(cls, event: GuiEvent) -> bool:
         return event.kind in (EventType.KEY_DOWN, EventType.KEY_UP, EventType.TEXT_INPUT, EventType.TEXT_EDITING)
 
     @staticmethod
-    def _is_accessibility_key_event(event) -> bool:
+    def _is_accessibility_key_event(event: GuiEvent) -> bool:
         # Accessibility navigation keys handled at focused-control scope.
         return bool(
             event.kind == EventType.KEY_DOWN
@@ -23,13 +28,13 @@ class KeyboardManager:
         )
 
     @staticmethod
-    def _is_arrow_key_event(event) -> bool:
+    def _is_arrow_key_event(event: GuiEvent) -> bool:
         return bool(
             event.kind == EventType.KEY_DOWN
             and event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN)
         )
 
-    def route_key_event(self, scene, event, app, screen_event_handler: Callable[[object], bool] | None = None) -> bool:
+    def route_key_event(self, scene: Scene, event: GuiEvent, app: GuiApplication, screen_event_handler: Callable[[object], bool] | None = None) -> bool:
         def _end_drag_if_any() -> bool:
             ended = False
             for node in getattr(scene, "nodes", ()):
