@@ -21,7 +21,7 @@ class InvalidationTracker:
         self._full_redraw = True
         self._dirty_rects.clear()
 
-    def invalidate_rect(self, rect) -> None:
+    def invalidate_rect(self, rect: PygameRect) -> None:
         """Add a dirty region. Promotes to full_redraw when rect covers the screen."""
         r = PygameRect(rect)
         if self._screen_size is not None and r.width * r.height >= self._screen_size[0] * self._screen_size[1]:

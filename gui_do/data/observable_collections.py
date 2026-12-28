@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Generic, TypeVar
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, ItemsView, Iterable, Iterator, KeysView, ValuesView
 
 T = TypeVar("T")
 K = TypeVar("K")
@@ -378,13 +378,13 @@ class ObservableDict(Generic[K, V]):
     def get(self, key: K, default: V | None = None) -> V | None:
         return self._data.get(key, default)  # type: ignore[arg-type]
 
-    def keys(self):
+    def keys(self) -> KeysView[K]:
         return self._data.keys()
 
-    def values(self):
+    def values(self) -> ValuesView[V]:
         return self._data.values()
 
-    def items(self):
+    def items(self) -> ItemsView[K, V]:
         return self._data.items()
 
     def __iter__(self) -> Iterator[K]:
@@ -411,7 +411,7 @@ class ObservableDict(Generic[K, V]):
         old = self._data.pop(key)
         self._notify(CollectionChange(kind=ChangeKind.REMOVED, key=key, old_value=old))
 
-    def pop(self, key: K, *args) -> V:
+    def pop(self, key: K, *args: V) -> V:
         """Remove and return *key*. Accepts an optional default like ``dict.pop``."""
         if key not in self._data:
             if args:

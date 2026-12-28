@@ -117,7 +117,7 @@ class ListDiffCalculator:
             Minimal set of insert, remove, and move operations.
         """
         if key_fn is None:
-            def key_fn(x):
+            def key_fn(x: Any) -> Any:
                 return x
 
         old_keys = [key_fn(x) for x in old_list]

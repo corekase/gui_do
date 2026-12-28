@@ -46,13 +46,30 @@ model and control representations, e.g. ``to_control=int, to_source=float``.
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Optional, Protocol
 from collections.abc import Callable
 
 
 BindingMode = str  # "one_way" | "one_way_to_source" | "two_way"
 
 _VALID_MODES = ("one_way", "one_way_to_source", "two_way")
+
+
+class _ObservableSourceProtocol(Protocol):
+    """Structural contract for a :class:`Binding` source.
+
+    Mirrors :class:`~gui_do.ObservableValue`: a readable/writable ``value``
+    property plus ``subscribe`` returning an unsubscribe callable.  Any object
+    with this shape is accepted, not only ``ObservableValue``.
+    """
+
+    @property
+    def value(self) -> Any: ...
+
+    @value.setter
+    def value(self, value: Any) -> None: ...
+
+    def subscribe(self, observer: Callable[[Any], None]) -> Callable[[], None]: ...
 
 
 class Binding:
@@ -81,7 +98,7 @@ class Binding:
 
     def __init__(
         self,
-        source,
+        source: _ObservableSourceProtocol,
         target: object,
         attr: str,
         *,
