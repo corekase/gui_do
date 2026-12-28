@@ -9,7 +9,7 @@ from .font_role_setup import setup_standard_font_roles
 from .lifecycle_models import FrameTimer, PlacedControl
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Deque
+    from collections.abc import Callable, Iterable
     from typing import Any, Optional
 
 from ..controls.chrome.menu_bar_control import (
@@ -672,7 +672,10 @@ def set_window_visible_state(
     *,
     toggle=None,
     from_toggle: bool = False,
-    tile_windows: Callable[[], None] | None = None,
+    # Callable[..., None]: the app's tile_windows accepts visibility kwargs
+    # (newly_visible/raised_windows/as_visibility_event/force); the call sites
+    # below fall back to a zero-arg call on TypeError for signature variance.
+    tile_windows: Callable[..., None] | None = None,
     host=None,
     host_setter_name: str | None = None,
     app=None,
@@ -881,7 +884,7 @@ class FeatureWindowBinding:
 class FeatureWindowPresentationModel:
     """Resolve feature-owned windows and keep demo presentation state in sync."""
 
-    def __init__(self, host, *, tile_windows: Callable[[], None] | None = None) -> None:
+    def __init__(self, host, *, tile_windows: Callable[..., None] | None = None) -> None:
         self.host = host
         self._tile_windows = tile_windows
         self._bindings: OrderedDict[str, FeatureWindowBinding] = OrderedDict()
@@ -1244,8 +1247,20 @@ class FeatureWindowPresentationModel:
         for binding in self._bindings.values():
             if not binding.action_name:
                 continue
-            callbacks[binding.action_name] = lambda _key=binding.key: self.toggle(_key)
+            callbacks[binding.action_name] = self._make_toggle_callback(binding.key)
         return callbacks
+
+    def _make_toggle_callback(self, key: str) -> Callable[[], None]:
+        """Zero-arg toggle callback bound to *key*.
+
+        A closure factory (not a default-arg lambda) so each binding captures
+        its own key and the callback matches the declared zero-arg contract.
+        """
+
+        def _toggle() -> None:
+            self.toggle(key)
+
+        return _toggle
 
     def declare_actions(self, action_registry, *, category: str = "Windows") -> None:
         if action_registry is None:
@@ -1256,9 +1271,22 @@ class FeatureWindowPresentationModel:
             action_registry.declare(
                 binding.action_name,
                 binding.action_label,
-                lambda _ctx, _ev, _key=binding.key: (self.show(_key) or True),
+                self._make_show_action(binding.key),
                 category=category,
             )
+
+    def _make_show_action(self, key: str) -> Callable[[Any, object | None], bool]:
+        """Show-window handler matching the registry's ActionCallback shape.
+
+        ``show`` returns None, so the handler shows the window and returns
+        True explicitly instead of relying on the call's return value.
+        """
+
+        def _show_action(_ctx: Any, _ev: object | None) -> bool:
+            self.show(key)
+            return True
+
+        return _show_action
 
 
 class ScenePresentationModel:
@@ -1611,8 +1639,8 @@ class Feature:
                     source_skip_frames=1,
                 )
             self.scene_name = normalized_scene_name
-        self._feature_manager = None
-        self._message_queue: Deque[FeatureMessage] = deque()
+        self._feature_manager: FeatureManager | None = None
+        self._message_queue: deque[FeatureMessage] = deque()
         self._font_roles: dict[str, str] = {}
         self._runtime_subscriptions: list[Callable] = []
 
@@ -1838,7 +1866,7 @@ class Feature:
         """Bind local feature role names to already-registered global role names."""
         registered: dict[str, str] = {}
         if isinstance(role_names, Mapping):
-            items = role_names.items()
+            items: Iterable[tuple[str, str]] = role_names.items()
         else:
             items = ((name, name) for name in role_names)
 
