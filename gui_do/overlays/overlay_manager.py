@@ -226,7 +226,9 @@ class OverlayManager:
         """
         for rec in self._records:
             if rec.control.visible:
-                rec.control.draw(surface, rec.theme or theme)
+                # rec.theme may be a ScaledThemeView — a duck-typed proxy that is
+                # not a static ColorTheme subclass (see AGENTS.md "Theme-typing debt").
+                rec.control.draw(surface, rec.theme or theme)  # type: ignore[arg-type]
 
     @staticmethod
     def anchor_position(

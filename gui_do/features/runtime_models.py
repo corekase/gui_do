@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING
 
 from ..app.display import ScreenMode
+
+if TYPE_CHECKING:
+    from ..overlays.toast_manager import ToastSeverity
 
 
 @dataclass(frozen=True)
@@ -12,7 +16,7 @@ class NotificationSpec:
 
     message: str
     title: str = ""
-    severity: object = None
+    severity: ToastSeverity | None = None
 
 
 @dataclass(frozen=True)

@@ -77,7 +77,7 @@ class TextSpan:
 class _Word:
     """One whitespace-delimited token with its pre-rendered surface."""
 
-    surface: object          # pygame.Surface
+    surface: pygame.Surface
     width: int
     height: int
     ascent: int

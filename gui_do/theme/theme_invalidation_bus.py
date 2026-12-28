@@ -43,6 +43,8 @@ from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 if TYPE_CHECKING:
+    from pygame import Rect
+
     from ..graphics.dirty_region import DirtyRegionTracker
 
 
@@ -82,7 +84,7 @@ class ThemeInvalidationBus:
         dirty_tracker: DirtyRegionTracker | None = None,
         graphics_factory: object | None = None,
         font_manager: object | None = None,
-        screen_rect: object | None = None,
+        screen_rect: Rect | None = None,
     ) -> None:
         self._theme_manager = theme_manager
         self._dirty_tracker = dirty_tracker
@@ -132,7 +134,7 @@ class ThemeInvalidationBus:
     # Configuration
     # ------------------------------------------------------------------
 
-    def set_screen_rect(self, rect: object) -> None:
+    def set_screen_rect(self, rect: Rect) -> None:
         """Update the screen rect used for full-screen dirty marking."""
         self._screen_rect = rect
 
