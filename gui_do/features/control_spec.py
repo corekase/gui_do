@@ -258,9 +258,12 @@ def build_horizontal_row_specs(
     # Determine column rects — natural-width mode or equal-split mode
     natural_widths = [c.natural_width for c in cells]
     if all(w is not None for w in natural_widths):
+        # The all() guard above proves every entry is non-None; the
+        # comprehension narrows the list for the type checker.
+        widths = [w for w in natural_widths if w is not None]
         x = row_slot_rect.left
         col_rects: list[Rect] = []
-        for w in natural_widths:
+        for w in widths:
             col_rects.append(Rect(x, row_slot_rect.top, int(w), row_slot_rect.height))
             x += int(w) + gap_x
     else:

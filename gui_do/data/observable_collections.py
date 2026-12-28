@@ -128,7 +128,7 @@ class ObservableList(Generic[T]):
         if not listeners:
             return
         if len(listeners) == 1:
-            snapshot = listeners
+            snapshot: list[ChangeListener] | tuple[ChangeListener, ...] = listeners
         else:
             if self._listeners_dirty:
                 self._listeners_snapshot = tuple(listeners)
@@ -353,7 +353,7 @@ class ObservableDict(Generic[K, V]):
         if not listeners:
             return
         if len(listeners) == 1:
-            snapshot = listeners
+            snapshot: list[ChangeListener] | tuple[ChangeListener, ...] = listeners
         else:
             if self._listeners_dirty:
                 self._listeners_snapshot = tuple(listeners)

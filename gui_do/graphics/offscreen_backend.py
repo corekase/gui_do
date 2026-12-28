@@ -228,8 +228,13 @@ class OffscreenRenderTarget:
         return buf.getvalue()
 
     def get_at(self, pos: tuple[int, int]) -> tuple[int, int, int, int]:
-        """Return the RGBA color of the pixel at *pos* (for test assertions)."""
-        return self._surface.get_at(pos)
+        """Return the RGBA color of the pixel at *pos* (for test assertions).
+
+        pygame returns a :class:`pygame.Color` (not a tuple subclass), so the
+        components are converted to keep the declared RGBA-tuple contract true.
+        """
+        color = self._surface.get_at(pos)
+        return (color.r, color.g, color.b, color.a)
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +251,8 @@ def create_render_target(width: int, height: int) -> LiveRenderTarget | Offscree
         Dimensions passed to :class:`OffscreenRenderTarget` when creating
         headlessly.  Ignored when wrapping the live display.
     """
-    if pygame.display.get_init() and pygame.display.get_surface() is not None:
-        return LiveRenderTarget(pygame.display.get_surface())
+    if pygame.display.get_init():
+        surface = pygame.display.get_surface()
+        if surface is not None:
+            return LiveRenderTarget(surface)
     return OffscreenRenderTarget(width, height)

@@ -67,6 +67,10 @@ def hit_scroll_offset(
 class _VirtualizedScrollListBase(UiNode):
     """Shared scroll state and geometry helpers for virtualized list-like controls."""
 
+    #: Design-pixel row height. Every concrete virtualized list subclass sets
+    #: this in its ``__init__``; ``_draw_row_height`` reads it here.
+    _row_height: int
+
     def __init__(self, control_id: str, rect) -> None:
         super().__init__(control_id, rect)
         self._scroll_offset: int = 0

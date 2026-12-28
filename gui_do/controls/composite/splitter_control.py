@@ -181,11 +181,18 @@ class SplitterControl(UiNode):
             and self._in_divider(event.pos)
         ):
             self._dragging = True
-            # Request pointer capture so we get motion events outside the rect
-            try:
-                app.capture_pointer(self.control_id)
-            except Exception:
-                pass
+            # Request pointer capture so we get motion events outside the rect.
+            # Best-effort duck access, preserved as-is: GuiApplication exposes
+            # capture as ``app.pointer_capture.begin/end`` (no
+            # ``capture_pointer``), so this call is a no-op today. Wiring the
+            # real API is a drag-behavior change (screen-space cage + relative
+            # motion) that belongs in its own focused fix, not a typing tranche.
+            capture = getattr(app, "capture_pointer", None)
+            if callable(capture):
+                try:
+                    capture(self.control_id)
+                except Exception:
+                    pass
             return True
 
         if event.kind == EventType.MOUSE_MOTION:
@@ -213,10 +220,13 @@ class SplitterControl(UiNode):
 
         if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._dragging:
             self._dragging = False
-            try:
-                app.release_pointer(self.control_id)
-            except Exception:
-                pass
+            # Mirror of the press-side best-effort capture request (see NOTE above).
+            release = getattr(app, "release_pointer", None)
+            if callable(release):
+                try:
+                    release(self.control_id)
+                except Exception:
+                    pass
             return True
 
         if event.kind == EventType.KEY_DOWN and self._focused and event.key is not None:

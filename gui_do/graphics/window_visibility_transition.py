@@ -219,14 +219,18 @@ class WindowVisibilityTransitionController:
             tiled = self._window_layout_active(app)
             target_center_rect = None if tiled else self._resolve_anchor_rect(app, binding)
             if bool(visible):
-                target_center = self._resolved_window_tiling_target_center() or tuple(
-                    map(float, current_rect.center)
+                target_center = self._resolved_window_tiling_target_center() or (
+                    float(current_rect.center[0]),
+                    float(current_rect.center[1]),
                 )
                 if tiled:
                     start_center = target_center
                 else:
                     start_center = (
-                        tuple(map(float, target_center_rect.center))
+                        (
+                            float(target_center_rect.center[0]),
+                            float(target_center_rect.center[1]),
+                        )
                         if target_center_rect is not None
                         else target_center
                     )

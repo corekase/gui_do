@@ -22,14 +22,16 @@ class FocusVisualizer:
 
     def __init__(self, app) -> None:
         self.app = app
-        self._window_overlay_cache = None
+        self._window_overlay_cache: pygame.Surface | None = None
         self._window_overlay_cache_size = (0, 0)
 
     def _window_overlay(self, size: tuple[int, int]) -> pygame.Surface:
-        if self._window_overlay_cache is None or self._window_overlay_cache_size != size:
-            self._window_overlay_cache = pygame.Surface(size, pygame.SRCALPHA)
+        cache = self._window_overlay_cache
+        if cache is None or self._window_overlay_cache_size != size:
+            cache = pygame.Surface(size, pygame.SRCALPHA)
+            self._window_overlay_cache = cache
             self._window_overlay_cache_size = size
-        return self._window_overlay_cache
+        return cache
 
     def _focused_node(self):
         """Return the currently focused UI node when hint drawing is enabled."""
