@@ -3,15 +3,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, TYPE_CHECKING
+from typing import Optional, Protocol
 
 from pygame import Rect
 
 from .distribution import distribute
 from .rect_source import RectSource, resolve_rect
-
-if TYPE_CHECKING:
-    from ..controls.base.ui_node import UiNode
 
 
 class FlexDirection(Enum):
@@ -40,6 +37,16 @@ class FlexJustify(Enum):
     SPACE_AROUND = "space_around"
 
 
+class _FlexNode(Protocol):
+    """Duck contract for flex children: any object with a mutable ``rect``.
+
+    ``UiNode`` satisfies this; lightweight rect holders (e.g. the task-panel
+    slot adapter) participate in layout without joining the control tree.
+    """
+
+    rect: Rect
+
+
 @dataclass
 class FlexItem:
     """Describes how one child node participates in a flex layout.
@@ -58,7 +65,7 @@ class FlexItem:
             ``None`` inherits the container's *align* setting.
     """
 
-    node: UiNode
+    node: _FlexNode
     grow: float = 0.0
     shrink: float = 1.0
     basis: int | None = None
@@ -92,10 +99,12 @@ class FlexLayout:
     def __init__(
         self,
         *,
-        direction: FlexDirection = FlexDirection.ROW,
+        # Enum or its string member value: the constructor coerces str
+        # (FlexDirection(direction) / FlexAlign(align) / FlexJustify(justify)).
+        direction: FlexDirection | str = FlexDirection.ROW,
         gap: int = 0,
-        align: FlexAlign = FlexAlign.START,
-        justify: FlexJustify = FlexJustify.START,
+        align: FlexAlign | str = FlexAlign.START,
+        justify: FlexJustify | str = FlexJustify.START,
         padding: int = 0,
         inset: int | tuple = 0,
         margin: int | tuple = 0,
@@ -266,13 +275,13 @@ class FlexLayout:
     # Convenience helpers
     # ------------------------------------------------------------------
 
-    def add(self, node: UiNode, **kwargs) -> FlexItem:
+    def add(self, node: _FlexNode, **kwargs) -> FlexItem:
         """Append a new :class:`FlexItem` for *node* and return it."""
         item = FlexItem(node, **kwargs)
         self.items.append(item)
         return item
 
-    def remove(self, node: UiNode) -> bool:
+    def remove(self, node: _FlexNode) -> bool:
         """Remove the :class:`FlexItem` wrapping *node*.  Returns True if found."""
         for i, item in enumerate(self.items):
             if item.node is node:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING
 
 from pygame import Rect
 
@@ -9,6 +10,9 @@ from ..controls.chrome.window_control import WindowControl
 from ..controls.data.tab_control import TabControl, TabItem
 from .feature_lifecycle import create_anchored_feature_window
 from .runtime_registration_helpers import register_window_tab_builders
+
+if TYPE_CHECKING:
+    from .data_driven_runtime import WindowTitlebarControlsSpec
 
 
 def create_tab_control_from_specs(
@@ -160,7 +164,7 @@ def create_presented_anchored_window(
     presenter,
     window_control_cls=WindowControl,
     use_frame_backdrop: bool = True,
-    titlebar_controls: dict | None = None,
+    titlebar_controls: WindowTitlebarControlsSpec | dict | None = None,
     virtual_resolution: tuple[int, int] | None = None,
     create_anchored_feature_window_fn=None,
 ):

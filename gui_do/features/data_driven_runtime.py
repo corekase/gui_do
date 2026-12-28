@@ -317,7 +317,9 @@ class MenuStripSpec:
     scene_menu_include_current_scene: bool = False
     static_entries: Sequence[MenuEntry] = field(default_factory=tuple)
     tools_exclude_labels: Sequence[str] = field(default_factory=tuple)
-    on_window_toggled: Callable[[object, bool], object] | None = None
+    # MenuStripControl discards the callback's return value; ``None`` keeps
+    # any-returning callbacks assignable (mypy None-return compatibility).
+    on_window_toggled: Callable[[object, bool], None] | None = None
     tab_index: int = 0
     accessibility_role: str = "menubar"
     accessibility_label: str = "Menu strip"
@@ -1838,24 +1840,26 @@ def add_scene_task_panel_items(
 
     next_auto_slot = (max(used_slots) + 1) if used_slots else 0
     scene_nav_buttons = []
-    for spec in scene_nav_button_specs:
-        slot = _claim_slot(spec.slot_index, minimum=next_auto_slot)
-        resolved_scene_nav_slots[str(spec.control_id)] = slot
+    # Distinct loop variable: scene-nav specs are TaskPanelSceneNavButtonSpec,
+    # not the TaskPanelButtonSpec bound by the loop above.
+    for nav_spec in scene_nav_button_specs:
+        slot = _claim_slot(nav_spec.slot_index, minimum=next_auto_slot)
+        resolved_scene_nav_slots[str(nav_spec.control_id)] = slot
         button = add_task_panel_scene_nav_button(
             task_panel,
             app_layout,
             host,
             TaskPanelSceneNavButtonSpec(
-                attr_name=spec.attr_name,
-                control_id=spec.control_id,
+                attr_name=nav_spec.attr_name,
+                control_id=nav_spec.control_id,
                 slot_index=slot,
-                label=spec.label,
-                target_scene=spec.target_scene,
-                go_to_attr=spec.go_to_attr,
-                style=spec.style,
-                accessibility_role=spec.accessibility_role,
-                accessibility_label=spec.accessibility_label,
-                tab_index=spec.tab_index,
+                label=nav_spec.label,
+                target_scene=nav_spec.target_scene,
+                go_to_attr=nav_spec.go_to_attr,
+                style=nav_spec.style,
+                accessibility_role=nav_spec.accessibility_role,
+                accessibility_label=nav_spec.accessibility_label,
+                tab_index=nav_spec.tab_index,
             ),
         )
         scene_nav_buttons.append(button)
@@ -1892,13 +1896,13 @@ def add_scene_task_panel_items(
             if control is None:
                 continue
             ordered_items.append((int(resolved_button_slots[str(spec.attr_name)]), control, "button", str(spec.label)))
-        for btn, spec in zip(scene_nav_buttons, scene_nav_button_specs):
+        for btn, nav_spec in zip(scene_nav_buttons, scene_nav_button_specs):
             ordered_items.append(
                 (
-                    int(resolved_scene_nav_slots[str(spec.control_id)]),
+                    int(resolved_scene_nav_slots[str(nav_spec.control_id)]),
                     btn,
-                    str(spec.accessibility_role),
-                    str(spec.accessibility_label),
+                    str(nav_spec.accessibility_role),
+                    str(nav_spec.accessibility_label),
                 )
             )
         for binding, control in window_toggle_controls:
