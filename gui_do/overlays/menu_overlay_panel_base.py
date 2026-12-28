@@ -15,6 +15,8 @@ from ..graphics.built_in_factory import BuiltInGraphicsFactory
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..theme.color_theme import ColorTheme
+    from ..theme.font_manager import _FontInstance
+    from .context_menu_manager import ContextMenuItem
 
 
 class _MenuOverlayPanelBase(OverlayPanelControl):
@@ -24,7 +26,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         self,
         control_id: str,
         rect: Rect,
-        items: list[object],
+        items: list[ContextMenuItem],
         on_close: Callable[[], None],
         *,
         item_height: int,
@@ -44,14 +46,16 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         self._font_size = int(font_size)
         self._hovered_index = -1
         self._keyboard_index = -1
-        self._draw_font: object = None     # cached themed font instance for submenu items
-        self._shadow_surface: object = None  # cached shadow Surface
+        self._draw_font: _FontInstance | pygame.font.Font | None = None  # cached themed font instance for submenu items
+        self._shadow_surface: pygame.Surface | None = None  # cached shadow Surface
         self._shadow_size: tuple = (0, 0)
 
     @classmethod
-    def measure(
+    # Menu-sizing classmethod: the name accidentally collides with the inherited
+    # UiNode.measure (LayoutPass alias) — deliberately different contract.
+    def measure(  # type: ignore[override]
         cls,
-        items: list[object],
+        items: list[ContextMenuItem],
         *,
         item_height: int,
         separator_height: int,

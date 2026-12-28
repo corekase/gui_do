@@ -30,6 +30,12 @@ class ContextMenuItem:
     enabled: bool = True
     separator: bool = False  # When True, renders as a horizontal divider
     icon: str | None = None  # Reserved for future icon support
+    # Menu-strip markers: stamped by MenuStripControl on auto-built scene/window
+    # items and read back (via getattr) by the overlay panel base to pick row
+    # rendering. Plain context menus never set them.
+    _menu_scene_compact: bool = False
+    _menu_window_checkbox: bool = False
+    _menu_window_visible: bool = False
 
 
 @dataclass

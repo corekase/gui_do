@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING
 from collections.abc import Callable, Sequence
 
@@ -19,8 +20,19 @@ from ..base._hit_space import draw_ratio
 from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
+    from typing import Protocol
+
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+
+    class _WindowPresentation(Protocol):
+        """Contract MenuStripControl needs from a window-presentation model.
+
+        The runtime model is FeatureWindowPresentationModel (features tier —
+        not importable from controls); stubs satisfy it duck-typed.
+        """
+
+        def toggle_window(self, window: UiNode) -> bool: ...
 
 
 _ENTRY_PADDING_X = 12
@@ -94,7 +106,10 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
         )
 
     @classmethod
-    def measure(
+    # Flyout sizing classmethod: the name accidentally collides with the base
+    # _MenuOverlayPanelBase.measure and the inherited UiNode.measure (LayoutPass
+    # alias) — deliberately different contracts.
+    def measure(  # type: ignore[override]
         cls,
         items: list[ContextMenuItem],
         *,
@@ -141,7 +156,7 @@ class MenuStripControl(UiNode):
         window_items_provider: Callable[[], list[ContextMenuItem]] | None = None,
         on_scene_selected: Callable[[str], None] | None = None,
         on_window_toggled: Callable[[UiNode, bool], None] | None = None,
-        window_presentation: object | None = None,
+        window_presentation: _WindowPresentation | None = None,
     ) -> None:
         # The strip is scene chrome: its design height rides on the app's
         # display scale (virtual resolution), resolved exactly once here.
@@ -742,7 +757,7 @@ class MenuStripControl(UiNode):
             pretty = str(scene)
             if callable(scene_pretty_name_fn):
                 pretty = str(scene_pretty_name_fn(scene))
-            item = ContextMenuItem(pretty, action=lambda selected=scene: self._select_scene(selected))
+            item = ContextMenuItem(pretty, action=partial(self._select_scene, scene))
             item._menu_scene_compact = True
             items.append(item)
         self._set_auto_scene_menu_flyout_min_width(self._scene_menu.label, items, theme=getattr(self._app, "theme", None))
@@ -839,7 +854,7 @@ class MenuStripControl(UiNode):
                 window_items: list[ContextMenuItem] = []
                 for _binding, window in pairs:
                     window_name = str(getattr(window, "title", "") or window.control_id)
-                    item = ContextMenuItem(window_name, action=lambda target=window: self._toggle_window(target))
+                    item = ContextMenuItem(window_name, action=partial(self._toggle_window, window))
                     item._menu_window_checkbox = True
                     item._menu_window_visible = bool(window.visible)
                     window_items.append(item)
@@ -872,7 +887,7 @@ class MenuStripControl(UiNode):
         items: list[ContextMenuItem] = []
         for window in windows:
             window_name = str(getattr(window, "title", "") or window.control_id)
-            item = ContextMenuItem(window_name, action=lambda target=window: self._toggle_window(target))
+            item = ContextMenuItem(window_name, action=partial(self._toggle_window, window))
             # Tag auto-generated window items so flyout drawing can render checkbox glyphs.
             item._menu_window_checkbox = True
             item._menu_window_visible = bool(window.visible)
