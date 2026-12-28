@@ -17,6 +17,7 @@ from ..base._hit_space import display_scale, to_drawn_space
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...graphics.built_in_factory import InteractiveVisuals
 
 
 _SCROLLBAR_FOCUS_KEYS: frozenset[int] = frozenset((
@@ -59,10 +60,10 @@ class ScrollbarControl(_AxisDragControlBase):
         self.on_change = on_change
         validate_value_change_callback(self.on_change)
         self._init_axis_drag_state()
-        self._track_visuals = None
-        self._handle_visuals = None
-        self._track_visuals_size = None
-        self._handle_visuals_size = None
+        self._track_visuals: InteractiveVisuals | None = None
+        self._handle_visuals: InteractiveVisuals | None = None
+        self._track_visuals_size: tuple[int, int] | None = None
+        self._handle_visuals_size: tuple[int, int] | None = None
         # Thumb rect and ratio of the last draw (see handle_event's press path).
         self._drawn_handle: Rect | None = None
         self._drawn_zoom: float = 1.0

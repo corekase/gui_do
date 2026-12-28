@@ -53,10 +53,14 @@ from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
 from time import monotonic
+from typing import TYPE_CHECKING
 
 from pygame import Rect
 
 from .row_layout import _oldest, layout_rows, row_scale
+
+if TYPE_CHECKING:
+    from ..controls.chrome.window_control import WindowControl
 
 WINDOW_TILING_ANIMATION_DURATION_SECONDS = 0.5
 # Opening/closing re-solves the whole grid: a short tween keeps the overlap
@@ -73,10 +77,10 @@ WINDOW_TILING_ANIMATION_MAX_STAGGER_SECONDS = 0.08
 class _SceneSnapshot:
     """One traversal of the scene graph, shared by every layout helper."""
 
-    windows: tuple[object, ...]
+    windows: tuple[WindowControl, ...]
     chrome_top: int
     task_panel: Rect | None
-    z_rank: dict[object, int]
+    z_rank: dict[WindowControl, int]
 
 
 @dataclass
@@ -89,7 +93,7 @@ class _DragRow:
     the lowest, because a row shares one scale.
     """
 
-    members: list[object]
+    members: list[WindowControl]
     band_top: int
     band_height: int
     scale: float
@@ -104,7 +108,7 @@ class _LocalRowEntry:
     """
 
     band: _DragRow | None
-    members: list[object]
+    members: list[WindowControl]
     scale: float = 1.0
     height: int | None = None
     top: int = 0
@@ -197,14 +201,14 @@ class WindowLayoutHandler:
         self.row_edge_release_margin = 48
         #: The row structure: an ordered list of rows, each a list of windows side by side.
         #: ``None`` means "not built yet" (the next layout derives it).
-        self._row_rows: list[list[object]] | None = None
+        self._row_rows: list[list[WindowControl]] | None = None
         #: Whether the work area avoids the task panel (shrinks above it).
         self.avoid_task_panel = True
         # Latched drag-preview slot (see ``arrange_windows_during_drag``).
-        self._drag_preview_window: object | None = None
+        self._drag_preview_window: WindowControl | None = None
         self._drag_preview_plan: tuple | None = None
-        self._drag_preview_rects: dict[object, Rect] | None = None
-        self._drag_preview_rows: list[list[object]] | None = None
+        self._drag_preview_rects: dict[WindowControl, Rect] | None = None
+        self._drag_preview_rows: list[list[WindowControl]] | None = None
         #: The visual drop hint for the live gesture (see ``drag_drop_indicator``).
         self._drag_drop_indicator: DropIndicator | None = None
         #: The insert-between-rows seam zone ``(top, height)`` latched by the gap
@@ -224,20 +228,20 @@ class WindowLayoutHandler:
         # Committed positions captured when a drag session starts. The drop
         # commit resolves its slot against these, so preview positions cannot
         # move the resolved slot.
-        self._drag_session_rects: dict[object, Rect] | None = None
+        self._drag_session_rects: dict[WindowControl, Rect] | None = None
         # Render zoom captured at drag start, restored by an undone preview.
-        self._drag_session_zooms: dict[object, float] | None = None
+        self._drag_session_zooms: dict[WindowControl, float] | None = None
         # Windows visible at the previous solve, for the visibility delta.
-        self._last_visible_windows: set[object] = set()
+        self._last_visible_windows: set[WindowControl] = set()
         # Windows whose row was established by a show and that have not been
         # hidden since. They stay free from row preservation across visibility
         # reflows and drag/drop solves, so a later set change re-tiles them.
-        self._recently_shown: set[object] = set()
+        self._recently_shown: set[WindowControl] = set()
         # Focus recency, oldest first: layout drain closes from the front.
         # (Never written today -- ``_record_focus`` is undefined; eviction falls
         # back to the row's first member. Recorded in the plan's observations,
         # out of scope.)
-        self._focus_history: list[object] = []
+        self._focus_history: list[WindowControl] = []
         # Automatic drain: when a row's scale would fall below ``min_zoom``,
         # close its least-recently-focused member through the application's
         # layout-drain closer until the row fits (LAY-034/048).
@@ -251,7 +255,7 @@ class WindowLayoutHandler:
         # The window the tiler resolves focus for (LAY-032): set by raise/drop
         # intent and the focus manager. It marks the drop target, not general UI
         # focus.
-        self.focused_window: object | None = None
+        self.focused_window: WindowControl | None = None
         # Configuration surface kept for compatibility; no longer read (the row
         # model has no focus-zoom mode).
         self.focus_zoom_enabled: bool = True
@@ -282,7 +286,7 @@ class WindowLayoutHandler:
         collects the top chrome edge (a visible, enabled menu strip) and the
         first visible task panel, so no helper re-walks the graph.
         """
-        windows: list[object] = []
+        windows: list[WindowControl] = []
         chrome_top = 0
         task_panel: Rect | None = None
         queue: deque = deque(getattr(self._bound_scene(), "nodes", ()))
@@ -325,7 +329,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     def _ordered_windows(
         self, include_hidden: bool, snapshot: _SceneSnapshot | None = None
-    ) -> list[object]:
+    ) -> list[WindowControl]:
         """Layout members in scene (z) order — the layout order *is* the z-order.
 
         Pages are overflow layers derived from this single order, so a page holds
@@ -336,7 +340,7 @@ class WindowLayoutHandler:
             return windows
         return [window for window in windows if getattr(window, "visible", False)]
 
-    def _visible_windows(self) -> list[object]:
+    def _visible_windows(self) -> list[WindowControl]:
         """Visible windows in scene (z) order — the stacking order."""
         return [
             window
@@ -344,7 +348,7 @@ class WindowLayoutHandler:
             if getattr(window, "visible", False)
         ]
 
-    def visible_windows_snapshot(self) -> tuple[object, ...]:
+    def visible_windows_snapshot(self) -> tuple[WindowControl, ...]:
         """Return visible windows in scene-graph order."""
         return tuple(self._visible_windows())
 
@@ -395,7 +399,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     def _fallback_clamp_target(
         self,
-        window: object,
+        window: WindowControl,
         target_x: int,
         target_y: int,
         snapshot: _SceneSnapshot | None = None,
@@ -421,7 +425,7 @@ class WindowLayoutHandler:
 
     def _clamp_target(
         self,
-        window: object,
+        window: WindowControl,
         target_x: int,
         target_y: int,
         snapshot: _SceneSnapshot | None = None,
@@ -440,7 +444,7 @@ class WindowLayoutHandler:
     # Window measurement, reference position, motion
     # ------------------------------------------------------------------
     def _animate_window_to(
-        self, window: object, target_x: int, target_y: int, *, duration: float
+        self, window: WindowControl, target_x: int, target_y: int, *, duration: float
     ) -> None:
         current = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         start_x, start_y = int(current.x), int(current.y)
@@ -497,7 +501,7 @@ class WindowLayoutHandler:
             self._apply_placement_now(window, end_x, end_y)
 
     def _animate_window_zoom_only(
-        self, window: object, target_zoom: float, *, duration: float = 0.12
+        self, window: WindowControl, target_zoom: float, *, duration: float = 0.12
     ) -> None:
         """Ease the render zoom and leave the position alone.
 
@@ -533,7 +537,7 @@ class WindowLayoutHandler:
 
     def _animate_window_scale_and_move(
         self,
-        window: object,
+        window: WindowControl,
         target_x: int,
         target_y: int,
         target_zoom: float,
@@ -655,7 +659,7 @@ class WindowLayoutHandler:
             self._set_window_zoom(window, float(target_zoom))
             self._apply_placement_now(window, target_x, target_y)
 
-    def _apply_placement_now(self, window: object, target_x: int, target_y: int) -> None:
+    def _apply_placement_now(self, window: WindowControl, target_x: int, target_y: int) -> None:
         """Move a window onto ``(target_x, target_y)`` without animating.
 
         Any in-flight tiling tween for the window is cancelled first: a pending
@@ -671,7 +675,7 @@ class WindowLayoutHandler:
             window.move_by(dx, dy)
 
     @staticmethod
-    def _clear_zoom_animation_state(window: object) -> None:
+    def _clear_zoom_animation_state(window: WindowControl) -> None:
         """Return a window to the crisp native zoom draw."""
         window._window_zoom_animating = False
         window._window_zoom_animation_reference = None
@@ -679,14 +683,14 @@ class WindowLayoutHandler:
         window._window_zoom_warm_at = None
         window._zoom_canvas_token = None
 
-    def _note_animation_started(self, window: object, duration: float) -> None:
+    def _note_animation_started(self, window: WindowControl, duration: float) -> None:
         """Remember when this window's current layout tween will finish."""
         if duration > 0.0:
             window._window_tiling_animation_deadline = float(self._clock()) + float(duration)
         else:
             window._window_tiling_animation_deadline = None
 
-    def _remaining_animation_seconds(self, window: object) -> float | None:
+    def _remaining_animation_seconds(self, window: WindowControl) -> float | None:
         """Remaining time of the in-flight tween, or None when none is running.
 
         A relayout retargets an animating window instead of restarting the full
@@ -707,10 +711,10 @@ class WindowLayoutHandler:
         return remaining
 
     @staticmethod
-    def _clear_animation_deadline(window: object) -> None:
+    def _clear_animation_deadline(window: WindowControl) -> None:
         window._window_tiling_animation_deadline = None
 
-    def _cancel_window_motion(self, window: object) -> None:
+    def _cancel_window_motion(self, window: WindowControl) -> None:
         tweens = getattr(self.app, "tweens", None)
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
         if callable(cancel_for_tag):
@@ -722,12 +726,12 @@ class WindowLayoutHandler:
         self._clear_animation_deadline(window)
 
     @staticmethod
-    def _set_window_tiling_target(window: object, target_x: int, target_y: int) -> None:
+    def _set_window_tiling_target(window: WindowControl, target_x: int, target_y: int) -> None:
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         window._window_tiling_target_rect = Rect(int(target_x), int(target_y), int(rect.width), int(rect.height))
 
     @staticmethod
-    def _full_window_rect(window: object) -> Rect:
+    def _full_window_rect(window: WindowControl) -> Rect:
         """On-screen geometry: render zoom applied, natural rect untouched."""
         display = getattr(window, "display_rect", None)
         if isinstance(display, Rect):
@@ -743,7 +747,7 @@ class WindowLayoutHandler:
             )
         return Rect(rect.x, rect.y, rect.width, rect.height)
 
-    def _natural_size(self, window: object) -> tuple[int, int]:
+    def _natural_size(self, window: WindowControl) -> tuple[int, int]:
         """The window's unscaled size: packing never sees the zoomed rect.
 
         Windows keep their natural rect and carry the scale in ``zoom``, so the
@@ -757,14 +761,14 @@ class WindowLayoutHandler:
             window._window_layout_natural_size = natural
         return int(natural[0]), int(natural[1])
 
-    def _natural_rect(self, window: object) -> Rect:
+    def _natural_rect(self, window: WindowControl) -> Rect:
         """Live position with the window's natural (unzoomed) size."""
         rect = self._full_window_rect(window)
         width, height = self._natural_size(window)
         return Rect(int(rect.x), int(rect.y), width, height)
 
     @staticmethod
-    def _set_window_zoom(window: object, zoom: float) -> None:
+    def _set_window_zoom(window: WindowControl, zoom: float) -> None:
         """Set the render zoom; the window keeps its natural size and contents."""
         current = float(getattr(window, "zoom", 1.0) or 1.0)
         if abs(current - float(zoom)) < 1e-6:
@@ -774,7 +778,7 @@ class WindowLayoutHandler:
         if callable(invalidate):
             invalidate()
 
-    def _resize_dragged_at_grab(self, window: object, target_zoom: float) -> None:
+    def _resize_dragged_at_grab(self, window: WindowControl, target_zoom: float) -> None:
         """Scale the dragged window about the point the user is holding.
 
         ``display_rect`` is anchored at the window's top-left, so a plain zoom change moves the
@@ -817,7 +821,7 @@ class WindowLayoutHandler:
         move_by(round(target_left - rect.left), round(target_top - rect.top))
 
     def _animate_dragged_zoom_at_grab(
-        self, window: object, target_zoom: float, *, duration: float = 0.14
+        self, window: WindowControl, target_zoom: float, *, duration: float = 0.14
     ) -> None:
         """Ease the dragged window to a new preview scale, keeping the grab under the pointer.
 
@@ -851,12 +855,12 @@ class WindowLayoutHandler:
         except Exception:
             self._resize_dragged_at_grab(window, target)
 
-    def _layout_rects(self, windows: list[object]) -> dict[object, Rect]:
+    def _layout_rects(self, windows: list[WindowControl]) -> dict[WindowControl, Rect]:
         """Committed layout rect per window: what the user currently sees."""
         return {window: self._layout_reference_rect(window) for window in windows}
 
     @staticmethod
-    def _is_mid_animation(window: object) -> bool:
+    def _is_mid_animation(window: WindowControl) -> bool:
         """True while a layout tween *or* a visibility transition is running.
 
         Both mechanisms leave the live rect in flight while the committed target
@@ -871,7 +875,7 @@ class WindowLayoutHandler:
         return False
 
     @staticmethod
-    def _layout_reference_rect(window: object) -> Rect:
+    def _layout_reference_rect(window: WindowControl) -> Rect:
         """Return the window's committed position for reasoning about layout.
 
         While a window is mid-animation its live rect is in flight, so the
@@ -888,7 +892,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Centering helpers
     # ------------------------------------------------------------------
-    def _center_window(self, window: object, work_area: Rect | None = None) -> None:
+    def _center_window(self, window: WindowControl, work_area: Rect | None = None) -> None:
         bounds = Rect(self.app.surface.get_rect()) if work_area is None else Rect(work_area)
         rect = self._full_window_rect(window)
         target = Rect(0, 0, rect.width, rect.height)
@@ -897,7 +901,7 @@ class WindowLayoutHandler:
         current = Rect(window.rect)
         window.move_by(target.x - current.x, target.y - current.y)
 
-    def center_windows(self, windows: Iterable[object]) -> None:
+    def center_windows(self, windows: Iterable[WindowControl]) -> None:
         for window in windows:
             if window is None:
                 continue
@@ -906,7 +910,7 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     # Spatial row grouping (used to derive solve order from current layout)
     # ------------------------------------------------------------------
-    def _reorder_container(self, container: list, desired: list[object]) -> None:
+    def _reorder_container(self, container: list, desired: list[WindowControl]) -> None:
         """Reorder, in place, the slots of ``container`` occupied by ``desired``.
 
         Only positions that currently hold windows from ``desired`` are
@@ -919,7 +923,7 @@ class WindowLayoutHandler:
         for slot, window in zip(slots, ordered):
             container[slot] = window
 
-    def _layout_containers(self, members: set[object]) -> list[list]:
+    def _layout_containers(self, members: set[WindowControl]) -> list[list]:
         """Distinct scene-graph lists that hold at least one layout member."""
         containers: list[list] = []
         seen_ids: set[int] = set()
@@ -938,15 +942,15 @@ class WindowLayoutHandler:
     # ------------------------------------------------------------------
     def _apply_placements(
         self,
-        placements: dict[object, tuple[int, int]],
+        placements: dict[WindowControl, tuple[int, int]],
         snapshot: _SceneSnapshot | None,
         *,
         immediate: bool,
-        immediate_windows: Iterable[object] | None = None,
-        skip_windows: set[object] | None = None,
+        immediate_windows: Iterable[WindowControl] | None = None,
+        skip_windows: set[WindowControl] | None = None,
         clamp: bool = False,
         zoom: float | None = None,
-        zooms: dict[object, float] | None = None,
+        zooms: dict[WindowControl, float] | None = None,
         duration: float | None = None,
     ) -> None:
         """Commit and move every window to its solved target, animating scale.
@@ -967,8 +971,8 @@ class WindowLayoutHandler:
             duration = WINDOW_TILING_ANIMATION_DURATION_SECONDS
         immediate_set = set(immediate_windows or ())
         skip = skip_windows or set()
-        target_zooms: dict[object, float] = {}
-        scale_windows: list[object] = []
+        target_zooms: dict[WindowControl, float] = {}
+        scale_windows: list[WindowControl] = []
         for window in placements:
             if window in skip:
                 continue
@@ -1000,7 +1004,7 @@ class WindowLayoutHandler:
             )
             for index, window in enumerate(scale_windows)
         }
-        stagger_slots: dict[object, int] = {}
+        stagger_slots: dict[WindowControl, int] = {}
         stagger_index = 0
         for window in placements:
             if window in skip or window in immediate_set:
@@ -1037,7 +1041,7 @@ class WindowLayoutHandler:
                     limit = max(0.0, float(self.animation_stagger_max_seconds))
                     stagger = min(limit, stagger_slots.get(window, 0) * step)
                     window_duration = duration + stagger
-            if zoom_changes:
+            if zoom_changes and target_zoom is not None:
                 self._animate_window_scale_and_move(
                     window,
                     clamped_x,
@@ -1057,17 +1061,17 @@ class WindowLayoutHandler:
 
     def arrange_windows(
         self,
-        newly_visible: Iterable[object] | None = None,
-        raised_windows: Iterable[object] | None = None,
-        demoted_windows: Iterable[object] | None = None,
+        newly_visible: Iterable[WindowControl] | None = None,
+        raised_windows: Iterable[WindowControl] | None = None,
+        demoted_windows: Iterable[WindowControl] | None = None,
         *,
         include_hidden: bool = False,
         immediate: bool = False,
-        immediate_windows: Iterable[object] | None = None,
+        immediate_windows: Iterable[WindowControl] | None = None,
         force: bool = False,
         preserve_existing_rows: bool = False,
         as_visibility_event: bool = False,
-        focused_window: object | None = None,
+        focused_window: WindowControl | None = None,
     ) -> None:
         """Lay the scene's windows out as rows. This is the only layout path."""
         # Raise/lower are z-order requests, independent of the rows: apply them to the scene order
@@ -1110,14 +1114,14 @@ class WindowLayoutHandler:
 
     def arrange_windows_for_drop(
         self,
-        window: object,
+        window: WindowControl,
         drop_point: tuple[int, int] | None = None,
         *,
         include_hidden: bool = False,
         immediate: bool = False,
         force: bool = False,
-        demoted_windows: Iterable[object] | None = None,
-        promoted_windows: Iterable[object] | None = None,
+        demoted_windows: Iterable[WindowControl] | None = None,
+        promoted_windows: Iterable[WindowControl] | None = None,
         pin_first_row: bool = False,
     ) -> None:
         """Commit a drop using the row rules (a border edge opens/splices, a band joins).
@@ -1133,14 +1137,14 @@ class WindowLayoutHandler:
             drop_point = (int(rect.centerx), int(rect.centery))
         self.row_drop(window, drop_point, immediate=bool(immediate))
 
-    def _drop_rects(self, windows: list[object], dragged: object) -> dict[object, Rect]:
+    def _drop_rects(self, windows: list[WindowControl], dragged: WindowControl) -> dict[WindowControl, Rect]:
         """Reference rects for drop resolution.
 
         The dragged window reports where the user dropped it; every other window
         reports its committed position from before the drag started, so preview
         animations cannot move the resolved slot.
         """
-        rects: dict[object, Rect] = {}
+        rects: dict[WindowControl, Rect] = {}
         for window in windows:
             if window is dragged:
                 rects[window] = self._natural_rect(window)
@@ -1154,7 +1158,7 @@ class WindowLayoutHandler:
                 rects[window] = self._layout_reference_rect(window)
         return rects
 
-    def row_state_for(self, windows: list[object]) -> list[list[object]]:
+    def row_state_for(self, windows: list[WindowControl]) -> list[list[WindowControl]]:
         """Repair the row structure to exactly *windows*, keeping row order and membership.
 
         A window that is not already in a row joins the last row; a structure with no rows yet is
@@ -1180,7 +1184,7 @@ class WindowLayoutHandler:
         return rows
 
     def _committed_row_geometry(
-        self, windows: list[object], dragged: object | None = None
+        self, windows: list[WindowControl], dragged: WindowControl | None = None
     ) -> list[_DragRow]:
         """Per-row committed geometry in row order: band top/height and the shared scale.
 
@@ -1242,7 +1246,7 @@ class WindowLayoutHandler:
 
     @staticmethod
     def _row_band_height(
-        members: list[object], scale: float, sizes: dict[object, tuple[int, int]]
+        members: list[WindowControl], scale: float, sizes: dict[WindowControl, tuple[int, int]]
     ) -> int:
         """A row's band height: its tallest member drawn at *scale* (the engine's rule)."""
         tallest = max(
@@ -1252,14 +1256,14 @@ class WindowLayoutHandler:
 
     def _plan_geometry(
         self,
-        windows: list[object],
-        rows: list[list[object]],
+        windows: list[WindowControl],
+        rows: list[list[WindowControl]],
         work: Rect,
-        sizes: dict[object, tuple[int, int]],
+        sizes: dict[WindowControl, tuple[int, int]],
         *,
-        dragged: object,
-        recency: dict[object, int] | None,
-    ) -> tuple[dict[object, Rect], dict[object, float], list[list[object]], list[object]]:
+        dragged: WindowControl,
+        recency: dict[WindowControl, int] | None,
+    ) -> tuple[dict[WindowControl, Rect], dict[WindowControl, float], list[list[WindowControl]], list[WindowControl]]:
         """Geometry for a drop plan: the row-local reaction.
 
         A drop plan derives its geometry from the committed layout; the canonical solve
@@ -1272,14 +1276,14 @@ class WindowLayoutHandler:
 
     def _local_row_geometry(
         self,
-        rows: list[list[object]],
+        rows: list[list[WindowControl]],
         committed: list[_DragRow],
         work: Rect,
-        sizes: dict[object, tuple[int, int]],
+        sizes: dict[WindowControl, tuple[int, int]],
         *,
-        dragged: object,
-        recency: dict[object, int] | None = None,
-    ) -> tuple[dict[object, Rect], dict[object, float], list[list[object]], list[object]]:
+        dragged: WindowControl,
+        recency: dict[WindowControl, int] | None = None,
+    ) -> tuple[dict[WindowControl, Rect], dict[WindowControl, float], list[list[WindowControl]], list[WindowControl]]:
         """Row-local geometry for a drag preview.
 
         Only the rows whose membership the gesture changes are re-solved: the destination row
@@ -1299,12 +1303,12 @@ class WindowLayoutHandler:
         """
         gap = max(0, self._chrome(self.gap))
         min_zoom = float(self.min_zoom)
-        evicted: list[object] = []
+        evicted: list[WindowControl] = []
 
         # Match each final row to the committed band it came from. Classification preserves row
         # order and only ever inserts the dragged window, so membership identifies the band; a
         # row with no committed match is a new row holding the dragged window alone.
-        pending: list[tuple[_DragRow, list[object]]] = [
+        pending: list[tuple[_DragRow, list[WindowControl]]] = [
             (band, [member for member in band.members if member is not dragged])
             for band in committed
         ]
@@ -1321,8 +1325,8 @@ class WindowLayoutHandler:
             if match is None:
                 entries.append(_LocalRowEntry(band=None, members=members))
             else:
-                band, _remaining = pending.pop(match)
-                entries.append(_LocalRowEntry(band=band, members=members))
+                matched_band, _remaining = pending.pop(match)
+                entries.append(_LocalRowEntry(band=matched_band, members=members))
 
         # Per-entry scale and band height.
         for entry in entries:
@@ -1497,8 +1501,8 @@ class WindowLayoutHandler:
             cursor += int(entry.height or 0) + gap
 
         # Horizontal strips mirror the engine: a centred strip, members centred in the band.
-        rects: dict[object, Rect] = {}
-        zooms: dict[object, float] = {}
+        rects: dict[WindowControl, Rect] = {}
+        zooms: dict[WindowControl, float] = {}
         for entry in entries:
             scale = float(entry.scale)
             members = entry.members
@@ -1528,11 +1532,11 @@ class WindowLayoutHandler:
 
     def row_layout(
         self,
-        windows: list[object],
+        windows: list[WindowControl],
         work: Rect,
         *,
-        recency: dict[object, int] | None = None,
-    ) -> tuple[dict[object, Rect], dict[object, float], list[object]]:
+        recency: dict[WindowControl, int] | None = None,
+    ) -> tuple[dict[WindowControl, Rect], dict[WindowControl, float], list[WindowControl]]:
         """Rects, zooms and the windows evicted for want of room, from the row engine."""
         rows = self.row_state_for(list(windows))
         sizes = {member: self._natural_size(member) for member in windows}
@@ -1551,14 +1555,14 @@ class WindowLayoutHandler:
 
     def commit_row_layout(
         self,
-        windows: list[object],
+        windows: list[WindowControl],
         work: Rect,
-        snapshot: object | None = None,
+        snapshot: _SceneSnapshot | None = None,
         *,
         immediate: bool = False,
-        immediate_windows: Iterable[object] | None = None,
-        recency: dict[object, int] | None = None,
-    ) -> list[object]:
+        immediate_windows: Iterable[WindowControl] | None = None,
+        recency: dict[WindowControl, int] | None = None,
+    ) -> list[WindowControl]:
         """Lay the rows out and move the windows there, animating unless told otherwise.
 
         Only windows whose position or scale actually changes are moved: re-committing an identical
@@ -1578,12 +1582,12 @@ class WindowLayoutHandler:
 
     def _commit_geometry(
         self,
-        rects: dict[object, Rect],
-        zooms: dict[object, float],
-        snapshot: object | None,
+        rects: dict[WindowControl, Rect],
+        zooms: dict[WindowControl, float],
+        snapshot: _SceneSnapshot | None,
         *,
         immediate: bool = False,
-        immediate_windows: Iterable[object] | None = None,
+        immediate_windows: Iterable[WindowControl] | None = None,
     ) -> None:
         """Move windows to a solved geometry; unchanged ones are skipped.
 
@@ -1591,8 +1595,8 @@ class WindowLayoutHandler:
         identical layout would restart every tween, which made a no-op drop look like a
         re-layout. The engine solve and the row-local commit share this single placement path.
         """
-        placements: dict[object, tuple[int, int]] = {}
-        changed_zooms: dict[object, float] = {}
+        placements: dict[WindowControl, tuple[int, int]] = {}
+        changed_zooms: dict[WindowControl, float] = {}
         for member, rect in rects.items():
             current = getattr(member, "rect", None)
             same_position = isinstance(current, Rect) and (
@@ -1617,7 +1621,7 @@ class WindowLayoutHandler:
             )
 
     def _border_edge_intent(
-        self, window: object, drawn: Rect, work: Rect, aim: tuple[int, int], pad: int
+        self, window: WindowControl, drawn: Rect, work: Rect, aim: tuple[int, int], pad: int
     ) -> str | None:
         """Which work-area edge the dragged window's drawn border reaches.
 
@@ -1673,7 +1677,7 @@ class WindowLayoutHandler:
             return None
         return edge
 
-    def _edge_arrived(self, window: object, work: Rect, pad: int, edge: str) -> bool:
+    def _edge_arrived(self, window: WindowControl, work: Rect, pad: int, edge: str) -> bool:
         """Did the window ARRIVE at *edge* during this drag?
 
         The session-start border is the window's committed position when the drag began. A
@@ -1758,7 +1762,7 @@ class WindowLayoutHandler:
         return min(pad, budget // 2)
 
     def _aim_names_a_band_or_seam(
-        self, aim_y: int, bands_before: list[tuple[int, int, list[object]]]
+        self, aim_y: int, bands_before: list[tuple[int, int, list[WindowControl]]]
     ) -> bool:
         """Is the aim's y inside a row band or a seam hit zone?
 
@@ -1803,13 +1807,13 @@ class WindowLayoutHandler:
 
     def row_plan(
         self,
-        window: object,
+        window: WindowControl,
         drop_point: tuple[int, int],
         *,
         new_row: str | None = None,
-        recency: dict[object, int] | None = None,
+        recency: dict[WindowControl, int] | None = None,
         commit: bool = False,
-    ) -> tuple[dict[object, Rect], dict[object, float], list[object], Rect] | None:
+    ) -> tuple[dict[WindowControl, Rect], dict[WindowControl, float], list[WindowControl], Rect] | None:
         """Rows the drop would produce, plus their geometry.
 
         ``new_row`` is an explicit action rather than a gesture: ``"top"``/``"bottom"`` puts the
@@ -1919,7 +1923,7 @@ class WindowLayoutHandler:
             # Which row was the user aiming at? Resolve it against the pre-removal bands, then find
             # that row's surviving anchor after the removal.
             aim_y_before = int(aim[1])
-            anchor: object | None = None
+            anchor: WindowControl | None = None
             aimed_index_before: int | None = None
             gap_between = False
             # Gap first, with its padding: a band is hundreds of pixels tall, so testing the band
@@ -2014,8 +2018,8 @@ class WindowLayoutHandler:
             #   between two bands  -> a new row in that gap;
             #   below the last row -> a new row at the end.
             bands_now: list[tuple[int, int, int]]
-            probe_rects: dict[object, Rect]
-            probe_zooms: dict[object, float]
+            probe_rects: dict[WindowControl, Rect]
+            probe_zooms: dict[WindowControl, float]
             # The local model classifies against the committed layout: a fresh solve would
             # re-flow the bands on every pointer motion and the aim target would dance
             # under the gesture. Bands come from the committed geometry with the dragged
@@ -2111,8 +2115,8 @@ class WindowLayoutHandler:
         return rects, zooms, evicted, work
 
     def row_bands(
-        self, windows: list[object], work: Rect
-    ) -> list[tuple[int, int, list[object]]]:
+        self, windows: list[WindowControl], work: Rect
+    ) -> list[tuple[int, int, list[WindowControl]]]:
         """Each row as ``(top, bottom, members)``, measured on the *drawn* boxes.
 
         Bands come from the committed layout: they must not dance while the preview re-solves
@@ -2128,13 +2132,13 @@ class WindowLayoutHandler:
 
     def row_drop(
         self,
-        window: object,
+        window: WindowControl,
         drop_point: tuple[int, int] | None = None,
         *,
-        recency: dict[object, int] | None = None,
+        recency: dict[WindowControl, int] | None = None,
         immediate: bool = True,
         new_row: str | None = None,
-    ) -> list[object]:
+    ) -> list[WindowControl]:
         """Place *window* by the row rules and commit the result; returns what was drained.
 
         All classification lives in :meth:`row_plan` so the preview and the commit cannot disagree:
@@ -2163,14 +2167,14 @@ class WindowLayoutHandler:
 
     def _commit_row_drop_local(
         self,
-        window: object,
+        window: WindowControl,
         drop_point: tuple[int, int],
         *,
-        recency: dict[object, int] | None,
+        recency: dict[WindowControl, int] | None,
         immediate: bool,
         new_row: str | None,
         snapshot: _SceneSnapshot | None,
-    ) -> list[object]:
+    ) -> list[WindowControl]:
         """Commit a drop with the row-local reaction; returns what was drained.
 
         The latch is the single source: when the preview was showing a plan, the drop
@@ -2181,7 +2185,7 @@ class WindowLayoutHandler:
         geometry already excludes evicted members, so no re-solve follows the drain.
         """
         work = self._work_area_rect(snapshot)
-        plan: tuple[dict[object, Rect], dict[object, float], list[object], Rect] | None = None
+        plan: tuple[dict[WindowControl, Rect], dict[WindowControl, float], list[WindowControl], Rect] | None = None
         previewed = self._drag_preview_rows
         if previewed and new_row is None and work.width > 0 and work.height > 0:
             latched = self._drag_preview_plan
@@ -2215,7 +2219,7 @@ class WindowLayoutHandler:
 
     def arrange_windows_during_drag(
         self,
-        window: object,
+        window: WindowControl,
         pointer_point: tuple[int, int],
         *,
         include_hidden: bool = False,
@@ -2250,7 +2254,7 @@ class WindowLayoutHandler:
         if plan is None:
             return
         rects, zooms, _evicted, _work = plan
-        peers: dict[object, tuple[int, int]] = {}
+        peers: dict[WindowControl, tuple[int, int]] = {}
         for member, rect in rects.items():
             if member is window:
                 continue
@@ -2301,14 +2305,14 @@ class WindowLayoutHandler:
         # where the drop actually lands.
         self._latch_drag_drop_indicator(window, rects, zooms, _work)
 
-    def _ensure_drag_session(self, windows: list[object]) -> None:
+    def _ensure_drag_session(self, windows: list[WindowControl]) -> None:
         """Capture each window's committed position once per drag session."""
         if self._drag_session_rects is not None and set(self._drag_session_rects) == set(windows):
             return
         # A fresh gesture: no edge intent is latched yet (LAY-063).
         self._drag_edge_latch = None
         self._drag_lateral_edge = None
-        rects: dict[object, Rect] = {}
+        rects: dict[WindowControl, Rect] = {}
         for window in windows:
             target = getattr(window, "_window_tiling_target_rect", None)
             width, height = self._natural_size(window)
@@ -2373,9 +2377,9 @@ class WindowLayoutHandler:
 
     def _latch_drag_drop_indicator(
         self,
-        window: object,
-        rects: dict[object, Rect],
-        zooms: dict[object, float],
+        window: WindowControl,
+        rects: dict[WindowControl, Rect],
+        zooms: dict[WindowControl, float],
         work: Rect,
     ) -> None:
         """Compute and latch the drop hint from the preview plan.

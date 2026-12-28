@@ -7,6 +7,7 @@ from ..base.ui_node import UiNode
 if TYPE_CHECKING:
     import pygame
     from ...theme.color_theme import ColorTheme
+    from ...graphics.built_in_factory import InteractiveVisuals
 
 
 class FrameControl(UiNode):
@@ -15,8 +16,8 @@ class FrameControl(UiNode):
     def __init__(self, control_id: str, rect: Rect, border_width: int = 1) -> None:
         super().__init__(control_id, rect)
         self._border_width = max(1, int(border_width))
-        self._visuals = None
-        self._visual_size = None
+        self._visuals: InteractiveVisuals | None = None
+        self._visual_size: tuple[int, int] | None = None
 
     @property
     def border_width(self) -> int:

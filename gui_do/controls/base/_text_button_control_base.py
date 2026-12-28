@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ...app.error_handling import logical_error
 from ._hover_press_control_base import _HoverPressControlBase
+
+if TYPE_CHECKING:
+    from ...graphics.built_in_factory import InteractiveVisuals
 
 
 class _TextButtonControlBase(_HoverPressControlBase):
@@ -11,9 +16,10 @@ class _TextButtonControlBase(_HoverPressControlBase):
         super().__init__(control_id, rect)
         self._font_role = "body"
         self.font_role = font_role
-        self._visuals = None
-        self._visual_key = None
-        self._visuals_cache: dict[tuple, object] = {}
+        self._visuals: InteractiveVisuals | None = None
+        # Cache-key shape differs per subclass (button vs toggle); bare tuple.
+        self._visual_key: tuple | None = None
+        self._visuals_cache: dict[tuple, InteractiveVisuals] = {}
 
     @property
     def font_role(self) -> str:

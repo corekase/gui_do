@@ -4,7 +4,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping, Sequence
 from uuid import uuid4
-from typing import ClassVar
+from typing import Any, ClassVar, TypedDict, cast
 
 from .runtime_facilities import FeatureOperationHandle
 
@@ -532,7 +532,7 @@ class CheckpointRecoveryRuntime:
         if not self._snapshots:
             return False
         latest = self._snapshots[-1]
-        domains = dict(latest.get("domains", {}))
+        domains = dict(cast("dict[str, object]", latest.get("domains", {})))
         for domain in self._spec.domains:
             payload = domains.get(str(domain.name))
             if payload is None or domain.restore is None:
@@ -1098,7 +1098,7 @@ class RuntimeReplayHarness:
 
     def replay(self, callback: Callable[[str, dict[str, object]], object]) -> None:
         for entry in tuple(self._records):
-            callback(str(entry.get("kind", "")), dict(entry.get("payload", {})))
+            callback(str(entry.get("kind", "")), dict(cast("dict[str, object]", entry.get("payload", {}))))
 
     def dispose(self) -> None:
         self._records.clear()
@@ -1192,6 +1192,17 @@ class EffectLifetimeOrchestrator:
         self._entries.clear()
 
 
+class _PipelineEntry(TypedDict):
+    """One event pipeline's mutable runtime state (heterogeneous, keyed by stage role)."""
+
+    spec: EventPipelineSpec
+    queue: deque[object]
+    debounce_pending: object
+    debounce_due_tick: int
+    throttle_last_tick: int
+    window: list[object]
+
+
 class EventPipelineRuntime:
     """Feature-local event pipelines with staged transform/filter/shape behavior."""
 
@@ -1199,7 +1210,7 @@ class EventPipelineRuntime:
         self._feature = feature
         self._replay = replay_harness
         self._tick = 0
-        self._pipelines: dict[str, dict[str, object]] = {}
+        self._pipelines: dict[str, _PipelineEntry] = {}
         for spec in specs:
             self._pipelines[str(spec.name)] = {
                 "spec": spec,
@@ -1253,7 +1264,7 @@ class EventPipelineRuntime:
     def dispose(self) -> None:
         self._pipelines.clear()
 
-    def _apply_stages(self, payload: object, spec: EventPipelineSpec, entry: dict[str, object]) -> object:
+    def _apply_stages(self, payload: object, spec: EventPipelineSpec, entry: _PipelineEntry) -> object:
         current = payload
         for stage in spec.stages:
             kind = str(stage.kind).lower()
@@ -1286,7 +1297,7 @@ class EventPipelineRuntime:
                 window.clear()
         return current
 
-    def _flush_debounce_if_due(self, spec: EventPipelineSpec, entry: dict[str, object]) -> object:
+    def _flush_debounce_if_due(self, spec: EventPipelineSpec, entry: _PipelineEntry) -> object:
         pending = entry.get("debounce_pending")
         if pending is None:
             return _SKIP
@@ -1589,7 +1600,7 @@ class FeatureHotSwapManager:
         self._feature_manager = feature_manager
         self._host = host
 
-    def replace(self, feature_name: str, factory: Callable[[], object], *, policy: ReplacePolicySpec | None = None):
+    def replace(self, feature_name: str, factory: Callable[[], Any], *, policy: ReplacePolicySpec | None = None):
         policy_obj = policy if policy is not None else ReplacePolicySpec()
         if not policy_obj.enabled:
             raise RuntimeError("feature hot swap is disabled by policy")
@@ -1989,7 +2000,13 @@ def _parse_version(value: str) -> tuple[int, ...]:
     return tuple(parts) if parts else (0,)
 
 
-def _topological_order(nodes: dict[str, object]) -> tuple[str, ...]:
+# The node-spec dataclasses are frozen (read-only attributes); a Protocol variable
+# member is settable and mypy rejects read-only implementations against it
+# (probe-verified), so accept the Union of the concrete specs instead.
+_NodeSpec = ReactiveNodeSpec | RecomputeNodeSpec | ProjectionNodeSpec
+
+
+def _topological_order(nodes: Mapping[str, _NodeSpec]) -> tuple[str, ...]:
     order: list[str] = []
     temporary: set[str] = set()
     permanent: set[str] = set()

@@ -1,8 +1,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ..graphics.built_in_definitions import BUILT_IN_COLOURS
 from .font_manager import FontManager
+
+if TYPE_CHECKING:
+    from ..graphics.built_in_factory import BuiltInGraphicsFactory
 
 
 class _ScaledFonts:
@@ -118,6 +123,12 @@ class ScaledThemeView:
 
 class ColorTheme:
     """Classic gui_do-inspired palette and text services."""
+
+    # Assigned at bootstrap (GuiApplication._create_scene_runtime) before any
+    # control draws. ``factory_for`` reads it defensively via getattr, so a
+    # theme used before bootstrap still works; the direct
+    # ``theme.graphics_factory`` access sites assume it is set.
+    graphics_factory: BuiltInGraphicsFactory
 
     def __init__(self) -> None:
         self.light = BUILT_IN_COLOURS["light"]

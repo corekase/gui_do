@@ -14,21 +14,28 @@ Nothing here knows about scenes, animations or chrome. It turns rows into rects 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING
 
 from pygame import Rect
 
+if TYPE_CHECKING:
+    from ..controls.chrome.window_control import WindowControl
 
-Rows = Sequence[Sequence[object]]
+    # Members are WindowControls in production; the alias lives under TYPE_CHECKING because a
+    # runtime import would be circular (window_control -> window_visibility_transition ->
+    # window_layout_handler -> row_layout). Function annotations are deferred
+    # (from __future__ import annotations), so the name is never needed at runtime.
+    Rows = Sequence[Sequence[WindowControl]]
 
 
-def _clean(rows: Rows) -> list[list[object]]:
+def _clean(rows: Rows) -> list[list[WindowControl]]:
     """Drop empty rows: a row exists only while it holds at least one window."""
     return [list(row) for row in rows if len(row) > 0]
 
 
 def row_scale(
-    row: Iterable[object],
-    sizes: Mapping[object, tuple[int, int]],
+    row: Iterable[WindowControl],
+    sizes: Mapping[WindowControl, tuple[int, int]],
     available_width: int,
     gap: int,
 ) -> float:
@@ -44,7 +51,7 @@ def row_scale(
     return min(1.0, room / float(total))
 
 
-def _oldest(row: list[object], recency: Mapping[object, int] | None) -> object:
+def _oldest(row: list[WindowControl], recency: Mapping[WindowControl, int] | None) -> WindowControl:
     """The least-recently focused member of *row* (first in row when no recency is known)."""
     if not recency:
         return row[0]
@@ -53,13 +60,13 @@ def _oldest(row: list[object], recency: Mapping[object, int] | None) -> object:
 
 def layout_rows(
     rows: Rows,
-    sizes: Mapping[object, tuple[int, int]],
+    sizes: Mapping[WindowControl, tuple[int, int]],
     work: Rect,
     *,
     gap: int = 0,
     min_zoom: float = 0.0,
-    recency: Mapping[object, int] | None = None,
-) -> tuple[dict[object, Rect], dict[object, float], list[list[object]], list[object]]:
+    recency: Mapping[WindowControl, int] | None = None,
+) -> tuple[dict[WindowControl, Rect], dict[WindowControl, float], list[list[WindowControl]], list[WindowControl]]:
     """Lay *rows* out inside *work*.
 
     Returns ``(rects, zooms, rows, evicted)``. ``evicted`` lists the windows dropped for being
@@ -67,7 +74,7 @@ def layout_rows(
     """
     gap = max(0, int(gap))
     cleaned = _clean(rows)
-    evicted: list[object] = []
+    evicted: list[WindowControl] = []
     # Per-row eviction: only the offending row gives anything up, and only until it fits.
     while True:
         overflow_row = None
@@ -104,8 +111,8 @@ def layout_rows(
         scales = [value * factor for value in scales]
         heights = [max(1, round(height * factor)) for height in heights]
 
-    rects: dict[object, Rect] = {}
-    zooms: dict[object, float] = {}
+    rects: dict[WindowControl, Rect] = {}
+    zooms: dict[WindowControl, float] = {}
     row_top = int(work.top)
     for row, row_scale_value, row_height in zip(cleaned, scales, heights):
         widths = [max(1, int(sizes.get(member, (1, 1))[0])) for member in row]
@@ -129,7 +136,7 @@ def layout_rows(
     return rects, zooms, cleaned, evicted
 
 
-def insert_in_row(rows: Rows, window: object, row_index: int, position: int | None = None) -> list[list[object]]:
+def insert_in_row(rows: Rows, window: WindowControl, row_index: int, position: int | None = None) -> list[list[WindowControl]]:
     """Insert *window* into an existing row (appended unless a position is given)."""
     cleaned = _clean(rows)
     if not cleaned:
@@ -141,7 +148,7 @@ def insert_in_row(rows: Rows, window: object, row_index: int, position: int | No
     return cleaned
 
 
-def add_row(rows: Rows, window: object, *, at_top: bool) -> list[list[object]]:
+def add_row(rows: Rows, window: WindowControl, *, at_top: bool) -> list[list[WindowControl]]:
     """Create a new row holding *window* at the top or the bottom of the layout."""
     cleaned = _clean(rows)
     if at_top:
@@ -149,7 +156,7 @@ def add_row(rows: Rows, window: object, *, at_top: bool) -> list[list[object]]:
     return [*cleaned, [window]]
 
 
-def remove_window(rows: Rows, window: object) -> list[list[object]]:
+def remove_window(rows: Rows, window: WindowControl) -> list[list[WindowControl]]:
     """Remove *window*; a row left empty disappears."""
     cleaned = []
     for row in _clean(rows):
@@ -159,7 +166,7 @@ def remove_window(rows: Rows, window: object) -> list[list[object]]:
     return cleaned
 
 
-def row_of(rows: Rows, window: object) -> int | None:
+def row_of(rows: Rows, window: WindowControl) -> int | None:
     """Index of the row holding *window*, or ``None``."""
     for index, row in enumerate(_clean(rows)):
         if any(member is window for member in row):

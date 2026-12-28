@@ -18,10 +18,10 @@ class ImageControl(UiNode):
         self.image_path = image_path
         self.scale = bool(scale)
         self._base_image = self._load_image(image_path)
-        self._scaled_image = None
-        self._scaled_size = None
-        self._disabled_image = None
-        self._disabled_size = None
+        self._scaled_image: pygame.Surface | None = None
+        self._scaled_size: tuple[int, int] | None = None
+        self._disabled_image: pygame.Surface | None = None
+        self._disabled_size: tuple[int, int] | None = None
 
     @staticmethod
     def _resolve_image_path(image_path: str | Path) -> Path:

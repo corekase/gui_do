@@ -12,6 +12,7 @@ from ..base._text_button_control_base import _TextButtonControlBase
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...graphics.built_in_factory import InteractiveVisuals
 
 
 class ToggleControl(_TextButtonControlBase):
@@ -34,8 +35,8 @@ class ToggleControl(_TextButtonControlBase):
         self._pushed = bool(pushed)
         self.on_toggle = on_toggle
         self.style = style
-        self._visuals_off = None
-        self._visuals_on = None
+        self._visuals_off: InteractiveVisuals | None = None
+        self._visuals_on: InteractiveVisuals | None = None
 
     @property
     def pushed(self) -> bool:

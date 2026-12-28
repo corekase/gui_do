@@ -12,6 +12,7 @@ from ..base._hover_press_control_base import _HoverPressControlBase
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...graphics.built_in_factory import InteractiveVisuals
 
 
 class ArrowBoxControl(_HoverPressControlBase):
@@ -34,8 +35,8 @@ class ArrowBoxControl(_HoverPressControlBase):
         self.on_activate = on_activate
         self.repeat_interval_seconds = float(repeat_interval_seconds)
         self._timer_id = ("arrow_repeat", self.control_id)
-        self._visuals = None
-        self._visual_key = None
+        self._visuals: InteractiveVisuals | None = None
+        self._visual_key: tuple[int, int, int] | None = None
 
     def _invoke(self) -> None:
         if self.on_activate is not None:

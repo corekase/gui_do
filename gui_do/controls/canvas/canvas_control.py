@@ -10,6 +10,7 @@ from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
+    from ...graphics.built_in_factory import InteractiveVisuals
 
 
 @dataclass
@@ -106,8 +107,8 @@ class CanvasControl(UiNode):
         self.overflow_mode = "drop_oldest"
         self.on_overflow: Callable[[int, int], None] | None = None
         self._dropped_events = 0
-        self._visuals = None
-        self._visual_size = None
+        self._visuals: InteractiveVisuals | None = None
+        self._visual_size: tuple[int, int] | None = None
 
     def on_mount(self, _parent: "UiNode | None") -> None:
         # The display scale is stamped before mount; derive the virtual logical

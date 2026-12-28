@@ -1,4 +1,6 @@
-from typing import TYPE_CHECKING
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypeGuard, cast
 
 from pygame import Rect
 
@@ -11,6 +13,8 @@ if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
     from ...layout.constraint_layout import ConstraintLayout
+    from ...graphics.built_in_factory import InteractiveVisuals
+    from ..chrome.window_control import WindowControl
 
 
 def _drawn_rect_for(window) -> Rect:
@@ -46,29 +50,29 @@ def _grab_fraction(window, point) -> tuple[float, float]:
 class PanelControl(UiNode):
     """Container control that owns child controls."""
 
-    def __init__(self, control_id: str, rect: Rect, draw_background: bool = True, constraints: "ConstraintLayout | None" = None) -> None:
+    def __init__(self, control_id: str, rect: Rect, draw_background: bool = True, constraints: ConstraintLayout | None = None) -> None:
         super().__init__(control_id, rect)
         self.children: list[UiNode] = []
         self.draw_background = bool(draw_background)
         self.constraints: ConstraintLayout | None = constraints
         self._constraints_dirty = constraints is not None
-        self._visuals = None
-        self._drag_window = None
-        self._drag_last_pos = None
-        self._drag_offset = None
+        self._visuals: InteractiveVisuals | None = None
+        self._drag_window: WindowControl | None = None
+        self._drag_last_pos: tuple[int, int] | None = None
+        self._drag_offset: tuple[int, int] | None = None
         self._drag_moved: bool | None = None
         self._drag_raised = False
         # Button of a navigation press that was consumed with its window, so the
         # matching release is swallowed too (no orphan up reaches a control).
         self._swallowed_click_button: int | None = None
         self._active_window: UiNode | None = None
-        self._pending_capture_release_owner_id = None
-        self._visual_size = None
+        self._pending_capture_release_owner_id: str | None = None
+        self._visual_size: tuple[int, int] | None = None
         self._drag_pointer_sync_pending = False
         self._drag_blocked_last = False
         self._drag_shear_gutter_px = 5
 
-    def end_window_drag(self, app: "GuiApplication | None" = None, *, release_pos=None) -> bool:
+    def end_window_drag(self, app: GuiApplication | None = None, *, release_pos=None) -> bool:
         """End active title-bar dragging and release pointer capture when owned."""
         if self._drag_window is None:
             return False
@@ -133,7 +137,7 @@ class PanelControl(UiNode):
                     tile_windows()
         return True
 
-    def _window_drag_limits(self, window: UiNode, app: "GuiApplication") -> tuple[int, int, int, int] | None:
+    def _window_drag_limits(self, window: UiNode, app: GuiApplication) -> tuple[int, int, int, int] | None:
         bounded_area_rect = getattr(app, "bounded_area_rect", None)
         if not callable(bounded_area_rect):
             return None
@@ -179,7 +183,7 @@ class PanelControl(UiNode):
         elif attempted_dx < 0 and applied_dx > attempted_dx:
             blocked.add("left")
 
-    def _clamp_window_drag_target(self, window: UiNode, target_x: int, target_y: int, app: "GuiApplication") -> tuple[int, int]:
+    def _clamp_window_drag_target(self, window: UiNode, target_x: int, target_y: int, app: GuiApplication) -> tuple[int, int]:
         limits = self._window_drag_limits(window, app)
         if limits is None:
             return (int(target_x), int(target_y))
@@ -203,7 +207,7 @@ class PanelControl(UiNode):
     def _should_suppress_drag_shear(
         self,
         window: UiNode,
-        app: "GuiApplication",
+        app: GuiApplication,
         *,
         attempted_dx: int,
         attempted_dy: int,
@@ -247,13 +251,13 @@ class PanelControl(UiNode):
 
         return False
 
-    def _set_drag_logical_pointer(self, app: "GuiApplication", pointer_pos: tuple[int, int]) -> None:
+    def _set_drag_logical_pointer(self, app: GuiApplication, pointer_pos: tuple[int, int]) -> None:
         if not (hasattr(app, "set_logical_pointer_position") and callable(app.set_logical_pointer_position)):
             return
         app.set_logical_pointer_position((int(pointer_pos[0]), int(pointer_pos[1])), apply_constraints=False)
         self._drag_pointer_sync_pending = True
 
-    def _cancel_window_tiling_motion(self, window: UiNode, app: "GuiApplication") -> None:
+    def _cancel_window_tiling_motion(self, window: UiNode, app: GuiApplication) -> None:
         """Stop per-window tiling animation so drag stays mouse-anchored."""
         tweens = getattr(app, "tweens", None)
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
@@ -262,16 +266,17 @@ class PanelControl(UiNode):
                 cancel_for_tag(f"window_tiling:{id(window)}")
             except Exception:
                 pass
-        window._window_tiling_animating = False
-        window._window_zoom_animating = False
-        window._window_zoom_animation_reference = None
-        window._window_zoom_animation_target = None
-        window._window_zoom_warm_at = None
-        window._window_tiling_animation_deadline = None
+        win = cast("WindowControl", window)
+        win._window_tiling_animating = False
+        win._window_zoom_animating = False
+        win._window_zoom_animation_reference = None
+        win._window_zoom_animation_target = None
+        win._window_zoom_warm_at = None
+        win._window_tiling_animation_deadline = None
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
-        window._window_tiling_target_rect = Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
+        win._window_tiling_target_rect = Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
 
-    def _preview_window_tiling_during_drag(self, window: UiNode, pointer_pos, app: "GuiApplication") -> None:
+    def _preview_window_tiling_during_drag(self, window: UiNode, pointer_pos, app: GuiApplication) -> None:
         """Live-reflow the non-dragged windows toward the drop slot under the pointer."""
         if app is None or window is None or not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return
@@ -289,7 +294,7 @@ class PanelControl(UiNode):
         except Exception:
             pass
 
-    def _reset_window_tiling_drag_preview(self, app: "GuiApplication") -> None:
+    def _reset_window_tiling_drag_preview(self, app: GuiApplication) -> None:
         """Clear any latched drag-preview slot so a fresh drag starts clean."""
         if app is None:
             return
@@ -310,7 +315,7 @@ class PanelControl(UiNode):
         self.constraints.apply(self.rect)
         self._constraints_dirty = False
 
-    def _is_window_like(self, child: UiNode) -> bool:
+    def _is_window_like(self, child: UiNode) -> TypeGuard[WindowControl]:
         return child.is_window()
 
     def _set_window_active_state(self, window: UiNode, is_active: bool) -> None:
@@ -355,7 +360,7 @@ class PanelControl(UiNode):
         self._clear_window_titlebar_control_hovers()
         return True
 
-    def _consume_pointer_for_top_task_panel(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def _consume_pointer_for_top_task_panel(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         raw = event.pos
         if not (isinstance(raw, tuple) and len(raw) == 2):
             return False
@@ -377,7 +382,7 @@ class PanelControl(UiNode):
         event.stop_propagation()
         return True
 
-    def _dispatch_titlebar_control_event(self, window: UiNode, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def _dispatch_titlebar_control_event(self, window: UiNode, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         handle = getattr(window, "handle_titlebar_control_event", None)
         if not callable(handle):
             return False
@@ -407,7 +412,7 @@ class PanelControl(UiNode):
             hide_requests.append("hide")
         return tuple(hide_requests)
 
-    def _dispatch_window_titlebar_control_action(self, window: UiNode, request: str, app: "GuiApplication") -> bool:
+    def _dispatch_window_titlebar_control_action(self, window: UiNode, request: str, app: GuiApplication) -> bool:
         if request == "hide":
             # A presentation may claim the toggle without actually hiding the
             # window (feature hosts are per-feature, so with several windows open the
@@ -448,7 +453,7 @@ class PanelControl(UiNode):
         return bool(checker(pos))
 
     @staticmethod
-    def _window_layout_enabled(app: "GuiApplication") -> bool:
+    def _window_layout_enabled(app: GuiApplication) -> bool:
         checker = getattr(app, "is_window_layout_enabled", None)
         if callable(checker):
             try:
@@ -463,7 +468,7 @@ class PanelControl(UiNode):
 
     @staticmethod
     def _set_window_visible_state(
-        window: UiNode, next_visible: bool, app: "GuiApplication"
+        window: UiNode, next_visible: bool, app: GuiApplication
     ) -> bool:
         for presentation in PanelControl._iter_window_presentations(app):
             handle_window_toggle = getattr(presentation, "handle_window_toggle", None)
@@ -476,7 +481,7 @@ class PanelControl(UiNode):
         return False
 
     @classmethod
-    def _window_in_task_bar(cls, window: UiNode, app: "GuiApplication") -> bool:
+    def _window_in_task_bar(cls, window: UiNode, app: GuiApplication) -> bool:
         """True when the window has an entry in the task bar's window list."""
         for presentation in cls._iter_window_presentations(app):
             checker = getattr(presentation, "has_task_bar_entry", None)
@@ -509,7 +514,7 @@ class PanelControl(UiNode):
         return False
 
     @staticmethod
-    def _iter_window_presentations(app: "GuiApplication"):
+    def _iter_window_presentations(app: GuiApplication):
         app_presentation = getattr(app, "window_presentation", None)
         if app_presentation is not None:
             yield app_presentation
@@ -522,7 +527,7 @@ class PanelControl(UiNode):
                     yield host_presentation
 
     @staticmethod
-    def _resolve_window_visibility_setter(app: "GuiApplication", window: UiNode):
+    def _resolve_window_visibility_setter(app: GuiApplication, window: UiNode):
         control_id = str(getattr(window, "control_id", "")).strip()
         if not control_id.endswith("_window"):
             return None
@@ -620,7 +625,7 @@ class PanelControl(UiNode):
             self._set_window_active_state(window, False)
             return
         if not new_enabled:
-            was_active = bool(window.active)
+            was_active = bool(cast("WindowControl", window).active)
             if self._drag_window is window:
                 self._pending_capture_release_owner_id = window.control_id
                 self._drag_window = None
@@ -766,7 +771,7 @@ class PanelControl(UiNode):
             return False
 
         was_window = self._is_window_like(child)
-        was_active_window = bool(was_window and child.active)
+        was_active_window = bool(was_window and cast("WindowControl", child).active)
 
         if self._drag_window is child:
             self._pending_capture_release_owner_id = child.control_id
@@ -790,7 +795,7 @@ class PanelControl(UiNode):
         self._apply_constraints_if_dirty()
         return True
 
-    def set_constraints(self, constraints: "ConstraintLayout | None") -> None:
+    def set_constraints(self, constraints: ConstraintLayout | None) -> None:
         self.constraints = constraints
         self._mark_constraints_dirty()
         self._apply_constraints_if_dirty()
@@ -804,7 +809,7 @@ class PanelControl(UiNode):
             if child.visible or bool(getattr(child, "is_visibility_transition_active", lambda: False)()):
                 child.update(dt_seconds)
 
-    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         # Release pointer capture if needed
         if self._pending_capture_release_owner_id is not None:
             owner_id = self._pending_capture_release_owner_id
@@ -985,7 +990,10 @@ class PanelControl(UiNode):
                 rel = event.rel
                 if isinstance(rel, tuple) and len(rel) == 2:
                     dx, dy = int(rel[0]), int(rel[1])
-                elif self._drag_last_pos is not None:
+                elif self._drag_last_pos is not None and isinstance(raw, tuple):
+                    # raw is not a verified 2-tuple on this path (outer else); guard
+                    # against None before indexing — an unresolvable pointer falls
+                    # through to the return-False sibling below.
                     dx = int(raw[0] - self._drag_last_pos[0])
                     dy = int(raw[1] - self._drag_last_pos[1])
                 else:
@@ -1178,21 +1186,21 @@ class PanelControl(UiNode):
         # Fallback: dispatch to children
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
         if self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         self.draw_screen_phase(surface, theme)
         self.draw_window_phase(surface, theme)
 
-    def draw_screen_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
         """Draw panel background and non-window children (screen lifecycle layer).
 
         The focused control is drawn last so that any content it draws outside its
@@ -1236,9 +1244,9 @@ class PanelControl(UiNode):
 
     def _draw_drop_indicator(
         self,
-        surface: "pygame.Surface",
+        surface: pygame.Surface,
         rect: Rect,
-        theme: "ColorTheme | None",
+        theme: ColorTheme | None,
         inset_edge: str | None = None,
         inset_px: int = 0,
     ) -> None:
@@ -1294,7 +1302,7 @@ class PanelControl(UiNode):
 
     def _draw_inset_gap_connector(
         self,
-        surface: "pygame.Surface",
+        surface: pygame.Surface,
         rect: Rect,
         rgb: tuple[int, ...],
         inset_edge: str,
@@ -1331,7 +1339,7 @@ class PanelControl(UiNode):
             surface, rgb, (end_x, cy - tick // 2), (end_x, cy + tick // 2), width=weight
         )
 
-    def draw_window_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
+    def draw_window_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
         """Draw window children (window lifecycle layer), optionally with per-window hints.
 
         Window draw order follows child z-order strictly so visual layering

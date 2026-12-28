@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from time import perf_counter
 import pygame
 from pygame import Rect
@@ -17,6 +17,8 @@ from ...app.virtual_resolution import virtual_resolution_for
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ..composite.panel_control import PanelControl
+    from ...graphics.built_in_factory import WindowChromeVisuals
 
 
 class _WindowContentHost(UiNode):
@@ -187,12 +189,13 @@ class WindowControl(UiNode):
         self.title_font_role = title_font_role
         self._active = False
         self.parent: UiNode | None = None
-        self._chrome = None
-        self._chrome_size = (0, 0, "")
+        self._chrome: WindowChromeVisuals | None = None
+        self._chrome_size: object = (0, 0, "")
         # Set while a zoomed draw temporarily rescales the subtree: layout
         # side effects (content-host sync, presenter resize) must not run then,
         # or they would compute positions from scaled rects and persist them.
         self._render_zoom_active = False
+        self._render_zoom_value: float | None = None
         # Reused offscreen canvas for the zoomed draw (avoid a per-frame surface).
         self._zoom_canvas: pygame.Surface | None = None
         self._zoom_canvas_size: tuple[int, int] = (0, 0)
@@ -207,19 +210,32 @@ class WindowControl(UiNode):
         self._window_zoom_animation_reference: float | None = None
         self._window_zoom_animation_target: float | None = None
         self._window_zoom_warm_at: float | None = None
+        # Set by the window tiler (WindowLayoutHandler) and the drag preview while a
+        # layout/zoom tween runs; read back defensively via getattr elsewhere. Declared
+        # here (defaults match the getattr fallbacks) so the tiler's direct writes type-check.
+        self._window_tiling_animating: bool = False
+        self._window_tiling_animation_deadline: float | None = None
+        self._window_tiling_target_rect: Rect | None = None
+        self._window_layout_natural_size: tuple[int, int] | None = None
+        self._drag_blocked_edges: set[str] = set()
+        # Grab record stamped by PanelControl's titlebar drag and read by the window
+        # layout handler (via getattr) to keep the window under the pointer across
+        # rescales. Declared here so the drag's direct writes type-check.
+        self._drag_grab_fraction: tuple[float, float] | None = None
+        self._drag_grab_pointer: tuple[int, int] | None = None
         self._animated_zoom_scaled: pygame.Surface | None = None
         self._animated_zoom_scaled_size: tuple[int, int] = (0, 0)
-        self._disabled_overlay = None
+        self._disabled_overlay: pygame.Surface | None = None
         self._disabled_overlay_size = (0, 0)
         # No surface is allocated here: a zoomed window is re-fitted constantly,
         # so construction-time bitmaps are usually thrown away unused. The black
         # backdrop is created on first restore instead.
-        self._pristine = None
+        self._pristine: pygame.Surface | None = None
         self._frame_backdrop_disabled = not use_frame_backdrop
-        self._pristine_scaled = None
+        self._pristine_scaled: pygame.Surface | None = None
         self._pristine_scaled_size = (0, 0)
         self._frame_visuals = None
-        self._frame_visual_size = (0, 0)
+        self._frame_visual_size: tuple[int, int] | tuple[int, int, float] = (0, 0)
         placeholder = pygame.Surface((1, 1), pygame.SRCALPHA)
         self._hide_control_button = ImageButtonControl(
             f"{control_id}__hide",
@@ -229,7 +245,7 @@ class WindowControl(UiNode):
             placeholder,
             on_click=self._on_hide_control_click,
         )
-        self._hide_control_visual_size = (0, 0)
+        self._hide_control_visual_size: tuple[int, int] | tuple[int, str] = (0, 0)
         self._titlebar_control_requests: list[str] = []
         self.set_titlebar_controls(titlebar_controls)
         self._content_host = _WindowContentHost(f"{self.control_id}__content", self.content_rect())
@@ -482,7 +498,7 @@ class WindowControl(UiNode):
                 return
             parent = self.parent
             if parent is not None:
-                parent._set_active_window(self)
+                cast("PanelControl", parent)._set_active_window(self)
                 return
         self._active = is_active
 
@@ -696,13 +712,13 @@ class WindowControl(UiNode):
         parent = self.parent
         if parent is None:
             return
-        parent._on_window_visibility_changed(self, old_visible, new_visible)
+        cast("PanelControl", parent)._on_window_visibility_changed(self, old_visible, new_visible)
 
     def _on_enabled_changed(self, old_enabled: bool, new_enabled: bool) -> None:
         parent = self.parent
         if parent is None:
             return
-        parent._on_window_enabled_changed(self, old_enabled, new_enabled)
+        cast("PanelControl", parent)._on_window_enabled_changed(self, old_enabled, new_enabled)
 
     def close(self) -> None:
         """Hide this window, releasing active state and drag ownership.
@@ -936,7 +952,8 @@ class WindowControl(UiNode):
                 visible_for_visuals=visible_for_visuals,
             )
         self.ensure_chrome_layout(theme, record_profile=True)
-        title_bitmap = self._chrome.title_bar_active if self.active else self._chrome.title_bar_inactive
+        chrome = cast("WindowChromeVisuals", self._chrome)
+        title_bitmap = chrome.title_bar_active if self.active else chrome.title_bar_inactive
         # Blit the bar at the bitmap's own size: the bitmap centres the title for
         # *its* height, so using a different rect height pushed the text down.
         bar_rect = self.title_bar_rect()
@@ -1024,15 +1041,16 @@ class WindowControl(UiNode):
             return
 
         start = perf_counter()
-        self._chrome = factory.build_window_chrome_visuals(
+        chrome_visuals = factory.build_window_chrome_visuals(
             design_width,
             design_bar,
             self.title,
             title_font_role=self.title_font_role,
         )
+        self._chrome = chrome_visuals
         old_titlebar_height = self.titlebar_height
         old_total_height = int(self.rect.height)
-        chrome_height = self._chrome.title_bar_active.get_height()
+        chrome_height = chrome_visuals.title_bar_active.get_height()
         self.titlebar_height = max(
             self._scaled_titlebar_min_height(), max(1, round(chrome_height * zoom))
         )
@@ -1135,7 +1153,9 @@ class WindowControl(UiNode):
                 1, round(old_titlebar_height * render_zoom)
             )
             scaled_theme = theme.scaled(render_zoom) if hasattr(theme, "scaled") else theme
-            self._draw_at_native(canvas, scaled_theme)
+            # ScaledThemeView is a duck-typed proxy for ColorTheme, not a static
+            # subtype; the handoff is safe at runtime. See AGENTS.md "Theme-typing debt".
+            self._draw_at_native(canvas, scaled_theme)  # type: ignore[arg-type]
         finally:
             self._restore_rects(entries)
             self.titlebar_height = old_titlebar_height
@@ -1242,9 +1262,9 @@ class WindowControl(UiNode):
         self.invalidate()
         self._zoom_needs_repaint = False
 
-    def _subtree_rects(self) -> list[tuple[object, Rect]]:
+    def _subtree_rects(self) -> list[tuple[UiNode, Rect]]:
         """Snapshot every rect in this window's subtree (for scaling/restore)."""
-        entries: list[tuple[object, Rect]] = [(self, Rect(self.rect))]
+        entries: list[tuple[UiNode, Rect]] = [(self, Rect(self.rect))]
         stack = list(self.children)
         while stack:
             node = stack.pop()
@@ -1256,7 +1276,7 @@ class WindowControl(UiNode):
 
     @staticmethod
     def _scale_rects(
-        entries: list[tuple[object, Rect]], zoom: float, origin_x: int, origin_y: int
+        entries: list[tuple[UiNode, Rect]], zoom: float, origin_x: int, origin_y: int
     ) -> None:
         """Re-place each rect relative to the window origin, scaled by ``zoom``."""
         for node, rect in entries:
@@ -1267,7 +1287,7 @@ class WindowControl(UiNode):
             scaled.height = max(1, round(rect.height * zoom))
 
     @staticmethod
-    def _restore_rects(entries: list[tuple[object, Rect]], ) -> None:
+    def _restore_rects(entries: list[tuple[UiNode, Rect]], ) -> None:
         for node, rect in entries:
             node.rect = Rect(rect)
 

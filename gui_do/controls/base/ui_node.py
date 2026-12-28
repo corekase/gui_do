@@ -52,6 +52,9 @@ class UiNode:
         # Set by scroll containers when laying out children so that coordinate
         # transforms can reconstruct the full screen-to-local mapping.
         self._local_offset: tuple = (0, 0)
+        # Panel-local offset stamped by PanelControl.add_at so anchored children
+        # stay put when the panel moves; None for nodes not added via add_at.
+        self._panel_local_offset: tuple[int, int] | None = None
 
     @property
     def visible(self) -> bool:
