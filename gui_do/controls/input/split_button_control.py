@@ -74,7 +74,7 @@ class SplitButtonControl(UiNode):
         self._arrow_hovered = False
         self._main_pressed = False
         self._dropdown_open = False
-        self._last_app = None
+        self._last_app: GuiApplication | None = None
         self.tab_index = 0
 
     # ------------------------------------------------------------------
@@ -103,7 +103,7 @@ class SplitButtonControl(UiNode):
         self._show_overlay(app)
         self.invalidate()
 
-    def close_dropdown(self, app: GuiApplication = None) -> None:
+    def close_dropdown(self, app: GuiApplication | None = None) -> None:
         if app is not None:
             self._last_app = app
         app_ref = app if app is not None else self._last_app
