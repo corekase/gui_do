@@ -92,7 +92,7 @@ class HierarchicalStateMachine(StateMachine):
         self._composites[state_name] = sub_machine
 
         # Wire entry/exit hooks
-        def _on_enter():
+        def _on_enter() -> None:
             sub_machine.current.value = initial
 
         self._on_enter.setdefault(state_name, []).insert(0, _on_enter)
@@ -112,11 +112,11 @@ class HierarchicalStateMachine(StateMachine):
         self._states.add(state_name)
         self._composites[state_name] = sub_machine
 
-        def _on_enter():
+        def _on_enter() -> None:
             resume = self._history_state.get(state_name, initial)
             sub_machine.current.value = resume
 
-        def _on_exit():
+        def _on_exit() -> None:
             # Record current sub-state for next entry
             self._history_state[state_name] = sub_machine.current.value
 
@@ -137,10 +137,10 @@ class HierarchicalStateMachine(StateMachine):
         self._states.add(state_name)
         self._parallel_regions[state_name] = list(regions)
 
-        def _on_enter():
+        def _on_enter() -> None:
             pass  # regions start in their own initial states
 
-        def _on_exit():
+        def _on_exit() -> None:
             pass
 
         self._on_enter.setdefault(state_name, []).insert(0, _on_enter)

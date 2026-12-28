@@ -7,9 +7,14 @@ import json
 from pathlib import Path
 from threading import RLock
 from time import perf_counter, time
+from types import TracebackType
 from typing import Any
 
-from .telemetry_analyzer import analyze_telemetry_records, render_telemetry_report
+from .telemetry_analyzer import (
+    TelemetryAnalysis,
+    analyze_telemetry_records,
+    render_telemetry_report,
+)
 from ..app.error_handling import io_error, logical_error
 
 
@@ -27,10 +32,15 @@ class _NullTelemetrySpan(ContextDecorator):
 
     __slots__ = ()
 
-    def __enter__(self):
+    def __enter__(self) -> _NullTelemetrySpan:
         return self
 
-    def __exit__(self, exc_type, exc, _tb) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        _tb: TracebackType | None,
+    ) -> None:
         return None
 
 
@@ -39,7 +49,7 @@ _NULL_SPAN = _NullTelemetrySpan()
 
 
 class _TelemetrySpan(ContextDecorator):
-    def __init__(self, collector, system: str, point: str, metadata: dict[str, Any] | None = None) -> None:
+    def __init__(self, collector: TelemetryCollector, system: str, point: str, metadata: dict[str, Any] | None = None) -> None:
         self._collector = collector
         self._system = str(system)
         self._point = str(point)
@@ -47,12 +57,17 @@ class _TelemetrySpan(ContextDecorator):
         self._start = 0.0
         self._active = collector.should_record(self._system, self._point)
 
-    def __enter__(self):
+    def __enter__(self) -> _TelemetrySpan:
         if self._active:
             self._start = perf_counter()
         return self
 
-    def __exit__(self, exc_type, exc, _tb) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        _tb: TracebackType | None,
+    ) -> None:
         if not self._active:
             return
         metadata = dict(self._metadata)
@@ -240,7 +255,7 @@ class TelemetryCollector:
         with self._lock:
             return list(self._samples)
 
-    def summary(self, *, top_n: int = 12):
+    def summary(self, *, top_n: int = 12) -> TelemetryAnalysis:
         with self._lock:
             samples = list(self._samples)
         return analyze_telemetry_records(samples, top_n=top_n)

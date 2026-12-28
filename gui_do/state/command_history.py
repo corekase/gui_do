@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import deque
 from typing import Literal, Protocol, runtime_checkable
 from collections.abc import Callable
+from types import TracebackType
 
 
 @runtime_checkable
@@ -221,7 +222,12 @@ class CommandHistory:
         def __enter__(self) -> CommandTransaction:
             return self._tx
 
-        def __exit__(self, exc_type, _exc_val, _exc_tb) -> Literal[False]:
+        def __exit__(
+            self,
+            exc_type: type[BaseException] | None,
+            _exc_val: BaseException | None,
+            _exc_tb: TracebackType | None,
+        ) -> Literal[False]:
             if exc_type is None:
                 self._history.end_transaction()
             else:
