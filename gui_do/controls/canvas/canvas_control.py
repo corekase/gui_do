@@ -20,7 +20,7 @@ class CanvasEventPacket:
     local_pos: tuple | None = None
     rel: tuple | None = None
     button: int | None = None
-    wheel_delta: int | None = None
+    wheel_delta: float | None = None
 
     def is_mouse_motion(self) -> bool:
         return self.kind is EventType.MOUSE_MOTION
@@ -296,6 +296,7 @@ class CanvasControl(UiNode):
         """
         target = (max(1, int(self.rect.width)), max(1, int(self.rect.height)))
         self._ensure_canvas_size()
+        assert self._canvas_view is not None
         source = self._canvas_view
         if target == self.logical_size:
             return source
