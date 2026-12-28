@@ -240,12 +240,12 @@ class AssetRegistry:
             evicted = True
 
         stale_font_keys: list[_FontKey] = []
-        for key, entry in self._fonts.items():
-            current_mtime = self._mtime(Path(entry.path))
-            if current_mtime and current_mtime != entry.mtime:
-                stale_font_keys.append(key)
-        for key in stale_font_keys:
-            del self._fonts[key]
+        for font_key, font_entry in self._fonts.items():
+            current_mtime = self._mtime(Path(font_entry.path))
+            if current_mtime and current_mtime != font_entry.mtime:
+                stale_font_keys.append(font_key)
+        for font_key in stale_font_keys:
+            del self._fonts[font_key]
             evicted = True
 
         return evicted
