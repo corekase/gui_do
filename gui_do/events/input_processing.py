@@ -10,7 +10,7 @@ class InputState:
     def __init__(self) -> None:
         self.pointer_pos: tuple[int, int] = (0, 0)
 
-    def update_from_event(self, event: object) -> None:
+    def update_from_event(self, event: GuiEvent) -> None:
         """Apply event to input state."""
         raw_pos = event.pos
         if isinstance(raw_pos, tuple) and len(raw_pos) == 2:

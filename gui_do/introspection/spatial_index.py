@@ -80,7 +80,8 @@ class SceneSpatialIndex:
         self.clear()
         if scene is None:
             return
-        for node in scene._walk_nodes():
+        # Duck contract per the docstring above: Scene provides ``_walk_nodes``.
+        for node in scene._walk_nodes():  # type: ignore[attr-defined]
             self._insert(node)
 
     def clear(self) -> None:

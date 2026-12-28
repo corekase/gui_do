@@ -1,5 +1,10 @@
 
+from collections.abc import Callable
+
 from pygame import Rect
+
+# Maps an owner-space cage ``(x, y, w, h)`` into screen space; see ``begin``.
+ScreenRectMapper = Callable[[tuple[int, int, int, int]], Rect | tuple[int, int, int, int]]
 
 
 class PointerCapture:
@@ -10,7 +15,7 @@ class PointerCapture:
         # Owner-space cage. Screen conversion happens here, once, in ``clamp``.
         self.lock_rect: Rect | None = None
         self.use_relative_motion: bool = False
-        self._screen_rect_for: object | None = None
+        self._screen_rect_for: ScreenRectMapper | None = None
 
     @property
     def is_active(self) -> bool:
@@ -22,7 +27,7 @@ class PointerCapture:
         owner_id: str,
         lock_rect: Rect,
         use_relative_motion: bool = False,
-        screen_rect_for: object | None = None,
+        screen_rect_for: ScreenRectMapper | None = None,
     ) -> None:
         """Begin pointer capture for one owner within owner-space bounds.
 

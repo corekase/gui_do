@@ -98,10 +98,14 @@ class ServiceScope:
     def dispose(self) -> None:
         """Dispose all locally-owned instances in LIFO order."""
         for instance in reversed(self._owned):
-            try:
-                instance.dispose()
-            except Exception:
-                pass
+            # bind() admitted only instances whose ``dispose`` exists and is
+            # callable; re-check here so the duck contract stays explicit.
+            dispose = getattr(instance, "dispose", None)
+            if callable(dispose):
+                try:
+                    dispose()
+                except Exception:
+                    pass
         self._owned.clear()
         self._bindings.clear()
 

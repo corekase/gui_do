@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from .scene_snapshot import SceneSnapshot
 from ..layout.dock_workspace import DockWorkspace
@@ -62,13 +62,27 @@ class WorkspaceState:
         return cls.from_dict(json.loads(location.read_text(encoding="utf-8")))
 
 
+class _SettingsRegistryProtocol(Protocol):
+    """Structural contract for settings registries accepted by the manager.
+
+    :class:`~gui_do.persistence.settings_registry.SettingsRegistry` satisfies
+    it; any stub or feature registry exposing the same four methods satisfies
+    it too (registrations are never type-checked at runtime).
+    """
+
+    def namespaces(self) -> list[str]: ...
+    def keys(self, namespace: str) -> list[str]: ...
+    def get_value(self, namespace: str, key: str) -> Any: ...
+    def set_value(self, namespace: str, key: str, value: Any) -> None: ...
+
+
 class WorkspacePersistenceManager:
     """Coordinates save/restore across scene snapshots, features, and settings."""
 
     def __init__(self) -> None:
-        self._settings_registries: dict[str, object] = {}
+        self._settings_registries: dict[str, _SettingsRegistryProtocol] = {}
 
-    def register_settings(self, block_name: str, registry) -> None:
+    def register_settings(self, block_name: str, registry: _SettingsRegistryProtocol) -> None:
         name = str(block_name).strip()
         if not name:
             raise ValueError("block_name must be a non-empty string")
