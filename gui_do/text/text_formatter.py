@@ -37,7 +37,7 @@ Any object implementing ``format``, ``parse``, ``validate``, and
 """
 from __future__ import annotations
 
-from typing import Any, Optional, Protocol, TYPE_CHECKING, runtime_checkable
+from typing import Any, Optional, Protocol, TYPE_CHECKING, TypedDict, runtime_checkable
 from collections.abc import Callable
 
 if TYPE_CHECKING:
@@ -72,6 +72,18 @@ class TextFormatter(Protocol):
     def adjust_cursor(self, raw: str, cursor: int, inserted: str) -> int:
         """Return adjusted cursor position after *inserted* was typed at *cursor*."""
         ...
+
+
+class _FormatterState(TypedDict):
+    """Shared mutable state for a formatter-created text input.
+
+    ``last_valid`` tracks the last validated display value; ``control`` is
+    stamped once the ``TextInputControl`` exists (the change/submit callbacks
+    can fire before construction completes, so it starts as ``None``).
+    """
+
+    last_valid: str
+    control: TextInputControl | None
 
 
 # ---------------------------------------------------------------------------
@@ -177,7 +189,7 @@ class NumericFormatter:
         def _filter_numeric(text: str) -> str:
             return "".join(ch for ch in text if ch in allowed_chars)
 
-        state = {
+        state: _FormatterState = {
             "last_valid": self.format(str(raw_value)),
             "control": None,
         }
@@ -360,7 +372,7 @@ class PatternFormatter:
             return "".join(ch for ch in text if ch.isdigit())
 
         initial_digits = self.parse(str(raw_value))[: self.slot_count]
-        state = {
+        state: _FormatterState = {
             "last_valid": self.format_partial(initial_digits),
             "control": None,
         }
