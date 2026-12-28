@@ -7,7 +7,7 @@ source (for example another layout manager's computed slot).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Protocol, cast, runtime_checkable
 from collections.abc import Callable
 
 from pygame import Rect
@@ -92,5 +92,6 @@ def _normalize_padding(
         y = max(0, int(padding[1]))
         return x, y, x, y
     if len(padding) == 4:
-        return tuple(max(0, int(part)) for part in padding)
+        # The len() guard proves exactly four parts at runtime.
+        return cast(tuple[int, int, int, int], tuple(max(0, int(part)) for part in padding))
     raise ValueError("padding must be int, (x,y), or (l,t,r,b)")

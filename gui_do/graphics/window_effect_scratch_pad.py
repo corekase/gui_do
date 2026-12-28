@@ -49,7 +49,7 @@ class WindowEffectScratchPad:
                 del old_surface
             return
         cls._surfaces[key] = surface
-        cls._sizes[key] = tuple(map(int, surface.get_size()))
+        cls._sizes[key] = surface.get_size()
         if old_surface is not None and old_surface is not surface:
             del old_surface
 

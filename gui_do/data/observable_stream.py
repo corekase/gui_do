@@ -60,7 +60,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, TypeVar, cast
 from collections.abc import Callable
 
 
@@ -324,7 +324,9 @@ class ObservableStream(Generic[T]):
 
             def _on_value(v: T) -> None:
                 if prev[0] is not _SENTINEL:
-                    cb((prev[0], v))
+                    # The sentinel guard proves prev[0] holds a real value; the
+                    # list cell is object-typed because it seeds with _SENTINEL.
+                    cb((cast(T, prev[0]), v))
                 prev[0] = v
 
             return parent.subscribe(_on_value)

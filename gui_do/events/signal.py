@@ -120,7 +120,7 @@ class _SignalInstance(Generic[T]):
         callbacks = self._callbacks
         if callbacks:
             if len(callbacks) == 1:
-                snapshot = callbacks
+                snapshot: list[Callable[[T], Any]] | tuple[Callable[[T], Any], ...] = callbacks
             else:
                 if self._callbacks_dirty:
                     self._callbacks_snapshot = tuple(callbacks)

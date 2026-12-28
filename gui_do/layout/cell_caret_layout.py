@@ -405,5 +405,5 @@ class CellCaretLayout:
             py = max(0, values[1])
             return px, py, px, py
         if len(values) == 4:
-            return tuple(max(0, v) for v in values)
+            return max(0, values[0]), max(0, values[1]), max(0, values[2]), max(0, values[3])
         raise ValueError("padding must be an int, 2-tuple, or 4-tuple")

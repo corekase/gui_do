@@ -124,7 +124,7 @@ class EventBus:
             # Snapshot for safe iteration (handlers may mutate the subscriber list).
             # Avoid tuple allocation in the common single-subscriber case.
             if count == 1:
-                snapshot = subscribers
+                snapshot: list[Subscription] | tuple[Subscription, ...] | None = subscribers
             else:
                 if topic_name in self._snapshot_dirty_topics or topic_name not in self._subscriber_snapshots:
                     self._subscriber_snapshots[topic_name] = tuple(subscribers)
