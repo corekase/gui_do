@@ -74,8 +74,10 @@ def _font_render(font, text: str, color):
 
 def _font_text_size(font, text: str) -> tuple[int, int]:
     if hasattr(font, "text_size"):
-        return tuple(map(int, font.text_size(str(text))))
-    return tuple(map(int, font.size(str(text))))
+        width, height = font.text_size(str(text))
+        return int(width), int(height)
+    width, height = font.size(str(text))
+    return int(width), int(height)
 
 
 def _font_line_height(font) -> int:
@@ -663,7 +665,7 @@ class ShortcutHelpOverlay:
 # ---------------------------------------------------------------------------
 
 
-def _format_chord(chord: KeyChord) -> str:  # type: ignore[name-defined]
+def _format_chord(chord: KeyChord) -> str:
     """Return a human-readable string for *chord* (e.g. ``"Ctrl+K, Ctrl+C"``)."""
     import pygame
 
@@ -675,7 +677,7 @@ def _format_chord(chord: KeyChord) -> str:  # type: ignore[name-defined]
     ]
 
     step_strs = []
-    for step in chord:
+    for step in chord.steps:
         parts = []
         for mask, name in _MOD_NAMES:
             if step.mod & mask:
