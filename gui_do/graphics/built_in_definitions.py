@@ -19,11 +19,11 @@ BUILT_IN_COLOURS: dict[str, tuple[int, int, int]] = {
 
 def draw_frame_bitmap(
     surface: Surface,
-    ul,
-    lr,
-    ul_d,
-    lr_d,
-    background,
+    ul: tuple[int, int, int],
+    lr: tuple[int, int, int],
+    ul_d: tuple[int, int, int],
+    lr_d: tuple[int, int, int],
+    background: tuple[int, int, int],
     surface_rect: Rect,
 ) -> None:
     """Literal frame routine from the built-in bitmap factory."""

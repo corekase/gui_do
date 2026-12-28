@@ -302,7 +302,7 @@ class VirtualCanvas:
             self._resolve_width(width),
         )
 
-    def flood_fill(self, color: Color, pos: Point):
+    def flood_fill(self, color: Color, pos: Point) -> None:
         """Flood-fill the same-colour area around a virtual start point.
 
         Mirrors :func:`pygame.draw.flood_fill` with a virtual *pos*; both native

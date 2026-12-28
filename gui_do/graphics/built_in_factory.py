@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from time import perf_counter
+from typing import TYPE_CHECKING
 
 import pygame
 from pygame import Rect, Surface
@@ -12,6 +14,9 @@ from pygame.transform import rotate, smoothscale
 
 from ..app.first_frame_profiler import first_frame_profiler
 from .built_in_definitions import BUILT_IN_COLOURS, draw_box_bitmap, draw_frame_bitmap
+
+if TYPE_CHECKING:
+    from ..theme.color_theme import ColorTheme
 
 
 HIDE_ICON_FILL = (255, 255, 255)
@@ -53,7 +58,7 @@ _ARROW_POLYGON_POINTS_NORMALIZED = (
 class BuiltInGraphicsFactory:
     """Built-in bitmap factory for the control API."""
 
-    def __init__(self, theme, scale: float = 1.0) -> None:
+    def __init__(self, theme: ColorTheme, scale: float = 1.0) -> None:
         self.theme = theme
         # Zoom factor for the whole graphics pipeline: window definitions declare
         # design sizes and every derived pixel size resolves through it.
@@ -74,7 +79,7 @@ class BuiltInGraphicsFactory:
         # of flood-filling one per button (a major animation/settle cost).
         self._state_bitmap_cache: dict[tuple, Surface] = {}
 
-    def _cached_state_surface(self, key: tuple, build) -> Surface:
+    def _cached_state_surface(self, key: tuple, build: Callable[[], Surface]) -> Surface:
         cached = self._state_bitmap_cache.get(key)
         if cached is None:
             cached = build()
@@ -90,7 +95,7 @@ class BuiltInGraphicsFactory:
     def font_revision(self) -> int:
         return self.fonts.revision
 
-    def render_text(self, text: str, colour=None, shadow: bool = True, role_name: str = "body") -> Surface:
+    def render_text(self, text: str, colour: tuple[int, int, int] | None = None, shadow: bool = True, role_name: str = "body") -> Surface:
         text_colour = self.theme.text if colour is None else colour
         if not shadow:
             surface = self.fonts.render_text(text, text_colour, role_name=role_name)
@@ -208,7 +213,7 @@ class BuiltInGraphicsFactory:
             return self._draw_angle_style_bitmap(size, BUILT_IN_COLOURS["none"], BUILT_IN_COLOURS["dark"])
         return self._draw_angle_style_bitmap(size, BUILT_IN_COLOURS["light"], BUILT_IN_COLOURS["medium"])
 
-    def _draw_angle_style_bitmap(self, size: tuple[int, int], border, background) -> Surface:
+    def _draw_angle_style_bitmap(self, size: tuple[int, int], border: tuple[int, int, int], background: tuple[int, int, int]) -> Surface:
         width, height = size
         supersampled = Surface((width * 10, height * 10), pygame.SRCALPHA).convert_alpha()
         _, _, sw, sh = supersampled.get_rect()
@@ -237,7 +242,7 @@ class BuiltInGraphicsFactory:
             return
         self._draw_round_style_bitmap(surface, BUILT_IN_COLOURS["light"], BUILT_IN_COLOURS["medium"])
 
-    def _draw_round_style_bitmap(self, surface: Surface, border, background) -> None:
+    def _draw_round_style_bitmap(self, surface: Surface, border: tuple[int, int, int], background: tuple[int, int, int]) -> None:
         _, _, width, height = surface.get_rect()
         radius = max(2, height // 4)
         circle(surface, border, (radius, radius), radius, 1, draw_top_left=True)
@@ -325,7 +330,7 @@ class BuiltInGraphicsFactory:
         complete.blit(text_bitmap, (text_height + 2, y_offset))
         return complete
 
-    def _draw_radio_style_surface(self, text: str, rect: Rect, col1, col2, *, font_role: str = "body", highlight: bool = False) -> Surface:
+    def _draw_radio_style_surface(self, text: str, rect: Rect, col1: tuple[int, int, int], col2: tuple[int, int, int], *, font_role: str = "body", highlight: bool = False) -> Surface:
         text_bitmap = self.render_text(text, colour=self.theme.highlight if highlight else self.theme.text, role_name=font_role)
         _, _, _, text_height = text_bitmap.get_rect()
         y_offset = self._center(rect.height, text_height)
@@ -390,7 +395,7 @@ class BuiltInGraphicsFactory:
         )
         return InteractiveVisuals(idle=idle, hover=hover, armed=armed, disabled=disabled, disabled_armed=disabled_armed, hidden=hidden, hit_rect=Rect(rect))
 
-    def draw_radio_bitmap(self, size: int, col1, col2) -> Surface:
+    def draw_radio_bitmap(self, size: int, col1: tuple[int, int, int], col2: tuple[int, int, int]) -> Surface:
         surface = Surface((size, size), pygame.SRCALPHA).convert_alpha()
         centre = (size // 2, size // 2)
         outer_radius = max(2, size // 2)
@@ -452,7 +457,7 @@ class BuiltInGraphicsFactory:
         return WindowChromeVisuals(title_bar_inactive=inactive, title_bar_active=active)
 
 
-    def draw_window_hide_control_bitmap(self, size: int, col1, col2, *, box_state: str = "idle") -> Surface:
+    def draw_window_hide_control_bitmap(self, size: int, col1: tuple[int, int, int], col2: tuple[int, int, int], *, box_state: str = "idle") -> Surface:
         # Opaque base: a transparent icon let the title bar (or a gap) show through
         # as black panels where the icon's own face should be.
         surface = Surface((size, size)).convert()

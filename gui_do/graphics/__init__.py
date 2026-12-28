@@ -16,7 +16,7 @@ def _convert_if_available(surface: pygame.Surface) -> pygame.Surface:
         return surface.copy()
 
 
-def load_pristine_surface(source):
+def load_pristine_surface(source: pygame.Surface | str | Path | None) -> pygame.Surface | None:
     """Load a background-pristine surface from a Surface, path string, or None.
 
     Accepted *source* values:

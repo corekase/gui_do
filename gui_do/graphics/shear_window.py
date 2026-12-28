@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Iterator
 from time import perf_counter
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import pygame
 
 from .window_effect_scratch_pad import WindowEffectScratchPad
+
+if TYPE_CHECKING:
+    from ..theme.color_theme import ColorTheme
 
 
 class ShearWindowController:
@@ -312,7 +316,7 @@ class ShearWindowController:
         distort_per_band = float(max_shear_extent) / float(max(1, num_bands))
         return h <= 240 and distort_per_band > 2.0
 
-    def start_drag(self, mouse_pos, surface: pygame.Surface | None = None):
+    def start_drag(self, mouse_pos: tuple[int, int], surface: pygame.Surface | None = None) -> None:
         self.active = True
         self.dragging = True
         self._prev_mouse_pos = mouse_pos
@@ -359,7 +363,7 @@ class ShearWindowController:
                 self.buffer.fill((0, 0, 0, 0), pygame.Rect(0, 0, needed[0], needed[1]))
                 self.buffer.blit(surface, (0, 0), self.window.rect)
 
-    def update_drag(self, mouse_pos, *, blocked: bool = False):
+    def update_drag(self, mouse_pos: tuple[int, int], *, blocked: bool = False) -> None:
         if not self.active or not self.dragging:
             return
         wx, wy = self.window.rect.topleft
@@ -453,7 +457,7 @@ class ShearWindowController:
             self._drag_start_handover_active = False
             self._drag_start_blend = 1.0
 
-    def end_drag(self, mouse_pos: tuple[int, int] | None = None, *, blocked: bool = False):
+    def end_drag(self, mouse_pos: tuple[int, int] | None = None, *, blocked: bool = False) -> None:
         if mouse_pos is not None and self.active and self.dragging:
             # Fold the release-point mouse sample into drag state so settle starts
             # from the exact final direction/velocity envelope.
@@ -493,7 +497,7 @@ class ShearWindowController:
     def is_active(self) -> bool:
         return bool(self.active)
 
-    def _iter_control_subtree(self, root: Any):
+    def _iter_control_subtree(self, root: Any) -> Iterator[Any]:
         stack = [root]
         seen = set()
         while stack:
@@ -507,7 +511,7 @@ class ShearWindowController:
             if children:
                 stack.extend(children)
 
-    def _draw_window_local_buffer(self, theme, draw_window_standard, window_rect: pygame.Rect) -> None:
+    def _draw_window_local_buffer(self, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None], window_rect: pygame.Rect) -> None:
         assert self.buffer is not None
         self.buffer.fill((0, 0, 0, 0), pygame.Rect(0, 0, window_rect.width, window_rect.height))
 
@@ -526,7 +530,7 @@ class ShearWindowController:
             for control, original in reversed(shifted):
                 control.rect = original
 
-    def _refresh_buffer(self, surface: pygame.Surface, theme, draw_window_standard) -> None:
+    def _refresh_buffer(self, surface: pygame.Surface, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None]) -> None:
         window_rect = pygame.Rect(self.window.rect)
         self._ensure_buffer_capacity(window_rect.size)
         assert self.buffer is not None
@@ -826,7 +830,7 @@ class ShearWindowController:
         )
         return True
 
-    def render(self, surface, theme=None, draw_window_standard=None):
+    def render(self, surface: pygame.Surface, theme: ColorTheme | None = None, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None] | None = None) -> None:
         if not self.active:
             return
 

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable, Iterator
+from typing import Any, TYPE_CHECKING
 
 import pygame
 
 from ..layout.window_layout_handler import WINDOW_TILING_ANIMATION_DURATION_SECONDS
 from .frame_quality import current_animation_quality
 from .window_effect_scratch_pad import WindowEffectScratchPad
+
+if TYPE_CHECKING:
+    from ..theme.color_theme import ColorTheme
 
 
 class WindowVisibilityTransitionController:
@@ -37,7 +41,7 @@ class WindowVisibilityTransitionController:
         self._track_window_tiling_target = False
         self._frozen_tiling_target_center: tuple[float, float] | None = None
         self._transition_mode = "hide_show"
-        self._post_transition_tile_app = None
+        self._post_transition_tile_app: object = None
         self._post_transition_tile_pending = False
         #: One-shot callback run after the post-transition tiling solve.
         self.on_transition_complete = None
@@ -166,7 +170,7 @@ class WindowVisibilityTransitionController:
         return self._target_center
 
     @staticmethod
-    def _resolve_anchor_rect(app, binding) -> pygame.Rect | None:
+    def _resolve_anchor_rect(app: object, binding: object) -> pygame.Rect | None:
         if app is None or binding is None:
             return None
         control_id = str(getattr(binding, "task_panel_toggle_button_id", "")).strip()
@@ -182,7 +186,7 @@ class WindowVisibilityTransitionController:
         return pygame.Rect(rect)
 
     @staticmethod
-    def _window_layout_active(app) -> bool:
+    def _window_layout_active(app: object) -> bool:
         """True when windows are positioned by the tiling layout."""
         for name in ("is_window_layout_enabled", "is_window_tiling_enabled"):
             checker = getattr(app, name, None)
@@ -194,7 +198,7 @@ class WindowVisibilityTransitionController:
         return False
 
     def begin_transition(
-        self, visible: bool, *, app=None, binding=None, mode: str = "hide_show"
+        self, visible: bool, *, app: object = None, binding: object = None, mode: str = "hide_show"
     ) -> None:
         target_progress = 1.0 if bool(visible) else 0.0
         transition_mode = str(mode).strip().lower()
@@ -374,7 +378,7 @@ class WindowVisibilityTransitionController:
     def _ensure_scaled_capacity(self, size: tuple[int, int]) -> None:
         WindowEffectScratchPad.ensure_capacity(self._SCALED_SLOT, size, growth_factor=1.5)
 
-    def _iter_control_subtree(self):
+    def _iter_control_subtree(self) -> Iterator[Any]:
         root = self.window
         stack = [root]
         seen = set()
@@ -389,7 +393,7 @@ class WindowVisibilityTransitionController:
             if children:
                 stack.extend(children)
 
-    def _draw_window_local_buffer(self, theme, draw_window_standard) -> None:
+    def _draw_window_local_buffer(self, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None]) -> None:
         render_w, render_h = self._render_size
         self._ensure_buffer_capacity((render_w, render_h))
         assert self.buffer is not None
@@ -439,7 +443,7 @@ class WindowVisibilityTransitionController:
         rect.center = (round(center_x), round(center_y))
         return rect
 
-    def render(self, surface: pygame.Surface, theme, draw_window_standard) -> None:
+    def render(self, surface: pygame.Surface, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None]) -> None:
         draw_rect = self.painted_rect()
         if draw_rect is None:
             return
