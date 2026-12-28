@@ -9,6 +9,7 @@ from ...events.gui_event import EventType, GuiEvent
 from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
+    from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
     from ...graphics.built_in_factory import InteractiveVisuals
 
@@ -206,7 +207,7 @@ class CanvasControl(UiNode):
         self._canvas_view = self._canvas_backing.subsurface(Rect((0, 0), target_size))
         self._canvas_size = target_size
 
-    def handle_event(self, event: GuiEvent, _app, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, _app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -259,7 +260,7 @@ class CanvasControl(UiNode):
         self._dropped_events = 0
         return event.is_mouse_down() or event.is_mouse_up() or event.is_mouse_motion() or event.is_mouse_wheel()
 
-    def _map_local_to_logical(self, local) -> tuple[float, float]:
+    def _map_local_to_logical(self, local: tuple[float, float]) -> tuple[float, float]:
         logical_w, logical_h = self.logical_size
         rect_w, rect_h = self.rect.width, self.rect.height
         if rect_w <= 0 or rect_h <= 0:
@@ -269,11 +270,11 @@ class CanvasControl(UiNode):
             float(local[1]) * logical_h / rect_h,
         )
 
-    def local_to_logical(self, local) -> tuple[float, float]:
+    def local_to_logical(self, local: tuple[float, float]) -> tuple[float, float]:
         """Map a rect-space (physical) local point into logical (virtual) space."""
         return self._map_local_to_logical(local)
 
-    def delta_to_logical(self, delta) -> tuple[float, float]:
+    def delta_to_logical(self, delta: tuple[float, float]) -> tuple[float, float]:
         """Convert a physical-space delta into logical (virtual) units."""
         logical_w, logical_h = self.logical_size
         rect_w, rect_h = self.rect.width, self.rect.height
