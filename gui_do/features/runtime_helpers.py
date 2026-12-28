@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from pygame import Rect
 
 from ..text.localization import LocaleRegistry
+
+if TYPE_CHECKING:
+    # data_driven_runtime imports this module at runtime; the spec type is
+    # type-only here (lazy annotations), so the cycle never executes.
+    from .data_driven_runtime import AccessibilitySequenceSpec
 
 
 def apply_accessibility_sequence(items, tab_index_start: int) -> int:
@@ -19,7 +25,9 @@ def apply_accessibility_sequence(items, tab_index_start: int) -> int:
     return next_index
 
 
-def apply_accessibility_sequence_from_attrs(target, specs: Sequence[object], tab_index_start: int) -> int:
+def apply_accessibility_sequence_from_attrs(
+    target, specs: Sequence[AccessibilitySequenceSpec], tab_index_start: int
+) -> int:
     """Apply sequential accessibility/tab-order metadata using target attribute names."""
     items = [
         (getattr(target, spec.control_attr, None), spec.role, spec.label)
