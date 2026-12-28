@@ -13,7 +13,7 @@ import copy
 import threading
 from types import MappingProxyType
 from typing import Any, Generic, Optional, TypeVar
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 __all__ = ["AppStateStore", "StatePatch", "StateSelector", "StateTransaction"]
 
@@ -49,7 +49,7 @@ class StateSelector(Generic[T]):
 
     def __init__(
         self,
-        extractor: Callable[[dict[str, Any]], T],
+        extractor: Callable[[Mapping[str, Any]], T],
         initial_state: dict[str, Any],
         depends_on: set[str] | None = None,
     ) -> None:
@@ -92,7 +92,7 @@ class StateSelector(Generic[T]):
     # Internal — called by the store
     # ------------------------------------------------------------------
 
-    def _update(self, new_state: dict[str, Any], changed_keys: list[str]) -> None:
+    def _update(self, new_state: Mapping[str, Any], changed_keys: list[str]) -> None:
         """Update the selector if its dependencies changed.
 
         Args:
@@ -187,7 +187,7 @@ class AppStateStore:
     # Selectors
     # ------------------------------------------------------------------
 
-    def select(self, extractor: Callable[[dict[str, Any]], T], depends_on: set[str] | None = None) -> StateSelector[T]:
+    def select(self, extractor: Callable[[Mapping[str, Any]], T], depends_on: set[str] | None = None) -> StateSelector[T]:
         """Create and register a :class:`StateSelector` backed by *extractor*.
 
         Args:

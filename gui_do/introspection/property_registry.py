@@ -41,6 +41,7 @@ Usage::
 """
 from __future__ import annotations
 
+import builtins
 from dataclasses import dataclass
 from typing import Any
 
@@ -82,7 +83,7 @@ class PropertyDescriptor:
     max: Any = None
     group: str = "General"
     read_only: bool = False
-    owner_class: type | None = None
+    owner_class: builtins.type | None = None
 
 
 # ---------------------------------------------------------------------------

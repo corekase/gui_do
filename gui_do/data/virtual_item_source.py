@@ -48,6 +48,7 @@ from typing import Generic, Protocol, TypeVar, runtime_checkable
 
 
 T = TypeVar("T")
+T_co = TypeVar("T_co", covariant=True)
 
 
 # ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ T = TypeVar("T")
 
 
 @runtime_checkable
-class VirtualItemSource(Protocol[T]):
+class VirtualItemSource(Protocol[T_co]):
     """Protocol for lazy/on-demand item data sources consumed by data controls.
 
     Controls call :meth:`item_count` once per layout pass and :meth:`item_at`
@@ -71,7 +72,7 @@ class VirtualItemSource(Protocol[T]):
         """Return the total number of items available."""
         ...
 
-    def item_at(self, index: int) -> T:
+    def item_at(self, index: int) -> T_co:
         """Return the item at zero-based *index*.
 
         Implementations may raise ``IndexError`` for out-of-range access.

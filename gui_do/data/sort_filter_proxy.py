@@ -172,13 +172,12 @@ class SortFilterProxySource:
         predicate = self._filter
         sort_key = self._sort_key
 
-        if predicate is None and sort_key is None:
-            # No transform: expose all indices in source order.
-            self._visible = list(range(raw_count))
-            self._dirty = False
-            return
-
-        if predicate is not None and sort_key is None:
+        if sort_key is None:
+            if predicate is None:
+                # No transform: expose all indices in source order.
+                self._visible = list(range(raw_count))
+                self._dirty = False
+                return
             # Filter-only fast path: single streaming pass, no pre-built pairs list.
             visible = [i for i in range(raw_count) if predicate(source_item_at(i))]
             self._visible = visible

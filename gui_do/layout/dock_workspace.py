@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from .layout_registry import LayoutRegistry
-from typing import Any, Union
+from typing import Any, Union, cast
 
 
 @dataclass(slots=True)
@@ -143,7 +143,8 @@ class DockWorkspace:
         if kind == "tabs":
             return DockTabs(
                 tabs_id=str(data.get("tabs_id", "")),
-                panes=[cls.node_from_dict(item) for item in list(data.get("panes", []))],
+                # DockTabs.panes holds DockPane children; node_from_dict returns the general DockNode union.
+                panes=[cast(DockPane, cls.node_from_dict(item)) for item in list(data.get("panes", []))],
                 active_pane_id=data.get("active_pane_id"),
             )
         if kind == "split":

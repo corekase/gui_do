@@ -60,7 +60,7 @@ class LabelControl(UiNode):
         self.invalidate()
 
     @property
-    def font_size(self) -> int:
+    def font_size(self) -> int | None:
         return self._font_size
 
     @font_size.setter

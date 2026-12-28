@@ -141,10 +141,12 @@ class ExpanderControl(UiNode):
         self.invalidate()
         return control
 
-    def remove_child(self, control: UiNode) -> bool:
-        if control in self._children:
-            self._children.remove(control)
-            control.parent = None
+    def remove_child(self, child: UiNode, *, dispose: bool = False) -> bool:
+        if child in self._children:
+            self._children.remove(child)
+            child.parent = None
+            if dispose:
+                child.dispose()
             self.invalidate()
             return True
         return False
