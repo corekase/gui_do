@@ -166,7 +166,7 @@ class DragDropManager:
 
     def _find_draggable(self, scene: Scene, pos: tuple[int, int]) -> UiNode | None:
         """Walk scene nodes and find first that accepts drag-start at pos."""
-        for node in reversed(list(scene._nodes)):
+        for node in reversed(list(scene.nodes)):
             found = self._find_draggable_in_node(node, pos)
             if found is not None:
                 return found
@@ -191,7 +191,7 @@ class DragDropManager:
         return None
 
     def _find_drop_target(self, scene: Scene, pos: tuple[int, int], payload: DragPayload) -> UiNode | None:
-        for node in reversed(list(scene._nodes)):
+        for node in reversed(list(scene.nodes)):
             found = self._find_drop_target_in_node(node, pos, payload)
             if found is not None:
                 return found

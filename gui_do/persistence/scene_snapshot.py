@@ -123,7 +123,7 @@ class SceneSnapshot:
         entries: dict[str, NodeSnapshot] = {}
         if scene is None:
             return SceneSnapshot(entries)
-        for node in scene._walk_nodes():
+        for node in scene._walk_nodes():  # type: ignore[attr-defined]
             cid = getattr(node, "control_id", None)
             if cid is None:
                 continue
@@ -172,7 +172,7 @@ class SceneSnapshot:
         if scene is None or not self._entries:
             return 0
         updated = 0
-        for node in scene._walk_nodes():
+        for node in scene._walk_nodes():  # type: ignore[attr-defined]
             cid = getattr(node, "control_id", None)
             if cid is None:
                 continue

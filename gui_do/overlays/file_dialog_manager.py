@@ -20,6 +20,7 @@ from ..events.gui_event import EventType, GuiEvent
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..theme.color_theme import ColorTheme
+    from ..theme.font_manager import _FontInstance
 
 
 @dataclass
@@ -129,8 +130,8 @@ class _FileDialogPanel(OverlayPanelControl):
         self._entries: list[Path] = []
         # Font caches keyed on the resolved point size (a first-draw-wins cache
         # goes stale when the display scale changes).
-        self._title_font_cache: dict[int, object] = {}
-        self._path_font_cache: dict[int, object] = {}
+        self._title_font_cache: dict[int, _FontInstance] = {}
+        self._path_font_cache: dict[int, _FontInstance] = {}
 
         # The dialog rect is physical; resolve the design chrome through the
         # display scale so the layout scales with the display (PD-31).
