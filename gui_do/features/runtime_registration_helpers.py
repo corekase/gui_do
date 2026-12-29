@@ -1,9 +1,23 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING, Any
+
 from pygame import Rect
 
+if TYPE_CHECKING:
+    from ..app.gui_application import GuiApplication
+    from .data_driven_runtime import (
+        FeatureSpec,
+        WindowSpec,
+        WindowTitlebarControlsSpec,
+    )
+    from .feature_lifecycle import FeatureWindowPresentationModel, TabPanelManager
 
-def _normalize_titlebar_controls_spec(spec) -> dict:
+
+def _normalize_titlebar_controls_spec(
+    spec: WindowTitlebarControlsSpec | dict | None,
+) -> dict[str, bool]:
     if spec is None:
         return {
             "include_window_hide_image_button": True,
@@ -24,23 +38,29 @@ def _normalize_titlebar_controls_spec(spec) -> dict:
     }
 
 
-def instantiate_features_from_specs(host, feature_specs) -> None:
+def instantiate_features_from_specs(
+    host: object, feature_specs: Sequence[FeatureSpec]
+) -> None:
     """Instantiate feature objects from specs and attach them to host attributes."""
     for spec in feature_specs:
         setattr(host, spec.attr_name, spec.factory())
 
 
-def register_features_from_specs(app, host, feature_specs) -> None:
+def register_features_from_specs(
+    app: GuiApplication, host: object, feature_specs: Sequence[FeatureSpec]
+) -> None:
     """Register instantiated host feature attributes to the application."""
     for spec in feature_specs:
         feature = getattr(host, spec.attr_name)
         app.register_feature(feature, host=host)
 
 
-def register_window_presentation_specs(window_presentation, window_specs) -> None:
+def register_window_presentation_specs(
+    window_presentation: FeatureWindowPresentationModel, window_specs: Sequence[WindowSpec]
+) -> None:
     """Register feature-window presentation bindings from declarative window specs."""
     for spec in window_specs:
-        kwargs = {
+        kwargs: dict[str, Any] = {
             "feature_attribute_name": spec.feature_attribute_name,
             "toggle_attribute_name": spec.toggle_attribute_name,
             "action_name": spec.action_name,
@@ -60,7 +80,13 @@ def register_window_presentation_specs(window_presentation, window_specs) -> Non
         window_presentation.register_feature_window(spec.key, **kwargs)
 
 
-def register_window_tab_builders(tab_manager, feature, host, rect, tab_specs) -> None:
+def register_window_tab_builders(
+    tab_manager: TabPanelManager,
+    feature: object,
+    host: object,
+    rect: Rect,
+    tab_specs: Iterable[tuple[str, str]],
+) -> None:
     """Register tab content builders from declarative (tab_key, builder_attr) specs."""
     for tab_key, builder_attr in tab_specs:
         builder = getattr(feature, str(builder_attr), None)
