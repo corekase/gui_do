@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Callable
 
 import pygame
@@ -14,6 +14,17 @@ from ...app.error_handling import logical_error
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+
+
+class _BitmapFactory(Protocol):
+    """Minimal bitmap-factory surface :meth:`ImageButtonControl.set_bitmaps` needs.
+
+    The built-in graphics factory (instance methods) and the local fallback
+    (static methods) both satisfy this interface structurally.
+    """
+
+    def build_disabled_bitmap(self, bitmap: pygame.Surface) -> pygame.Surface: ...
+    def build_hidden_bitmap(self, size: tuple[int, int]) -> pygame.Surface: ...
 
 
 class ImageButtonControl(_HoverPressControlBase):
@@ -55,7 +66,7 @@ class ImageButtonControl(_HoverPressControlBase):
         hover_bitmap: pygame.Surface,
         armed_bitmap: pygame.Surface,
         *,
-        factory=None,
+        factory: _BitmapFactory | None = None,
     ) -> None:
         idle = self._validate_bitmap(idle_bitmap, "idle_bitmap")
         hover = self._validate_bitmap(hover_bitmap, "hover_bitmap")
@@ -78,7 +89,7 @@ class ImageButtonControl(_HoverPressControlBase):
                     return out
 
                 @staticmethod
-                def build_hidden_bitmap(size) -> pygame.Surface:
+                def build_hidden_bitmap(size: tuple[int, int]) -> pygame.Surface:
                     return pygame.Surface(size, pygame.SRCALPHA)
 
             disabled_factory = _FallbackFactory()
@@ -98,7 +109,7 @@ class ImageButtonControl(_HoverPressControlBase):
         self._visual_size = idle.get_size()
         self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             self.pressed = False

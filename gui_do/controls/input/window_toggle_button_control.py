@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 from pygame import Rect
 from ...events.gui_event import GuiEvent
@@ -7,6 +8,8 @@ from .toggle_control import ToggleControl
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
+    from ...theme.color_theme import ColorTheme
+    from ..base.ui_node import UiNode
 
 
 class WindowToggleButtonControl(ToggleControl):
@@ -22,8 +25,8 @@ class WindowToggleButtonControl(ToggleControl):
         text_on: str,
         text_off: str | None = None,
         pushed: bool = False,
-        on_toggle=None,
-        on_show=None,
+        on_toggle: Callable[[bool], None] | None = None,
+        on_show: Callable[[], None] | None = None,
         style: str = "box",
         font_role: str = "body",
     ) -> None:
@@ -32,7 +35,7 @@ class WindowToggleButtonControl(ToggleControl):
         self.on_show = on_show
 
     @staticmethod
-    def _find_window(app, window_id: str):
+    def _find_window(app: GuiApplication, window_id: str) -> UiNode | None:
         """Fallback lookup: the real window node for ``window_id``.
 
         Task buttons register a short id ("mandel") while the node is named
@@ -56,7 +59,7 @@ class WindowToggleButtonControl(ToggleControl):
         prefixed = [n for n in window_nodes if str(getattr(n, "control_id", "")).startswith(target)]
         return prefixed[0] if len(prefixed) == 1 else None
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             return False

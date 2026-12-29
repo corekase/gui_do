@@ -16,6 +16,7 @@ from ..data.list_view_control import ListItem
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 
 @dataclass
@@ -222,7 +223,7 @@ class DropdownControl(UiNode):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled and self.tab_index >= 0
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -295,7 +296,7 @@ class DropdownControl(UiNode):
         arrow_surf = self._get_arrow_surface(font, font_size, text_color)
         surface.blit(arrow_surf, (r.right - arrow_surf.get_width() - pad, r.y + (r.height - arrow_surf.get_height()) // 2))
 
-    def _get_arrow_surface(self, font, font_size: int, color) -> pygame.Surface:
+    def _get_arrow_surface(self, font: _FontInstance, font_size: int, color: tuple[int, int, int]) -> pygame.Surface:
         cache_key = (font_size, color)
         cached = self._arrow_cache.get(cache_key)
         if cached is not None:

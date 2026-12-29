@@ -15,6 +15,7 @@ from ...events.gui_event import GuiEvent
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import FontManager
 
 
 _ITEM_ROW_HEIGHT = 28      # design px per popup row
@@ -154,7 +155,7 @@ class SplitButtonControl(UiNode):
         self.close_dropdown()
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         self._last_app = app
         if not self.visible or not self.enabled:
             self._main_hovered = False
@@ -250,7 +251,7 @@ class SplitButtonControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _arrow_btn_w(self, fonts, theme=None) -> int:
+    def _arrow_btn_w(self, fonts: FontManager | None, theme: ColorTheme | None = None) -> int:
         """Arrow column width, in the rect space of the caller.
 
         The 14 px minimum is a design constant: left raw it kept the arrow column
@@ -261,7 +262,7 @@ class SplitButtonControl(UiNode):
             return max(minimum, 18)
         return max(minimum, fonts.scaled_size(_ARROW_BTN_RATIO))
 
-    def _split_rects(self, arrow_w: int):
+    def _split_rects(self, arrow_w: int) -> tuple[Rect, Rect]:
         r = self.rect
         main_w = max(1, r.width - arrow_w)
         main = Rect(r.left, r.top, main_w, r.height)

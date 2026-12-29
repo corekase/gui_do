@@ -13,6 +13,7 @@ from ...events.gui_event import EventType, GuiEvent
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import FontManager
 
 # Ratios relative to the default font size.
 _FONT_SCALE: float = 1.0             # time text size ratio
@@ -124,7 +125,7 @@ class TimePickerControl(UiNode):
         self._ampm_hov = False
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self._hour_up_hov = False
             self._hour_dn_hov = False
@@ -266,13 +267,13 @@ class TimePickerControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _draw_field_text(self, surface, theme, text: str, field_rect: Rect, font_size: int, color) -> None:
+    def _draw_field_text(self, surface: pygame.Surface, theme: ColorTheme, text: str, field_rect: Rect, font_size: int, color: tuple[int, int, int]) -> None:
         surf = theme.render_text(text, role=self._font_role, size=font_size, color=color)
         tx = field_rect.left + (field_rect.width - surf.get_width()) // 2
         ty = field_rect.top + (field_rect.height - surf.get_height()) // 2
         surface.blit(surf, (tx, ty))
 
-    def _build_rects(self, fonts) -> dict:
+    def _build_rects(self, fonts: FontManager | None) -> dict[str, Rect]:
         fs = fonts.scaled_size(_FONT_SCALE) if fonts else 16
         field_w = max(20, round(fs * _FIELD_W_RATIO))
         sep_w = max(8, round(fs * _SEP_W_RATIO))
@@ -300,7 +301,7 @@ class TimePickerControl(UiNode):
             "ampm": ampm,
         }
 
-    def _full_rect(self, fonts) -> Rect:
+    def _full_rect(self, fonts: FontManager | None) -> Rect:
         fs = fonts.scaled_size(_FONT_SCALE) if fonts else 16
         field_w = max(20, round(fs * _FIELD_W_RATIO))
         sep_w = max(8, round(fs * _SEP_W_RATIO))

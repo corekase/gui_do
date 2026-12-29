@@ -115,6 +115,13 @@ def add_window_toggle_task_panel_controls(
         # Undeclared dynamic stamp on the closure; the button reads it via getattr.
         _toggle_visibility._window_presentation_visibility_handler = True  # type: ignore[attr-defined]
 
+        # Zero-arg show fallback (named def mirroring _toggle_visibility): the
+        # default-arg capture binds this iteration's binding.key, and a named
+        # def is inferable against the typed on_show parameter where a
+        # default-arg lambda is not.
+        def _show_window(_key: str = binding.key) -> None:
+            window_presentation.show(_key)
+
         toggle = task_panel.add(
             WindowToggleButtonControl(
                 binding.task_panel_toggle_button_id or f"show_{binding.key}",
@@ -124,9 +131,7 @@ def add_window_toggle_task_panel_controls(
                 binding.task_panel_label or binding.key.title(),
                 pushed=False,
                 on_toggle=_toggle_visibility,
-                on_show=(
-                    lambda _key=binding.key: window_presentation.show(_key)
-                ),
+                on_show=_show_window,
                 style=binding.task_panel_style,
             )
         )

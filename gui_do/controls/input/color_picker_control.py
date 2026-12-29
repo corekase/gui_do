@@ -107,7 +107,7 @@ class ColorPickerControl(UiNode):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -240,7 +240,7 @@ class ColorPickerControl(UiNode):
     # Layout
     # ------------------------------------------------------------------
 
-    def _layout_rects(self, theme=None) -> tuple[Rect, Rect, Rect, Rect]:
+    def _layout_rects(self, theme: ColorTheme | None = None) -> tuple[Rect, Rect, Rect, Rect]:
         """Component rects in the caller's space (design with no theme).
 
         The layout constants are design pixels (PD-21): the draw and the hit
