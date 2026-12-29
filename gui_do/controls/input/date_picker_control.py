@@ -37,6 +37,7 @@ from ...events.gui_event import EventType, GuiEvent
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import FontManager, _FontInstance
 
 # All calendar geometry is computed from the active font size so the picker
 # scales with the application's typographic settings.
@@ -58,7 +59,7 @@ def _overlay_id(control_id: str) -> str:
     return f"{_OVERLAY_ID_PREFIX}{control_id}"
 
 
-def _calendar_dims(fonts) -> tuple[int, int, int, int, int]:
+def _calendar_dims(fonts: FontManager | None) -> tuple[int, int, int, int, int]:
     """Resolve (header_h, day_lbl_h, cell_w, cell_h, font_size) from *fonts*.
 
     Single geometry authority shared by the popup panel sizing, the calendar
@@ -106,7 +107,7 @@ class DatePickerCalendarControl(UiNode):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
         pos = event.pos
@@ -197,7 +198,7 @@ class DatePickerCalendarControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _update_hover(self, pos: tuple, theme) -> None:
+    def _update_hover(self, pos: tuple, theme: ColorTheme | None) -> None:
         day = self._pos_to_day(pos, theme)
         if day != self._hovered_day:
             self._hovered_day = day
@@ -219,7 +220,7 @@ class DatePickerCalendarControl(UiNode):
             self._nav_month += 1
         self.invalidate()
 
-    def _pos_to_day(self, pos: tuple, theme) -> int | None:
+    def _pos_to_day(self, pos: tuple, theme: ColorTheme | None) -> int | None:
         """Return the 1-based day under ``pos``, or ``None``."""
         fonts = theme.fonts if (theme is not None and hasattr(theme, "fonts")) else None
         header_h, day_lbl_h, cell_w, cell_h, _font_size = _calendar_dims(fonts)
@@ -238,7 +239,7 @@ class DatePickerCalendarControl(UiNode):
         day = cal_matrix[row][col]
         return day if day != 0 else None
 
-    def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
+    def _get_cached_text_surface(self, font: _FontInstance, text: str, color: tuple[int, int, int]) -> pygame.Surface:
         cache_key = (font.point_size, text, color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:
@@ -464,7 +465,7 @@ class DatePickerControl(UiNode):
         self.close()
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.close(app)
             return False
@@ -590,7 +591,7 @@ class DatePickerControl(UiNode):
             return self._max_date
         return d
 
-    def _field_dims(self, fonts) -> tuple:
+    def _field_dims(self, fonts: FontManager | None) -> tuple:
         """Return (field_h, btn_w) from font metrics."""
         if fonts is None:
             return 30, 28
@@ -598,7 +599,7 @@ class DatePickerControl(UiNode):
         btn_w = max(20, fonts.scaled_size(_BTN_W_RATIO))
         return field_h, btn_w
 
-    def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
+    def _get_cached_text_surface(self, font: _FontInstance, text: str, color: tuple[int, int, int]) -> pygame.Surface:
         cache_key = (self._font_role, font.point_size, text, color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:

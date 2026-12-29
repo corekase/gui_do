@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from typing import ClassVar
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
 from pygame import Rect
@@ -12,6 +12,8 @@ from .toggle_control import ToggleControl
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
+    from ..base.ui_node import UiNode
+    from ...theme.color_theme import ColorTheme
 
 
 class ButtonGroupControl(ToggleControl):
@@ -81,7 +83,7 @@ class ButtonGroupControl(ToggleControl):
         else:
             cls._selection_by_group.pop(group, None)
 
-    def on_mount(self, _parent) -> None:
+    def on_mount(self, _parent: UiNode | None) -> None:
         if _parent is None:
             if self.pushed:
                 ButtonGroupControl._selection_by_group[self.group] = self.control_id
@@ -106,7 +108,7 @@ class ButtonGroupControl(ToggleControl):
         if selected_id == self.control_id:
             self.pushed = True
 
-    def on_unmount(self, _parent) -> None:
+    def on_unmount(self, _parent: UiNode | None) -> None:
         if ButtonGroupControl._selection_by_group.get(self.group) != self.control_id:
             return
 
@@ -131,7 +133,7 @@ class ButtonGroupControl(ToggleControl):
         self._invoke_activate()
         return True
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             return False
@@ -147,7 +149,7 @@ class ButtonGroupControl(ToggleControl):
         return self._activate(app)
 
     @staticmethod
-    def _walk_nodes(nodes) -> list:
+    def _walk_nodes(nodes: Iterable[UiNode | None]) -> list:
         queue: deque = deque(node for node in nodes if node is not None)
         visited = []
         while queue:
@@ -156,22 +158,22 @@ class ButtonGroupControl(ToggleControl):
             queue.extend(node.children)
         return visited
 
-    def _first_group_peer_from_nodes(self, nodes):
+    def _first_group_peer_from_nodes(self, nodes: Iterable[UiNode | None]) -> ButtonGroupControl | None:
         for node in self._walk_nodes(nodes):
             if isinstance(node, ButtonGroupControl) and node.group == self.group and node.control_id != self.control_id:
                 return node
         return None
 
-    def _group_peer_exists_in_nodes(self, nodes, control_id: str) -> bool:
+    def _group_peer_exists_in_nodes(self, nodes: Iterable[UiNode | None], control_id: str) -> bool:
         for node in self._walk_nodes(nodes):
             if isinstance(node, ButtonGroupControl) and node.group == self.group and node.control_id == control_id:
                 return True
         return False
 
-    def _clear_peer_selection_from_nodes(self, nodes) -> None:
+    def _clear_peer_selection_from_nodes(self, nodes: Iterable[UiNode | None]) -> None:
         for node in self._walk_nodes(nodes):
             if isinstance(node, ButtonGroupControl) and node.group == self.group and node.control_id != self.control_id:
                 node.pushed = False
 
-    def _clear_peer_selection(self, app) -> None:
+    def _clear_peer_selection(self, app: GuiApplication) -> None:
         self._clear_peer_selection_from_nodes(app.scene.nodes)
