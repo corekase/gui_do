@@ -6,10 +6,10 @@ from typing import Any
 from collections.abc import Callable
 
 class ControlFactory:
-    def __init__(self, registry: dict[str, Callable]):
+    def __init__(self, registry: dict[str, Callable]) -> None:
         self.registry = registry
 
-    def create(self, spec: dict[str, Any]):
+    def create(self, spec: dict[str, Any]) -> object:
         ctrl_type = spec["type"]
         builder = self.registry[ctrl_type]
 
@@ -26,6 +26,6 @@ class PanelPresenterMixin:
             ctrl.place(content_rect)
 
 
-def register_control_from_spec(registry: dict[str, Callable], spec: dict[str, Any]):
+def register_control_from_spec(registry: dict[str, Callable], spec: dict[str, Any]) -> None:
     ctrl_type = spec["type"]
     registry[ctrl_type] = lambda **params: spec["factory"](**params)
