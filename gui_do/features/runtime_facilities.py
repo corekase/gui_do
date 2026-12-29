@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
-from typing import cast
+from collections.abc import Callable, Hashable
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from ..app.error_handling import report_nonfatal_error
-from ..app.service_scope import ServiceScope
+from ..app.service_scope import ServiceKey, ServiceScope
+
+if TYPE_CHECKING:
+    # Annotation-only references; lazy annotations keep features/ decoupled
+    # from the events/scheduling runtime graph.
+    from ..events.event_bus import EventBus
+    from ..scheduling.timers import Timers
 
 
 _EMPTY_FAILURE_POLICY: dict[str, object] = {}
@@ -76,15 +82,17 @@ class FeatureRuntimeScope:
         self.add_cleanup(unsubscribe)
         return unsubscribe
 
-    def bind_service(self, key, instance: object, *, owned: bool = True) -> object:
-        self._service_scope.bind(key, instance, owned=owned)
+    def bind_service(self, key: object, instance: object, *, owned: bool = True) -> object:
+        # Service keys are duck-typed (any hashable); ServiceScope is typed
+        # with ServiceKey, so bridge the boundary here.
+        self._service_scope.bind(cast(ServiceKey, key), instance, owned=owned)
         return instance
 
-    def get_service(self, key):
-        return self._service_scope.get(key)
+    def get_service(self, key: object) -> object:
+        return self._service_scope.get(cast(ServiceKey, key))
 
-    def get_optional_service(self, key):
-        return self._service_scope.get_optional(key)
+    def get_optional_service(self, key: object) -> object | None:
+        return self._service_scope.get_optional(cast(ServiceKey, key))
 
     def dispose(self) -> None:
         if self._disposed:
@@ -157,7 +165,7 @@ class FeatureOperationContext:
         "runtime_scope",
     )
 
-    def __init__(self, *, feature, host, runtime_scope: FeatureRuntimeScope | None, handle: FeatureOperationHandle, attempt_index: int) -> None:
+    def __init__(self, *, feature: object, host: object, runtime_scope: FeatureRuntimeScope | None, handle: FeatureOperationHandle, attempt_index: int) -> None:
         self.feature = feature
         self.host = host
         self.runtime_scope = runtime_scope
@@ -189,7 +197,7 @@ class FeatureOperationContext:
 class FeatureOperationBus:
     """Scene-local operation registry with retry, timeout, and cancellation support."""
 
-    def __init__(self, *, feature=None, host=None, runtime_scope: FeatureRuntimeScope | None = None, timers=None, event_bus=None) -> None:
+    def __init__(self, *, feature: object = None, host: object = None, runtime_scope: FeatureRuntimeScope | None = None, timers: Timers | None = None, event_bus: EventBus | None = None) -> None:
         self._feature = feature
         self._host = host
         self._runtime_scope = runtime_scope
@@ -198,8 +206,8 @@ class FeatureOperationBus:
         self._handlers: dict[str, tuple[Callable[..., object], str | None]] = {}
         self._failure_policies: dict[str, dict[str, object]] = {}
         self._handles: dict[str, FeatureOperationHandle] = {}
-        self._timeout_ids: dict[str, object] = {}
-        self._retry_ids: dict[str, object] = {}
+        self._timeout_ids: dict[str, Hashable] = {}
+        self._retry_ids: dict[str, Hashable] = {}
 
     def dispose(self) -> None:
         for handle in tuple(self._handles.values()):
@@ -352,7 +360,7 @@ class FeatureOperationBus:
         return True
 
     @staticmethod
-    def _invoke_handler(handler: Callable[..., object], payload: object, context: FeatureOperationContext):
+    def _invoke_handler(handler: Callable[..., object], payload: object, context: FeatureOperationContext) -> object:
         try:
             signature = inspect.signature(handler)
         except (TypeError, ValueError):
@@ -402,6 +410,7 @@ class FeatureOperationBus:
         topic = policy.get("publish_topic")
         if topic is None or self._event_bus is None:
             return
+        publish_scope = policy.get("publish_scope")
         self._event_bus.publish(
             str(topic),
             {
@@ -410,10 +419,10 @@ class FeatureOperationBus:
                 "attempt_index": int(attempt_index),
                 "retrying": bool(retrying),
             },
-            scope=policy.get("publish_scope"),
+            scope=str(publish_scope) if publish_scope is not None else None,
         )
 
-    def _clear_timer(self, timer_id: object | None) -> None:
+    def _clear_timer(self, timer_id: Hashable | None) -> None:
         if timer_id is None or self._timers is None:
             return
         self._timers.remove_timer(timer_id)
