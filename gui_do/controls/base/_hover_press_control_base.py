@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from pygame import Rect
+
 from ._focus_activatable_control_base import _FocusActivatableControlBase
 
 
 class _HoverPressControlBase(_FocusActivatableControlBase):
     """Shared hover + press visual state for interactive controls."""
 
-    def __init__(self, control_id: str, rect) -> None:
+    def __init__(self, control_id: str, rect: Rect) -> None:
         super().__init__(control_id, rect)
         self.hovered = False
         self.pressed = False

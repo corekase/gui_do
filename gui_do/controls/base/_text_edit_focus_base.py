@@ -10,7 +10,7 @@ class _TextEditFocusBase(UiNode):
 
     _BLINK_INTERVAL_SECONDS = 0.5
 
-    def __init__(self, control_id: str, rect) -> None:
+    def __init__(self, control_id: str, rect: pygame.Rect) -> None:
         super().__init__(control_id, rect)
         self._blink_elapsed: float = 0.0
         self._cursor_visible: bool = True

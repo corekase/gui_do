@@ -1,13 +1,19 @@
 import pygame
+from typing import TYPE_CHECKING
+
 from ...events.gui_event import GuiEvent
 from ..base._text_edit_focus_base import _TextEditFocusBase
+
+if TYPE_CHECKING:
+    from ...app.gui_application import GuiApplication
+    from ...theme.color_theme import ColorTheme
 
 class AbstractTextInputControl(_TextEditFocusBase):
     """
     Abstract base for all text input controls (single-line, multi-line, formatted).
     Implements caret state, selection, event handling, and extension points for pixel/char mapping.
     """
-    def __init__(self, control_id: str, rect) -> None:
+    def __init__(self, control_id: str, rect: pygame.Rect) -> None:
         super().__init__(control_id, rect)
         self._value = ""
         self._cursor_pos = 0
@@ -22,11 +28,11 @@ class AbstractTextInputControl(_TextEditFocusBase):
         self._font_size: int | None = 16
 
     # --- Abstract pixel/char mapping ---
-    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme=None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: "ColorTheme | None" = None) -> int:
         """Map pixel (x, y) to character index. Must be implemented by subclass."""
         raise NotImplementedError
 
-    def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
+    def get_pixel_for_char_index(self, index: int, theme: "ColorTheme | None" = None) -> tuple[int, int]:
         """Map character index to pixel (x, y). Must be implemented by subclass."""
         raise NotImplementedError
 
@@ -64,7 +70,7 @@ class AbstractTextInputControl(_TextEditFocusBase):
         return (start, end)
 
     # --- Event handling (keyboard/mouse) ---
-    def handle_event(self, event: GuiEvent, app, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         # Subclasses should call this and extend as needed
         if not self.visible or not self.enabled:
             return False
@@ -85,6 +91,6 @@ class AbstractTextInputControl(_TextEditFocusBase):
         pass
 
     # --- Rendering hooks ---
-    def draw(self, surface: "pygame.Surface", theme) -> None:
+    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
         # Subclasses should implement drawing of text, caret, and selection
         pass

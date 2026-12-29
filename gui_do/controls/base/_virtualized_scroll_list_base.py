@@ -7,6 +7,13 @@ from ...theme.design_metrics import resolve_design_size
 
 from pygame import Rect
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pygame
+    from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
+
 
 
 def project_scroll_offset(
@@ -71,7 +78,7 @@ class _VirtualizedScrollListBase(UiNode):
     #: this in its ``__init__``; ``_draw_row_height`` reads it here.
     _row_height: int
 
-    def __init__(self, control_id: str, rect) -> None:
+    def __init__(self, control_id: str, rect: Rect) -> None:
         super().__init__(control_id, rect)
         self._scroll_offset: int = 0
         self._scrollbar_dragging: bool = False
@@ -94,7 +101,7 @@ class _VirtualizedScrollListBase(UiNode):
         """Total scrollable content height in pixels."""
         return 0
 
-    def _scroll_draw_offset(self, theme, row_count: int, row_height: int, viewport_height: int) -> int:
+    def _scroll_draw_offset(self, theme: ColorTheme | None, row_count: int, row_height: int, viewport_height: int) -> int:
         """Design scroll offset projected into a draw's space, clamped to its content.
 
         The model is design pixels; the draw rounds row heights, so the drawn content can
@@ -116,7 +123,7 @@ class _VirtualizedScrollListBase(UiNode):
             return limit
         return max(0, min(round(self._scroll_offset * ratio), limit))
 
-    def _hit_scroll_offset(self, theme, row_count: int, row_height: int, viewport_height: int) -> int:
+    def _hit_scroll_offset(self, theme: ColorTheme | None, row_count: int, row_height: int, viewport_height: int) -> int:
         """Scroll offset in the space the hit path sees (mirrors the draw projection).
 
         Hit paths add this instead of the raw design offset so a painted row and the
@@ -124,7 +131,7 @@ class _VirtualizedScrollListBase(UiNode):
         """
         return hit_scroll_offset(self, theme, self._scroll_offset, row_count, row_height, viewport_height)
 
-    def _row_area_top(self, theme=None) -> int:
+    def _row_area_top(self, theme: ColorTheme | None = None) -> int:
         """Y offset (from ``rect.top``) where rows start, in the caller's space."""
         return 0
 
@@ -132,12 +139,12 @@ class _VirtualizedScrollListBase(UiNode):
         """Content height used by the scrollbar, in design pixels."""
         return self._content_height()
 
-    def _scrollbar_width_for(self, theme=None) -> int:
+    def _scrollbar_width_for(self, theme: ColorTheme | None = None) -> int:
         if theme is None:
             return self._SCROLLBAR_WIDTH
         return max(1, resolve_design_size(theme, self._SCROLLBAR_WIDTH))
 
-    def _viewport_height(self, theme=None) -> int:
+    def _viewport_height(self, theme: ColorTheme | None = None) -> int:
         """Viewport height for the scrollbar maths, in design pixels.
 
         During a scaled draw ``rect`` is the canvas rect; the caller's visible band is
@@ -149,12 +156,12 @@ class _VirtualizedScrollListBase(UiNode):
         ratio = draw_ratio(theme)
         return available if abs(ratio - 1.0) < 1e-6 else max(1, round(available / ratio))
 
-    def _visible_rows(self, theme, row_count: int, row_height: int, viewport_height: int) -> tuple[int, int]:
+    def _visible_rows(self, theme: ColorTheme | None, row_count: int, row_height: int, viewport_height: int) -> tuple[int, int]:
         """Rows that intersect the viewport for a draw, using the shared projection."""
         scroll_draw = self._scroll_draw_offset(theme, row_count, row_height, viewport_height)
         return visible_row_range(scroll_draw, row_height, viewport_height, row_count)
 
-    def _row_draw_width(self, theme=None) -> int:
+    def _row_draw_width(self, theme: ColorTheme | None = None) -> int:
         """Width a row may paint: the caller's rect minus the bar **as drawn**.
 
         Rows and their highlights must reach the bar exactly; subtracting the design
@@ -163,7 +170,7 @@ class _VirtualizedScrollListBase(UiNode):
         bar_w = self._scrollbar_width_for(theme) if self._scrollbar_track_rect(theme) is not None else 0
         return max(1, int(self.rect.width) - bar_w)
 
-    def _scrollbar_track_rect(self, theme=None) -> Rect | None:
+    def _scrollbar_track_rect(self, theme: ColorTheme | None = None) -> Rect | None:
         """Track rect in the caller's space, or None when the bar is not shown."""
         if not getattr(self, "_show_scrollbar", True):
             return None
@@ -180,11 +187,11 @@ class _VirtualizedScrollListBase(UiNode):
             max(1, self.rect.height - top),
         )
 
-    def _row_height_for(self, theme=None) -> int:
+    def _row_height_for(self, theme: ColorTheme | None = None) -> int:
         """Row height in the caller's space: design with no theme, drawn with one."""
         return self._draw_row_height(theme)
 
-    def _draw_row_height(self, theme=None) -> int:
+    def _draw_row_height(self, theme: ColorTheme | None = None) -> int:
         """Row height for the space at hand: design when no theme, resolved otherwise.
 
         Rows drawn from the design constant inside a scaled rect left the text
@@ -199,7 +206,7 @@ class _VirtualizedScrollListBase(UiNode):
     # Text cache (shared by every virtualized list)
     # ------------------------------------------------------------------
 
-    def _cached_text(self, font, text, color):
+    def _cached_text(self, font: _FontInstance, text: str, color: tuple[int, int, int]) -> pygame.Surface:
         """Rendered label, cached per drawn size.
 
         The point size belongs in the key: with a key of ``(text, colour)`` the first
@@ -224,7 +231,7 @@ class _VirtualizedScrollListBase(UiNode):
     # Painted-thumb hit-testing (shared by every virtualized list)
     # ------------------------------------------------------------------
 
-    def _record_drawn_handle(self, handle_rect, theme) -> None:
+    def _record_drawn_handle(self, handle_rect: Rect | None, theme: ColorTheme | None) -> None:
         """Remember the thumb as painted, and the window zoom it was painted at.
 
         ``to_drawn_space`` compares the recorded zoom against the *window* render
@@ -235,7 +242,7 @@ class _VirtualizedScrollListBase(UiNode):
         self._drawn_handle = Rect(handle_rect) if handle_rect is not None else None
         self._drawn_zoom = display_scale(self)
 
-    def _thumb_pressed(self, pointer, handle_rect) -> bool:
+    def _thumb_pressed(self, pointer: tuple[int, int], handle_rect: Rect | None) -> bool:
         """True when *pointer* lands on the thumb as painted (design as fallback)."""
         return hit_painted_rect(
             self, pointer, self._drawn_handle, self._drawn_zoom, handle_rect
@@ -245,7 +252,7 @@ class _VirtualizedScrollListBase(UiNode):
     # Shared scroll geometry
     # ------------------------------------------------------------------
 
-    def _max_scroll(self, theme=None) -> int:
+    def _max_scroll(self, theme: ColorTheme | None = None) -> int:
         """Scroll travel in design pixels.
 
         The scroll model is design pixels; with a theme the viewport converts from
@@ -255,10 +262,10 @@ class _VirtualizedScrollListBase(UiNode):
         """
         return max(0, self._content_height() - self._viewport_height(theme))
 
-    def _clamp_scroll(self, theme=None) -> None:
+    def _clamp_scroll(self, theme: ColorTheme | None = None) -> None:
         self._scroll_offset = max(0, min(self._scroll_offset, self._max_scroll(theme)))
 
-    def _set_scroll_from_handle_top(self, top: int, theme=None) -> None:
+    def _set_scroll_from_handle_top(self, top: int, theme: ColorTheme | None = None) -> None:
         sb_rect = self._scrollbar_rect(theme)
         handle_rect = self._scrollbar_handle_rect(theme)
         if sb_rect is None or handle_rect is None:
@@ -278,11 +285,11 @@ class _VirtualizedScrollListBase(UiNode):
         self._clamp_scroll(theme)
         self.invalidate()
 
-    def _scrollbar_rect(self, theme=None) -> Rect | None:
+    def _scrollbar_rect(self, theme: ColorTheme | None = None) -> Rect | None:
         """Return scrollbar track rect, or None if scrollbar is not shown."""
         return self._scrollbar_track_rect(theme)
 
-    def _scrollbar_handle_rect(self, theme=None) -> Rect | None:
+    def _scrollbar_handle_rect(self, theme: ColorTheme | None = None) -> Rect | None:
         """Thumb rect: length/travel in design units, projected once for a draw."""
         track = self._scrollbar_track_rect(theme)
         if track is None:

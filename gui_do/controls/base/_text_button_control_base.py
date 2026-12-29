@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pygame import Rect
+
 from ...app.error_handling import logical_error
 from ._hover_press_control_base import _HoverPressControlBase
 
@@ -12,7 +14,7 @@ if TYPE_CHECKING:
 class _TextButtonControlBase(_HoverPressControlBase):
     """Shared font-role and visual-cache state for text-labelled button controls."""
 
-    def __init__(self, control_id: str, rect, font_role: str = "body") -> None:
+    def __init__(self, control_id: str, rect: Rect, font_role: str = "body") -> None:
         super().__init__(control_id, rect)
         self._font_role = "body"
         self.font_role = font_role

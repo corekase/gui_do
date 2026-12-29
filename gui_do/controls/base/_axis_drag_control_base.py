@@ -6,6 +6,7 @@ from ._focus_activatable_control_base import _FocusActivatableControlBase
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
+    from .ui_node import UiNode
 
 
 class _AxisDragControlBase(_FocusActivatableControlBase):
@@ -17,7 +18,7 @@ class _AxisDragControlBase(_FocusActivatableControlBase):
         self._programmatic_change_epoch = 0
         self._drag_start_programmatic_epoch = 0
 
-    def _ancestor_window(self):
+    def _ancestor_window(self) -> UiNode | None:
         current = self.parent
         while current is not None:
             if current.is_window():
@@ -25,7 +26,7 @@ class _AxisDragControlBase(_FocusActivatableControlBase):
             current = current.parent
         return None
 
-    def _end_drag(self, app: GuiApplication, *, sync_pointer: bool = False, release_pos=None) -> None:
+    def _end_drag(self, app: GuiApplication, *, sync_pointer: bool = False, release_pos: tuple[int, int] | None = None) -> None:
         self.dragging = False
         if app.pointer_capture.is_owned_by(self.control_id):
             app.pointer_capture.end(self.control_id)

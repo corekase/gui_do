@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     import pygame
     from ...app.gui_application import GuiApplication
     from ...app.virtual_resolution import VirtualResolution
+    from ...data.invalidation import InvalidationTracker
     from ...theme.scoped_theme import ScopedTheme
     from ...overlays.drag_drop_manager import DragPayload
 
@@ -34,7 +35,7 @@ class UiNode:
         self._disposed = False
         self._dirty = True
         # Set by the scene/app during mount to enable per-rect invalidation.
-        self._invalidation_tracker = None
+        self._invalidation_tracker: InvalidationTracker | None = None
         # App-level display scale (virtual-resolution units -> physical pixels),
         # stamped from the scene when the node mounts and inherited by children
         # on attach. Controls whose drawing space is resolution-independent
@@ -123,7 +124,7 @@ class UiNode:
     def on_focus_changed(self, _is_focused: bool) -> None:
         """Hook for controls that react to focus changes."""
 
-    def hit_test(self, pos) -> bool:
+    def hit_test(self, pos: tuple[int, int] | None) -> bool:
         """True when *pos* (screen space) lands on this node's rect.
 
         A render-zoomed window keeps its design rect for layout while drawing
@@ -316,11 +317,11 @@ class UiNode:
         return count
 
     @staticmethod
-    def _dispatch_child_event(child: "UiNode", event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def _dispatch_child_event(child: "UiNode", event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         return bool(child.handle_routed_event(event, app, theme=theme))
 
     def _dispatch_children(
-        self, event: GuiEvent, app: "GuiApplication", *, reverse: bool, theme=None
+        self, event: GuiEvent, app: "GuiApplication", *, reverse: bool, theme: ColorTheme | None = None
     ) -> bool:
         children = self.children
         pos = getattr(event, "pos", None)
@@ -410,7 +411,7 @@ class UiNode:
         if self.parent is not None:
             self.parent.invalidate()
 
-    def set_invalidation_tracker(self, tracker) -> None:
+    def set_invalidation_tracker(self, tracker: "InvalidationTracker | None") -> None:
         """Attach an :class:`~gui_do.InvalidationTracker` to this node and its subtree.
 
         Called automatically when a node is added to a scene that has an
@@ -500,19 +501,19 @@ class UiNode:
     def update(self, _dt_seconds: float) -> None:
         """Per-frame state update."""
 
-    def handle_event(self, _event: GuiEvent, _app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, _event: GuiEvent, _app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         """Handle one normalized GuiEvent and return whether consumed."""
         return False
 
-    def on_event_capture(self, _event: GuiEvent, _app: "GuiApplication", theme=None) -> bool:
+    def on_event_capture(self, _event: GuiEvent, _app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         """Capture-phase event hook."""
         return False
 
-    def on_event_bubble(self, _event: GuiEvent, _app: "GuiApplication", theme=None) -> bool:
+    def on_event_bubble(self, _event: GuiEvent, _app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         """Bubble-phase event hook."""
         return False
 
-    def handle_routed_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_routed_event(self, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         # --- Ensure theme is always valid and has fonts ---
         # theme is None on paths that pass no theme (overlays, the keyboard route).
         # A freshly built ColorTheme carries no font roles, so any control that

@@ -16,9 +16,14 @@ layout is still the one on screen.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from pygame import Rect
 
 from ...app.view_transform import transform_for
+
+if TYPE_CHECKING:
+    from .ui_node import UiNode
 
 
 def draw_ratio(theme: object) -> float:
@@ -50,7 +55,7 @@ def to_drawn_space(control: object, pos: tuple, drawn_zoom: float) -> tuple[int,
     return (screen_x - transform.origin[0], screen_y - transform.origin[1])
 
 
-def hit_painted_rect(control: object, pos, drawn_rect, drawn_zoom: float, fallback_rect) -> bool:
+def hit_painted_rect(control: object, pos: tuple[int, int], drawn_rect: Rect | None, drawn_zoom: float, fallback_rect: Rect | None) -> bool:
     """True when *pos* lands on the rect that was painted.
 
     ``drawn_rect`` is the geometry recorded during the last draw (canvas space);
@@ -64,12 +69,12 @@ def hit_painted_rect(control: object, pos, drawn_rect, drawn_zoom: float, fallba
     return bool(fallback_rect is not None and fallback_rect.collidepoint(pos))
 
 
-def display_scale(control) -> float:
+def display_scale(control: object) -> float:
     """Render zoom of the window containing *control* (1.0 outside a zoomed window)."""
     return float(transform_for(control).zoom)
 
 
-def display_rect(control, rect=None) -> Rect:
+def display_rect(control: UiNode, rect: Rect | None = None) -> Rect:
     """The on-screen rect for *control*'s geometry (or for *rect* in its space).
 
     A scene-level popup, a pointer-capture cage and an overlay all live in screen

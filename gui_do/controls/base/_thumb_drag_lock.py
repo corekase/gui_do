@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 
 from pygame import Rect
+
+if TYPE_CHECKING:
+    from ...app.gui_application import GuiApplication
+    from .ui_node import UiNode
 
 
 def _anchor_adjusted_lock_rect(axis: str, track_rect: Rect, handle_rect: Rect, anchor: int, pointer_pos: tuple) -> Rect:
@@ -26,7 +31,7 @@ def _anchor_adjusted_lock_rect(axis: str, track_rect: Rect, handle_rect: Rect, a
         return Rect(min_px, lock_y, max(1, (max_px - min_px) + 1), 1)
 
 
-def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_pos: tuple[int, int], handle_rect: Rect) -> int:
+def begin_thumb_drag(app: GuiApplication, owner_id: str, axis: str, track_rect: Rect, pointer_pos: tuple[int, int], handle_rect: Rect) -> int:
     """Begin pointer-captured thumb drag and return the anchor offset.
 
     The lock rect is anchor-adjusted (matching ScrollbarControl._lock_rect) so that
@@ -55,7 +60,7 @@ def begin_thumb_drag(app, owner_id: str, axis: str, track_rect: Rect, pointer_po
     return anchor
 
 
-def captured_pointer_pos(app, owner_id: str, axis: str, control=None) -> tuple[int, int] | None:
+def captured_pointer_pos(app: GuiApplication, owner_id: str, axis: str, control: UiNode | None = None) -> tuple[int, int] | None:
     """Return the captured pointer clamped to the lock rect, in *control* space.
 
     The capture cage and the host pointer are **screen** space; every caller
@@ -102,7 +107,7 @@ def captured_pointer_pos(app, owner_id: str, axis: str, control=None) -> tuple[i
     return clamped
 
 
-def end_thumb_drag(app, owner_id: str, *, sync_pointer: bool = True, release_pos=None) -> None:
+def end_thumb_drag(app: GuiApplication, owner_id: str, *, sync_pointer: bool = True, release_pos: tuple[int, int] | None = None) -> None:
     """End pointer capture for a thumb drag and optionally sync hardware pointer."""
     if app.pointer_capture.is_owned_by(str(owner_id)):
         app.pointer_capture.end(str(owner_id))

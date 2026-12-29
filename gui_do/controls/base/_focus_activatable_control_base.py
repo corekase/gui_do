@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from pygame import Rect
+
 from .ui_node import UiNode
 
 
 class _FocusActivatableControlBase(UiNode):
     """Shared focus-activation visual protocol for interactive controls."""
 
-    def __init__(self, control_id: str, rect) -> None:
+    def __init__(self, control_id: str, rect: Rect) -> None:
         super().__init__(control_id, rect)
         self.tab_index = 0  # interactive controls are focusable by default
         self._focus_activation_armed = False
