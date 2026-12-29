@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 
-def calculate_grid_layout(anchor, cols, rows, gap, label_height, label_gap):
+def calculate_grid_layout(
+    anchor: tuple[int, int, int, int],
+    cols: int,
+    rows: int,
+    gap: int,
+    label_height: int,
+    label_gap: int,
+) -> list[tuple[int, int, int, int]]:
     """Return a list of (x, y, w, h) tuples for a grid anchored at (x, y)."""
     x0, y0, cell_w, cell_h = anchor
-    layout = []
+    layout: list[tuple[int, int, int, int]] = []
     for row in range(rows):
         for col in range(cols):
             x = x0 + col * (cell_w + gap)

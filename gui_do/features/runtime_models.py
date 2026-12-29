@@ -63,7 +63,7 @@ class ActiveTabUpdateRouter:
             return True
         return False
 
-    def run(self, active_tab_key: str, *args, **kwargs) -> bool:
+    def run(self, active_tab_key: str, *args: object, **kwargs: object) -> bool:
         handler = self._handlers.get(str(active_tab_key))
         if handler is None:
             return False

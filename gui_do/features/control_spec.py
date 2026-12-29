@@ -49,7 +49,7 @@ from typing import Any
 from pygame import Rect
 
 from .feature_lifecycle import ControlPlacementSpec
-from .layout_geometry import column_stack_from_anchor, labeled_slot_height, split_columns
+from .layout_geometry import ColumnStack, column_stack_from_anchor, labeled_slot_height, split_columns
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ class ControlDefinition:
 def build_specs_from_column_section(
     definitions: Sequence[ControlDefinition],
     *,
-    stack,
+    stack: ColumnStack,
     slot_height_for: Callable[[int], int],
     overflow_gap: int = 0,
 ) -> tuple[tuple[ControlPlacementSpec, ...], int]:
@@ -209,7 +209,7 @@ class RowCellSpec:
 def build_horizontal_row_specs(
     cells: Sequence[RowCellSpec],
     *,
-    stack,
+    stack: ColumnStack,
     label_height: int,
     label_gap: int,
     col_gap: int = 8,
