@@ -4,9 +4,12 @@ from collections import deque
 from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping, Sequence
 from uuid import uuid4
-from typing import Any, ClassVar, TypedDict, cast
+from typing import Any, ClassVar, TYPE_CHECKING, TypedDict, cast
 
-from .runtime_facilities import FeatureOperationHandle
+from .runtime_facilities import FeatureOperationBus, FeatureOperationHandle, FeatureRuntimeScope
+
+if TYPE_CHECKING:
+    from .feature_lifecycle import FeatureManager
 
 
 @dataclass(frozen=True)
@@ -485,7 +488,7 @@ class WorkloadBudgetBrokerRuntime:
 class CheckpointRecoveryRuntime:
     """Captures bounded runtime checkpoints and optional recovery state."""
 
-    def __init__(self, feature, spec: CheckpointSpec, *, storage=None) -> None:
+    def __init__(self, feature: object, spec: CheckpointSpec, *, storage: object | None = None) -> None:
         self._feature = feature
         self._spec = spec
         self._storage = storage
@@ -584,7 +587,7 @@ class SagaRun:
 class SagaCompensationRuntime:
     """Compensation-aware orchestration for long-running routed workflows."""
 
-    def __init__(self, feature, specs: Sequence[SagaSpec], *, replay_harness=None) -> None:
+    def __init__(self, feature: object, specs: Sequence[SagaSpec], *, replay_harness: RuntimeReplayHarness | None = None) -> None:
         self._feature = feature
         self._specs = {str(spec.name): spec for spec in specs}
         self._runs: dict[str, SagaRun] = {}
@@ -690,7 +693,7 @@ class SagaCompensationRuntime:
 class ReactiveDependencyGraphRuntime:
     """Source-driven dependency graph for reactive invalidation and recompute."""
 
-    def __init__(self, feature, spec: ReactiveGraphSpec, *, replay_harness=None) -> None:
+    def __init__(self, feature: object, spec: ReactiveGraphSpec, *, replay_harness: RuntimeReplayHarness | None = None) -> None:
         self._feature = feature
         self._spec = spec
         self._replay = replay_harness
@@ -704,9 +707,9 @@ class ReactiveDependencyGraphRuntime:
         self._dirty: set[str] = set(self._nodes.keys())
         self._values: dict[str, object] = {}
 
-    def bind_sources(self, runtime_scope, *, host=None) -> None:
+    def bind_sources(self, runtime_scope: FeatureRuntimeScope, *, host: object | None = None) -> None:
         for source in self._spec.sources:
-            def _on_source(_payload=None, _source=source):
+            def _on_source(_payload: object = None, _source: ReactiveSourceSpec = source) -> None:
                 for node_name in _source.invalidates:
                     self.mark_dirty(str(node_name))
 
@@ -760,7 +763,7 @@ class ReactiveDependencyGraphRuntime:
 class ContractMigrationRuntime:
     """Applies declarative version migrations for feature-owned payloads."""
 
-    def __init__(self, feature, spec: ContractMigrationSpec) -> None:
+    def __init__(self, feature: object, spec: ContractMigrationSpec) -> None:
         self._feature = feature
         self._spec = spec
         self._chains: dict[tuple[str, str], MigrationStepSpec] = {
@@ -818,7 +821,7 @@ class ContractMigrationRuntime:
 class WorkflowCoordinator:
     """Coordinates multi-step, feature-local workflows."""
 
-    def __init__(self, feature, *, operation_bus=None, replay_harness=None) -> None:
+    def __init__(self, feature: object, *, operation_bus: FeatureOperationBus | None = None, replay_harness: RuntimeReplayHarness | None = None) -> None:
         self._feature = feature
         self._operation_bus = operation_bus
         self._replay = replay_harness
@@ -947,7 +950,7 @@ class WorkflowCoordinator:
 class RecomputeOrchestrator:
     """Tracks dirty derived-state nodes and recomputes deterministically."""
 
-    def __init__(self, feature, node_specs: Sequence[RecomputeNodeSpec], *, replay_harness=None) -> None:
+    def __init__(self, feature: object, node_specs: Sequence[RecomputeNodeSpec], *, replay_harness: RuntimeReplayHarness | None = None) -> None:
         self._feature = feature
         self._nodes: dict[str, RecomputeNodeSpec] = {str(spec.name): spec for spec in node_specs}
         self._order = _topological_order(self._nodes)
@@ -1021,7 +1024,7 @@ class FeatureHealthRuntime:
 
     _ORDER: ClassVar[dict[str, int]] = {"ok": 0, "degraded": 1, "failed": 2}
 
-    def __init__(self, feature, probes: Sequence[HealthProbeSpec]) -> None:
+    def __init__(self, feature: object, probes: Sequence[HealthProbeSpec]) -> None:
         self._feature = feature
         self._probes = tuple(probes)
         self._states: dict[str, str] = {str(probe.name): "ok" for probe in self._probes}
@@ -1035,7 +1038,7 @@ class FeatureHealthRuntime:
                 highest = state
         return highest
 
-    def run_probes(self, host=None) -> None:
+    def run_probes(self, host: object | None = None) -> None:
         for probe in self._probes:
             name = str(probe.name)
             try:
@@ -1155,13 +1158,13 @@ class RuntimePolicyEngine:
 class EffectLifetimeOrchestrator:
     """Owns and organizes feature runtime effects into cancellable groups."""
 
-    def __init__(self, feature, runtime_scope) -> None:
+    def __init__(self, feature: object, runtime_scope: FeatureRuntimeScope) -> None:
         self._feature = feature
         self._runtime_scope = runtime_scope
         self._entries: dict[str, object] = {}
         self._groups: dict[str, list[Callable[[], object]]] = {}
 
-    def register(self, spec: EffectBindingSpec, *, host=None) -> object:
+    def register(self, spec: EffectBindingSpec, *, host: object | None = None) -> object:
         instance = _invoke_callable(spec.factory, self._feature, host, self._runtime_scope)
         cleanup = _resolve_cleanup_callable(instance)
         if cleanup is not None:
@@ -1206,7 +1209,7 @@ class _PipelineEntry(TypedDict):
 class EventPipelineRuntime:
     """Feature-local event pipelines with staged transform/filter/shape behavior."""
 
-    def __init__(self, feature, specs: Sequence[EventPipelineSpec], *, replay_harness=None) -> None:
+    def __init__(self, feature: object, specs: Sequence[EventPipelineSpec], *, replay_harness: RuntimeReplayHarness | None = None) -> None:
         self._feature = feature
         self._replay = replay_harness
         self._tick = 0
@@ -1227,13 +1230,13 @@ class EventPipelineRuntime:
             raise KeyError(f"unknown pipeline: {pipeline_name}")
         entry["queue"].append(payload)
 
-    def bind_sources(self, runtime_scope, *, host=None) -> None:
+    def bind_sources(self, runtime_scope: FeatureRuntimeScope, *, host: object | None = None) -> None:
         for entry in self._pipelines.values():
             spec = entry["spec"]
             source = getattr(spec, "source", None)
             if not callable(source):
                 continue
-            def callback(payload, _name=str(spec.name)):
+            def callback(payload: object, _name: str = str(spec.name)) -> None:
                 return self.publish(_name, payload)
             subscription = _invoke_callable(source, callback, self._feature, host)
             cleanup = _resolve_cleanup_callable(subscription)
@@ -1326,7 +1329,7 @@ class DurableQueueRecord:
 class DurableOperationQueueRuntime:
     """Feature-local durable queue backed by operation bus handlers."""
 
-    def __init__(self, spec: DurableOperationQueueSpec, *, operation_bus=None, storage=None, replay_harness=None) -> None:
+    def __init__(self, spec: DurableOperationQueueSpec, *, operation_bus: FeatureOperationBus | None = None, storage: object | None = None, replay_harness: RuntimeReplayHarness | None = None) -> None:
         self._spec = spec
         self._operation_bus = operation_bus
         self._storage = storage
@@ -1490,12 +1493,12 @@ class DurableOperationQueueRuntime:
 class CapabilityContractRuntime:
     """Registers capability providers and validates consumer requirements."""
 
-    def __init__(self, feature, *, runtime_scope=None) -> None:
+    def __init__(self, feature: object, *, runtime_scope: FeatureRuntimeScope | None = None) -> None:
         self._feature = feature
         self._runtime_scope = runtime_scope
         self._providers: dict[str, tuple[str, object]] = {}
 
-    def register_providers(self, providers: Sequence[CapabilityProviderSpec], *, host=None) -> None:
+    def register_providers(self, providers: Sequence[CapabilityProviderSpec], *, host: object | None = None) -> None:
         for provider in providers:
             value = None
             if provider.service_key is not None and self._runtime_scope is not None:
@@ -1504,7 +1507,7 @@ class CapabilityContractRuntime:
                 value = _invoke_callable(provider.value_factory, self._feature, host, self._runtime_scope)
             self._providers[str(provider.capability)] = (str(provider.version), value)
 
-    def validate_requirements(self, requirements: Sequence[CapabilityRequirementSpec], *, target=None) -> None:
+    def validate_requirements(self, requirements: Sequence[CapabilityRequirementSpec], *, target: object | None = None) -> None:
         for requirement in requirements:
             capability = str(requirement.capability)
             provided = self._providers.get(capability)
@@ -1536,7 +1539,7 @@ class CapabilityContractRuntime:
 class ProjectionRuntime:
     """Incremental projection graph runtime with dependency-aware invalidation."""
 
-    def __init__(self, feature, spec: ProjectionSpec, *, replay_harness=None) -> None:
+    def __init__(self, feature: object, spec: ProjectionSpec, *, replay_harness: RuntimeReplayHarness | None = None) -> None:
         self._feature = feature
         self._spec = spec
         self._replay = replay_harness
@@ -1564,7 +1567,7 @@ class ProjectionRuntime:
     def mark_all_dirty(self) -> None:
         self._dirty.update(self._nodes.keys())
 
-    def value(self, name: str, default=None):
+    def value(self, name: str, default: object = None) -> object:
         return self._values.get(str(name), default)
 
     def pump(self, *, max_nodes: int | None = None) -> int:
@@ -1596,11 +1599,11 @@ class ProjectionRuntime:
 class FeatureHotSwapManager:
     """Replaces one registered feature instance while preserving lifecycle order."""
 
-    def __init__(self, feature_manager, host) -> None:
+    def __init__(self, feature_manager: FeatureManager, host: object) -> None:
         self._feature_manager = feature_manager
         self._host = host
 
-    def replace(self, feature_name: str, factory: Callable[[], Any], *, policy: ReplacePolicySpec | None = None):
+    def replace(self, feature_name: str, factory: Callable[[], Any], *, policy: ReplacePolicySpec | None = None) -> Any:
         policy_obj = policy if policy is not None else ReplacePolicySpec()
         if not policy_obj.enabled:
             raise RuntimeError("feature hot swap is disabled by policy")
@@ -1634,7 +1637,7 @@ class RoutedRuntimeSystems:
 
     def __init__(
         self,
-        feature,
+        feature: object,
         *,
         execution_context: ExecutionContextRuntime | None = None,
         budget_broker: WorkloadBudgetBrokerRuntime | None = None,
@@ -1673,7 +1676,7 @@ class RoutedRuntimeSystems:
         self.health = health
         self.replay = replay
 
-    def on_update(self, host) -> None:
+    def on_update(self, host: object) -> None:
         if self.execution_context is not None:
             self.execution_context.begin_update()
         if self.budget_broker is not None:
@@ -1805,7 +1808,7 @@ class RoutedRuntimeSystems:
             self.replay.dispose()
 
 
-def validate_feature_dependencies(feature, dependency_specs: Sequence[FeatureDependencySpec]) -> None:
+def validate_feature_dependencies(feature: object, dependency_specs: Sequence[FeatureDependencySpec]) -> None:
     """Validate declared feature dependencies against the manager registry."""
 
     if not dependency_specs:
@@ -1821,11 +1824,11 @@ def validate_feature_dependencies(feature, dependency_specs: Sequence[FeatureDep
 
 
 def build_routed_runtime_systems(
-    feature,
-    host,
+    feature: object,
+    host: object,
     *,
-    runtime_scope=None,
-    operation_bus=None,
+    runtime_scope: FeatureRuntimeScope | None = None,
+    operation_bus: FeatureOperationBus | None = None,
     execution_context_spec: ExecutionContextSpec | None = None,
     budget_spec: WorkloadBudgetSpec | None = None,
     checkpoint_spec: CheckpointSpec | None = None,
@@ -1951,7 +1954,7 @@ def build_routed_runtime_systems(
     )
 
 
-def _invoke_callable(handler: Callable[..., object], *args) -> object:
+def _invoke_callable(handler: Callable[..., object], *args: object) -> object:
     for argc in range(len(args), -1, -1):
         try:
             return handler(*args[:argc])
