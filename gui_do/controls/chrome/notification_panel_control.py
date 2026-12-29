@@ -89,7 +89,7 @@ class NotificationPanelControl(OverlayPanelControl):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -173,7 +173,7 @@ class NotificationPanelControl(OverlayPanelControl):
         return False
 
     @staticmethod
-    def _metrics(theme=None) -> tuple[int, int, int, int]:
+    def _metrics(theme: ColorTheme | None = None) -> tuple[int, int, int, int]:
         """(row, header, padding, scrollbar) sizes for the space at hand.
 
         ``theme=None`` means the control/window space events arrive in (design
@@ -190,14 +190,14 @@ class NotificationPanelControl(OverlayPanelControl):
             max(1, resolve_design_size(theme, _SCROLLBAR_W)),
         )
 
-    def _scrollbar_rect(self, theme=None) -> Rect | None:
+    def _scrollbar_rect(self, theme: ColorTheme | None = None) -> Rect | None:
         _row_h, _header_h, _pad, sb_w = self._metrics(theme)
         lr = self._list_rect(theme)
         if self._total_height(theme) <= lr.height:
             return None
         return Rect(self.rect.right - sb_w, lr.y, sb_w, lr.height)
 
-    def _scrollbar_handle_rect(self, theme=None) -> Rect | None:
+    def _scrollbar_handle_rect(self, theme: ColorTheme | None = None) -> Rect | None:
         sb_rect = self._scrollbar_rect(theme)
         if sb_rect is None:
             return None
@@ -216,7 +216,7 @@ class NotificationPanelControl(OverlayPanelControl):
         inset = max(1, sb_w // 4)
         return Rect(sb_rect.x + inset, handle_y, max(1, sb_w - inset * 2), handle_h)
 
-    def _set_scroll_from_handle_top(self, top: int, theme=None) -> None:
+    def _set_scroll_from_handle_top(self, top: int, theme: ColorTheme | None = None) -> None:
         # The drag arrives in the control's rect space; the model's units are design
         # pixels, so the physical travel is un-projected by the draw ratio.
         sb_rect = self._scrollbar_rect(theme)
@@ -234,7 +234,7 @@ class NotificationPanelControl(OverlayPanelControl):
         self._scroll_offset = round(offset_px / ratio_draw) if ratio_draw else round(offset_px)
         self._clamp_scroll(theme)
 
-    def _row_at(self, pos: tuple, theme=None) -> int:
+    def _row_at(self, pos: tuple, theme: ColorTheme | None = None) -> int:
         """Return the record index at *pos* within the list area, or -1.
 
         The scroll offset is projected into the space the draw used (see
@@ -251,7 +251,7 @@ class NotificationPanelControl(OverlayPanelControl):
         idx = rel_y // max(1, row_h)
         return int(idx) if idx >= 0 else -1
 
-    def _list_rect(self, theme=None) -> Rect:
+    def _list_rect(self, theme: ColorTheme | None = None) -> Rect:
         """Content area below the header, in the rect space of the caller."""
         _row_h, header_h, _pad, sb_w = self._metrics(theme)
         return Rect(
@@ -261,11 +261,11 @@ class NotificationPanelControl(OverlayPanelControl):
             max(1, self.rect.height - header_h),
         )
 
-    def _total_height(self, theme=None) -> int:
+    def _total_height(self, theme: ColorTheme | None = None) -> int:
         """Total content height for the space at hand (design by default)."""
         return len(self._center.all_records) * self._metrics(theme)[0]
 
-    def _clamp_scroll(self, theme=None) -> None:
+    def _clamp_scroll(self, theme: ColorTheme | None = None) -> None:
         # Design-pixel model: rows at design height minus the design viewport.
         total_design = len(self._center.all_records) * _ROW_H
         if theme is None:
@@ -277,12 +277,10 @@ class NotificationPanelControl(OverlayPanelControl):
         self._scroll_offset = max(0, min(self._scroll_offset, max_scroll))
 
     @staticmethod
-    def _text_width(font, text: str) -> int:
-        if hasattr(font, "text_size"):
-            return int(font.text_size(text)[0])
-        return int(font.size(text)[0])
+    def _text_width(font: _FontInstance, text: str) -> int:
+        return int(font.text_size(text)[0])
 
-    def _render_cached_text(self, font, text: str, color: tuple[int, int, int]) -> pygame.Surface:
+    def _render_cached_text(self, font: _FontInstance, text: str, color: tuple[int, int, int]) -> pygame.Surface:
         cache_key = (font, str(text), color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:
@@ -293,7 +291,7 @@ class NotificationPanelControl(OverlayPanelControl):
         self._text_cache[cache_key] = rendered
         return rendered
 
-    def _fit_message(self, font, message: str, max_width: int) -> str:
+    def _fit_message(self, font: _FontInstance, message: str, max_width: int) -> str:
         if max_width <= 0:
             return ""
         cache_key = (font, str(message), int(max_width))
@@ -414,7 +412,10 @@ class NotificationPanelControl(OverlayPanelControl):
                 pygame.draw.rect(surface, stripe_col, Rect(rr.x, rr.y, max(1, pad // 2), rr.height))
                 # Text
                 tx = rr.x + pad + max(1, pad // 2)
-                if body_font:
+                # All-or-nothing font loading (see above): checking body_font
+                # implies the sibling fonts exist; the explicit conjuncts let
+                # the type checker narrow title_font/ts_font for the blits below.
+                if body_font and title_font and ts_font:
                     if rec.title:
                         ttxt = self._render_cached_text(title_font, rec.title, text_col)
                         surface.blit(ttxt, (tx, rr.y + pad))

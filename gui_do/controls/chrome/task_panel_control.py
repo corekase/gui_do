@@ -9,6 +9,7 @@ from ..composite.panel_control import PanelControl
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
+    from ...theme.color_theme import ColorTheme
 
 
 class TaskPanelControl(PanelControl):
@@ -51,13 +52,13 @@ class TaskPanelControl(PanelControl):
             return int(self._shown_y + self.rect.height - self.hidden_peek_pixels)
         return int(self._shown_y - self.rect.height + self.hidden_peek_pixels)
 
-    def on_mount(self, parent) -> None:
+    def on_mount(self, parent: UiNode | None) -> None:
         super().on_mount(parent)
         if parent is None:
             return
 
         # Task panels are scene chrome and cannot be mounted under windows.
-        current = parent
+        current: UiNode | None = parent
         while current is not None:
             if current.is_window():
                 raise logical_error(
@@ -112,7 +113,7 @@ class TaskPanelControl(PanelControl):
             occlusion = occlusion.clip(Rect(parent.rect))
         return occlusion
 
-    def blocks_pointer_at(self, pos) -> bool:
+    def blocks_pointer_at(self, pos: tuple[int, int]) -> bool:
         if not (self.visible and self.enabled):
             return False
         if not (isinstance(pos, tuple) and len(pos) == 2):
@@ -135,7 +136,7 @@ class TaskPanelControl(PanelControl):
     def _mark_focus_cycle_dirty(self) -> None:
         self._focus_cycle_dirty = True
 
-    def add_focus_control(self, child, *, before_control_id: str | None = None, after_control_id: str | None = None):
+    def add_focus_control(self, child: UiNode, *, before_control_id: str | None = None, after_control_id: str | None = None) -> UiNode:
         """Atomically add a child and register it in task-panel focus cycle order."""
         if before_control_id is not None and after_control_id is not None:
             raise ValueError("before_control_id and after_control_id are mutually exclusive")
@@ -173,10 +174,10 @@ class TaskPanelControl(PanelControl):
         self._focus_cycle_dirty = False
         return added
 
-    def add(self, child):
+    def add(self, child: UiNode) -> UiNode:
         return self.add_focus_control(child)
 
-    def remove(self, child, *, dispose: bool = False) -> bool:
+    def remove(self, child: UiNode, *, dispose: bool = False) -> bool:
         removed = super().remove(child, dispose=dispose)
         if removed:
             self._child_local_offsets.pop(child, None)
@@ -306,7 +307,7 @@ class TaskPanelControl(PanelControl):
         self._sync_children_to_panel_position()
         super().update(0.0)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         self._sync_children_to_panel_position()
         task_panel_focus = getattr(app, "task_panel_focus", None)
         focus_mode_active = False
