@@ -1,5 +1,5 @@
 import pygame
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from pygame import Rect
 
@@ -176,7 +176,7 @@ class SliderControl(_AxisDragControlBase):
             return Rect(round(pixel - (handle_len / 2.0)), self.rect.y, handle_len, self.rect.height)
         return Rect(self.rect.x, round(pixel - (handle_len / 2.0)), self.rect.width, handle_len)
 
-    def _build_lock_rect(self, pointer_pos, handle_len: int) -> Rect:
+    def _build_lock_rect(self, pointer_pos: tuple[int, int], handle_len: int) -> Rect:
         is_h = self.axis == LayoutAxis.HORIZONTAL
         travel_span = max(0, (self.rect.width if is_h else self.rect.height) - handle_len)
         if is_h:
@@ -187,7 +187,7 @@ class SliderControl(_AxisDragControlBase):
         max_pointer = self.rect.top + travel_span + self._drag_anchor_offset
         return Rect(pointer_pos[0], min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _lock_area_axis_rect(self, app: "GuiApplication", pointer_pos, handle_len: int) -> Rect | None:
+    def _lock_area_axis_rect(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int) -> Rect | None:
         if app.lock_area is None:
             return None
         lock = Rect(app.lock_area)
@@ -203,7 +203,7 @@ class SliderControl(_AxisDragControlBase):
         max_pointer = max(max_pointer, min_pointer)
         return Rect(int(pointer_pos[0]), min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos, handle_len: int, *, view_event=None) -> None:
+    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int, *, view_event: GuiEvent | None = None) -> None:
         # Anchor-adjusted band in OWNER space: it must offset the pointer by the
         # grab point, otherwise reaching the cage edge drives the handle past the
         # track end (value snapping to the minimum). Mapping to screen happens
@@ -220,7 +220,7 @@ class SliderControl(_AxisDragControlBase):
         self._drag_lock_rect = Rect(lock_rect)
         app.pointer_capture.lock_rect = Rect(lock_rect)
 
-    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos, handle_len: int, *, view_event=None):
+    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int, *, view_event: GuiEvent | None = None) -> tuple[tuple[int, int], int]:
         self._refresh_drag_lock_rect(app, pointer_pos, handle_len, view_event=view_event)
         lock = getattr(self, "_drag_lock_rect", None) or app.pointer_capture.lock_rect
         if lock is None:
@@ -244,7 +244,7 @@ class SliderControl(_AxisDragControlBase):
         """Axis pixel for *pointer_axis*, offset by the grab point, in the current rect space."""
         return pointer_axis - self._drag_anchor_offset + (handle_len // 2)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         if not self.visible or not self.enabled:
             if self.dragging:
                 self._end_drag(app)
@@ -299,8 +299,11 @@ class SliderControl(_AxisDragControlBase):
 
                 self._drag_view_transform = transform
 
-                def _to_screen(rect, _t=transform):
-                    converted = _t.window_to_screen_rect(pygame.Rect(rect))
+                # _t freezes the press-branch transform (non-None here); the
+                # motion/up branches rebind the name, so the default-arg capture
+                # keeps this closure on the snapshot it was created with.
+                def _to_screen(rect: tuple[int, int, int, int], _t: ViewTransform | None = transform) -> tuple[int, int, int, int]:
+                    converted = cast(ViewTransform, _t).window_to_screen_rect(pygame.Rect(rect))
                     return (converted.left, converted.top, converted.width, converted.height)
 
                 app.pointer_capture.begin(
@@ -373,7 +376,7 @@ class SliderControl(_AxisDragControlBase):
         if "value" in state:
             self._set_value(float(state["value"]))
 
-    def _press_hits_handle(self, pointer, theme=None) -> bool:
+    def _press_hits_handle(self, pointer: tuple[int, int], theme: "ColorTheme | None" = None) -> bool:
         """True when *pointer* lands on the thumb as it was painted.
 
         The press must match the paint (a zoomed draw puts the thumb somewhere the
@@ -387,7 +390,7 @@ class SliderControl(_AxisDragControlBase):
             return self._drawn_handle.collidepoint(point)
         return self.handle_rect(theme).collidepoint(pointer)
 
-    def drawn_handle_rect(self, pos) -> Rect | None:
+    def drawn_handle_rect(self, pos: tuple[int, int]) -> Rect | None:
         """The painted thumb, if the click space still matches the last draw."""
         point = to_drawn_space(self, pos, self._drawn_zoom)
         if point is None or self._drawn_handle is None:

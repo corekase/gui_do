@@ -96,7 +96,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
     def update(self, dt_seconds: float) -> None:
         pass
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -246,7 +246,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
         snapped = round(v / self._step) * self._step if self._step > 0 else v
         return max(self._min, min(snapped, self._max))
 
-    def _hit_radius(self, theme=None) -> int:
+    def _hit_radius(self, theme: ColorTheme | None = None) -> int:
         """Handle radius in the event's rect space (design with no theme).
 
         The draw resolves the radius through the theme's factory; the hit path
@@ -274,7 +274,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
         frac = (x - self.rect.x - radius) / track_w
         return self._snap(self._min + frac * (self._max - self._min))
 
-    def _drag_pointer_pos(self, app) -> tuple[int, int] | None:
+    def _drag_pointer_pos(self, app: GuiApplication) -> tuple[int, int] | None:
         """The captured pointer, in this control's rect space.
 
         During relative-motion capture ``app.logical_pointer_pos`` is the virtual
@@ -305,7 +305,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
             return x
         return min(max(x, cage.left), cage.right - 1)
 
-    def _sync_pointer(self, app) -> None:
+    def _sync_pointer(self, app: GuiApplication) -> None:
         sync = getattr(app, "sync_pointer_to_logical_position", None)
         position = getattr(app, "logical_pointer_pos", None)
         if callable(sync) and isinstance(position, tuple) and len(position) == 2:
@@ -324,9 +324,9 @@ class RangeSliderControl(_FocusActivatableControlBase):
         # without it the drag stopped one pixel short of the endpoint value.
         return pygame.Rect(int(track_left), int(pointer_pos[1]), track_w + 1, 1)
 
-    def _screen_rect_mapper(self, app):
+    def _screen_rect_mapper(self, app: GuiApplication) -> Callable[[tuple[int, int, int, int]], pygame.Rect]:
         """Map this control's owner-space rects into screen space for the capture."""
-        def _map(rect):
+        def _map(rect: tuple[int, int, int, int]) -> pygame.Rect:
             mapped = app.screen_rect_for_control(self, rect)
             return pygame.Rect(mapped) if isinstance(mapped, tuple) else mapped
 

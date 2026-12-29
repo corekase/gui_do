@@ -15,6 +15,7 @@ from ...theme.design_metrics import resolve_design_size
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 _BTN_W = 20
 _H_PAD = 4
@@ -102,7 +103,7 @@ class SpinnerControl(_TextEditFocusBase):
     def update(self, dt_seconds: float) -> None:
         self._update_text_edit_blink(dt_seconds)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -246,7 +247,7 @@ class SpinnerControl(_TextEditFocusBase):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _button_rects(self, theme=None) -> tuple[Rect, Rect]:
+    def _button_rects(self, theme: ColorTheme | None = None) -> tuple[Rect, Rect]:
         """Spinner button rects in the caller's space (design with no theme).
 
         The draw and the hit path must resolve the button width the same way, or
@@ -261,7 +262,7 @@ class SpinnerControl(_TextEditFocusBase):
         dn = Rect(r.right - btn_w * 2, r.y + r.height // 2, btn_w - gap, r.height - r.height // 2 - gap)
         return up, dn
 
-    def _get_arrow_surface(self, font, color, label: str) -> pygame.Surface:
+    def _get_arrow_surface(self, font: _FontInstance, color: tuple[int, int, int], label: str) -> pygame.Surface:
         cache_key = (font.point_size, color, label)
         cached = self._arrow_cache.get(cache_key)
         if cached is not None:
