@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import TYPE_CHECKING, cast
 
 from ..app.error_handling import logical_error
 
+if TYPE_CHECKING:
+    from ..theme.font_role_registry import FontRoleRegistry
 
-def setup_standard_font_roles(font_roles, fonts: dict, *role_specs: dict):
+
+def setup_standard_font_roles(
+    font_roles: FontRoleRegistry | None, fonts: dict, *role_specs: dict
+) -> None:
     """Register conventional default/title and custom role fonts."""
     if font_roles is None or not fonts:
         return
@@ -36,9 +42,9 @@ def setup_standard_font_roles(font_roles, fonts: dict, *role_specs: dict):
         if default_size is not None:
             font_roles.define(
                 "default",
-                size=default_size,
-                file_path=default_font_spec.get("file_path"),
-                system_name=default_font_spec.get("system_name"),
+                size=cast(int, default_size),
+                file_path=cast(str | None, default_font_spec.get("file_path")),
+                system_name=cast(str | None, default_font_spec.get("system_name")),
                 bold=bool(default_font_spec.get("bold", False)),
                 italic=bool(default_font_spec.get("italic", False)),
             )
@@ -72,9 +78,9 @@ def setup_standard_font_roles(font_roles, fonts: dict, *role_specs: dict):
         if selected_font is not None and resolved_size is not None:
             font_roles.define(
                 "title",
-                size=resolved_size,
-                file_path=selected_font.get("file_path"),
-                system_name=selected_font.get("system_name"),
+                size=cast(int, resolved_size),
+                file_path=cast(str | None, selected_font.get("file_path")),
+                system_name=cast(str | None, selected_font.get("system_name")),
                 bold=bool(explicit_title_cfg.get("bold", selected_font.get("bold", False))),
                 italic=bool(explicit_title_cfg.get("italic", selected_font.get("italic", False))),
             )
@@ -84,9 +90,9 @@ def setup_standard_font_roles(font_roles, fonts: dict, *role_specs: dict):
         if selected_font is not None and resolved_size is not None:
             font_roles.define(
                 "title",
-                size=resolved_size,
-                file_path=selected_font.get("file_path"),
-                system_name=selected_font.get("system_name"),
+                size=cast(int, resolved_size),
+                file_path=cast(str | None, selected_font.get("file_path")),
+                system_name=cast(str | None, selected_font.get("system_name")),
                 bold=bool(explicit_window_title_cfg.get("bold", selected_font.get("bold", False))),
                 italic=bool(explicit_window_title_cfg.get("italic", selected_font.get("italic", False))),
             )
@@ -95,8 +101,8 @@ def setup_standard_font_roles(font_roles, fonts: dict, *role_specs: dict):
         font_roles.define(
             "title",
             size=18,
-            file_path=window_font_spec.get("file_path"),
-            system_name=window_font_spec.get("system_name"),
+            file_path=cast(str | None, window_font_spec.get("file_path")),
+            system_name=cast(str | None, window_font_spec.get("system_name")),
             bold=bool(window_font_spec.get("bold", False)),
             italic=bool(window_font_spec.get("italic", False)),
         )
@@ -129,9 +135,9 @@ def setup_standard_font_roles(font_roles, fonts: dict, *role_specs: dict):
 
             font_roles.define(
                 role,
-                size=resolved_size,
-                file_path=selected_font.get("file_path"),
-                system_name=selected_font.get("system_name"),
+                size=cast(int, resolved_size),
+                file_path=cast(str | None, selected_font.get("file_path")),
+                system_name=cast(str | None, selected_font.get("system_name")),
                 bold=bool(cfg.get("bold", selected_font.get("bold", False))),
                 italic=bool(cfg.get("italic", selected_font.get("italic", False))),
             )
