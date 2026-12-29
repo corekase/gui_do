@@ -1,7 +1,7 @@
 """Single-line text input control with cursor, selection, masking, and IME support."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from collections.abc import Callable
 
 import pygame
@@ -24,6 +24,10 @@ class TextInputControl(AbstractTextInputControl):
     # Declared at class level: the assigning method (_measure_display_prefix)
     # precedes __init__ in source order, so an __init__ annotation trips no-redef.
     _prefix_width_cache_key: tuple[int, str] | None
+    # Mapping-cache attributes: same source-order constraint as above
+    # (_build_display_raw_mapping assigns them and precedes __init__).
+    _display_mapping_cache_key: tuple[object, ...] | None
+    _display_mapping_cache: tuple[list[int | None], list[int | None]] | None
 
     def _display_mapping_key(self, display: str) -> tuple[object, ...]:
         return (
@@ -33,7 +37,7 @@ class TextInputControl(AbstractTextInputControl):
             id(self._display_value_provider) if self._display_value_provider is not None else None,
         )
 
-    def _measure_display_prefix(self, font, display: str, length: int) -> int:
+    def _measure_display_prefix(self, font: _FontInstance, display: str, length: int) -> int:
         cache_key = (id(font), display)
         if self._prefix_width_cache_key != cache_key:
             self._prefix_width_cache_key = cache_key
@@ -46,7 +50,7 @@ class TextInputControl(AbstractTextInputControl):
         self._prefix_width_cache[length] = measured
         return measured
 
-    def _build_display_raw_mapping(self):
+    def _build_display_raw_mapping(self) -> tuple[list[int | None], list[int | None]]:
         """
         Build mappings between display string indices and raw value indices.
         Returns (display_to_raw, raw_to_display):
@@ -60,8 +64,8 @@ class TextInputControl(AbstractTextInputControl):
             return self._display_mapping_cache
         # If no formatter, 1:1 mapping
         if not self._display_value_provider or display == raw:
-            display_to_raw = list(range(len(display) + 1))
-            raw_to_display = list(range(len(raw) + 1))
+            display_to_raw = cast(list[int | None], list(range(len(display) + 1)))
+            raw_to_display = cast(list[int | None], list(range(len(raw) + 1)))
             self._display_mapping_cache_key = cache_key
             self._display_mapping_cache = (display_to_raw, raw_to_display)
             return self._display_mapping_cache
@@ -129,9 +133,14 @@ class TextInputControl(AbstractTextInputControl):
         self._prefix_width_cache: dict[int, int] = {}
     _FONT_SCALE: float = 1.25   # 20/16 — slightly larger for text input legibility
 
-    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme=None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: ColorTheme | None = None) -> int:
         """Map pixel x to logical (raw) caret index using formatter-aware mapping."""
         font = self._get_font(theme)
+        if font is None:
+            # Themeless path: cannot measure glyph widths to map pixel to caret
+            # index. Return 0 rather than crashing (the theme=None default is a
+            # documented themeless-caller path, mirroring get_pixel_for_char_index).
+            return 0
         display = self._get_display_value()
         x_local = x - self.rect.left - self._pad(theme) + self._scroll_offset_px
         if x_local <= 0 or not display:
@@ -139,7 +148,7 @@ class TextInputControl(AbstractTextInputControl):
         lo = 0
         hi = len(display)
 
-        def measure(n):
+        def measure(n: int) -> int:
             return self._measure_display_prefix(font, display, n)
         while lo < hi:
             mid = (lo + hi) // 2
@@ -167,7 +176,7 @@ class TextInputControl(AbstractTextInputControl):
                 return raw_idx
         return 0
 
-    def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
+    def get_pixel_for_char_index(self, index: int, theme: ColorTheme | None = None) -> tuple[int, int]:
         font = self._get_font(theme)
         if font is None:
             # No theme/fonts in effect: cannot measure glyph widths. Return the
@@ -180,12 +189,12 @@ class TextInputControl(AbstractTextInputControl):
         px, _ = font.text_size(display[:disp_idx])
         return (self.rect.left + self._pad(theme) - self._scroll_offset_px + px, self.rect.top)
 
-    def _get_font(self, theme) -> _FontInstance | None:
+    def _get_font(self, theme: ColorTheme | None) -> _FontInstance | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
         return None
 
-    def _pad(self, theme) -> int:
+    def _pad(self, theme: ColorTheme | None) -> int:
         """Resolved horizontal padding for the space ``theme`` draws in.
 
         The font scales with the display scale (glyph widths are physical), so
@@ -286,7 +295,7 @@ class TextInputControl(AbstractTextInputControl):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -367,7 +376,7 @@ class TextInputControl(AbstractTextInputControl):
             return False
         return not (bool(mod & pygame.KMOD_ALT) or bool(mod & pygame.KMOD_META))
 
-    def _handle_key(self, key: int, ctrl: bool, shift: bool, app: GuiApplication, theme=None) -> bool:
+    def _handle_key(self, key: int, ctrl: bool, shift: bool, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if ctrl:
             if key == pygame.K_a:
                 self.select_all()
@@ -496,7 +505,7 @@ class TextInputControl(AbstractTextInputControl):
     # Helpers
     # ------------------------------------------------------------------
 
-    def _insert_text(self, text: str, theme=None) -> None:
+    def _insert_text(self, text: str, theme: ColorTheme | None = None) -> None:
         if self._input_filter is not None:
             text = self._input_filter(str(text))
             if not text:
@@ -515,7 +524,7 @@ class TextInputControl(AbstractTextInputControl):
         self._scroll_to_cursor(theme=theme)
         self.invalidate()
 
-    def _delete_selection(self, theme=None) -> None:
+    def _delete_selection(self, theme: ColorTheme | None = None) -> None:
         sel = self.selection_range
         if sel[0] == sel[1]:
             return
@@ -525,7 +534,7 @@ class TextInputControl(AbstractTextInputControl):
         self._sel_active = None
         self._scroll_to_cursor(theme=theme)
 
-    def _scroll_to_cursor(self, theme=None) -> None:
+    def _scroll_to_cursor(self, theme: ColorTheme | None = None) -> None:
         """Adjust scroll so cursor is visible."""
         font = self._get_font(theme)
         if font is None:
