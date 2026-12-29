@@ -32,6 +32,8 @@ from typing import TYPE_CHECKING, Optional
 if TYPE_CHECKING:
     from .focus_manager import FocusManager
     from ..controls.base.ui_node import UiNode
+    from collections.abc import Iterator
+    from pygame import Rect
 
 
 # ---------------------------------------------------------------------------
@@ -246,7 +248,7 @@ class FocusScopeManager:
 # ---------------------------------------------------------------------------
 
 
-def _iter_focusable(root: UiNode):
+def _iter_focusable(root: UiNode) -> Iterator[UiNode]:
     """Yield all focusable, visible, enabled descendants of *root* (BFS)."""
     from collections import deque
     queue = deque([root])
@@ -262,7 +264,7 @@ def _iter_focusable(root: UiNode):
             queue.append(child)
 
 
-def _nearest_in_direction(origin_rect, direction: str, candidates):
+def _nearest_in_direction(origin_rect: Rect, direction: str, candidates: list[UiNode]) -> UiNode | None:
     """Return the candidate whose centre is nearest in *direction*.
 
     Only candidates whose centre strictly lies in the requested direction
@@ -272,7 +274,7 @@ def _nearest_in_direction(origin_rect, direction: str, candidates):
     ox = origin_rect.centerx
     oy = origin_rect.centery
 
-    best_node = None
+    best_node: UiNode | None = None
     best_dist = float("inf")
 
     for node in candidates:

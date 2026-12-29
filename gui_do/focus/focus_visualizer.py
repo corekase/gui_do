@@ -1,7 +1,15 @@
 """Focus visualization with dashed rectangles and smooth fade-out."""
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 import pygame
+
+if TYPE_CHECKING:
+    from ..app.gui_application import GuiApplication
+    from ..controls.base.ui_node import UiNode
+    from ..controls.chrome.window_control import WindowControl
+    from ..theme.color_theme import ColorTheme
 
 
 class FocusVisualizer:
@@ -20,7 +28,7 @@ class FocusVisualizer:
     LINE_WIDTH = 1  # Thickness of rectangle outline
     PADDING = 2  # Padding between control rect and focus rectangle
 
-    def __init__(self, app) -> None:
+    def __init__(self, app: GuiApplication) -> None:
         self.app = app
         self._window_overlay_cache: pygame.Surface | None = None
         self._window_overlay_cache_size = (0, 0)
@@ -33,7 +41,7 @@ class FocusVisualizer:
             self._window_overlay_cache_size = size
         return cache
 
-    def _focused_node(self):
+    def _focused_node(self) -> UiNode | None:
         """Return the currently focused UI node when hint drawing is enabled."""
         if not self.app.focus.should_draw_focus_hint():
             return None
@@ -42,7 +50,7 @@ class FocusVisualizer:
             return None
         return node
 
-    def _should_suppress_node_hint(self, node) -> bool:
+    def _should_suppress_node_hint(self, node: UiNode | None) -> bool:
         if node is None:
             return False
         overlay = getattr(self.app, "overlay", None)
@@ -53,21 +61,21 @@ class FocusVisualizer:
         # While command palette is open, only draw focus hints for palette-owned controls.
         return module_name != "gui_do.overlays.command_palette_manager"
 
-    def draw_hints(self, surface: pygame.Surface, theme) -> None:
+    def draw_hints(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         """Draw focus hint for the currently focused node."""
         node = self._focused_node()
         if node is None:
             return
         self._draw_dashed_rect(surface, node, theme=theme)
 
-    def focused_hint_window(self):
+    def focused_hint_window(self) -> UiNode | None:
         """Return the window containing the currently focused node, if any."""
         node = self._focused_node()
         if node is None:
             return None
         return self._find_ancestor_window(node)
 
-    def draw_hint_for_scene_root(self, surface: pygame.Surface, theme, root_node) -> None:
+    def draw_hint_for_scene_root(self, surface: pygame.Surface, theme: ColorTheme, root_node: UiNode) -> None:
         """Draw the current hint only when it belongs to the given scene root subtree.
 
         This allows hints to be rendered inline with scene root draw order so any later
@@ -82,7 +90,7 @@ class FocusVisualizer:
             return
         self._draw_dashed_rect(surface, node, theme=theme)
 
-    def draw_hint_for_window(self, surface: pygame.Surface, theme, window_node) -> None:
+    def draw_hint_for_window(self, surface: pygame.Surface, theme: ColorTheme, window_node: UiNode) -> None:
         """Draw hint when focused node belongs to the given window subtree."""
         node = self._focused_node()
         if node is None:
@@ -136,7 +144,7 @@ class FocusVisualizer:
 
         self._draw_dashed_rectangle(surface, rect, theme.highlight)
 
-    def draw_window_focus_hint(self, surface: pygame.Surface, theme) -> None:
+    def draw_window_focus_hint(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         """Draw the window-focus hint (Ctrl+Tab cycling) around the focused window.
 
         Suppressed while the command palette overlay is open.
@@ -158,7 +166,7 @@ class FocusVisualizer:
         self._draw_dashed_rect(surface, window, theme=theme)
 
     @staticmethod
-    def _find_ancestor_window(node):
+    def _find_ancestor_window(node: UiNode) -> UiNode | None:
         current = node.parent
         while current is not None:
             if current.is_window():
@@ -167,7 +175,7 @@ class FocusVisualizer:
         return None
 
     @staticmethod
-    def _find_ancestor_scroll_view(node):
+    def _find_ancestor_scroll_view(node: UiNode) -> UiNode | None:
         current = node.parent
         while current is not None:
             if all(hasattr(current, name) for name in ("scroll_y", "set_scroll", "_viewport_w", "_viewport_h")):
@@ -175,11 +183,11 @@ class FocusVisualizer:
             current = current.parent
         return None
 
-    def _transition_active(self, window) -> bool:
+    def _transition_active(self, window: UiNode) -> bool:
         controller = getattr(window, "visibility_transition_controller", None)
         return bool(controller is not None and getattr(controller, "is_active", False))
 
-    def _screen_rect_for(self, node, rect: pygame.Rect) -> pygame.Rect:
+    def _screen_rect_for(self, node: UiNode, rect: pygame.Rect) -> pygame.Rect:
         """Map a node's window-space rect into the space it is *painted* in.
 
         Three cases: a window mid open/close animation paints from a scaled buffer (so
@@ -195,10 +203,10 @@ class FocusVisualizer:
             if not self._transition_active(window):
                 display = getattr(window, "display_rect", None)
                 return pygame.Rect(display) if display is not None else rect
-            return pygame.Rect(window.painted_rect)
+            return pygame.Rect(cast("WindowControl", window).painted_rect)
 
         if self._transition_active(window):
-            painted = pygame.Rect(window.painted_rect)
+            painted = pygame.Rect(cast("WindowControl", window).painted_rect)
             scale = float(getattr(window, "painted_scale", 1.0) or 1.0)
             origin = window.rect
             return pygame.Rect(
@@ -218,8 +226,8 @@ class FocusVisualizer:
     def _draw_dashed_rect(
         self,
         surface: pygame.Surface,
-        node,
-        theme,
+        node: UiNode,
+        theme: ColorTheme,
     ) -> None:
         """Draw a dashed rectangle around a node's rect.
 
@@ -233,7 +241,7 @@ class FocusVisualizer:
         rect = self._screen_rect_for(node, rect)
         self._draw_dashed_rectangle(surface, rect, theme.highlight)
 
-    def _resolve_focus_rect(self, node):
+    def _resolve_focus_rect(self, node: UiNode) -> pygame.Rect | None:
         if not node.visible:
             return None
 
@@ -253,7 +261,7 @@ class FocusVisualizer:
         self,
         surface: pygame.Surface,
         rect: pygame.Rect,
-        color,
+        color: tuple[int, int, int],
     ) -> None:
         """Draw a dashed rectangle outline."""
         x, y, w, h = rect.x, rect.y, rect.width, rect.height
@@ -271,7 +279,7 @@ class FocusVisualizer:
             return
         surface.set_clip(clip_rect)
 
-        def draw_dashes(x1, y1, x2, y2):
+        def draw_dashes(x1: int, y1: int, x2: int, y2: int) -> None:
             if x1 == x2:  # Vertical line
                 start, end = min(y1, y2), max(y1, y2)
                 pos = start

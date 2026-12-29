@@ -25,6 +25,7 @@ from .focus_hint_constants import FOCUS_TRAVERSAL_HINT_TIMEOUT_SECONDS
 if TYPE_CHECKING:
     from ..app.scene import Scene
     from ..app.gui_application import GuiApplication
+    from ..controls.base.ui_node import UiNode
 
 
 class WindowFocusManager:
@@ -52,7 +53,7 @@ class WindowFocusManager:
     """
 
     def __init__(self) -> None:
-        self._focused_window = None
+        self._focused_window: UiNode | None = None
         self._hint_visible: bool = False
         self._hint_elapsed_seconds: float = 0.0
 
@@ -61,7 +62,7 @@ class WindowFocusManager:
     # ------------------------------------------------------------------
 
     @property
-    def focused_window(self):
+    def focused_window(self) -> UiNode | None:
         """The currently window-focused window node, or ``None``."""
         return self._focused_window
 
@@ -79,7 +80,7 @@ class WindowFocusManager:
         *,
         forward: bool = True,
         app: GuiApplication | None = None,
-        cached_walk_nodes=None,
+        cached_walk_nodes: list[UiNode] | None = None,
     ) -> bool:
         """Cycle window focus forward or backward through visible scene windows.
 
@@ -139,7 +140,7 @@ class WindowFocusManager:
             if self._hint_elapsed_seconds >= FOCUS_TRAVERSAL_HINT_TIMEOUT_SECONDS:
                 self._hint_visible = False
 
-    def revalidate(self, scene: Scene, cached_walk_nodes=None) -> None:
+    def revalidate(self, scene: Scene, cached_walk_nodes: list[UiNode] | None = None) -> None:
         """If the focused window is no longer valid advance to next or clear.
 
         Called once per frame so that closing or hiding a window
@@ -166,7 +167,7 @@ class WindowFocusManager:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _candidate_windows(self, scene: Scene, cached_walk_nodes=None) -> list:
+    def _candidate_windows(self, scene: Scene, cached_walk_nodes: list[UiNode] | None = None) -> list[UiNode]:
         """Return sorted Ctrl+Tab targets: windows plus screen-level menubars.
 
         Args:
@@ -183,7 +184,7 @@ class WindowFocusManager:
         return targets
 
     @staticmethod
-    def _is_window_cycle_target(node) -> bool:
+    def _is_window_cycle_target(node: UiNode) -> bool:
         if not (node.visible and node.enabled):
             return False
         if node.is_window():

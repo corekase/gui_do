@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
 
 import pygame
 
 from .focus_hint_constants import FOCUS_TRAVERSAL_HINT_TIMEOUT_SECONDS
 from ..controls.base.ui_node import UiNode
+
+if TYPE_CHECKING:
+    from ..app.scene import Scene
+    from ..app.gui_application import GuiApplication
+    from ..events.gui_event import GuiEvent
 
 _MODIFIER_KEYS: frozenset = frozenset((
     pygame.K_LSHIFT, pygame.K_RSHIFT,
@@ -24,14 +29,14 @@ class FocusManager:
     """
 
     def __init__(self) -> None:
-        self._focused_node = None
+        self._focused_node: UiNode | None = None
         self._hint_visible = False
         self._hint_elapsed_seconds = 0.0
-        self._armed_focus_target = None
+        self._armed_focus_target: UiNode | None = None
         self._armed_focus_elapsed_seconds = 0.0
         self._scope_focus_memory: dict[object, UiNode | None] = {"__screen__": None}
         # Stack of root nodes that constrain Tab traversal (focus scopes).
-        self._scope_stack: list = []
+        self._scope_stack: list[UiNode] = []
         self._focus_change_listeners: list[Callable[[UiNode | None, UiNode | None], None]] = []
         self._last_hover_probe: tuple[int, int, int, int] | None = None
 
@@ -47,7 +52,7 @@ class FocusManager:
             return
 
     @property
-    def focused_node(self):
+    def focused_node(self) -> UiNode | None:
         return self._focused_node
 
     @property
@@ -60,7 +65,7 @@ class FocusManager:
     def clear_focus(self) -> None:
         self.set_focus(None)
 
-    def set_focus(self, node, *, via_keyboard: bool = False) -> None:
+    def set_focus(self, node: UiNode | None, *, via_keyboard: bool = False) -> None:
         previous = self._focused_node
         if previous is node:
             if node is None:
@@ -104,10 +109,10 @@ class FocusManager:
         return bool(self._hint_visible and self._focused_node is not None)
 
     @staticmethod
-    def _scope_key_for_window(window) -> object:
+    def _scope_key_for_window(window: UiNode | None) -> object:
         return "__screen__" if window is None else window
 
-    def _remembered_focus_for_scope(self, *, window, candidates):
+    def _remembered_focus_for_scope(self, *, window: UiNode | None, candidates: list[UiNode]) -> UiNode | None:
         scope_key = self._scope_key_for_window(window)
         remembered = self._scope_focus_memory.get(scope_key)
         if remembered is None:
@@ -117,7 +122,7 @@ class FocusManager:
         self._scope_focus_memory[scope_key] = None
         return None
 
-    def _preferred_scope_entry_target(self, *, _scene, window, candidates):
+    def _preferred_scope_entry_target(self, *, _scene: Scene, window: UiNode | None, candidates: list[UiNode]) -> UiNode:
         """Pick the initial focus target when entering a scope.
 
         For window scope: prefer remembered target, else first candidate.
@@ -126,7 +131,7 @@ class FocusManager:
         remembered = self._remembered_focus_for_scope(window=window, candidates=candidates)
         return remembered if remembered is not None else candidates[0]
 
-    def set_focus_by_id(self, scene, control_id: str) -> bool:
+    def set_focus_by_id(self, scene: Scene, control_id: str) -> bool:
         """Find the first focusable node with *control_id* in *scene* and focus it.
 
         Returns ``True`` when a matching focusable node was found and focused,
@@ -141,7 +146,7 @@ class FocusManager:
             return True
         return False
 
-    def restore_remembered_focus_for_window(self, scene, window) -> bool:
+    def restore_remembered_focus_for_window(self, scene: Scene, window: UiNode | None) -> bool:
         """Restore the remembered focused control for *window* if one is still valid.
 
         Returns ``True`` when a remembered focus target was restored or the
@@ -165,7 +170,7 @@ class FocusManager:
         self.set_focus(remembered)
         return True
 
-    def route_key_event(self, event, app) -> bool:
+    def route_key_event(self, event: GuiEvent, app: GuiApplication) -> bool:
         target = self._focused_node
         if target is None:
             return False
@@ -196,7 +201,7 @@ class FocusManager:
         return bool(target.handle_routed_event(event, app, theme=app.theme))
 
     @staticmethod
-    def _should_preserve_overlay_focus(target, app) -> bool:
+    def _should_preserve_overlay_focus(target: UiNode, app: GuiApplication) -> bool:
         control_id = str(getattr(target, "control_id", "") or "")
         if control_id != "__command_palette___list":
             return False
@@ -226,7 +231,7 @@ class FocusManager:
         self._armed_focus_elapsed_seconds = 0.0
         target.end_focus_activation_visual()
 
-    def _try_activate_focused_button(self, event, target) -> bool:
+    def _try_activate_focused_button(self, event: GuiEvent, target: UiNode) -> bool:
         """
         Handle focused keyboard activation for push buttons in one place.
 
@@ -242,7 +247,7 @@ class FocusManager:
         self._begin_focus_activation_visual(target)
         return True
 
-    def _begin_focus_activation_visual(self, target) -> None:
+    def _begin_focus_activation_visual(self, target: UiNode) -> None:
         if self._armed_focus_target is not None and self._armed_focus_target is not target:
             previous = self._armed_focus_target
             previous.end_focus_activation_visual()
@@ -250,7 +255,7 @@ class FocusManager:
         self._armed_focus_elapsed_seconds = 0.0
         target.begin_focus_activation_visual()
 
-    def _try_arm_focused_control_for_adjustment_event(self, event, target) -> None:
+    def _try_arm_focused_control_for_adjustment_event(self, event: GuiEvent, target: UiNode) -> None:
         """Arm a focused control's activation visual for non-click adjustment keys.
 
         This is non-consuming: key handling still flows through to ``target.handle_event``.
@@ -259,7 +264,7 @@ class FocusManager:
             self._begin_focus_activation_visual(target)
 
     @staticmethod
-    def _is_actionable_focus_target(node) -> bool:
+    def _is_actionable_focus_target(node: UiNode) -> bool:
         """Return True for key-activatable controls even when excluded from Tab order."""
         invokes_click = getattr(type(node), "_invoke_click", None) is not UiNode._invoke_click
         arms_focus_visual = (
@@ -271,12 +276,12 @@ class FocusManager:
         return bool(getattr(node, "key_activatable", True))
 
     @staticmethod
-    def _is_modifier_key_event(event) -> bool:
+    def _is_modifier_key_event(event: GuiEvent) -> bool:
         """Return True when the event's key is a bare modifier (Shift, Ctrl, Alt, Meta)."""
         return event.key in _MODIFIER_KEYS
 
     @staticmethod
-    def _is_node_in_scene(node, scene) -> bool:
+    def _is_node_in_scene(node: UiNode, scene: Scene) -> bool:
         """Return True when *node* is reachable from *scene* via parent-chain walk.
 
         O(depth) instead of a full BFS list creation — safe to call on every key event.
@@ -287,8 +292,8 @@ class FocusManager:
         return current in scene.nodes
 
     @staticmethod
-    def _is_descendant(node, ancestor) -> bool:
-        current = node
+    def _is_descendant(node: UiNode, ancestor: UiNode) -> bool:
+        current: UiNode | None = node
         while current is not None:
             if current is ancestor:
                 return True
@@ -296,15 +301,15 @@ class FocusManager:
         return False
 
     @staticmethod
-    def _find_ancestor_task_panel(node):
-        current = node
+    def _find_ancestor_task_panel(node: UiNode) -> UiNode | None:
+        current: UiNode | None = node
         while current is not None:
             if current.is_task_panel():
                 return current
             current = current.parent
         return None
 
-    def _focusable_nodes(self, scene, *, window=None, cached_walk_nodes=None) -> list:
+    def _focusable_nodes(self, scene: Scene, *, window: UiNode | None = None, cached_walk_nodes: list[UiNode] | None = None) -> list[UiNode]:
         """Return focusable nodes from scene. Accepts optional cached BFS walk for efficiency.
 
         Args:
@@ -313,7 +318,7 @@ class FocusManager:
             cached_walk_nodes: Optional pre-computed BFS walk list from scene._get_cached_bfs_walk()
         """
         scope_root = self.active_scope_root
-        ordered = []
+        ordered: list[tuple[int, UiNode]] = []
         walk_source = cached_walk_nodes if cached_walk_nodes is not None else scene._walk_nodes()
         for walk_index, node in enumerate(walk_source):
             if not node.accepts_focus():
@@ -340,7 +345,7 @@ class FocusManager:
             if not interactive:
                 continue
             if ancestor_window is not None and not (
-                ancestor_window.visible and ancestor_window.enabled and ancestor_window.active
+                ancestor_window.visible and ancestor_window.enabled and getattr(ancestor_window, "active", False)
             ):
                 continue
             if window is not None and not self._is_descendant(node, window):
@@ -351,7 +356,7 @@ class FocusManager:
         ordered.sort(key=lambda item: (item[1].tab_index, item[0]))
         return [node for _, node in ordered]
 
-    def cycle_focus(self, scene, *, forward: bool = True, window=None, pointer_pos=None, cached_walk_nodes=None) -> bool:
+    def cycle_focus(self, scene: Scene, *, forward: bool = True, window: UiNode | None = None, pointer_pos: tuple[int, int] | None = None, cached_walk_nodes: list[UiNode] | None = None) -> bool:
         focused = self._focused_node
         if focused is not None and not self._is_focus_window_context_valid(focused):
             self.clear_focus()
@@ -392,7 +397,7 @@ class FocusManager:
         self.set_focus(next_node, via_keyboard=True)
         return True
 
-    def _reconcile_hover_state(self, scene, *, pointer_pos, window=None, cached_walk_nodes=None) -> None:
+    def _reconcile_hover_state(self, scene: Scene, *, pointer_pos: tuple[int, int] | None, window: UiNode | None = None, cached_walk_nodes: list[UiNode] | None = None) -> None:
         """Normalize hover flags against the latest pointer position during traversal."""
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             self._last_hover_probe = None
@@ -412,7 +417,7 @@ class FocusManager:
             wants_hover = bool(node.visible and node.enabled and node.rect.collidepoint(probe))
             node.reconcile_hover(wants_hover)
 
-    def revalidate_focus(self, scene, cached_walk_nodes=None, app=None) -> None:
+    def revalidate_focus(self, scene: Scene, cached_walk_nodes: list[UiNode] | None = None, app: GuiApplication | None = None) -> None:
         """If the focused node is no longer focusable, move to the nearest valid node or clear.
 
         Searches within the same enclosing window as the previously focused node first.
@@ -453,7 +458,7 @@ class FocusManager:
         self.set_focus(candidates[0])
 
     @staticmethod
-    def _find_ancestor_window(node) -> UiNode | None:
+    def _find_ancestor_window(node: UiNode) -> UiNode | None:
         """Walk ancestors to find the nearest enclosing WindowControl, or None."""
         current = node.parent
         while current is not None:
@@ -462,14 +467,14 @@ class FocusManager:
             current = current.parent
         return None
 
-    def _is_focus_window_context_valid(self, node) -> bool:
+    def _is_focus_window_context_valid(self, node: UiNode) -> bool:
         """Return whether *node* is eligible for focus given ancestor window state."""
         window = self._find_ancestor_window(node)
         if window is None:
             return True
         return bool(window.visible and window.enabled and getattr(window, "active", False))
 
-    def focusable_count(self, scene, *, window=None) -> int:
+    def focusable_count(self, scene: Scene, *, window: UiNode | None = None) -> int:
         """Return the number of focusable nodes in *scene*, optionally scoped to *window*."""
         return len(self._focusable_nodes(scene, window=window))
 
@@ -478,6 +483,6 @@ class FocusManager:
     # ------------------------------------------------------------------
 
     @property
-    def active_scope_root(self):
+    def active_scope_root(self) -> UiNode | None:
         """Return the current scope-constraint root node, or ``None`` if unconstrained."""
         return self._scope_stack[-1] if self._scope_stack else None

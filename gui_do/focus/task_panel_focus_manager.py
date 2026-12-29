@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from ..events.gui_event import EventType
 from ..controls.base.ui_node import UiNode
 
 if TYPE_CHECKING:
     from ..controls.chrome.task_panel_control import TaskPanelControl
+    from ..app.scene import Scene
+    from ..app.gui_application import GuiApplication
+    from ..events.gui_event import GuiEvent
 
 
 class TaskPanelFocusManager:
@@ -22,25 +25,25 @@ class TaskPanelFocusManager:
     def __init__(self) -> None:
         self._active_panel: TaskPanelControl | None = None
         self._remembered_control_id_by_scope: dict[str, str] = {}
-        self._saved_focus_node = None
+        self._saved_focus_node: UiNode | None = None
 
     @property
-    def active_panel(self):
+    def active_panel(self) -> TaskPanelControl | None:
         return self._active_panel
 
     @property
     def is_active(self) -> bool:
         return self._active_panel is not None
 
-    def is_active_for(self, panel) -> bool:
+    def is_active_for(self, panel: TaskPanelControl) -> bool:
         return self._active_panel is panel
 
-    def toggle(self, scene, app) -> bool:
+    def toggle(self, scene: Scene, app: GuiApplication) -> bool:
         if self._active_panel is not None:
             return self.exit(scene, app)
         return self.enter(scene, app)
 
-    def enter(self, scene, app) -> bool:
+    def enter(self, scene: Scene, app: GuiApplication) -> bool:
         panel = self._find_task_panel(scene)
         if panel is None:
             return False
@@ -60,7 +63,7 @@ class TaskPanelFocusManager:
         self._remember_selection(scene, panel, target)
         return True
 
-    def exit(self, scene, app) -> bool:
+    def exit(self, scene: Scene, app: GuiApplication) -> bool:
         panel = self._active_panel
         if panel is None:
             return False
@@ -81,7 +84,7 @@ class TaskPanelFocusManager:
             app.focus.clear_focus()
         return True
 
-    def cycle(self, scene, app, *, forward: bool = True) -> bool:
+    def cycle(self, scene: Scene, app: GuiApplication, *, forward: bool = True) -> bool:
         panel = self._active_panel
         if panel is None:
             return False
@@ -113,7 +116,7 @@ class TaskPanelFocusManager:
         self._remember_selection(scene, panel, target)
         return True
 
-    def revalidate(self, scene, app) -> None:
+    def revalidate(self, scene: Scene, app: GuiApplication) -> None:
         panel = self._active_panel
         if panel is None:
             return
@@ -136,7 +139,7 @@ class TaskPanelFocusManager:
         app.focus.set_focus(target, via_keyboard=True)
         self._remember_selection(scene, panel, target)
 
-    def should_exit_for_pointer_event(self, event, app) -> bool:
+    def should_exit_for_pointer_event(self, event: GuiEvent, app: GuiApplication) -> bool:
         panel = self._active_panel
         if panel is None:
             return False
@@ -147,14 +150,14 @@ class TaskPanelFocusManager:
             return False
         return not panel.rect.collidepoint(pointer)
 
-    def _find_task_panel(self, scene) -> TaskPanelControl | None:
+    def _find_task_panel(self, scene: Scene) -> TaskPanelControl | None:
         for node in scene._walk_nodes():
             if node.is_task_panel() and node.visible and node.enabled:
-                return node
+                return cast("TaskPanelControl", node)
         return None
 
-    def _candidate_controls(self, panel) -> list:
-        candidates = []
+    def _candidate_controls(self, panel: TaskPanelControl) -> list[UiNode]:
+        candidates: list[UiNode] = []
         seen_object_ids = set()
         seen_control_ids = set()
         ordered_nodes = panel.find_descendants(lambda candidate: True)
@@ -174,8 +177,8 @@ class TaskPanelFocusManager:
             seen_object_ids.add(object_id)
             seen_control_ids.add(node.control_id)
             candidates.append(node)
-        indexed = []
-        unindexed = []
+        indexed: list[tuple[int, int, UiNode]] = []
+        unindexed: list[tuple[int, UiNode]] = []
         for discovery_index, node in enumerate(candidates):
             tab_index = int(getattr(node, "tab_index", -1))
             if tab_index >= 0:
@@ -186,7 +189,7 @@ class TaskPanelFocusManager:
         return [node for _tab, _idx, node in indexed] + [node for _idx, node in unindexed]
 
     @staticmethod
-    def _is_task_panel_focus_candidate(node) -> bool:
+    def _is_task_panel_focus_candidate(node: UiNode) -> bool:
         # Built-in task panel mode owns its own focus list, independent from
         # normal scene Tab order. Include standard focusable controls and
         # key-activatable actionable controls even when tab_index is -1.
@@ -204,8 +207,8 @@ class TaskPanelFocusManager:
         return bool(getattr(node, "key_activatable", True))
 
     @staticmethod
-    def _is_descendant_focusable(node, panel) -> bool:
-        current = node
+    def _is_descendant_focusable(node: UiNode, panel: TaskPanelControl) -> bool:
+        current: UiNode | None = node
         while current is not None:
             if not current.visible or not current.enabled:
                 return False
@@ -214,7 +217,7 @@ class TaskPanelFocusManager:
             current = current.parent
         return False
 
-    def _remembered_control(self, scene, panel, candidates):
+    def _remembered_control(self, scene: Scene, panel: TaskPanelControl, candidates: list[UiNode]) -> UiNode | None:
         remembered_id = self._remembered_control_id_by_scope.get(self._scope_key(scene, panel))
         if not remembered_id:
             return None
@@ -223,15 +226,15 @@ class TaskPanelFocusManager:
                 return candidate
         return None
 
-    def _remember_selection(self, scene, panel, node) -> None:
+    def _remember_selection(self, scene: Scene, panel: TaskPanelControl, node: UiNode) -> None:
         self._remembered_control_id_by_scope[self._scope_key(scene, panel)] = str(node.control_id)
 
     @staticmethod
-    def _scope_key(scene, panel) -> str:
+    def _scope_key(scene: Scene, panel: TaskPanelControl) -> str:
         return f"{id(scene)}::{getattr(panel, 'control_id', '')}"
 
     @staticmethod
-    def _is_panel_valid(scene, panel) -> bool:
+    def _is_panel_valid(scene: Scene, panel: TaskPanelControl | None) -> bool:
         if panel is None or not panel.visible or not panel.enabled:
             return False
         contains = getattr(scene, "contains", None)
@@ -240,7 +243,7 @@ class TaskPanelFocusManager:
         return True
 
     @staticmethod
-    def _is_focus_target_valid(scene, node, app) -> bool:
+    def _is_focus_target_valid(scene: Scene, node: UiNode | None, app: GuiApplication) -> bool:
         if node is None:
             return False
         contains = getattr(scene, "contains", None)
