@@ -1,7 +1,7 @@
 """Internal menu-style overlay panel base with shared input and drawing behavior."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from collections.abc import Callable
 
 import pygame
@@ -11,11 +11,11 @@ from ..controls.base._hit_space import draw_ratio
 from ..controls.composite.overlay_panel_control import OverlayPanelControl
 from ..events.gui_event import EventType, GuiEvent
 from ..graphics.built_in_factory import BuiltInGraphicsFactory
+from ..theme.font_manager import _FontInstance
 
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..theme.color_theme import ColorTheme
-    from ..theme.font_manager import _FontInstance
     from .context_menu_manager import ContextMenuItem
 
 
@@ -63,12 +63,13 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         text_padding: int,
         min_width: int,
         font_size: int,
-        theme=None,
+        theme: ColorTheme | None = None,
     ) -> tuple[int, int]:
         h = int(padding) * 2
         for item in items:
             h += int(separator_height) if bool(getattr(item, "separator", False)) else int(item_height)
         try:
+            font: _FontInstance | pygame.font.Font
             if theme is not None and getattr(theme, "fonts", None) is not None:
                 font = theme.fonts.font_instance("title", size=int(font_size))
             else:
@@ -90,7 +91,10 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                 if bool(getattr(item, "separator", False)):
                     continue
                 text = str(getattr(item, "label", ""))
-                label_width = font.text_size(text)[0] if hasattr(font, "text_size") else font.size(text)[0]
+                if hasattr(font, "text_size"):
+                    label_width = cast(_FontInstance, font).text_size(text)[0]
+                else:
+                    label_width = cast(pygame.font.Font, font).size(text)[0]
                 if bool(getattr(item, "_menu_window_checkbox", False)):
                     # Left inset + checkbox + gap + text + right padding.
                     line_h = int(item_height)
@@ -116,7 +120,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
             y += h
         return rects
 
-    def _hover_index_from_pointer(self, pointer_pos, rects: list[Rect]) -> int:
+    def _hover_index_from_pointer(self, pointer_pos: tuple[int, int] | None, rects: list[Rect]) -> int:
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return -1
         for i, r in enumerate(rects):
@@ -145,7 +149,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                     return
         self._on_close()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         rects = self._item_rects()
 
         if event.kind == EventType.MOUSE_MOTION:

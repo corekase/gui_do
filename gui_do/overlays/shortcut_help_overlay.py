@@ -32,21 +32,25 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, cast
 
 import pygame
 from pygame import Rect
 
 from ..controls.base._hit_space import draw_ratio
+from ..theme.font_manager import _FontInstance
 
 if TYPE_CHECKING:
     from ..overlays.overlay_manager import OverlayManager, OverlayHandle
     from ..actions.action_registry import ActionRegistry
     from ..actions.key_chord_manager import KeyChord, KeyChordManager
     from ..controls.composite.overlay_panel_control import OverlayPanelControl
+    from ..app.gui_application import GuiApplication
+    from ..events.gui_event import GuiEvent
+    from ..theme.color_theme import ColorTheme
 
 
-def _wrap_text(font, text: str, max_width: int) -> list[str]:
+def _wrap_text(font: pygame.font.Font | _FontInstance, text: str, max_width: int) -> list[str]:
     raw = str(text or "").strip()
     if not raw:
         return [""]
@@ -68,22 +72,22 @@ def _wrap_text(font, text: str, max_width: int) -> list[str]:
     return lines
 
 
-def _font_render(font, text: str, color):
+def _font_render(font: pygame.font.Font | _FontInstance, text: str, color: tuple[int, int, int]) -> pygame.Surface:
     return font.render(str(text), True, color)
 
 
-def _font_text_size(font, text: str) -> tuple[int, int]:
+def _font_text_size(font: pygame.font.Font | _FontInstance, text: str) -> tuple[int, int]:
     if hasattr(font, "text_size"):
-        width, height = font.text_size(str(text))
+        width, height = cast(_FontInstance, font).text_size(str(text))
         return int(width), int(height)
-    width, height = font.size(str(text))
+    width, height = cast(pygame.font.Font, font).size(str(text))
     return int(width), int(height)
 
 
-def _font_line_height(font) -> int:
+def _font_line_height(font: pygame.font.Font | _FontInstance) -> int:
     if hasattr(font, "line_height"):
-        return int(font.line_height)
-    return int(font.get_height())
+        return int(cast(_FontInstance, font).line_height)
+    return int(cast(pygame.font.Font, font).get_height())
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +121,7 @@ _HELP_OVERFLOW_BOTTOM = 24
 _HELP_MIN_HEIGHT = 140
 
 
-def _resolve_help_chrome(theme) -> SimpleNamespace:
+def _resolve_help_chrome(theme: ColorTheme | None) -> SimpleNamespace:
     """Resolve the help panel's design chrome for *theme*.
 
     ``theme=None`` (app-less construction) keeps the design contract; otherwise
@@ -152,7 +156,7 @@ def _resolve_help_chrome(theme) -> SimpleNamespace:
     )
 
 
-def _resolve_help_fonts(theme):
+def _resolve_help_fonts(theme: ColorTheme | None) -> tuple[pygame.font.Font | _FontInstance, pygame.font.Font | _FontInstance, pygame.font.Font | _FontInstance]:
     """Return ``(title, section, body)`` fonts resolved for *theme*.
 
     Explicit sizes bypass the font manager's display scaling (they render
@@ -196,10 +200,10 @@ class _ShortcutHelpPanel:
         self.enabled = self._base.enabled
         self.sections = list(sections)
 
-    def handle_routed_event(self, event, app, theme=None):
+    def handle_routed_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         return self._base.handle_routed_event(event, app, theme=theme)
 
-    def draw(self, surface, theme) -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         self._base.draw(surface, theme)
         if not self.visible:
             return
@@ -344,7 +348,7 @@ class ShortcutHelpOverlay:
     def __init__(
         self,
         overlay_manager: OverlayManager,
-        app=None,
+        app: GuiApplication | None = None,
         action_registry: ActionRegistry | None = None,
         key_chord_manager: KeyChordManager | None = None,
         *,
@@ -600,7 +604,7 @@ class ShortcutHelpOverlay:
             return
         focus.clear_focus()
 
-    def _is_focus_target_valid(self, node) -> bool:
+    def _is_focus_target_valid(self, node: object) -> bool:
         if node is None:
             return False
         app = self._app

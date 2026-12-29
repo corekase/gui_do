@@ -86,7 +86,7 @@ class DialogManager:
         dialog_id = self._alloc_id()
         self._open_ids.append(dialog_id)
 
-        def _submit(value: str):
+        def _submit(value: str) -> None:
             self._dismiss_id(dialog_id)
             if on_submit is not None:
                 try:
@@ -94,7 +94,7 @@ class DialogManager:
                 except Exception:
                     pass
 
-        def _cancel():
+        def _cancel() -> None:
             self._dismiss_id(dialog_id)
             if on_cancel is not None:
                 try:

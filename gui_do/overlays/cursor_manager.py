@@ -54,7 +54,7 @@ class CursorShape(Enum):
 _PYGAME_CURSOR_MAP: dict = {}   # populated lazily to avoid import at module load
 
 
-def _pygame_cursor(shape: CursorShape):
+def _pygame_cursor(shape: CursorShape) -> int | None:
     """Return the pygame system cursor constant for *shape*."""
     global _PYGAME_CURSOR_MAP
     if not _PYGAME_CURSOR_MAP:

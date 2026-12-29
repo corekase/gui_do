@@ -1,12 +1,13 @@
 """MenuBarManager — feature-registration surface for application menu entries."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .context_menu_manager import ContextMenuItem
 from ..controls.chrome.menu_bar_control import MenuEntry, MenuStripControl
 
 if TYPE_CHECKING:
+    from ..actions.action_registry import ActionRegistry
     from ..app.gui_application import GuiApplication
 
 
@@ -64,9 +65,9 @@ class MenuBarManager:
     def register_actions(
         self,
         label: str,
-        action_registry,
+        action_registry: ActionRegistry,
         *,
-        context=None,
+        context: Any = None,
         category: str | None = None,
         enabled: bool = True,
     ) -> None:

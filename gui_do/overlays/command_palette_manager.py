@@ -3,30 +3,47 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections import Counter
-from typing import Optional, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 from collections.abc import Callable, Sequence
 
 import pygame
 from pygame import Rect
 
 from .overlay_manager import OverlayHandle, OverlayManager
-from ..events.gui_event import EventType
+from ..events.gui_event import EventType, GuiEvent
 from ..controls.base._hit_space import draw_ratio
 from ..controls.composite.overlay_panel_control import OverlayPanelControl
 from ..controls.data.list_view_control import ListItem, ListViewControl
 from ..graphics.built_in_definitions import BUILT_IN_COLOURS
 
 if TYPE_CHECKING:
+    from typing import Protocol
+
+    from ..actions.action_registry import ActionRegistry
     from ..app.gui_application import GuiApplication
+    from ..controls.base.ui_node import UiNode
+    from ..graphics.built_in_factory import InteractiveVisuals
+    from ..theme.color_theme import ColorTheme
     from ..theme.font_manager import _FontInstance
+
+    class _WindowPresentation(Protocol):
+        """Contract CommandPaletteManager needs from a window-presentation model.
+
+        The runtime model is FeatureWindowPresentationModel (features tier —
+        not importable from overlays); stubs satisfy it duck-typed.
+        """
+
+        def toggle_window(self, window: UiNode) -> bool: ...
+
+        def bindings(self) -> tuple[object, ...]: ...
 
 _PAD = 6
 _ROW_H = 28
 _MAX_VISIBLE_ROWS = 10
 
 
-def _resolved_none_color(theme) -> tuple[int, int, int] | tuple[int, int, int, int]:
-    def _valid_color(value) -> bool:
+def _resolved_none_color(theme: ColorTheme) -> tuple[int, int, int] | tuple[int, int, int, int]:
+    def _valid_color(value: object) -> bool:
         if not isinstance(value, (tuple, list)):
             return False
         if len(value) not in (3, 4):
@@ -42,7 +59,7 @@ def _resolved_none_color(theme) -> tuple[int, int, int] | tuple[int, int, int, i
     return (0, 0, 0)
 
 
-def _resolved_highlight_color(theme) -> tuple[int, int, int] | tuple[int, int, int, int]:
+def _resolved_highlight_color(theme: ColorTheme) -> tuple[int, int, int] | tuple[int, int, int, int]:
     highlight_color = getattr(theme, "highlight", None)
     if (
         isinstance(highlight_color, (tuple, list))
@@ -77,7 +94,7 @@ class _CommandPalettePanel(OverlayPanelControl):
         EventType.MOUSE_MOTION,
     ))
 
-    def handle_event(self, event, app, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         # Wheel: move selected item first; scroll_to_item() in _move_selection_by_wheel
         # ensures the new selection scrolls into view automatically.
         if event.kind == EventType.MOUSE_WHEEL:
@@ -132,7 +149,7 @@ class _CommandPalettePanel(OverlayPanelControl):
 
         return result
 
-    def draw_screen_phase(self, surface: pygame.Surface, theme, app=None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
         pygame.draw.rect(surface, theme.medium, self.rect)
         for child in self.children:
             if child.visible:
@@ -145,14 +162,14 @@ class _CommandPalettePanel(OverlayPanelControl):
 
 
 class _CommandPaletteListView(ListViewControl):
-    def __init__(self, control_id: str, rect: Rect, items=None, *, row_height: int = _ROW_H, selected_index: int = -1) -> None:
+    def __init__(self, control_id: str, rect: Rect, items: list[ListItem] | None = None, *, row_height: int = _ROW_H, selected_index: int = -1) -> None:
         super().__init__(control_id, rect, items=items, row_height=row_height, selected_index=selected_index)
-        self._toggle_visual_cache: dict[tuple, object] = {}
-        self._scene_visual_cache: dict[tuple, object] = {}
+        self._toggle_visual_cache: dict[tuple, InteractiveVisuals] = {}
+        self._scene_visual_cache: dict[tuple, InteractiveVisuals] = {}
         self._draw_font: _FontInstance | None = None
         self._draw_font_size = 0
 
-    def draw(self, surface: pygame.Surface, theme) -> None:
+    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         if not self.visible:
             return
         self._refresh_live_command_toggle_entries()
@@ -244,7 +261,7 @@ class _CommandPaletteListView(ListViewControl):
                 except Exception:
                     pass
 
-    def _draw_standard_row(self, surface: pygame.Surface, theme, row_rect: Rect, item: ListItem, *, selected: bool = False) -> None:
+    def _draw_standard_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, item: ListItem, *, selected: bool = False) -> None:
         ratio = draw_ratio(theme)
         entry = item.data
         if isinstance(entry, CommandEntry) and entry.category == "Scenes":
@@ -289,7 +306,7 @@ class _CommandPaletteListView(ListViewControl):
             ),
         )
 
-    def _draw_window_toggle_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
+    def _draw_window_toggle_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         inset = max(1, round(2 * draw_ratio(theme)))
@@ -308,7 +325,7 @@ class _CommandPaletteListView(ListViewControl):
         )
         surface.blit(selected, button_rect)
 
-    def _draw_command_toggle_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
+    def _draw_command_toggle_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         inset = max(1, round(2 * draw_ratio(theme)))
@@ -327,7 +344,7 @@ class _CommandPaletteListView(ListViewControl):
         )
         surface.blit(selected, button_rect)
 
-    def _draw_command_button_row(self, surface: pygame.Surface, theme, row_rect: Rect, entry: CommandEntry) -> None:
+    def _draw_command_button_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         inset = max(1, round(2 * draw_ratio(theme)))
@@ -412,7 +429,7 @@ class CommandPaletteManager:
     _OWNER_ID = "__command_palette__"
     _BUILTIN_TOGGLE_ACTION_ID = "command_palette_toggle_builtin"
 
-    def __init__(self, overlay_manager: OverlayManager, app: GuiApplication | None = None, *, action_registry=None) -> None:
+    def __init__(self, overlay_manager: OverlayManager, app: GuiApplication | None = None, *, action_registry: ActionRegistry | None = None) -> None:
         self._overlays = overlay_manager
         self._app = app
         self._entries: dict[str, CommandEntry] = {}
@@ -429,7 +446,7 @@ class CommandPaletteManager:
         self._selection_provider: Callable[[], str | None] | None = None
         self._entry_selected_callback: Callable[[CommandEntry], None] | None = None
         self._selected_entry_id_by_scene: dict[str, str] = {}
-        self._window_presentation = None
+        self._window_presentation: _WindowPresentation | None = None
         self._include_scene_entries: bool = True
         self._include_window_entries: bool = True
         self._group_order: tuple[str, ...] = ("scenes", "windows", "custom")
@@ -474,9 +491,9 @@ class CommandPaletteManager:
 
     def register_action_registry(
         self,
-        action_registry,
+        action_registry: ActionRegistry,
         *,
-        context=None,
+        context: Any = None,
         category: str | None = None,
         clear_existing: bool = False,
     ) -> None:
@@ -521,7 +538,7 @@ class CommandPaletteManager:
         app: GuiApplication,
         *,
         on_scene_selected: Callable[[str], None] | None = None,
-        window_presentation=None,
+        window_presentation: _WindowPresentation | None = None,
     ) -> None:
         """Populate built-in scene/window entries and remember selection per scene.
 
@@ -550,7 +567,7 @@ class CommandPaletteManager:
         app: GuiApplication,
         *,
         on_scene_selected: Callable[[str], None] | None = None,
-        window_presentation=None,
+        window_presentation: _WindowPresentation | None = None,
         include_scene_entries: bool = True,
         include_window_entries: bool = True,
         group_order: Sequence[str] = ("scenes", "windows", "custom"),
@@ -594,7 +611,7 @@ class CommandPaletteManager:
     def is_open(self) -> bool:
         return self._overlays.has_overlay(self._OWNER_ID)
 
-    def contains_point(self, pos) -> bool:
+    def contains_point(self, pos: tuple[int, int] | None) -> bool:
         """True when *pos* is inside the open palette panel."""
         if not self.is_open or self._open_rect is None:
             return False
@@ -986,7 +1003,7 @@ class CommandPaletteManager:
 
             palette.bind_toggle_key(app, pygame.K_F5, scene=["main", "editor"])
         """
-        def _toggle(_event):
+        def _toggle(_event: object) -> bool:
             if callable(on_before_show):
                 on_before_show()
             self.show(app)
@@ -1055,7 +1072,7 @@ class CommandPaletteManager:
 
         return _action
 
-    def _make_window_entry_action(self, app: GuiApplication, window: object) -> Callable[[], None]:
+    def _make_window_entry_action(self, app: GuiApplication, window: UiNode) -> Callable[[], None]:
         """Bind one window entry's toggle action to its window (closure factory)."""
 
         def _action() -> None:
@@ -1104,7 +1121,7 @@ class CommandPaletteManager:
             )
         return entries
 
-    def _ordered_builtin_windows(self, app: GuiApplication) -> list[object]:
+    def _ordered_builtin_windows(self, app: GuiApplication) -> list[UiNode]:
         active_scene = self._selection_scene_key(app)
         active_scene_windows = self._active_scene_window_set(app)
         presentation = self._window_presentation
@@ -1124,14 +1141,14 @@ class CommandPaletteManager:
             sorted_bindings = sorted(
                 bindings,
                 key=lambda b: (
-                    10_000 if getattr(b, "task_panel_slot_index", None) is None else int(b.task_panel_slot_index),
+                    10_000 if (slot := getattr(b, "task_panel_slot_index", None)) is None else int(slot),
                     str(getattr(b, "key", "")),
                 ),
             )
-            ordered: list[object] = []
+            ordered: list[UiNode] = []
             for binding in sorted_bindings:
                 key = str(getattr(binding, "key", ""))
-                window = None
+                window: UiNode | None = None
                 get_window = getattr(presentation, "get_window", None)
                 if callable(get_window) and key:
                     window = get_window(key)
@@ -1247,7 +1264,7 @@ class CommandPaletteManager:
         if callable(switch_scene):
             switch_scene(scene_name)
 
-    def _toggle_builtin_window(self, app: GuiApplication, window) -> None:
+    def _toggle_builtin_window(self, app: GuiApplication, window: UiNode) -> None:
         # Route through the user's presentation model when one is connected so
         # that task panel toggle buttons and tile_windows stay in sync.
         if (
@@ -1276,7 +1293,7 @@ class CommandPaletteManager:
                     tile_windows()
 
     @staticmethod
-    def _resolve_builtin_visibility_setter(app: GuiApplication, window):
+    def _resolve_builtin_visibility_setter(app: GuiApplication, window: object) -> Callable[[bool], None] | None:
         control_id = str(getattr(window, "control_id", "")).strip()
         if not control_id.endswith("_window"):
             return None
@@ -1315,7 +1332,7 @@ class CommandPaletteManager:
         self._selected_entry_id_by_scene[scene_key] = str(entry.entry_id)
 
     @staticmethod
-    def _window_sort_key(window) -> tuple[str, str]:
+    def _window_sort_key(window: object) -> tuple[str, str]:
         control_id = str(getattr(window, "control_id", "")).strip()
         title = str(getattr(window, "title", "")).strip()
         if control_id:
@@ -1349,7 +1366,7 @@ class CommandPaletteManager:
         return 0 if entries else -1
 
     @staticmethod
-    def _move_selection_by_wheel(listview: ListViewControl, delta: int) -> None:
+    def _move_selection_by_wheel(listview: ListViewControl, delta: float) -> None:
         """Step selection via wheel and clamp to list bounds."""
         if int(delta) == 0:
             return

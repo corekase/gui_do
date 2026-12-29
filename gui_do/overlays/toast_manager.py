@@ -13,8 +13,11 @@ from pygame import Rect
 from ..controls.base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
+    from ..app.gui_application import GuiApplication
+    from ..events.gui_event import GuiEvent
     from ..theme.color_theme import ColorTheme
     from ..scheduling.tween_manager import TweenManager
+    from ..theme.font_manager import _FontInstance
 
 
 _TOAST_FONT_SIZE = 18
@@ -91,7 +94,7 @@ class ToastManager:
         self._toasts: deque[_ToastEntry] = deque(maxlen=self._max_visible)
         self._suspended_toasts: dict[str, _SuspendedToastState] = {}
         self._next_id: int = 1
-        self._draw_font: object = None  # cached from pygame.font.SysFont(None, 18)
+        self._draw_font: _FontInstance | None = None  # cached themed font instance
         self._draw_font_theme: object = None
         self._draw_font_size: int | None = None
         self._layout_cache_key: tuple | None = None
@@ -288,7 +291,7 @@ class ToastManager:
             )
             surface.blit(msg_surf, (rect.x + pad_x, draw_y))
 
-    def route_event(self, event, app) -> bool:
+    def route_event(self, event: GuiEvent, app: GuiApplication) -> bool:
         """Consume pointer events over toast bounds and invoke optional click callbacks."""
         if not self._toasts:
             return False
@@ -328,7 +331,7 @@ class ToastManager:
                 return True
         return False
 
-    def _ensure_draw_font(self, theme):
+    def _ensure_draw_font(self, theme: ColorTheme) -> _FontInstance:
         # PD-29: the toast font is a design size rendered verbatim (an explicit
         # size bypasses display scaling), so resolve it through the theme's
         # draw ratio — a 4K session paints 2x glyphs. The cache keys on the
@@ -350,7 +353,7 @@ class ToastManager:
         self._invalidate_layout_cache()
         return self._draw_font
 
-    def _layout_toasts(self, font, theme=None) -> list[tuple[_ToastEntry, Rect]]:
+    def _layout_toasts(self, font: _FontInstance, theme: ColorTheme | None = None) -> list[tuple[_ToastEntry, Rect]]:
         # PD-29: the layout metrics are design pixels; a theme resolves them for
         # this draw so the box, its margins and the text inset grow with the
         # display scale. theme=None keeps the design contract for themeless

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from collections.abc import Callable
 
 from pygame import Rect
@@ -10,6 +10,7 @@ from pygame import Rect
 from .menu_overlay_panel_base import _MenuOverlayPanelBase
 
 if TYPE_CHECKING:
+    from ..actions.action_registry import ActionRegistry
     from ..app.gui_application import GuiApplication
 
 
@@ -183,9 +184,9 @@ class ContextMenuManager:
     def show_actions(
         self,
         pos: tuple[int, int],
-        action_registry,
+        action_registry: ActionRegistry,
         *,
-        context=None,
+        context: Any = None,
         category: str | None = None,
         on_dismiss: Callable[[], None] | None = None,
     ) -> ContextMenuHandle:
