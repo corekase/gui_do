@@ -5,7 +5,7 @@ from collections import OrderedDict
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from collections.abc import Callable, Sequence
 
 import pygame
@@ -13,6 +13,7 @@ from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
 from ...theme.design_metrics import resolve_design_size
+from ...theme.font_manager import _FontInstance
 from ...app.error_handling import logical_error
 from ...overlays.context_menu_manager import ContextMenuItem
 from ...overlays.menu_overlay_panel_base import _MenuOverlayPanelBase
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from typing import Protocol
 
     from ...app.gui_application import GuiApplication
+    from ...app.scene import Scene
     from ...theme.color_theme import ColorTheme
 
     class _WindowPresentation(Protocol):
@@ -113,7 +115,7 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
         cls,
         items: list[ContextMenuItem],
         *,
-        theme=None,
+        theme: ColorTheme | None = None,
         min_width: int | None = None,
         scale: float = 1.0,
     ) -> tuple[int, int]:
@@ -311,7 +313,7 @@ class MenuStripControl(UiNode):
     # Geometry helpers
     # ------------------------------------------------------------------
 
-    def _entry_padding_x(self, theme=None) -> int:
+    def _entry_padding_x(self, theme: ColorTheme | None = None) -> int:
         """Horizontal padding inside a menu entry, in the caller's space.
 
         The padding is a design value: used raw inside a scaled draw it made every
@@ -322,7 +324,7 @@ class MenuStripControl(UiNode):
             return int(_ENTRY_PADDING_X)
         return max(2, resolve_design_size(theme, _ENTRY_PADDING_X))
 
-    def _entry_rects(self, theme) -> list[Rect]:
+    def _entry_rects(self, theme: ColorTheme | None) -> list[Rect]:
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
             raise RuntimeError("MenuStripControl requires a non-None theme with a valid 'fonts' attribute.")
         scaled_size = theme.fonts.scaled_size(self._FONT_SCALE)
@@ -349,9 +351,9 @@ class MenuStripControl(UiNode):
         for entry in self._entries:
             if font:
                 if hasattr(font, "text_size"):
-                    tw = font.text_size(entry.label)[0]
+                    tw = cast(_FontInstance, font).text_size(entry.label)[0]
                 else:
-                    tw = font.size(entry.label)[0]
+                    tw = cast(pygame.font.Font, font).size(entry.label)[0]
             else:
                 tw = len(entry.label) * 8
             w = tw + pad * 2
@@ -361,7 +363,7 @@ class MenuStripControl(UiNode):
         self._entry_rects_cache = rects
         return rects
 
-    def _hover_index_from_pointer(self, pointer_pos, er: list[Rect]) -> int:
+    def _hover_index_from_pointer(self, pointer_pos: tuple[int, int] | None, er: list[Rect]) -> int:
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return -1
         for i, r in enumerate(er):
@@ -420,7 +422,7 @@ class MenuStripControl(UiNode):
             return False
         return self._open_for_keyboard(app, er, index=target)
 
-    def _pointer_in_open_menu_elements(self, pointer_pos) -> bool:
+    def _pointer_in_open_menu_elements(self, pointer_pos: tuple[int, int] | None) -> bool:
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return False
         if self.rect.collidepoint(pointer_pos):
@@ -431,7 +433,7 @@ class MenuStripControl(UiNode):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
@@ -601,7 +603,7 @@ class MenuStripControl(UiNode):
         ]
         return (str(entry.label), bool(entry.enabled), tuple(items), entry.flyout_min_width)
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, label: str, color) -> pygame.Surface:
+    def _get_cached_text_surface(self, font: _FontInstance, cache_key: tuple, label: str, color: tuple[int, ...]) -> pygame.Surface:
         surface = self._text_cache.get(cache_key)
         if surface is not None:
             self._text_cache.move_to_end(cache_key)
@@ -695,7 +697,9 @@ class MenuStripControl(UiNode):
         flyout_theme = app.theme.scaled(scale) if hasattr(getattr(app, "theme", None), "scaled") else getattr(app, "theme", None)
         w, h = _FlyoutPanel.measure(
             entry.items,
-            theme=flyout_theme,
+            # flyout_theme may be a ScaledThemeView (window render zoom), which is
+            # not a static ColorTheme subclass (see AGENTS.md "Theme-typing debt").
+            theme=flyout_theme,  # type: ignore[arg-type]
             min_width=entry.flyout_min_width,
             scale=scale,
         )
@@ -763,9 +767,9 @@ class MenuStripControl(UiNode):
         self._set_auto_scene_menu_flyout_min_width(self._scene_menu.label, items, theme=getattr(self._app, "theme", None))
         return items
 
-    def _set_auto_scene_menu_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme=None) -> None:
+    def _set_auto_scene_menu_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme: ColorTheme | None = None) -> None:
         longest = 0
-        font = None
+        font: _FontInstance | pygame.font.Font | None = None
         if theme is not None and getattr(theme, "fonts", None) is not None:
             try:
                 font = theme.fonts.font_instance("title", size=_FlyoutPanel._FONT_SIZE)
@@ -778,7 +782,7 @@ class MenuStripControl(UiNode):
             try:
                 if font is None:
                     font = pygame.font.SysFont(None, int(_FlyoutPanel._FONT_SIZE))
-                text_w = font.text_size(text)[0] if hasattr(font, "text_size") else font.size(text)[0]
+                text_w = cast(_FontInstance, font).text_size(text)[0] if hasattr(font, "text_size") else cast(pygame.font.Font, font).size(text)[0]
             except Exception:
                 text_w = len(text) * 8
             # 5px inset + longest entry text width + 5px end gutter.
@@ -895,11 +899,11 @@ class MenuStripControl(UiNode):
         self._set_auto_window_menu_flyout_min_width(self._window_menu.label, items, theme=getattr(self._app, "theme", None))
         return items
 
-    def _set_auto_window_menu_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme=None) -> None:
+    def _set_auto_window_menu_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme: ColorTheme | None = None) -> None:
         longest = 0
         line_height = int(_FlyoutPanel._ITEM_H)
         checkbox_size = max(1, line_height - 4)
-        font = None
+        font: _FontInstance | pygame.font.Font | None = None
         if theme is not None and getattr(theme, "fonts", None) is not None:
             try:
                 font = theme.fonts.font_instance("title", size=_FlyoutPanel._FONT_SIZE)
@@ -912,7 +916,7 @@ class MenuStripControl(UiNode):
             try:
                 if font is None:
                     font = pygame.font.SysFont(None, int(_FlyoutPanel._FONT_SIZE))
-                text_w = font.text_size(text)[0] if hasattr(font, "text_size") else font.size(text)[0]
+                text_w = cast(_FontInstance, font).text_size(text)[0] if hasattr(font, "text_size") else cast(pygame.font.Font, font).size(text)[0]
             except Exception:
                 text_w = len(text) * 8
             entry_width = 3 + checkbox_size + 3 + int(text_w) + 3 + 5
@@ -922,20 +926,20 @@ class MenuStripControl(UiNode):
             return
         self._dynamic_flyout_min_width_by_label.pop(str(menu_label), None)
 
-    def _measure_item_label_width(self, label: str, theme=None) -> int:
+    def _measure_item_label_width(self, label: str, theme: ColorTheme | None = None) -> int:
         text = str(label)
         try:
-            font = None
+            font: _FontInstance | pygame.font.Font | None = None
             if theme is not None and getattr(theme, "fonts", None) is not None:
                 font = theme.fonts.font_instance("title", size=17)
             if font is None:
                 font = pygame.font.SysFont(None, 17)
-            text_w = font.text_size(text)[0] if hasattr(font, "text_size") else font.size(text)[0]
+            text_w = cast(_FontInstance, font).text_size(text)[0] if hasattr(font, "text_size") else cast(pygame.font.Font, font).size(text)[0]
         except Exception:
             text_w = len(text) * 8
         return int(text_w) + 40
 
-    def _set_dynamic_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme=None) -> None:
+    def _set_dynamic_flyout_min_width(self, menu_label: str, items: list[ContextMenuItem], theme: ColorTheme | None = None) -> None:
         longest = 0
         for item in items:
             if bool(getattr(item, "separator", False)):
@@ -946,7 +950,7 @@ class MenuStripControl(UiNode):
             return
         self._dynamic_flyout_min_width_by_label.pop(str(menu_label), None)
 
-    def _window_scene_order_key(self, scene) -> str:
+    def _window_scene_order_key(self, scene: object) -> str:
         if self._scene_name:
             return str(self._scene_name)
         if self._app is not None:
@@ -1023,7 +1027,7 @@ class MenuStripControl(UiNode):
                         tile_windows()
 
     @staticmethod
-    def _resolve_builtin_visibility_setter(app: GuiApplication, window):
+    def _resolve_builtin_visibility_setter(app: GuiApplication, window: object) -> Callable[[bool], None] | None:
         control_id = str(getattr(window, "control_id", "")).strip()
         if not control_id.endswith("_window"):
             return None
@@ -1045,7 +1049,7 @@ class MenuStripControl(UiNode):
                     return host_method
         return None
 
-    def _resolve_scene(self):
+    def _resolve_scene(self) -> Scene | None:
         if self._app is None:
             return None
         current_scene = getattr(self._app, "scene", None)

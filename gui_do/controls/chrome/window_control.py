@@ -15,10 +15,14 @@ from ...app.error_handling import logical_error
 from ...app.virtual_resolution import virtual_resolution_for
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
     from ..composite.panel_control import PanelControl
-    from ...graphics.built_in_factory import WindowChromeVisuals
+    from ...graphics.built_in_factory import BuiltInGraphicsFactory, InteractiveVisuals, WindowChromeVisuals
+    from ...graphics.shear_window import ShearWindowController
+    from .window_presenter import WindowPresenter
 
 
 class _WindowContentHost(UiNode):
@@ -38,13 +42,13 @@ class _WindowContentHost(UiNode):
             if child.visible:
                 child.update(dt_seconds)
 
-    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
     def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
@@ -56,8 +60,13 @@ class _WindowContentHost(UiNode):
 
 class WindowControl(UiNode):
 
+    # Shear-effect controller; lazily created on the first titlebar drag
+    # (see ``on_titlebar_drag_start``). Declared at class level because the
+    # lazy creation site precedes ``__init__`` in class-body order.
+    shear_controller: "ShearWindowController | None"
+
     # --- Shear window effects drag event hooks ---
-    def on_titlebar_drag_start(self, mouse_pos, surface=None):
+    def on_titlebar_drag_start(self, mouse_pos: tuple[int, int], surface: pygame.Surface | None = None) -> None:
         """
         Called when the user starts dragging the window via the title bar.
         If shear_enabled is enabled, start the shear effect.
@@ -74,7 +83,7 @@ class WindowControl(UiNode):
             self.shear_active = False
         # Existing drag logic continues here
 
-    def on_titlebar_drag_update(self, mouse_pos, *, blocked: bool = False):
+    def on_titlebar_drag_update(self, mouse_pos: tuple[int, int] | None, *, blocked: bool = False) -> None:
         """
         Called on each drag update (mouse move) while dragging the title bar.
         """
@@ -87,7 +96,7 @@ class WindowControl(UiNode):
                     update_drag(mouse_pos)
         # Existing drag update logic continues here
 
-    def on_titlebar_drag_end(self, mouse_pos=None, *, blocked: bool = False):
+    def on_titlebar_drag_end(self, mouse_pos: tuple[int, int] | None = None, *, blocked: bool = False) -> None:
         """
         Called when the user releases the drag on the title bar.
         """
@@ -148,7 +157,7 @@ class WindowControl(UiNode):
         return max(1, round(self._TITLEBAR_MIN_HEIGHT * render_zoom))
     _TITLEBAR_VERTICAL_PADDING = 8
 
-    def set_presenter(self, presenter) -> None:
+    def set_presenter(self, presenter: "WindowPresenter | None") -> None:
         """Attach a presenter/controller to this window."""
         if self.presenter is presenter:
             return
@@ -234,7 +243,7 @@ class WindowControl(UiNode):
         self._frame_backdrop_disabled = not use_frame_backdrop
         self._pristine_scaled: pygame.Surface | None = None
         self._pristine_scaled_size = (0, 0)
-        self._frame_visuals = None
+        self._frame_visuals: InteractiveVisuals | None = None
         self._frame_visual_size: tuple[int, int] | tuple[int, int, float] = (0, 0)
         placeholder = pygame.Surface((1, 1), pygame.SRCALPHA)
         self._hide_control_button = ImageButtonControl(
@@ -273,7 +282,7 @@ class WindowControl(UiNode):
         controller = self.visibility_transition_controller
         return bool(controller is not None and controller.should_render())
 
-    def begin_visibility_transition(self, visible: bool, *, app=None, binding=None) -> None:
+    def begin_visibility_transition(self, visible: bool, *, app: object = None, binding: object = None) -> None:
         effects = self._resolved_window_effects()
         hide_show_enabled = bool(effects.get("hide_show_enabled", False))
         grow_shrink_enabled = bool(effects.get("grow_shrink_enabled", False))
@@ -406,12 +415,12 @@ class WindowControl(UiNode):
     def set_active(self, value: bool) -> None:
         self._active = bool(value)
 
-    def set_pristine(self, source) -> None:
+    def set_pristine(self, source: "pygame.Surface | str | Path | None") -> None:
         self._pristine = load_pristine_surface(source)
         self._pristine_scaled = None
         self._pristine_scaled_size = (0, 0)
 
-    def restore_pristine(self, surface) -> bool:
+    def restore_pristine(self, surface: pygame.Surface) -> bool:
         if self._pristine is None:
             if not self._frame_backdrop_disabled:
                 return False
@@ -427,7 +436,9 @@ class WindowControl(UiNode):
         surface.blit(bitmap, self.rect.topleft)
         return True
 
-    def _draw_default_window_background(self, surface, theme, factory, *, visible_for_visuals: bool) -> None:
+    def _draw_default_window_background(
+        self, surface: pygame.Surface, theme: "ColorTheme", factory: "BuiltInGraphicsFactory", *, visible_for_visuals: bool
+    ) -> None:
         visual_size = (
             self.rect.width,
             self.rect.height,
@@ -515,7 +526,7 @@ class WindowControl(UiNode):
         width = max(0, self.rect.width - reserved_width)
         return Rect(self.rect.left, self.rect.top, width, self.titlebar_height)
 
-    def is_in_titlebar(self, pos) -> bool:
+    def is_in_titlebar(self, pos: tuple[int, int]) -> bool:
         """True when *pos* is in the free titlebar area after render zoom."""
         if not (isinstance(pos, tuple) and len(pos) == 2):
             return False
@@ -531,7 +542,7 @@ class WindowControl(UiNode):
         return bool(screen_titlebar.collidepoint((int(pos[0]), int(pos[1]))))
 
     @staticmethod
-    def _normalize_titlebar_controls(spec) -> dict:
+    def _normalize_titlebar_controls(spec: dict | object | None) -> dict:
         if spec is None:
             return {
                 "include_window_hide_image_button": True,
@@ -547,7 +558,7 @@ class WindowControl(UiNode):
             "include_window_hide_image_button": True if hide_value is None else bool(hide_value),
         }
 
-    def set_titlebar_controls(self, spec) -> None:
+    def set_titlebar_controls(self, spec: dict | object | None) -> None:
         self.titlebar_controls = self._normalize_titlebar_controls(spec)
 
     def _include_window_hide_image_button(self) -> bool:
@@ -652,7 +663,7 @@ class WindowControl(UiNode):
         self._hide_control_button.set_bitmaps(visuals.idle, visuals.hover, visuals.armed, factory=factory)
         self._hide_control_visual_size = visual_key
 
-    def handle_titlebar_control_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_titlebar_control_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         # The panel dispatches titlebar-control events directly (bypassing
         # ``handle_event``), so the positions arrive in SCREEN space: map them into
         # window space here or a scaled window's button hit-test always misses.
@@ -664,7 +675,7 @@ class WindowControl(UiNode):
             self._restore_event(event, saved)
 
     def dispatch_content_mouse_event(
-        self, event: GuiEvent, app: "GuiApplication", theme=None
+        self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None
     ) -> bool:
         """Dispatch a press to the window contents and report control consumption.
 
@@ -684,7 +695,7 @@ class WindowControl(UiNode):
             event.phase = old_phase
             self._restore_event(event, saved)
 
-    def _handle_titlebar_control_event_native(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def _handle_titlebar_control_event_native(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         if not (self.visible and self.enabled):
             self._hide_control_button.hovered = False
             self._hide_control_button.pressed = False
@@ -781,7 +792,7 @@ class WindowControl(UiNode):
         if self.presenter is not None and hasattr(self.presenter, "after_update"):
             self.presenter.after_update(dt_seconds)
 
-    def _owns_node(self, target) -> bool:
+    def _owns_node(self, target: UiNode | None) -> bool:
         if target is None:
             return False
         if target is self:
@@ -868,7 +879,7 @@ class WindowControl(UiNode):
             return saved
         origin_x, origin_y = int(self.rect.x), int(self.rect.y)
 
-        def point(value):
+        def point(value: tuple[int, int] | None) -> tuple[int, int] | None:
             if value is None:
                 return None
             return (
@@ -876,7 +887,7 @@ class WindowControl(UiNode):
                 int(origin_y + (value[1] - origin_y) / zoom),
             )
 
-        def delta(value):
+        def delta(value: tuple[int, int] | None) -> tuple[int, int] | None:
             if value is None:
                 return None
             return (int(value[0] / zoom), int(value[1] / zoom))
@@ -891,7 +902,7 @@ class WindowControl(UiNode):
     def _restore_event(event: GuiEvent, saved: tuple) -> None:
         event.pos, event.rel, event.raw_pos, event.raw_rel = saved
 
-    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         # Capture phase: propagate normally without opaque-window clamping.
         # Returning True here would prevent the scene from ever reaching the target
         # phase, so child controls would never receive events.
@@ -901,7 +912,7 @@ class WindowControl(UiNode):
             return False
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         # Only the *event* is mapped into this window's space; the application's
         # logical pointer stays in screen space (OS cursor, capture lock rects and
         # other windows all read it).
@@ -913,7 +924,7 @@ class WindowControl(UiNode):
         finally:
             self._restore_event(event, saved)
 
-    def _handle_event_native(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def _handle_event_native(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         if not self._accepts_event_scope(event, app):
             return False
         if self._dispatch_window_handler(event):
@@ -925,7 +936,7 @@ class WindowControl(UiNode):
         child_handled = self._dispatch_children(event, app, reverse=True, theme=theme)
         return child_handled or in_bounds
 
-    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         # Bubble phase: propagate normally without opaque-window clamping.
         # The target phase (handle_event) already ensures fall-through prevention.
         if not self._accepts_event_scope(event, app):
