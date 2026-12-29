@@ -18,6 +18,7 @@ from ...theme.design_metrics import resolve_design_size
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
 
 
 _HEADER_HEIGHT = 22
@@ -231,7 +232,7 @@ class PropertyInspectorPanel(UiNode):
     # Events
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -404,7 +405,7 @@ class PropertyInspectorPanel(UiNode):
             pygame.draw.rect(surface, theme.medium, handle_canvas, border_radius=max(1, pad // 2))
             self._drawn_handle = Rect(handle_canvas)
 
-    def _get_cached_text_surface(self, font, text: str, color) -> pygame.Surface:
+    def _get_cached_text_surface(self, font: _FontInstance, text: str, color: tuple[int, ...]) -> pygame.Surface:
         # The size belongs in the key: without it the first (design-size) surface was
         # reused at every zoom, so the inspector's text never shrank with the window.
         cache_key = (self._draw_font_role, getattr(font, "point_size", None), text, color)

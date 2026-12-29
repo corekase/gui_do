@@ -13,6 +13,9 @@ from ..base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import _FontInstance
+    from ...events.gui_event import GuiEvent
+    from ...app.gui_application import GuiApplication
 
 # Ratios relative to the default font size so text stays legible at any scale.
 # Status bars conventionally use slightly smaller text than body copy.
@@ -107,7 +110,7 @@ class StatusBarControl(UiNode):
     def accepts_mouse_focus(self) -> bool:
         return False
 
-    def handle_event(self, event, app, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         return False
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
@@ -154,7 +157,7 @@ class StatusBarControl(UiNode):
                 pygame.draw.line(surface, sep_color, (x, r.top + inset), (x, r.bottom - sep_inset), hairline)
                 x += max(1, round((_SEP_W + 2) * bar_ratio))
 
-    def _get_cached_text_surface(self, font, cache_key: tuple, text: str, color) -> pygame.Surface:
+    def _get_cached_text_surface(self, font: _FontInstance, cache_key: tuple, text: str, color: tuple[int, ...]) -> pygame.Surface:
         cached = self._text_cache.get(cache_key)
         if cached is not None:
             self._text_cache.move_to_end(cache_key)
