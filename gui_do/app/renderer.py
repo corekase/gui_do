@@ -1,4 +1,11 @@
+from typing import TYPE_CHECKING
+
 import pygame
+
+if TYPE_CHECKING:
+    from ..theme.color_theme import ColorTheme
+    from .gui_application import GuiApplication
+    from .scene import Scene
 
 
 class Renderer:
@@ -13,7 +20,7 @@ class Renderer:
         self._cursor_cache: tuple | None = None
 
     @staticmethod
-    def _cursor_scale(app) -> float:
+    def _cursor_scale(app: "GuiApplication | None") -> float:
         """Display scale the software cursor renders at (the output-size factor).
 
         The hardware cursor is hidden (``pygame.mouse.set_visible(False)``) and
@@ -29,7 +36,7 @@ class Renderer:
         except AttributeError:
             return 1.0
 
-    def _scaled_cursor(self, cursor_surface, hotspot, scale: float):
+    def _scaled_cursor(self, cursor_surface: pygame.Surface, hotspot: tuple[int, int], scale: float) -> tuple[pygame.Surface, tuple[int, int]]:
         """Return (surface, hotspot) scaled by *scale*, cached per source/scale."""
         cache = self._cursor_cache
         if cache is not None:
@@ -49,7 +56,7 @@ class Renderer:
         self._cursor_cache = (cursor_surface, scale, scaled, scaled_hot)
         return scaled, scaled_hot
 
-    def render(self, surface, scene, theme, app=None):
+    def render(self, surface: pygame.Surface, scene: "Scene", theme: "ColorTheme", app: "GuiApplication | None" = None) -> list[pygame.Rect] | None:
         is_full_redraw = True
         dirty_rects = []
         if app is not None:
@@ -67,12 +74,11 @@ class Renderer:
                     cached_bitmap = None
                     cached_size = None
                 else:
-                    cached_bitmap, cached_size, _cached_scaled = cache
+                    cached_bitmap, cached_size, cached_scaled = cache
                 if cached_bitmap is not bitmap or cached_size != target_size:
-                    scaled = pygame.transform.smoothscale(bitmap, target_size)
-                    self._bg_cache = (bitmap, target_size, scaled)
-                    cache = self._bg_cache
-                surface.blit(cache[2], (0, 0))
+                    cached_scaled = pygame.transform.smoothscale(bitmap, target_size)
+                    self._bg_cache = (bitmap, target_size, cached_scaled)
+                surface.blit(cached_scaled, (0, 0))
         if app is not None:
             app.draw_screen_features(surface, theme)
         scene.draw(surface, theme, app=app)
@@ -81,7 +87,7 @@ class Renderer:
             app.toasts.draw(surface, theme)
             app.drag_drop.draw(surface, theme)
         if app is None:
-            return
+            return None
         cursor_asset = app.get_active_cursor()
         if cursor_asset is None:
             app.invalidation.end_frame()
@@ -89,7 +95,12 @@ class Renderer:
         cursor_surface, hotspot = cursor_asset
         scale = self._cursor_scale(app)
         cursor_surface, hotspot = self._scaled_cursor(cursor_surface, hotspot, scale)
-        anchor = app.lock_point_pos if app.mouse_point_locked else app.logical_pointer_pos
+        # Lock invariant (GuiApplication.set_lock_point): locked implies a lock
+        # point; fall back to the logical pointer if it is ever cleared early.
+        if app.mouse_point_locked and app.lock_point_pos is not None:
+            anchor = app.lock_point_pos
+        else:
+            anchor = app.logical_pointer_pos
         ax, ay = anchor
         hx, hy = hotspot
         surface.blit(cursor_surface, (ax - hx, ay - hy))

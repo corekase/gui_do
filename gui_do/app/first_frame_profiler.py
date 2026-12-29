@@ -67,7 +67,7 @@ class FirstFrameProfiler:
         self._once_seen.add(identity)
         self._emit(FirstFrameSample(category=str(category), key=str(key), elapsed_ms=elapsed, detail=str(detail)))
 
-    def time_once(self, category: str, key: str, detail: str = ""):
+    def time_once(self, category: str, key: str, detail: str = "") -> Callable[[], float]:
         start = perf_counter()
 
         def _finish() -> float:

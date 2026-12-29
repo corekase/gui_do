@@ -1,13 +1,17 @@
 import os
 from time import perf_counter
+from typing import TYPE_CHECKING
 
 import pygame
+
+if TYPE_CHECKING:
+    from .gui_application import GuiApplication
 
 
 class UiEngine:
     """Main loop runner for GuiApplication."""
 
-    def __init__(self, app, target_fps: int = 60) -> None:
+    def __init__(self, app: "GuiApplication", target_fps: int = 60) -> None:
         self.app = app
         self.target_fps = max(1, int(target_fps))
         self.clock = pygame.time.Clock()

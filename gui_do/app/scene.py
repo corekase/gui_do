@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     import pygame
     from ..app.gui_application import GuiApplication
+    from ..data.invalidation import InvalidationTracker
 
 
 def _hit_rect(node: UiNode) -> Rect:
@@ -49,7 +50,7 @@ class Scene:
 
     def __init__(self) -> None:
         self.nodes: list[UiNode] = []
-        self._invalidation_tracker = None
+        self._invalidation_tracker: InvalidationTracker | None = None
         # App-level display scale (virtual -> physical), stamped onto nodes as
         # they join the scene. Set by GuiApplication when the scene runtime is
         # created (see ``_create_scene_runtime``).
@@ -82,7 +83,7 @@ class Scene:
         self._window_query_dirty = False
         return windows, task_panels
 
-    def set_invalidation_tracker(self, tracker) -> None:
+    def set_invalidation_tracker(self, tracker: "InvalidationTracker | None") -> None:
         """Attach *tracker* to the scene and all currently registered nodes.
 
         Called by :class:`~gui_do.GuiApplication` when the scene becomes
@@ -197,7 +198,7 @@ class Scene:
                 return node
         return None
 
-    def _point_in_window(self, pos) -> bool:
+    def _point_in_window(self, pos: tuple[int, int]) -> bool:
         if self._top_task_panel_blocking(pos) is not None:
             return False
         windows, _task_panels = self._window_query_nodes()
@@ -206,7 +207,7 @@ class Scene:
                 return True
         return False
 
-    def top_window_at(self, pos) -> UiNode | None:
+    def top_window_at(self, pos: tuple[int, int] | None) -> UiNode | None:
         if not (isinstance(pos, tuple) and len(pos) == 2):
             return None
         if self._top_task_panel_blocking(pos) is not None:
@@ -227,7 +228,7 @@ class Scene:
             current = getattr(current, "parent", None)
         return False
 
-    def _task_panel_blocks_pointer(self, task_panel: UiNode, pos) -> bool:
+    def _task_panel_blocks_pointer(self, task_panel: UiNode, pos: tuple[int, int]) -> bool:
         """Whether *task_panel* should swallow the pointer at ``pos``.
 
         Only a task panel that is effectively interactive (its own flag *and* every
@@ -242,7 +243,7 @@ class Scene:
             return bool(blocks_pointer_at(pos))
         return bool(task_panel.visible and task_panel.enabled and task_panel.rect.collidepoint(pos))
 
-    def _top_task_panel_blocking(self, pos) -> UiNode | None:
+    def _top_task_panel_blocking(self, pos: tuple[int, int] | None) -> UiNode | None:
         if not (isinstance(pos, tuple) and len(pos) == 2):
             return None
         _windows, task_panels = self._window_query_nodes()
@@ -258,12 +259,12 @@ class Scene:
             if callable(clear_hover):
                 clear_hover()
 
-    def reconcile_pointer_occlusion(self, pointer_pos) -> None:
+    def reconcile_pointer_occlusion(self, pointer_pos: tuple[int, int] | None) -> None:
         if self._top_task_panel_blocking(pointer_pos) is None:
             return
         self._clear_window_titlebar_control_hovers()
 
-    def _consume_pointer_for_task_panel(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def _consume_pointer_for_task_panel(self, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         pointer_capture = getattr(app, "pointer_capture", None)
         if (
             pointer_capture is not None
@@ -315,7 +316,7 @@ class Scene:
         for node in self.nodes:
             node._clear_active_windows()
 
-    def dispatch(self, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def dispatch(self, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         # Validate theme once at the scene level before any per-node dispatch.
         if getattr(theme, "fonts", None) is None:
             theme = ColorTheme()
@@ -362,16 +363,16 @@ class Scene:
         return False
 
     @staticmethod
-    def _dispatch_node_event(node: UiNode, event: GuiEvent, app: "GuiApplication", theme=None) -> bool:
+    def _dispatch_node_event(node: UiNode, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
         return bool(node.handle_routed_event(event, app, theme=theme))
 
-    def top_focus_target_at(self, pos) -> UiNode | None:
+    def top_focus_target_at(self, pos: tuple[int, int] | None) -> UiNode | None:
         if not (isinstance(pos, tuple) and len(pos) == 2):
             return None
         _window, best = self._pointer_context_at_validated(pos)
         return best
 
-    def _pointer_context_at_validated(self, pos, windows: list[UiNode] | None = None) -> tuple[UiNode | None, UiNode | None]:
+    def _pointer_context_at_validated(self, pos: tuple[int, int], windows: list[UiNode] | None = None) -> tuple[UiNode | None, UiNode | None]:
         """Find (window_hit, best_focus_target) at pos. Accepts optional cached windows list.
 
         Args:
@@ -407,7 +408,7 @@ class Scene:
                 break
         return top_window, best
 
-    def pointer_context_at(self, pos, windows: list[UiNode] | None = None) -> tuple[bool, UiNode | None]:
+    def pointer_context_at(self, pos: tuple[int, int] | None, windows: list[UiNode] | None = None) -> tuple[bool, UiNode | None]:
         """Return ``(window_hit, focus_target)`` for one pointer position in one pass.
 
         Args:

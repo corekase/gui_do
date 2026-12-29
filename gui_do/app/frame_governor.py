@@ -13,6 +13,7 @@ from collections import deque
 from statistics import mean
 
 from ..graphics.frame_quality import (
+    AnimationQualitySpec,
     QUALITY_LEVELS,
     QUALITY_SPECS,
     current_animation_quality,
@@ -60,7 +61,7 @@ class FrameQualityGovernor:
         return QUALITY_LEVELS[self._level]
 
     @property
-    def quality(self):
+    def quality(self) -> AnimationQualitySpec:
         return QUALITY_SPECS[self.quality_name]
 
     def configure(

@@ -251,7 +251,7 @@ class VirtualResolution:
 IDENTITY = VirtualResolution(reference_size=(1, 1), display_size=(1, 1))
 
 
-def virtual_resolution_for(owner) -> VirtualResolution:
+def virtual_resolution_for(owner: object) -> VirtualResolution:
     """Return the :class:`VirtualResolution` owned by ``owner``.
 
     ``owner`` is usually a feature host or the app; the host-level profile
@@ -269,17 +269,17 @@ def virtual_resolution_for(owner) -> VirtualResolution:
     return IDENTITY
 
 
-def resolve_virtual_size(owner, size: Size) -> Size:
+def resolve_virtual_size(owner: object, size: Size) -> Size:
     """Resolve a virtual authoring size to physical display pixels."""
     return virtual_resolution_for(owner).virtual_to_physical_size(size)
 
 
-def resolve_virtual_point(owner, point: Point) -> Point:
+def resolve_virtual_point(owner: object, point: Point) -> Point:
     """Resolve a virtual authoring point to physical display pixels."""
     return virtual_resolution_for(owner).virtual_to_physical_point(point)
 
 
-def resolve_virtual_metric(owner, value: float) -> int:
+def resolve_virtual_metric(owner: object, value: float) -> int:
     """Resolve one virtual authoring metric (thickness, padding, font size).
 
     Uses :meth:`VirtualResolution.resolve`, which floors at 1 physical pixel;
@@ -288,7 +288,7 @@ def resolve_virtual_metric(owner, value: float) -> int:
     return virtual_resolution_for(owner).resolve(value)
 
 
-def resolve_virtual_offset(owner, value: float) -> int:
+def resolve_virtual_offset(owner: object, value: float) -> int:
     """Resolve a virtual authoring offset (position, spacing) with no pixel floor.
 
     Offsets such as slot padding or spacing may legitimately be zero, so this
