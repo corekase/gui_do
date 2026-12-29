@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from pygame import Rect
 
 from ..layout.distribution import distribute
@@ -140,7 +142,7 @@ def column_stack_from_anchor(*, anchor: Rect, content_bottom: int, preferred_wid
     return stack, col_x, col_w, col_y
 
 
-def inset_rect(rect, *, padding_x: int = 0, padding_y: int = 0) -> Rect:
+def inset_rect(rect: Rect, *, padding_x: int = 0, padding_y: int = 0) -> Rect:
     """Return rect inset by symmetric horizontal/vertical padding."""
     px = max(0, int(padding_x))
     py = max(0, int(padding_y))
@@ -177,7 +179,7 @@ def centered_horizontal_strip_layout(
     return rects
 
 
-def split_slot_bounds(slots) -> tuple[int, int]:
+def split_slot_bounds(slots: Sequence[Rect]) -> tuple[int, int]:
     """Return the left edge of first slot and right edge of last slot."""
     if not slots:
         return 0, 0
@@ -187,7 +189,7 @@ def split_slot_bounds(slots) -> tuple[int, int]:
 
 
 def partition_rects(
-    padded_rect,
+    padded_rect: Rect | Sequence[int],
     *,
     rows: int = 1,
     cols: int = 1,
@@ -215,7 +217,7 @@ def partition_rects(
     extra_ws = [1 if i < (width - total_gap_x) % cols else 0 for i in range(cols)]
     extra_hs = [1 if i < (height - total_gap_y) % rows else 0 for i in range(rows)]
 
-    out = []
+    out: list[Rect] = []
     yy = y0
     for r in range(rows):
         xx = x0
