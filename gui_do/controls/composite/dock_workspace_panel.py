@@ -175,7 +175,7 @@ class DockWorkspacePanel(UiNode):
     # Events
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -208,7 +208,7 @@ class DockWorkspacePanel(UiNode):
             return self._workspace.root
         return None
 
-    def _tab_height_for(self, theme=None) -> int:
+    def _tab_height_for(self, theme: ColorTheme | None = None) -> int:
         """Tab-strip height in the caller's space.
 
         The strip is a design-pixel value; inside a scaled draw it must be resolved or
@@ -219,7 +219,7 @@ class DockWorkspacePanel(UiNode):
             return max(8, int(self._tab_height))
         return max(4, resolve_design_size(theme, max(8, int(self._tab_height))))
 
-    def _tab_rects(self, tabs: DockTabs, theme=None) -> list[Rect]:
+    def _tab_rects(self, tabs: DockTabs, theme: ColorTheme | None = None) -> list[Rect]:
         """Divide the panel rect evenly into one tab button per pane."""
         n = len(tabs.panes)
         if n == 0:

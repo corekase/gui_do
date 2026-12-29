@@ -14,6 +14,7 @@ from ...events.gui_event import GuiEvent
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ...theme.color_theme import ColorTheme
+    from ...theme.font_manager import FontManager
 
 # All geometry is derived at draw/event time from the active font size so the
 # control scales correctly with any theme configuration.
@@ -115,7 +116,7 @@ class ExpanderControl(UiNode):
             max(0, int(self._current_body_height)),
         )
 
-    def _fonts_for_layout(self):
+    def _fonts_for_layout(self) -> FontManager | None:
         """Fonts for header/body metrics.
 
         The expander lays out its own children, so it needs metrics without a draw:
@@ -189,7 +190,7 @@ class ExpanderControl(UiNode):
         for child in self._children:
             child.visible = visible
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self._hovered = False
             return False
@@ -298,7 +299,7 @@ class ExpanderControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _header_h(self, fonts) -> int:
+    def _header_h(self, fonts: FontManager | None) -> int:
         """Compute header height from the active font size."""
         if fonts is None:
             return 28  # safe default when no theme

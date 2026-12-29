@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, TypeGuard, cast
 
 from pygame import Rect
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from ..chrome.window_control import WindowControl
 
 
-def _drawn_rect_for(window) -> Rect:
+def _drawn_rect_for(window: WindowControl) -> Rect:
     """The window as drawn on screen: its ``display_rect`` (one zoom transform, top-left anchored).
 
     Windows scale from their top-left, not about their centre — ``display_rect`` is the property
@@ -36,7 +37,7 @@ def _drawn_rect_for(window) -> Rect:
     )
 
 
-def _grab_fraction(window, point) -> tuple[float, float]:
+def _grab_fraction(window: WindowControl, point: tuple[int, int]) -> tuple[float, float]:
     """Where the pointer grabbed the drawn window, as a fraction of its size (0..1)."""
     shown = _drawn_rect_for(window)
     if shown.width <= 0 or shown.height <= 0:
@@ -72,7 +73,7 @@ class PanelControl(UiNode):
         self._drag_blocked_last = False
         self._drag_shear_gutter_px = 5
 
-    def end_window_drag(self, app: GuiApplication | None = None, *, release_pos=None) -> bool:
+    def end_window_drag(self, app: GuiApplication | None = None, *, release_pos: tuple[int, int] | None = None) -> bool:
         """End active title-bar dragging and release pointer capture when owned."""
         if self._drag_window is None:
             return False
@@ -160,7 +161,7 @@ class PanelControl(UiNode):
 
     @staticmethod
     def _note_blocked_drag_directions(
-        window, attempted_dx: int, attempted_dy: int, applied_dx: int, applied_dy: int
+        window: WindowControl, attempted_dx: int, attempted_dy: int, applied_dx: int, applied_dy: int
     ) -> None:
         """Record which way the drag clamp stopped the window.
 
@@ -276,7 +277,7 @@ class PanelControl(UiNode):
         rect = Rect(getattr(window, "rect", Rect(0, 0, 0, 0)))
         win._window_tiling_target_rect = Rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height))
 
-    def _preview_window_tiling_during_drag(self, window: UiNode, pointer_pos, app: GuiApplication) -> None:
+    def _preview_window_tiling_during_drag(self, window: UiNode, pointer_pos: tuple[int, int] | None, app: GuiApplication) -> None:
         """Live-reflow the non-dragged windows toward the drop slot under the pointer."""
         if app is None or window is None or not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return
@@ -325,13 +326,13 @@ class PanelControl(UiNode):
         elif self._active_window is window:
             self._active_window = None
 
-    def _top_window_at(self, pos) -> UiNode | None:
+    def _top_window_at(self, pos: tuple[int, int]) -> UiNode | None:
         for child in reversed(self.children):
             if child.visible and child.enabled and self._is_window_click_target(child, pos):
                 return child
         return None
 
-    def _top_task_panel_at(self, pos) -> UiNode | None:
+    def _top_task_panel_at(self, pos: tuple[int, int]) -> UiNode | None:
         for child in reversed(self.children):
             if not (child.visible and child.enabled and child.is_task_panel()):
                 continue
@@ -352,7 +353,7 @@ class PanelControl(UiNode):
             if callable(clear_hover):
                 clear_hover()
 
-    def _clear_occluded_window_hovers_for_pointer(self, pointer_pos) -> bool:
+    def _clear_occluded_window_hovers_for_pointer(self, pointer_pos: tuple[int, int] | None) -> bool:
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return False
         if self._top_task_panel_at(pointer_pos) is None:
@@ -360,7 +361,7 @@ class PanelControl(UiNode):
         self._clear_window_titlebar_control_hovers()
         return True
 
-    def _consume_pointer_for_top_task_panel(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def _consume_pointer_for_top_task_panel(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         raw = event.pos
         if not (isinstance(raw, tuple) and len(raw) == 2):
             return False
@@ -382,7 +383,7 @@ class PanelControl(UiNode):
         event.stop_propagation()
         return True
 
-    def _dispatch_titlebar_control_event(self, window: UiNode, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def _dispatch_titlebar_control_event(self, window: UiNode, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         handle = getattr(window, "handle_titlebar_control_event", None)
         if not callable(handle):
             return False
@@ -430,22 +431,22 @@ class PanelControl(UiNode):
         return False
 
     @staticmethod
-    def _window_hit_rect(node) -> Rect:
+    def _window_hit_rect(node: UiNode) -> Rect:
         """On-screen rect: render-zoomed windows are hit-tested where they draw."""
         display = getattr(node, "display_rect", None)
         return display if isinstance(display, Rect) else node.rect
 
     @staticmethod
-    def _window_zoom(window) -> float:
+    def _window_zoom(window: UiNode) -> float:
         return float(getattr(window, "zoom", 1.0) or 1.0)
 
     @classmethod
-    def _is_window_full_scale(cls, window) -> bool:
+    def _is_window_full_scale(cls, window: UiNode) -> bool:
         """True when the window is drawn at 100% (the focused/main window)."""
         return cls._window_zoom(window) >= 1.0 - 1e-3
 
     @staticmethod
-    def _is_titlebar_press(window, pos) -> bool:
+    def _is_titlebar_press(window: UiNode, pos: tuple[int, int]) -> bool:
         """True when the press is in the window's free titlebar area."""
         checker = getattr(window, "is_in_titlebar", None)
         if not callable(checker):
@@ -463,7 +464,7 @@ class PanelControl(UiNode):
         tiling = getattr(app, "window_tiling", None)
         return bool(getattr(tiling, "enabled", False))
 
-    def _is_window_click_target(self, child, pos) -> bool:
+    def _is_window_click_target(self, child: UiNode, pos: tuple[int, int]) -> bool:
         return bool(self._is_window_like(child) and self._window_hit_rect(child).collidepoint(pos))
 
     @staticmethod
@@ -475,7 +476,7 @@ class PanelControl(UiNode):
             if callable(handle_window_toggle) and bool(handle_window_toggle(window, bool(next_visible))):
                 return True
         setter = PanelControl._resolve_window_visibility_setter(app, window)
-        if callable(setter):
+        if setter is not None:
             setter(bool(next_visible))
             return True
         return False
@@ -514,7 +515,7 @@ class PanelControl(UiNode):
         return False
 
     @staticmethod
-    def _iter_window_presentations(app: GuiApplication):
+    def _iter_window_presentations(app: GuiApplication) -> Iterator[object]:
         app_presentation = getattr(app, "window_presentation", None)
         if app_presentation is not None:
             yield app_presentation
@@ -527,7 +528,7 @@ class PanelControl(UiNode):
                     yield host_presentation
 
     @staticmethod
-    def _resolve_window_visibility_setter(app: GuiApplication, window: UiNode):
+    def _resolve_window_visibility_setter(app: GuiApplication, window: UiNode) -> Callable[[bool], None] | None:
         control_id = str(getattr(window, "control_id", "")).strip()
         if not control_id.endswith("_window"):
             return None
@@ -809,7 +810,7 @@ class PanelControl(UiNode):
             if child.visible or bool(getattr(child, "is_visibility_transition_active", lambda: False)()):
                 child.update(dt_seconds)
 
-    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         # Release pointer capture if needed
         if self._pending_capture_release_owner_id is not None:
             owner_id = self._pending_capture_release_owner_id
@@ -1186,12 +1187,12 @@ class PanelControl(UiNode):
         # Fallback: dispatch to children
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
         return self._dispatch_children(event, app, reverse=True, theme=theme)

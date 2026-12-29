@@ -11,6 +11,7 @@ from ...events.gui_event import EventType, GuiEvent
 if TYPE_CHECKING:
     from ...layout.constraint_layout import ConstraintLayout
     from ...app.gui_application import GuiApplication
+    from ...theme.color_theme import ColorTheme
 
 
 class OverlayPanelControl(PanelControl):
@@ -30,7 +31,7 @@ class OverlayPanelControl(PanelControl):
     ) -> None:
         super().__init__(control_id, rect, draw_background=draw_background, constraints=constraints)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         """Handle events with input consumption for mouse clicks within overlay bounds."""
         # Consume mouse clicks within overlay bounds to prevent fall-through
         if (

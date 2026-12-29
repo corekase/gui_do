@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     import pygame
     from ...theme.color_theme import ColorTheme
     from ...events.gui_event import GuiEvent
+    from ...app.gui_application import GuiApplication
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +162,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="draw")
             self._draw_placeholder(surface)
 
-    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app=None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
         self._sync_child_rect()
         if self._error is not None:
             self._draw_placeholder(surface)
@@ -172,7 +173,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="draw_screen_phase")
             self._draw_placeholder(surface)
 
-    def draw_window_phase(self, surface: pygame.Surface, theme: ColorTheme, app=None) -> None:
+    def draw_window_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
         if self._error is not None:
             return
         try:
@@ -184,7 +185,7 @@ class ErrorBoundary(UiNode):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -193,7 +194,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="handle_event")
             return False
 
-    def on_event_capture(self, event: GuiEvent, app, theme=None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -202,7 +203,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="on_event_capture")
             return False
 
-    def on_event_bubble(self, event: GuiEvent, app, theme=None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -234,7 +235,7 @@ class ErrorBoundary(UiNode):
                 pass
         self.invalidate()
 
-    def _draw_placeholder(self, surface: pygame.Surface, theme=None) -> None:
+    def _draw_placeholder(self, surface: pygame.Surface, theme: ColorTheme | None = None) -> None:
         """Render an error placeholder in the child's rect area using a standard font role."""
         import pygame  # deferred import — keep top-level importable without display init
 
@@ -249,7 +250,7 @@ class ErrorBoundary(UiNode):
         if not (theme and hasattr(theme, "fonts")):
             raise RuntimeError("ErrorBoundary requires theme with centralized font roles.")
         font = theme.fonts.font_instance(self._draw_font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
-        def render_text(text, color):
+        def render_text(text: str, color: tuple[int, int, int]) -> pygame.Surface:
             return font.render(text, True, color)
 
         lines = [self._error_text]
