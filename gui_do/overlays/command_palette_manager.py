@@ -98,7 +98,7 @@ class _CommandPalettePanel(OverlayPanelControl):
         # Wheel: move selected item first; scroll_to_item() in _move_selection_by_wheel
         # ensures the new selection scrolls into view automatically.
         if event.kind == EventType.MOUSE_WHEEL:
-            pointer = (
+            pointer: tuple[int, int] | None = (
                 event.pos
                 if isinstance(event.pos, tuple) and len(event.pos) == 2
                 else app.logical_pointer_pos

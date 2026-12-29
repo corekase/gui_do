@@ -3,10 +3,11 @@ from pathlib import Path
 from dataclasses import replace
 import os
 from time import perf_counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any
 from pygame import Rect
 
-from ..events.gui_event import EventType
+from ..events.gui_event import EventType, GuiEvent
 from ..events.input_processing import EventManager, InputState
 from ..events.pointer_capture import PointerCapture
 from ..events.keyboard_manager import KeyboardManager
@@ -19,10 +20,12 @@ from .display import detect_display_refresh_rate
 from .virtual_resolution import VirtualResolution
 from .scene import Scene
 from ..controls.base.ui_node import UiNode
+from ..controls.chrome.window_control import WindowControl
+from ..controls.display.label_control import LabelControl
 from .renderer import Renderer
 from .frame_governor import FrameQualityGovernor
 from .first_frame_profiler import first_frame_profiler
-from ..telemetry.telemetry import configure_telemetry
+from ..telemetry.telemetry import configure_telemetry, TelemetryCollector
 from ..telemetry.telemetry import telemetry_collector
 from ..graphics.built_in_factory import BuiltInGraphicsFactory
 from ..graphics import load_pristine_surface
@@ -36,7 +39,8 @@ from ..scheduling.timers import Timers
 from ..layout.anchor_layout import AnchorLayout
 from ..layout.window_layout_handler import WindowLayoutHandler
 from ..theme.color_theme import ColorTheme
-from ..features.feature_lifecycle import FeatureManager
+from ..theme.font_role_registry import FontRoleRegistry
+from ..features.feature_lifecycle import Feature, FeatureManager
 from .error_handling import logical_error, report_nonfatal_error
 from .input_event_kinds import LOGICALIZE_KINDS, POINTER_EVENT_KINDS
 from .runtime_entries import _FallthroughEntry, _SceneRuntime, _ScreenLifecycleEntry
@@ -45,7 +49,7 @@ from ..overlays.overlay_manager import OverlayManager
 from ..overlays.toast_manager import ToastManager
 from ..overlays.dialog_manager import DialogManager
 from ..overlays.drag_drop_manager import DragDropManager
-from ..persistence.workspace_persistence import WorkspacePersistenceManager, DEFAULT_WORKSPACE_STATE_PATH
+from ..persistence.workspace_persistence import WorkspacePersistenceManager, WorkspaceState, DEFAULT_WORKSPACE_STATE_PATH
 
 class GuiApplication:
     """Application runtime coordinator for scene, input, capture, and rendering."""
@@ -58,7 +62,7 @@ class GuiApplication:
     _DEFERRED_PREWARM_BUDGET_MAX_MS = 0.35
     _DEFERRED_PREWARM_MAX_STEPS_PER_FRAME = 1
 
-    def __init__(self, surface: pygame.Surface, font_roles=None,
+    def __init__(self, surface: pygame.Surface, font_roles: FontRoleRegistry | None = None,
                  virtual_resolution: VirtualResolution | None = None) -> None:
         self.surface = surface
         self.font_roles = font_roles
@@ -116,7 +120,7 @@ class GuiApplication:
         self._pending_warp_ignore_budget = 0
         self.mouse_point_locked = False
         self.lock_point_pos: tuple[int, int] | None = None
-        self.locking_object = None
+        self.locking_object: UiNode | None = None
         self.lock_area: Rect | None = None
         self._point_lock_recenter_rect = self._build_point_lock_recenter_rect()
         self._lock_point_last_raw_pos: tuple[int, int] | None = None
@@ -149,13 +153,13 @@ class GuiApplication:
         self.invalidation.set_screen_size(self.surface.get_size())
         self.scene.set_invalidation_tracker(self.invalidation)
 
-    def _on_focus_changed(self, _previous, current) -> None:
+    def _on_focus_changed(self, _previous: UiNode | None, current: UiNode | None) -> None:
         focused_id = current.control_id if current is not None else None
         dismissed = self.overlay.dismiss_for_focus(focused_id)
         if dismissed:
             self.invalidation.invalidate_all()
 
-    def _should_restore_active_window_focus(self, active_window) -> bool:
+    def _should_restore_active_window_focus(self, active_window: UiNode | None) -> bool:
         if active_window is None:
             return False
         overlay = getattr(self, "overlay", None)
@@ -169,14 +173,14 @@ class GuiApplication:
             self._dialogs = DialogManager(self)
         return self._dialogs
 
-    def add(self, node, scene_name: str | None = None):
+    def add(self, node: UiNode, scene_name: str | None = None) -> UiNode:
         """Add a root node to the application scene."""
         target_scene = self.scene if scene_name is None else self._scene_runtime(scene_name).scene
         self._normalize_scene_chrome_node(node, target_scene)
         self._validate_window_size_for_scene(node, scene_name=scene_name)
         return target_scene.add(node)
 
-    def _validate_window_size_for_scene(self, node, *, scene_name: str | None = None) -> None:
+    def _validate_window_size_for_scene(self, node: UiNode, *, scene_name: str | None = None) -> None:
         if not bool(getattr(node, "is_window", lambda: False)()):
             return
         rect = getattr(node, "rect", None)
@@ -200,7 +204,7 @@ class GuiApplication:
         )
 
     @staticmethod
-    def _is_node_in_window_scope(node) -> bool:
+    def _is_node_in_window_scope(node: UiNode) -> bool:
         current = getattr(node, "parent", None)
         while current is not None:
             if current.is_window():
@@ -208,19 +212,19 @@ class GuiApplication:
             current = current.parent
         return False
 
-    def _scene_menu_bar_node(self, scene: Scene):
+    def _scene_menu_bar_node(self, scene: Scene) -> UiNode | None:
         for node in scene._walk_nodes():
             if node.is_menu_bar() and not self._is_node_in_window_scope(node):
                 return node
         return None
 
-    def _scene_task_panel_node(self, scene: Scene):
+    def _scene_task_panel_node(self, scene: Scene) -> UiNode | None:
         for node in scene._walk_nodes():
             if node.is_task_panel() and not self._is_node_in_window_scope(node):
                 return node
         return None
 
-    def _normalize_scene_chrome_node(self, node, scene: Scene) -> None:
+    def _normalize_scene_chrome_node(self, node: UiNode, scene: Scene) -> None:
         screen_rect = self.surface.get_rect()
 
         if node.is_menu_bar():
@@ -291,7 +295,7 @@ class GuiApplication:
         bounded_height = max(0, int(screen_rect.height) - int(top_reserved) - int(bottom_reserved))
         return Rect(0, int(top_reserved), int(screen_rect.width), int(bounded_height))
 
-    def style_label(self, label, size: int = 16, role: str = "body"):
+    def style_label(self, label: LabelControl, size: int = 16, role: str = "body") -> LabelControl:
         """Apply consistent demo-friendly defaults to a label-like control."""
         label.font_role = str(role)
         label.font_size = int(size)
@@ -364,7 +368,7 @@ class GuiApplication:
             self._reconcile_task_panel_hover_state(self.scene, pointer_pos=self._logical_pointer_pos)
             self._apply_screen_lifecycle_chain()
 
-    def _reconcile_task_panel_hover_state(self, scene: Scene, *, pointer_pos=None, force_idle: bool = False) -> None:
+    def _reconcile_task_panel_hover_state(self, scene: Scene, *, pointer_pos: tuple[int, int] | None = None, force_idle: bool = False) -> None:
         if scene is None:
             return
         probe = None
@@ -390,7 +394,7 @@ class GuiApplication:
                 if child.children:
                     queue.extend(child.children)
 
-    def _reconcile_scene_hover_state(self, scene: Scene, *, pointer_pos=None, force_idle: bool = False) -> None:
+    def _reconcile_scene_hover_state(self, scene: Scene, *, pointer_pos: tuple[int, int] | None = None, force_idle: bool = False) -> None:
         """Normalize scene-wide hover flags for all nodes.
 
         Used by top-layer input consumers (for example toasts) to keep
@@ -408,7 +412,7 @@ class GuiApplication:
                 wants_hover = bool(node.rect.collidepoint(probe))
             node.reconcile_hover(wants_hover)
 
-    def _snap_autohide_task_panels_lowered(self, scene) -> None:
+    def _snap_autohide_task_panels_lowered(self, scene: Scene | None) -> None:
         """Snap every autohide task panel in *scene* to its fully-lowered position.
 
         Called during scene transitions so a raised autohide panel does not
@@ -418,7 +422,9 @@ class GuiApplication:
             return
         for node in scene._walk_nodes():
             if node.is_task_panel() and getattr(node, "auto_hide", False):
-                node.snap_to_lowered()
+                snap = getattr(node, "snap_to_lowered", None)
+                if callable(snap):
+                    snap()
 
     @property
     def active_scene_name(self) -> str:
@@ -502,7 +508,7 @@ class GuiApplication:
             scene_auto_suspended=set(),
         )
 
-    def _scene_runtime(self, name: str):
+    def _scene_runtime(self, name: str) -> _SceneRuntime:
         runtime = self._scenes.get(name)
         if runtime is None:
             runtime = self._create_scene_runtime()
@@ -527,7 +533,7 @@ class GuiApplication:
             after = set(scheduler.read_suspended())
             auto_suspended.update(after.difference(before))
 
-    def set_pristine(self, source, scene_name: str | None = None) -> None:
+    def set_pristine(self, source: pygame.Surface | str | Path | None, scene_name: str | None = None) -> None:
         runtime = self._scenes[self._active_scene_name] if scene_name is None else self._scene_runtime(scene_name)
         runtime.screen_pristine = load_pristine_surface(source)
         runtime.screen_pristine_scaled = None
@@ -683,7 +689,7 @@ class GuiApplication:
         if control is None:
             self.pointer_capture.end(owner_id)
 
-    def process_event(self, event) -> bool:
+    def process_event(self, event: GuiEvent | pygame.event.Event) -> bool:
         """Process one event through normalization and scene dispatch."""
         collector = telemetry_collector()
         with collector.span("gui_application", "process_event"):
@@ -824,6 +830,7 @@ class GuiApplication:
             # dismisses any open flyout before the click can reach it.
             click_in_overlay = (
                 is_lmb_down
+                and logical_event.pos is not None
                 and self.overlay.point_in_any_overlay(logical_event.pos)
             )
             if click_in_overlay:
@@ -882,7 +889,7 @@ class GuiApplication:
                 return True
         return False
 
-    def process_events(self, events) -> int:
+    def process_events(self, events: Iterable[GuiEvent | pygame.event.Event]) -> int:
         """Process a batch of events and return the number of consumed events."""
         consumed_count = 0
         for event in events:
@@ -892,7 +899,7 @@ class GuiApplication:
                 break
         return consumed_count
 
-    def set_screen_lifecycle(self, preamble=None, event_handler=None, postamble=None, scene_name: str | None = None) -> None:
+    def set_screen_lifecycle(self, preamble: Callable[[], None] | None = None, event_handler: Callable[[object], bool] | None = None, postamble: Callable[[], None] | None = None, scene_name: str | None = None) -> None:
         self._screen_lifecycle_base = _ScreenLifecycleEntry(
             preamble=preamble,
             event_handler=event_handler,
@@ -902,7 +909,7 @@ class GuiApplication:
         self._screen_lifecycle_layers.clear()
         self._apply_screen_lifecycle_chain()
 
-    def chain_screen_fallthrough(self, event_handler, *, scene_name: str | None = None):
+    def chain_screen_fallthrough(self, event_handler: Callable[[object], bool], *, scene_name: str | None = None) -> Callable[[], bool]:
         """Register a handler that fires only when no earlier handler consumed an event.
 
         The *event_handler* is called at the very end of :meth:`process_event`,
@@ -928,7 +935,7 @@ class GuiApplication:
 
         return _dispose
 
-    def chain_screen_lifecycle(self, preamble=None, event_handler=None, postamble=None, scene_name: str | None = None):
+    def chain_screen_lifecycle(self, preamble: Callable[[], None] | None = None, event_handler: Callable[[object], bool] | None = None, postamble: Callable[[], None] | None = None, scene_name: str | None = None) -> Callable[[], bool]:
         """Compose additional lifecycle callbacks without replacing existing ones.
 
         Returns a disposer callback that removes this layer when invoked.
@@ -986,7 +993,7 @@ class GuiApplication:
         elif len(handlers) == 1:
             self._screen_event_handler = handlers[0]
         else:
-            def _composed_event_handler(event) -> bool:
+            def _composed_event_handler(event: object) -> bool:
                 return any(bool(callback(event)) for callback in handlers)
 
             self._screen_event_handler = _composed_event_handler
@@ -1012,7 +1019,7 @@ class GuiApplication:
         return str(scene_name) == str(self._active_scene_name)
 
     @staticmethod
-    def _clamp_to_rect(pos, rect: Rect):
+    def _clamp_to_rect(pos: tuple[int, int], rect: Rect) -> tuple[int, int]:
         x = min(max(int(pos[0]), rect.left), rect.right - 1)
         y = min(max(int(pos[1]), rect.top), rect.bottom - 1)
         return (x, y)
@@ -1025,7 +1032,7 @@ class GuiApplication:
         rect.center = bounds.center
         return rect
 
-    def _enforce_point_lock(self, event) -> None:
+    def _enforce_point_lock(self, event: GuiEvent) -> None:
         if self.lock_point_pos is None or not self.lock_point_recenter_enabled:
             return
         if not event.is_mouse_motion():
@@ -1038,7 +1045,7 @@ class GuiApplication:
         self._lock_point_warp_pending = True
         pygame.mouse.set_pos(self.lock_point_pos)
 
-    def control_by_id(self, control_id):
+    def control_by_id(self, control_id: str) -> UiNode | None:
         """Find a control by ``control_id`` anywhere in the active scene."""
         target = str(control_id)
         try:
@@ -1053,7 +1060,7 @@ class GuiApplication:
             stack.extend(getattr(node, "children", ()))
         return None
 
-    def screen_rect_for_control(self, control, rect):
+    def screen_rect_for_control(self, control: UiNode, rect: pygame.Rect | tuple[int, int, int, int]) -> pygame.Rect | tuple[int, int, int, int]:
         """Map an owner-space rect into screen space for *control*'s window.
 
         The one conversion used by pointer-capture cages and by controls that
@@ -1072,22 +1079,22 @@ class GuiApplication:
         mapped = transform.window_to_screen_rect(source)
         return (mapped.left, mapped.top, mapped.width, mapped.height)
 
-    def screen_rect_for_id(self, control_id, rect):
+    def screen_rect_for_id(self, control_id: str, rect: pygame.Rect) -> pygame.Rect:
         control = self.control_by_id(control_id)
         if control is None or rect is None:
             return rect
         mapped = self.screen_rect_for_control(control, (rect.x, rect.y, rect.width, rect.height))
         return pygame.Rect(mapped) if isinstance(mapped, tuple) else rect
 
-    def _render_zoom_for(self, control) -> float:
+    def _render_zoom_for(self, control: UiNode) -> float:
         """Render zoom of the window containing ``control`` (delegates)."""
         return view_transform.transform_for(control).zoom
 
-    def _screen_point_for_control(self, control, point):
+    def _screen_point_for_control(self, control: UiNode, point: tuple[int, int]) -> tuple[int, int]:
         """Map a window-space point into screen space (delegates)."""
         return view_transform.transform_for(control).window_to_screen_point(point)
 
-    def set_lock_point(self, locking_object, point=None) -> None:
+    def set_lock_point(self, locking_object: UiNode | None, point: tuple[int, int] | None = None) -> None:
         if locking_object is None:
             if self.mouse_point_locked and self.lock_point_pos is not None:
                 release_pos = (int(self.lock_point_pos[0]), int(self.lock_point_pos[1]))
@@ -1116,13 +1123,13 @@ class GuiApplication:
         self._lock_point_last_raw_pos = self.lock_point_pos
         self.mouse_point_locked = True
 
-    def set_lock_area(self, lock_rect) -> None:
+    def set_lock_area(self, lock_rect: pygame.Rect | None) -> None:
         if lock_rect is None:
             self.lock_area = None
             return
         self.lock_area = Rect(lock_rect)
 
-    def convert_to_window(self, point, window):
+    def convert_to_window(self, point: tuple[int, int], window: UiNode | None) -> tuple[int, int]:
         point_x = int(point[0])
         point_y = int(point[1])
         if window is None:
@@ -1130,7 +1137,7 @@ class GuiApplication:
         rect = window.rect
         return (point_x - int(rect.left), point_y - int(rect.top))
 
-    def get_lock_point_motion_delta(self, event):
+    def get_lock_point_motion_delta(self, event: GuiEvent) -> tuple[int, int] | None:
         if not self.mouse_point_locked or self.lock_point_pos is None:
             return None
         if not event.is_mouse_motion():
@@ -1174,15 +1181,15 @@ class GuiApplication:
         return (0, 0)
 
     @property
-    def logical_pointer_pos(self):
+    def logical_pointer_pos(self) -> tuple[int, int]:
         return self._logical_pointer_pos
 
-    def pointer_position_for(self, control):
+    def pointer_position_for(self, control: UiNode) -> tuple[int, int]:
         """The pointer in ``control``'s window space (delegates)."""
         transform = view_transform.transform_for(control)
         return transform.screen_to_window_point(self._logical_pointer_pos)
 
-    def set_pointer_from_control(self, control, pos) -> None:
+    def set_pointer_from_control(self, control: UiNode, pos: tuple[int, int]) -> None:
         """Publish a window-space pointer into screen space (delegates)."""
         if not (isinstance(pos, tuple) and len(pos) == 2):
             return
@@ -1191,7 +1198,7 @@ class GuiApplication:
             transform.window_to_screen_point(pos), apply_constraints=False
         )
 
-    def set_logical_pointer_position(self, pos, *, apply_constraints: bool = True) -> None:
+    def set_logical_pointer_position(self, pos: tuple[int, int], *, apply_constraints: bool = True) -> None:
         """Set logical pointer position and input state pointer in one place."""
         if not (isinstance(pos, tuple) and len(pos) == 2):
             return
@@ -1205,7 +1212,7 @@ class GuiApplication:
         self.input_state.pointer_pos = logical
         self._last_dispatched_pointer_pos = logical
 
-    def sync_pointer_to_logical_position(self, pos) -> None:
+    def sync_pointer_to_logical_position(self, pos: tuple[int, int] | None) -> None:
         """Align both logical pointer state and hidden hardware cursor."""
         if not (isinstance(pos, tuple) and len(pos) == 2):
             return
@@ -1228,7 +1235,7 @@ class GuiApplication:
                 source_skip_frames=1,
             )
 
-    def _logicalize_pointer_event(self, event):
+    def _logicalize_pointer_event(self, event: GuiEvent) -> GuiEvent:
         if event.kind not in LOGICALIZE_KINDS:
             return event
         raw_pos = event.pos
@@ -1254,7 +1261,7 @@ class GuiApplication:
         if pygame.display.get_init():
             pygame.mouse.set_visible(False)
 
-    def register_cursor(self, name: str, path: str | Path, hotspot=(0, 0)) -> None:
+    def register_cursor(self, name: str, path: str | Path, hotspot: tuple[int, int] = (0, 0)) -> None:
         """Register a named cursor image. *path* is resolved relative to the application CWD."""
         cursor_surface = None
         resolved_path = None
@@ -1287,12 +1294,12 @@ class GuiApplication:
         if name in self._cursor_assets:
             self._active_cursor_name = name
 
-    def get_active_cursor(self):
+    def get_active_cursor(self) -> tuple[pygame.Surface, tuple[int, int]] | None:
         if self._active_cursor_name is None:
             return None
         return self._cursor_assets.get(self._active_cursor_name)
 
-    def draw(self):
+    def draw(self) -> list[pygame.Rect] | None:
         """Render one frame. Returns list of dirty rects or None (full redraw)."""
         begin_animation_frame()
         collector = telemetry_collector()
@@ -1306,7 +1313,7 @@ class GuiApplication:
                 transition_mgr.draw(self.surface)
             return dirty
 
-    def draw_screen_features(self, surface, theme) -> None:
+    def draw_screen_features(self, surface: pygame.Surface, theme: ColorTheme) -> None:
         """Render dedicated screen features behind scene controls each frame."""
         self.features.draw_direct_features(surface, theme)
 
@@ -1354,10 +1361,10 @@ class GuiApplication:
     def configure_window_tiling(
         self,
         *,
-        gap=None,
-        padding=None,
-        avoid_task_panel=None,
-        auto_drain_enabled=None,
+        gap: int | None = None,
+        padding: int | None = None,
+        avoid_task_panel: bool | None = None,
+        auto_drain_enabled: bool | None = None,
         relayout: bool = True,
         scene_name: str | None = None,
     ) -> None:
@@ -1370,7 +1377,7 @@ class GuiApplication:
             relayout=relayout,
         )
 
-    def _mutate_window_z_order(self, window, *, to_front: bool, scene_name: str | None = None) -> tuple[object, bool]:
+    def _mutate_window_z_order(self, window: UiNode, *, to_front: bool, scene_name: str | None = None) -> tuple[object, bool]:
         parent = getattr(window, "parent", None)
         method_name = "_raise_window"
         reorder = getattr(parent, method_name, None) if to_front else None
@@ -1396,7 +1403,7 @@ class GuiApplication:
         reorder(window)
         return parent, True
 
-    def _iter_window_presentations(self):
+    def _iter_window_presentations(self) -> Iterator[Any]:
         """Presentations that can manage feature windows (app-level + hosts)."""
         app_presentation = getattr(self, "window_presentation", None)
         if app_presentation is not None:
@@ -1409,7 +1416,7 @@ class GuiApplication:
                 if presentation is not None and presentation is not app_presentation:
                     yield presentation
 
-    def close_window_for_layout_drain(self, window) -> bool:
+    def close_window_for_layout_drain(self, window: WindowControl) -> bool:
         """Close a task-bar window as part of automatic layout drain.
 
         Returns False for windows outside the shared window menu/task bar list;
@@ -1426,7 +1433,7 @@ class GuiApplication:
                 continue
         return False
 
-    def raise_window(self, window, *, relayout: bool = True, scene_name: str | None = None) -> bool:
+    def raise_window(self, window: WindowControl, *, relayout: bool = True, scene_name: str | None = None) -> bool:
         if window is None:
             return False
         tiling = self._scenes[self._active_scene_name].window_tiling if scene_name is None else self._scene_runtime(scene_name).window_tiling
@@ -1467,13 +1474,13 @@ class GuiApplication:
 
     def tile_windows(
         self,
-        newly_visible=None,
+        newly_visible: Iterable[WindowControl] | None = None,
         *,
-        raised_windows=None,
+        raised_windows: Iterable[WindowControl] | None = None,
         as_visibility_event: bool = False,
         force: bool = False,
         immediate: bool = False,
-        immediate_windows=None,
+        immediate_windows: Iterable[WindowControl] | None = None,
     ) -> None:
         if as_visibility_event and not force and newly_visible is None and raised_windows is None:
             snapshot_fn = getattr(self.window_tiling, "visible_windows_snapshot", None)
@@ -1592,28 +1599,28 @@ class GuiApplication:
         """Signal the engine to exit the run loop at the end of the current frame."""
         self.running = False
 
-    def capture_workspace(self, workspace_manager, *, metadata: dict | None = None):
+    def capture_workspace(self, workspace_manager: WorkspacePersistenceManager, *, metadata: dict | None = None) -> WorkspaceState:
         """Capture a coordinated workspace state using the registered features."""
         return workspace_manager.capture(self, feature_manager=self.features, metadata=metadata)
 
-    def restore_workspace(self, workspace_manager, state):
+    def restore_workspace(self, workspace_manager: WorkspacePersistenceManager, state: WorkspaceState) -> dict[str, Any]:
         """Restore workspace state and return the manager's structured report."""
         return workspace_manager.restore(state, self, feature_manager=self.features)
 
-    def save_workspace(self, workspace_manager, path: str | Path, *, metadata: dict | None = None):
+    def save_workspace(self, workspace_manager: WorkspacePersistenceManager, path: str | Path, *, metadata: dict | None = None) -> WorkspaceState:
         """Capture and save a workspace state to disk."""
         state = self.capture_workspace(workspace_manager, metadata=metadata)
         state.save(path)
         return state
 
-    def load_workspace(self, workspace_manager, path: str | Path):
+    def load_workspace(self, workspace_manager: WorkspacePersistenceManager, path: str | Path) -> dict[str, Any]:
         """Load and restore a workspace state from disk."""
         from ..persistence.workspace_persistence import WorkspaceState
 
         state = WorkspaceState.load(path)
         return self.restore_workspace(workspace_manager, state)
 
-    def find(self, control_id: str, scene_name: str | None = None):
+    def find(self, control_id: str, scene_name: str | None = None) -> UiNode | None:
         """Find the first node with *control_id* in the active (or named) scene.
 
         Shorthand for ``app.scene.find(control_id)``.
@@ -1622,7 +1629,7 @@ class GuiApplication:
         scene = self.scene if scene_name is None else self._scene_runtime(scene_name).scene
         return scene.find(control_id)
 
-    def find_all(self, predicate, scene_name: str | None = None) -> list:
+    def find_all(self, predicate: Callable[[UiNode], bool], scene_name: str | None = None) -> list[UiNode]:
         """Return all nodes in the active (or named) scene that satisfy *predicate*.
 
         Shorthand for ``app.scene.find_all(predicate)``.
@@ -1641,18 +1648,18 @@ class GuiApplication:
 
     # --- Feature helpers ---
 
-    def register_feature(self, feature, host=None):
+    def register_feature(self, feature: Feature, host: object | None = None) -> Feature:
         """Register a Feature with optional host context.
 
         Returns the registered feature instance.
         """
         return self.features.register(feature, host=host)
 
-    def unregister_feature(self, name: str, host=None) -> bool:
+    def unregister_feature(self, name: str, host: object | None = None) -> bool:
         """Unregister a Feature by name, returning True when it existed."""
         return self.features.unregister(name, host=host)
 
-    def get_feature(self, name: str):
+    def get_feature(self, name: str) -> Feature | None:
         """Return a registered Feature by name, or None when absent."""
         return self.features.get(name)
 
@@ -1664,15 +1671,15 @@ class GuiApplication:
         """Send dictionary message between registered features by name."""
         return self.features.send_message(sender_name, target_feature_name, message)
 
-    def register_feature_runnable(self, feature_name: str, runnable_name: str, runnable) -> None:
+    def register_feature_runnable(self, feature_name: str, runnable_name: str, runnable: Callable[..., Any]) -> None:
         """Register a callable runnable under a registered feature name."""
         self.features.register_runnable(feature_name, runnable_name, runnable)
 
-    def run_feature_runnable(self, feature_name: str, runnable_name: str, *args, **kwargs):
+    def run_feature_runnable(self, feature_name: str, runnable_name: str, *args: Any, **kwargs: Any) -> Any:
         """Execute a previously registered runnable for a feature."""
         return self.features.run(feature_name, runnable_name, *args, **kwargs)
 
-    def build_features(self, host) -> None:
+    def build_features(self, host: object) -> None:
         """Call optional build(host) on all registered features."""
         collector = telemetry_collector()
         with collector.span("gui_application", "build_features"):
@@ -1684,7 +1691,7 @@ class GuiApplication:
         for runtime in self._scenes.values():
             runtime.window_tiling.initialize_window_positions()
 
-    def bind_features_runtime(self, host) -> None:
+    def bind_features_runtime(self, host: object) -> None:
         """Call optional bind_runtime(host) on all registered features."""
         with telemetry_collector().span("gui_application", "bind_features_runtime"):
             self.features.bind_runtime(host)
@@ -1697,7 +1704,7 @@ class GuiApplication:
         file_logging_enabled: bool | None = None,
         min_duration_ms: float | None = None,
         log_directory: str | None = None,
-    ):
+    ) -> TelemetryCollector:
         """Configure process-wide telemetry collection and optional file logging."""
         return configure_telemetry(
             enabled=enabled,
@@ -1707,6 +1714,6 @@ class GuiApplication:
             log_directory=log_directory,
         )
 
-    def configure_features_accessibility(self, host, tab_index_start: int) -> int:
+    def configure_features_accessibility(self, host: object, tab_index_start: int) -> int:
         """Call optional configure_accessibility(host, index) on features in order."""
         return self.features.configure_accessibility(host, tab_index_start)

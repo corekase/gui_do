@@ -84,8 +84,11 @@ class _AppProtocol(Protocol):
     not imported here because the app tier imports this module (runtime cycle).
     """
 
-    scene: object
-    active_scene_name: str
+    @property
+    def scene(self) -> object: ...
+
+    @property
+    def active_scene_name(self) -> str: ...
 
     def switch_scene(self, name: str) -> None: ...
 
