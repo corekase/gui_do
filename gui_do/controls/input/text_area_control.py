@@ -30,7 +30,7 @@ class TextAreaControl(AbstractTextInputControl):
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size multi-line text area
 
-    def _resolve_fs(self, theme=None) -> int:
+    def _resolve_fs(self, theme: ColorTheme | None = None) -> int:
         """Resolve the effective font size for the theme in effect.
 
         An explicit ``font_size`` is a design value and resolves through the
@@ -42,7 +42,7 @@ class TextAreaControl(AbstractTextInputControl):
             return theme.fonts.scaled_size(self._FONT_SCALE)
         return max(8, round(16 * float(self._FONT_SCALE)))
 
-    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme=None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: ColorTheme | None = None) -> int:
         font = self._get_font(theme)
         if font is None:
             return 0
@@ -67,7 +67,7 @@ class TextAreaControl(AbstractTextInputControl):
             self._line_prefix_width_cache_key = cache_key
             self._line_prefix_width_cache.clear()
 
-        def measure(n):
+        def measure(n: int) -> int:
             cached = self._line_prefix_width_cache.get(n)
             if cached is not None:
                 return cached
@@ -91,7 +91,7 @@ class TextAreaControl(AbstractTextInputControl):
                 idx -= 1
         return abs_offset + idx
 
-    def get_pixel_for_char_index(self, index: int, theme=None) -> tuple[int, int]:
+    def get_pixel_for_char_index(self, index: int, theme: ColorTheme | None = None) -> tuple[int, int]:
         font = self._get_font(theme)
         if font is None:
             # No theme/fonts in effect: cannot measure glyph widths or line
@@ -110,7 +110,7 @@ class TextAreaControl(AbstractTextInputControl):
         y = self.rect.top + self._vpad(theme) + (len(line_spans) - 1) * font.line_height
         return (self.rect.left + self._pad(theme) + px, y)
 
-    def _pad(self, theme) -> int:
+    def _pad(self, theme: ColorTheme | None) -> int:
         """Resolved horizontal padding for the space ``theme`` draws in.
 
         The font scales with the display scale (glyph widths are physical), so
@@ -122,13 +122,13 @@ class TextAreaControl(AbstractTextInputControl):
             return _H_PAD
         return max(1, round(_H_PAD * draw_ratio(theme)))
 
-    def _vpad(self, theme) -> int:
+    def _vpad(self, theme: ColorTheme | None) -> int:
         """Resolved vertical padding — see :meth:`_pad`."""
         if theme is None:
             return _V_PAD
         return max(1, round(_V_PAD * draw_ratio(theme)))
 
-    def _get_font(self, theme) -> _FontInstance | None:
+    def _get_font(self, theme: ColorTheme | None) -> _FontInstance | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme))
         return None
@@ -248,7 +248,7 @@ class TextAreaControl(AbstractTextInputControl):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme=None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -575,7 +575,7 @@ class TextAreaControl(AbstractTextInputControl):
         new_col = min(cursor_col, target_len)
         return target_start + new_col
 
-    def _measure_prefix_width(self, app: GuiApplication, line_text: str):
+    def _measure_prefix_width(self, app: GuiApplication, line_text: str) -> Callable[[int], int]:
         """Return a callable that measures width of line_text[:n] with cached font usage."""
         try:
             theme_font = app.theme.fonts.font_instance(self._font_role, size=self._resolve_fs(app.theme))
