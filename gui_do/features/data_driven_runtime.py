@@ -161,6 +161,7 @@ if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..controls.base.ui_node import UiNode
     from ..controls.chrome.window_presenter import WindowPresenter
+    from ..controls.composite.panel_control import PanelControl
     from ..overlays.command_palette_manager import CommandPaletteManager
     from ..scheduling.task_scheduler import TaskScheduler
     from .feature_lifecycle import Feature, FeatureWindowBinding, TabPanelManager
@@ -1280,15 +1281,15 @@ def build_tools_menu_entries(host: object, *, exclude_labels: Iterable[str] = ()
 
 
 def add_standard_menu_strip(
-    container,
-    host,
+    container: PanelControl,
+    host: object,
     *,
     control_id: str,
     scene_name: str,
     scenes_shown: bool = True,
     windows_shown: bool = True,
     tools_exclude_labels: Sequence[str] = (),
-    on_window_toggled=None,
+    on_window_toggled: Callable[[object, bool], None] | None = None,
     scene_menu_label: str = "Scene",
     window_menu_label: str = "Window",
     scene_menu_insert_index: int = 0,
@@ -1296,7 +1297,7 @@ def add_standard_menu_strip(
     scene_menu_mode: str = "add_all",
     scene_menu_opt_in_scene_names: Sequence[str] = (),
     scene_menu_include_current_scene: bool = False,
-):
+) -> UiNode:
     """Attach a standardized MenuStripControl with optional Scene/Window sections."""
     return add_menu_strip_from_spec(
         container,
@@ -1319,7 +1320,7 @@ def add_standard_menu_strip(
     )
 
 
-def add_menu_strip_from_spec(container, host, spec: MenuStripSpec):
+def add_menu_strip_from_spec(container: PanelControl, host: object, spec: MenuStripSpec) -> UiNode:
     """Attach a MenuStripControl from a declarative menu-strip spec."""
     static_entries = list(spec.static_entries)
     static_entries.extend(
@@ -1336,7 +1337,7 @@ def add_menu_strip_from_spec(container, host, spec: MenuStripSpec):
         MenuStripControl(
             str(spec.control_id),
             static_entries,
-            app=host.app,
+            app=getattr(host, "app"),
             scene_name=str(spec.scene_name),
             scene_menu=SceneMenuOptions(
                 label=str(spec.scene_menu_label),
