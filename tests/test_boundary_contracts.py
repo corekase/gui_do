@@ -36,7 +36,7 @@ class TestBoundaryContracts(unittest.TestCase):
 
     def test_demo_entrypoint_uses_gui_root_import(self):
         root = Path(__file__).resolve().parents[1]
-        entrypoint = root / "gui_do_demo.py"
+        entrypoint = root / "Bootstrap.py"
         tree = ast.parse(entrypoint.read_text(encoding="utf-8"), filename=str(entrypoint))
 
         gui_imports = [

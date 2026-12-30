@@ -58,7 +58,7 @@ from features.mandelbrot.mandelbrot_status_event import MandelStatusEvent
 ## Demo/Package Boundary
 
 - `gui_do/` contains reusable framework/runtime functionality.
-- Consumer/demo code lives outside `gui_do/` (currently in `features/` and `gui_do_demo.py`).
+- Consumer/demo code lives outside `gui_do/` (currently in `features/` and `Bootstrap.py`).
 - Demo entrypoints should consume the framework through `from gui_do import ...`.
 - Demo feature code should follow the folder-package best practice described in `docs/demo_feature_layout.md`.
 

@@ -95,7 +95,7 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class GuiDo:
+class Bootstrap:
     def __init__(self) -> None:
         bootstrap(self, BOOTSTRAP)
 ```
@@ -104,7 +104,7 @@ Expected behavior: the host object receives an `app` and the full configured run
 
 Caution: keep bootstrap-facing concerns in `config.py` or an equivalent host config module. Do not spread scene registration and runtime wiring across arbitrary feature modules; that weakens traceability and makes contract tests less meaningful.
 
-Evidence: direct, adapted from `gui_do_demo.py` and `features/config.py`.
+Evidence: direct, adapted from `Bootstrap.py` and `features/config.py`.
 
 ## Conceptual Foundations
 [Back to Table of Contents](#table-of-contents)
@@ -1224,7 +1224,7 @@ Recipe 5: large list/data UI.
 ## End-to-End Reference Application
 [Back to Table of Contents](#table-of-contents)
 
-The repository's end-to-end reference application is the demo launched by `gui_do_demo.py` and configured in `features/config.py`.
+The repository's end-to-end reference application is the demo launched by `Bootstrap.py` and configured in `features/config.py`.
 
 What it proves:
 

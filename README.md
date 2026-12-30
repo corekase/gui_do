@@ -38,15 +38,15 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class GuiDo:
-    """Interactive demo app showcasing gui_do controls and scene workflows."""
+class Bootstrap:
+    """Materialize"""
 
     def __init__(self) -> None:
         bootstrap(self, BOOTSTRAP)
 
 
 if __name__ == "__main__":
-    GuiDo().app.run()
+    Bootstrap().app.run()
 ```
 
 Expected result: the host is bootstrapped from the demo config, then the app enters the runtime loop paced at the detected monitor refresh rate; pass `target_fps=` to `run()` to pin a fixed rate instead.
@@ -88,7 +88,7 @@ The repository is split into a framework package, a runnable demo, docs, and tes
 
 - `gui_do/` contains the tiered public API and internal subsystem packages.
 - `features/` contains the demo application’s feature packages and bootstrap config.
-- `gui_do_demo.py` is the runnable demo entrypoint.
+- `Bootstrap.py` is the runnable demo entrypoint.
 - `docs/` contains the runtime contracts and architectural reference material.
 - `tests/` contains public API, contract, and behavior tests.
 - `scripts/` contains the documentation example validator (`scripts/verify_docs_examples.py`) used by the guide and manual workflows.
@@ -102,4 +102,4 @@ The `features/` package is especially important because it shows the intended ap
 - [TUTORIAL.md](TUTORIAL.md)
 - [docs/runtime_operating_contracts.md](docs/runtime_operating_contracts.md)
 - [docs/public_api_spec.md](docs/public_api_spec.md)
-- [gui_do_demo.py](gui_do_demo.py)
+- [Bootstrap.py](Bootstrap.py)

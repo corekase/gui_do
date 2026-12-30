@@ -1,6 +1,6 @@
 ## Introduction
 
-This tutorial walks through the repository’s runnable demo as one continuous project. The goal is not just to show isolated API calls, but to explain how the pieces in [gui_do_demo.py](gui_do_demo.py), [features/config.py](features/config.py), and the feature packages under [features/](features) fit together.
+This tutorial walks through the repository’s runnable demo as one continuous project. The goal is not just to show isolated API calls, but to explain how the pieces in [Bootstrap.py](Bootstrap.py), [features/config.py](features/config.py), and the feature packages under [features/](features) fit together.
 
 The tutorial follows the same design stance as the codebase and the manual:
 
@@ -65,7 +65,7 @@ Manual installation matters on Windows because binary dependency builds can be f
 After installation, run the demo entrypoint from the repository root:
 
 ```bash
-python gui_do_demo.py
+python Bootstrap.py
 ```
 
 Expected runtime outcome: the demo opens using the configuration assembled in `features/config.py`.
@@ -86,15 +86,15 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class GuiDo:
-    """Interactive demo app showcasing gui_do controls and scene workflows."""
+class Bootstrap:
+    """Materialize"""
 
     def __init__(self) -> None:
         bootstrap(self, BOOTSTRAP)
 
 
 if __name__ == "__main__":
-    GuiDo().app.run()
+    Bootstrap().app.run()
 ```
 
 Note the frame-rate choice: `run()` is called with no `target_fps`, so the loop follows the detected monitor refresh rate (falling back to 60 when it cannot be determined); pass `target_fps=` to `run()` to pin a fixed rate instead. Follow the display, or pin — an application decision, not a framework default.
@@ -135,7 +135,7 @@ Troubleshooting: if the scene does not appear, verify that `initial_scene_name` 
 
 Milestone listing so far:
 
-- `gui_do_demo.py`
+- `Bootstrap.py`
 - `features/config.py`
 - `features/main/main_feature.py`
 
@@ -211,7 +211,7 @@ Troubleshooting: if a handler keeps firing after a feature is gone, check whethe
 
 Milestone listing at this point:
 
-- `gui_do_demo.py`
+- `Bootstrap.py`
 - `features/config.py`
 - `features/main/main_feature.py`
 - `features/showcase/showcase_feature.py`
@@ -316,7 +316,7 @@ Troubleshooting: if the UI is not updating, check the topic name first. A routed
 
 Milestone listing now includes the second feature path:
 
-- `gui_do_demo.py`
+- `Bootstrap.py`
 - `features/config.py`
 - `features/main/main_feature.py`
 - `features/showcase/showcase_feature.py`
@@ -597,7 +597,7 @@ This is the runnable project that the tutorial has been describing.
 
 ```text
 .
-├── gui_do_demo.py
+├── Bootstrap.py
 ├── MANUAL.md
 ├── README.md
 ├── TUTORIAL.md
@@ -699,4 +699,4 @@ Troubleshooting: when a project starts to feel unstructured, check whether featu
 
 1. Read [MANUAL.md](MANUAL.md#how-to-use-this-manual) for the subsystem reference and the export-tier guidance.
 2. Review [docs/runtime_operating_contracts.md](docs/runtime_operating_contracts.md) before changing routing, focus, layout, or teardown behavior.
-3. Run [gui_do_demo.py](gui_do_demo.py) after you make a change so the demo remains the final integration check.
+3. Run [Bootstrap.py](Bootstrap.py) after you make a change so the demo remains the final integration check.

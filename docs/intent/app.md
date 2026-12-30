@@ -143,7 +143,7 @@ telemetry together. It is the integration point where every other subsystem meet
   `persistence`, and `telemetry`. It SHALL NOT import the repository-root consumer `features/`
   package (boundary contract).
 - **APP-051**: Consumed by the repository-root `features/` package (consumer code) and
-  `gui_do_demo.py` (entrypoint).
+  `Bootstrap.py` (entrypoint).
 - **APP-052**: `app` is the integration point that wires all subsystems together.
 
 ## 7. Development Notes

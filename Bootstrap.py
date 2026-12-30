@@ -4,12 +4,13 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class GuiDo:
-    """Interactive demo app showcasing gui_do controls and scene workflows."""
+class Bootstrap:
+    """Materialize"""
 
     def __init__(self) -> None:
         bootstrap(self, BOOTSTRAP)
 
 
 if __name__ == "__main__":
-    GuiDo().app.run()
+    # "app" will be there by the time execution gets there
+    Bootstrap().app.run()  # type: ignore[attr-defined]

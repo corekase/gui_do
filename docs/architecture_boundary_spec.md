@@ -7,7 +7,7 @@ Define and document the import boundary between framework runtime code and demo 
 ## Boundary Rule
 
 - `gui_do/` is framework/runtime package code and must not depend on `features/`.
-- `gui_do_demo.py` is a consumer entrypoint and should import from the `gui_do` root package, not internal `gui_do.*` submodules.
+- `Bootstrap.py` is a consumer entrypoint and should import from the `gui_do` root package, not internal `gui_do.*` submodules.
 
 Boundary intent:
 
@@ -17,7 +17,7 @@ Boundary intent:
 
 ## Active Demo Entrypoint
 
-- `gui_do_demo.py`
+- `Bootstrap.py`
 
 ## Enforcement
 

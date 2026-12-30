@@ -8,7 +8,7 @@
 
 - `gui_do/`: framework runtime, controls, events, layout, state, persistence, telemetry, and bootstrap APIs.
 - `features/`: demo feature implementations and demo-owned assets.
-- `gui_do_demo.py`: demo entrypoint that consumes public `gui_do` exports.
+- `Bootstrap.py`: demo entrypoint that consumes public `gui_do` exports.
 - `tests/`: framework and contract tests.
 - `docs/`: architecture, API, and runtime contract documentation.
 

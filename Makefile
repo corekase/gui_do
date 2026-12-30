@@ -50,7 +50,7 @@ coverage:
 	$(PY) -m coverage report -m
 
 demo:
-	$(PY) gui_do_demo.py
+	$(PY) Bootstrap.py
 
 clean:
 	find . -name __pycache__ -type d -exec rm -rf {} +

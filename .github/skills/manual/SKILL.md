@@ -90,7 +90,7 @@ Before writing each section, perform a targeted discovery pass across:
 1. gui_do package exports and owning modules
 2. Relevant tests that assert behavior
 3. Relevant docs under docs/
-4. Relevant demo usage under features/ (demo app packages, gui_do_demo.py entrypoint, features/config.py bootstrap wiring)
+4. Relevant demo usage under features/ (demo app packages, Bootstrap.py entrypoint, features/config.py bootstrap wiring)
 5. docs/intent/ normative intent claims (schema in docs/intent/index.md, audit in docs/intent/audit.py) for intent-level framing; reference and link this hand-authored layer, never rewrite or regenerate it
 6. gui_do/_version.py: __version__ and __demo__ (version and demo facts are discovered data; never assume them)
 

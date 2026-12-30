@@ -72,7 +72,7 @@ Record the test count and pass/fail result. This baseline must be maintained thr
 
 For each candidate, gather proof before touching code:
 
-1. Search the symbol or module name across `gui_do/`, `features/`, `tests/`, and the entrypoint (`gui_do_demo.py`).
+1. Search the symbol or module name across `gui_do/`, `features/`, `tests/`, and the entrypoint (`Bootstrap.py`).
 2. Check `__all__`, re-export chains, and package `__init__.py` files before concluding "unused" — an import that looks dead may be a contract re-export.
 3. Check string-based registration: specs, action registries, event handlers, dynamic dispatch (Repository Safeguards, item 5).
 4. Check contract docs (`docs/*.md`) and `docs/intent/` for references to the candidate.

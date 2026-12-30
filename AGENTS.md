@@ -12,7 +12,7 @@ Orientation for coding agents working in this repository. Read this before chang
 | --- | --- |
 | `gui_do/` | Framework runtime (pygame). Tiered subsystem packages; the root `__init__.py` is the public API surface. |
 | `features/` | Demo application — consumer code, outside the package boundary. |
-| `gui_do_demo.py` | Runnable demo entrypoint. |
+| `Bootstrap.py` | Runnable demo entrypoint. |
 | `docs/` | Contract documents; several are machine-validated by tests. |
 | `tests/` | ~210 test modules, ~4.9k tests, `unittest.TestCase` style. |
 | `.github/skills/` | Agent programs for large operations (see below). |
