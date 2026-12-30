@@ -842,7 +842,7 @@ def set_window_visible_state(
             setter(is_visible)
 
 
-def raise_window_in_parent(window) -> bool:
+def raise_window_in_parent(window: object) -> bool:
     if window is None:
         return False
     parent = getattr(window, "parent", None)
@@ -853,7 +853,7 @@ def raise_window_in_parent(window) -> bool:
     return True
 
 
-def lower_window_in_parent(window) -> bool:
+def lower_window_in_parent(window: object) -> bool:
     if window is None:
         return False
     parent = getattr(window, "parent", None)
@@ -886,7 +886,7 @@ class FeatureWindowBinding:
 class FeatureWindowPresentationModel:
     """Resolve feature-owned windows and keep demo presentation state in sync."""
 
-    def __init__(self, host, *, tile_windows: Callable[..., None] | None = None) -> None:
+    def __init__(self, host: object, *, tile_windows: Callable[..., None] | None = None) -> None:
         self.host = host
         self._tile_windows = tile_windows
         self._bindings: OrderedDict[str, FeatureWindowBinding] = OrderedDict()
@@ -895,7 +895,7 @@ class FeatureWindowPresentationModel:
         self._window_object_by_key: dict[str, object] = {}
 
     @staticmethod
-    def _normalize_titlebar_controls(spec) -> dict:
+    def _normalize_titlebar_controls(spec: object | None) -> dict:
         if spec is None:
             return {
                 "include_window_hide_image_button": True,
