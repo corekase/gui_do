@@ -7,7 +7,7 @@ from pygame import Rect
 
 from ...events.gui_event import GuiEvent, EventType
 from ..base._hit_space import draw_ratio
-from ..base.ui_node import UiNode
+from ..base.ui_node import ControlContainer, UiNode
 
 if TYPE_CHECKING:
     import pygame
@@ -48,7 +48,7 @@ def _grab_fraction(window: WindowControl, point: tuple[int, int]) -> tuple[float
     )
 
 
-class PanelControl(UiNode):
+class PanelControl(UiNode, ControlContainer):
     """Container control that owns child controls."""
 
     def __init__(self, control_id: str, rect: Rect, draw_background: bool = True, constraints: ConstraintLayout | None = None) -> None:

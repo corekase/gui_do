@@ -826,3 +826,16 @@ class UiNode:
         screen_x, screen_y = int(screen_pos[0]), int(screen_pos[1])
         origin_x, origin_y = self.local_to_screen((0, 0))
         return (screen_x - origin_x, screen_y - origin_y)
+
+
+class ControlContainer:
+    """Nominal base for controls that contain child controls.
+
+    Gives placement helpers a concrete container type to depend on instead of
+    duck-typing ``add``.  Container controls (``PanelControl``,
+    ``ScrollViewControl``, ``WindowControl``, and subclasses such as
+    ``TaskPanelControl``) inherit this and implement :meth:`add`.
+    """
+
+    def add(self, child: UiNode) -> UiNode:
+        raise NotImplementedError

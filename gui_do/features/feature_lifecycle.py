@@ -11,6 +11,8 @@ from .lifecycle_models import FrameTimer, PlacedControl
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from typing import Any, Optional
+    from pygame import Rect
+    from ..controls.base.ui_node import ControlContainer, UiNode
 
 from ..controls.chrome.menu_bar_control import (
     ContextMenuItem,
@@ -32,8 +34,8 @@ class ControlPlacementSpec:
     """Declarative placement metadata for a single control."""
 
     name: str
-    control: object
-    control_rect: object
+    control: UiNode
+    control_rect: Rect
     focusable: bool | None = None
     labeled: bool = True
     label_text: str = ""
@@ -54,11 +56,11 @@ class ControlPlacementSpec:
 
 from ..controls.display.label_control import LabelControl
 def place_control(
-    container,
+    container: ControlContainer,
     name: str,
     label_text: str,
-    control,
-    control_rect,
+    control: UiNode,
+    control_rect: Rect,
     *,
     label_height: int = 18,
     label_gap: int = 4,
@@ -73,7 +75,7 @@ def place_control(
     control_labels: list | None = None,
     focus_controls: list | None = None,
     controls: list | None = None,
-):
+) -> None:
     """
     Place a labeled control in a container, creating and positioning the label and control.
     Optionally tracks placed controls, labels, and focusable controls.
@@ -108,14 +110,14 @@ def place_control(
 
 
 def place_control_specs(
-    container,
-    specs,
+    container: ControlContainer,
+    specs: Sequence[ControlPlacementSpec],
     *,
     placed_controls: list | None = None,
     control_labels: list | None = None,
     focus_controls: list | None = None,
     controls: list | None = None,
-):
+) -> None:
     """Place a sequence of ``ControlPlacementSpec`` entries."""
 
     for spec in specs:
@@ -159,10 +161,10 @@ def place_control_specs(
         )
 
 def place_control_unlabeled(
-    container,
+    container: ControlContainer,
     name: str,
-    control,
-    control_rect,
+    control: UiNode,
+    control_rect: Rect,
     *,
     control_font_role: str = "body",
     focusable: bool | None = None,
@@ -174,7 +176,7 @@ def place_control_unlabeled(
     control_labels: list | None = None,
     focus_controls: list | None = None,
     controls: list | None = None,
-):
+) -> None:
     """
     Place an unlabeled control in a container.
     Optionally tracks placed controls and focusable controls.
@@ -199,11 +201,11 @@ def place_control_unlabeled(
     )
 
 def register_placed_control(
-    container,
+    container: ControlContainer,
     name: str,
-    control,
-    actual_control_rect,
-    label,
+    control: UiNode,
+    actual_control_rect: Rect,
+    label: LabelControl | None,
     *,
     control_font_role: str = "body",
     focusable: bool | None = None,
@@ -215,7 +217,7 @@ def register_placed_control(
     control_labels: list | None = None,
     focus_controls: list | None = None,
     controls: list | None = None,
-):
+) -> None:
     """
     Register a control (and optional label) in a container, set geometry, accessibility, and focus.
     Optionally tracks placed controls, labels, and focusable controls.
@@ -228,7 +230,7 @@ def register_placed_control(
     control.enabled = True
     if hasattr(control, "font_role"):
         try:
-            control.font_role = control_font_role
+            setattr(control, "font_role", control_font_role)
         except Exception:
             pass
     if accessibility_role is not None and accessibility_label is not None:

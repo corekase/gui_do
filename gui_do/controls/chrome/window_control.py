@@ -6,7 +6,7 @@ from pygame.draw import rect as draw_rect
 
 from ...events.gui_event import EventPhase, GuiEvent
 from ...app.first_frame_profiler import first_frame_profiler
-from ..base.ui_node import UiNode
+from ..base.ui_node import ControlContainer, UiNode
 from ..input.image_button_control import ImageButtonControl
 from ...graphics import load_pristine_surface
 from ...graphics.frame_quality import animation_frame_serial, current_animation_quality
@@ -58,7 +58,7 @@ class _WindowContentHost(UiNode):
 
 
 
-class WindowControl(UiNode):
+class WindowControl(UiNode, ControlContainer):
 
     # Shear-effect controller; lazily created on the first titlebar drag
     # (see ``on_titlebar_drag_start``). Declared at class level because the

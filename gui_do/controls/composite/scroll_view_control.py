@@ -7,7 +7,7 @@ import pygame
 from pygame import Rect
 
 from ...events.gui_event import EventType, GuiEvent
-from ..base.ui_node import UiNode
+from ..base.ui_node import ControlContainer, UiNode
 from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_thumb_drag
 from ..base._hit_space import display_scale, draw_ratio, to_drawn_space
 from ...theme.design_metrics import resolve_design_size
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from ...theme.color_theme import ColorTheme
 
 
-class ScrollViewControl(UiNode):
+class ScrollViewControl(UiNode, ControlContainer):
     """Clipped scrollable container for child controls.
 
     Children are positioned in **content-local coordinates** where ``(0, 0)`` is
