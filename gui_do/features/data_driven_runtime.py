@@ -2426,8 +2426,11 @@ def setup_routed_runtime(feature, host, spec: RoutedRuntimeSpec):
             )
             setattr(feature, str(overlay_spec.attr_name), overlay)
             if overlay_spec.toggle_action_name and app_actions is not None:
-                def _make_toggle(ov):
-                    return lambda _e: (ov.toggle() or True)
+                def _make_toggle(ov: ShortcutHelpOverlay) -> Callable[[object], bool]:
+                    def _toggle_action(_e: object) -> bool:
+                        ov.toggle()
+                        return True
+                    return _toggle_action
                 action_name = str(overlay_spec.toggle_action_name)
                 app_actions.register_action(action_name, _make_toggle(overlay))
                 if overlay_spec.toggle_key is not None:
@@ -2680,7 +2683,7 @@ def bind_task_panel_focus_toggle(
     routes first, even when an active window or focused control would otherwise
     consume key input.
     """
-    def _toggle(_event):
+    def _toggle(_event: object) -> bool:
         overlay = getattr(app, "overlay", None)
         has_overlay = getattr(overlay, "has_overlay", None)
         if callable(has_overlay) and has_overlay("__command_palette__"):
