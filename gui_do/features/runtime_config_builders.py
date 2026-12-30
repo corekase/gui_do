@@ -23,6 +23,7 @@ if TYPE_CHECKING:
         WindowToggleBindingSpec,
     )
     from .feature_lifecycle import SceneSetupSpec
+    from ..persistence.scene_transition_manager import SceneTransitionStyle
     from .runtime_models import HostApplicationConfig, TelemetryConfig
 
 
@@ -31,7 +32,7 @@ def build_scene_setup_specs(
     *,
     scene_setup_binding_spec_cls: type[SceneSetupBindingSpec],
     scene_setup_spec_cls: type[SceneSetupSpec],
-    default_transition_style: object | None = None,
+    default_transition_style: SceneTransitionStyle | None = None,
     default_transition_duration: float | None = None,
     initial_scene_name: str | None = None,
 ) -> tuple[SceneSetupSpec, ...]:
@@ -276,7 +277,7 @@ def build_scene_bundle_specs(
     runtime_scene_spec_cls: type[RuntimeSceneSpec],
     scene_root_spec_cls: type[SceneRootSpec],
     action_spec_cls: type[ActionSpec],
-    default_transition_style: object | None = None,
+    default_transition_style: SceneTransitionStyle | None = None,
     default_transition_duration: float | None = None,
     default_nav_category: str = "Scenes",
     initial_scene_name: str | None = None,

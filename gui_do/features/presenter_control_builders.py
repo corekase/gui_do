@@ -21,9 +21,11 @@ class ControlFactory:
         return builder(**params)
 
 class PanelPresenterMixin:
-    def on_create(self, content_rect, controls):
-        for ctrl in controls:
-            ctrl.place(content_rect)
+    """Mixin for presenters that need custom control placement during window creation.
+
+    Override on_create() to build controls and handle window setup.
+    """
+    pass
 
 
 def register_control_from_spec(registry: dict[str, Callable], spec: dict[str, Any]) -> None:

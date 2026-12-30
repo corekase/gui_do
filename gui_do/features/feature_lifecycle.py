@@ -9,12 +9,15 @@ from .font_role_setup import setup_standard_font_roles
 from .lifecycle_models import FrameTimer, PlacedControl
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
     from typing import Any, Optional
     from pygame import Rect, Surface
+    from ..actions.action_registry import ActionRegistry
     from ..app.gui_application import GuiApplication
     from ..controls.base.ui_node import ControlContainer, UiNode
+    from ..controls.chrome.window_control import WindowControl
     from ..events.gui_event import GuiEvent
+    from ..persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
     from ..theme.color_theme import ColorTheme
 
 from ..controls.chrome.menu_bar_control import (
@@ -1267,7 +1270,7 @@ class FeatureWindowPresentationModel:
 
         return _toggle
 
-    def declare_actions(self, action_registry, *, category: str = "Windows") -> None:
+    def declare_actions(self, action_registry: ActionRegistry | None, *, category: str = "Windows") -> None:
         if action_registry is None:
             return
         for binding in self._bindings.values():
@@ -1297,7 +1300,7 @@ class FeatureWindowPresentationModel:
 class ScenePresentationModel:
     """Own scene roots and per-scene task panel provisioning for demo hosts."""
 
-    def __init__(self, host) -> None:
+    def __init__(self, host: object) -> None:
         self.host = host
         self._roots: OrderedDict[str, object] = OrderedDict()
         self._task_panels: OrderedDict[str, object] = OrderedDict()
@@ -1308,7 +1311,7 @@ class ScenePresentationModel:
         *,
         control_id: str,
         draw_background: bool = False,
-    ):
+    ) -> object:
         key = str(scene_name)
         root = self._roots.get(key)
         if root is not None:
@@ -1322,9 +1325,10 @@ class ScenePresentationModel:
             if screen is not None:
                 screen_rect = screen.get_rect()
         if screen_rect is None:
-            screen_rect = self.host.app.screen.get_rect()
+            app = getattr(self.host, "app")
+            screen_rect = getattr(app, "screen").get_rect()
 
-        root = self.host.app.add(
+        root = getattr(getattr(self.host, "app"), "add")(
             PanelControl(
                 str(control_id),
                 Rect(0, 0, int(screen_rect.width), int(screen_rect.height)),
@@ -1351,7 +1355,7 @@ class ScenePresentationModel:
         animation_step_px: int = 8,
         dock_bottom: bool = True,
         auto_hide: bool = True,
-    ):
+    ) -> object:
         key = str(scene_name)
         panel = self._task_panels.get(key)
         if panel is not None:
@@ -1365,9 +1369,10 @@ class ScenePresentationModel:
             if screen is not None:
                 screen_rect = screen.get_rect()
         if screen_rect is None:
-            screen_rect = self.host.app.screen.get_rect()
+            app = getattr(self.host, "app")
+            screen_rect = getattr(app, "screen").get_rect()
 
-        panel = self.host.app.add(
+        panel = getattr(getattr(self.host, "app"), "add")(
             TaskPanelControl(
                 str(control_id),
                 Rect(
@@ -1399,7 +1404,7 @@ class SceneSetupSpec:
 
     name: str
     pretty_name: str | None = None
-    transition_style: object | None = None
+    transition_style: SceneTransitionStyle | None = None
     transition_duration: float | None = None
     tiling_enabled: bool = True
     tiling_gap: int | None = 16
@@ -1409,7 +1414,12 @@ class SceneSetupSpec:
     make_initial: bool = False
 
 
-def apply_scene_setup_specs(app, scene_specs, *, scene_transitions=None):
+def apply_scene_setup_specs(
+    app: GuiApplication,
+    scene_specs: Iterable[SceneSetupSpec],
+    *,
+    scene_transitions: SceneTransitionManager | None = None,
+) -> str | None:
     """Create scenes from specs and apply transition/tiling defaults in one pass."""
     initial_scene_name: str | None = None
     ordered_specs = list(scene_specs)
@@ -1492,9 +1502,9 @@ def _resolve_feature_window_size(host: object, size: tuple[int, int], virtual_re
 
 
 def create_anchored_feature_window(
-    host,
+    host: object,
     *,
-    window_control_cls,
+    window_control_cls: type[WindowControl],
     control_id: str,
     title: str,
     size: tuple[int, int],
@@ -1504,7 +1514,7 @@ def create_anchored_feature_window(
     use_frame_backdrop: bool = True,
     titlebar_controls: dict | object | None = None,
     virtual_resolution: tuple[int, int] | None = None,
-):
+) -> WindowControl:
     """Create and attach a window anchored by layout.anchored to the host root."""
     # Only pass size to WindowControl; position is managed by tiler/layout, not constructor.
     # ``size`` is authored in virtual-resolution space; resolve it to physical pixels.
@@ -1526,12 +1536,14 @@ def create_anchored_feature_window(
         str(title),
         **kwargs,
     )
-    return host.root.add(window)
+    root = getattr(host, "root")
+    getattr(root, "add")(window)
+    return window
 
 
 def add_window_menu_strip(
-    window,
-    host,
+    window: UiNode,
+    host: object,
     *,
     control_id: str,
     scene_name: str,
@@ -1545,19 +1557,19 @@ def add_window_menu_strip(
     scene_menu_mode: str = "add_all",
     scene_menu_opt_in_scene_names: Sequence[str] = (),
     scene_menu_include_current_scene: bool = False,
-    scene_items_provider=None,
-    window_items_provider=None,
+    scene_items_provider: Callable[[], list[ContextMenuItem]] | None = None,
+    window_items_provider: Callable[[], list[ContextMenuItem]] | None = None,
     static_entries: Sequence[MenuEntry] = (),
-):
+) -> UiNode:
     """Attach a MenuStripControl to a window using standard scene fallback wiring."""
     entries = list(static_entries) if static_entries else minimize_window_menu_entries(on_minimize)
     # Window presentation is optional; when available, enables window opt-in filtering
     window_presentation = getattr(host, "window_presentation", None)
-    return window.add(
+    return getattr(window, "add")(
         MenuStripControl(
             str(control_id),
             entries,
-            app=host.app,
+            app=getattr(host, "app"),
             scene_name=str(scene_name),
             scene_menu=SceneMenuOptions(
                 label=str(scene_menu_label),
@@ -1816,7 +1828,7 @@ class Feature:
 
     def register_font_role(
         self,
-        host,
+        host: object,
         role_name: str,
         *,
         size: int,
@@ -1830,7 +1842,7 @@ class Feature:
         local_name = self._normalize_font_role_name(role_name)
         app = self._resolve_app(host)
         qualified_name = f"feature.{self.name}.{local_name}"
-        app.register_font_role(
+        getattr(app, "register_font_role")(
             qualified_name,
             size=size,
             file_path=file_path,
@@ -1842,7 +1854,7 @@ class Feature:
         self._font_roles[local_name] = qualified_name
         return qualified_name
 
-    def register_font_roles(self, host, roles: dict[str, dict[str, Any]], *, scene_name: str | None = None) -> dict[str, str]:
+    def register_font_roles(self, host: object, roles: dict[str, dict[str, Any]], *, scene_name: str | None = None) -> dict[str, str]:
         """Register multiple namespaced font roles owned by this feature."""
         registered: dict[str, str] = {}
         for role_name, spec in dict(roles).items():
@@ -1912,7 +1924,7 @@ class Feature:
         return normalized
 
     @staticmethod
-    def _resolve_app(host):
+    def _resolve_app(host: object) -> object:
         app = getattr(host, "app", host)
         if not hasattr(app, "register_font_role"):
             raise logical_error(

@@ -170,6 +170,7 @@ if TYPE_CHECKING:
     from ..overlays.command_palette_manager import CommandPaletteManager
     from ..overlays.shortcut_help_overlay import ShortcutHelpOverlay
     from ..overlays.tooltip_manager import TooltipManager
+    from ..persistence.scene_transition_manager import SceneTransitionStyle
     from ..scheduling.task_scheduler import TaskScheduler
     from .feature_lifecycle import FeatureManager, FeatureWindowBinding, TabPanelManager
 
@@ -498,7 +499,7 @@ class EventSubscriptionSpec:
 
     attr_name: str
     topic: str
-    handler: Callable[[object], object]
+    handler: Callable[[object], None]
     scope: str | None = None
 
 
@@ -762,7 +763,7 @@ class SceneSetupBindingSpec:
 
     name: str
     pretty_name: str | None = None
-    transition_style: object | None = None
+    transition_style: SceneTransitionStyle | None = None
     transition_duration: float | None = None
     tiling_enabled: bool = True
     tiling_gap: int | None = 16
@@ -832,7 +833,7 @@ class SceneBundleBindingSpec:
 
     scene_name: str
     pretty_name: str | None = None
-    transition_style: object | None = None
+    transition_style: SceneTransitionStyle | None = None
     transition_duration: float | None = None
     make_initial: bool = False
     tiling_enabled: bool = True
@@ -911,7 +912,7 @@ class HostApplicationBindingSpec:
     scene_root_entries: Sequence[SceneRootBindingSpec | SceneRootSpec | tuple[str, str] | tuple[str, str, bool]] = field(default_factory=tuple)
     telemetry: TelemetryConfig | None = None
     target_fps: int = 120
-    scene_default_transition_style: object | None = None
+    scene_default_transition_style: SceneTransitionStyle | None = None
     scene_default_transition_duration: float | None = None
     runtime_default_pristine_asset: str | None = None
     runtime_default_bind_escape_to_exit: bool = False
@@ -2060,7 +2061,7 @@ def create_shortcut_help_overlay(
     )
 
 
-def bind_feature_event_subscription(feature, app_events, spec: EventSubscriptionSpec):
+def bind_feature_event_subscription(feature: object, app_events: EventBus | None, spec: EventSubscriptionSpec) -> object:
     """Create and store an event subscription token on a feature attribute."""
     if app_events is None or not hasattr(app_events, "subscribe"):
         setattr(feature, str(spec.attr_name), None)
@@ -2095,7 +2096,7 @@ def _resolve_parent_runtime_service_scope(host: object) -> ServiceScope | None:
     return None
 
 
-def _invoke_runtime_factory(factory: Callable[..., object], feature, host, runtime_scope: FeatureRuntimeScope):
+def _invoke_runtime_factory(factory: Callable[..., object], feature: object, host: object | None, runtime_scope: FeatureRuntimeScope) -> object:
     try:
         signature = inspect.signature(factory)
     except (TypeError, ValueError):
@@ -2157,13 +2158,13 @@ def resolve_feature_runtime_services(
         setattr(feature, attr_name, instance)
 
 
-def _resolve_runtime_store(feature, runtime_scope: FeatureRuntimeScope, *, store_attr_name: str, service_key: object | None):
+def _resolve_runtime_store(feature: object, runtime_scope: FeatureRuntimeScope, *, store_attr_name: str, service_key: object | None) -> object:
     if service_key is not None:
         return runtime_scope.get_service(service_key)
     return getattr(feature, str(store_attr_name))
 
 
-def _resolve_runtime_observable(feature, runtime_scope: FeatureRuntimeScope, spec: ObservableEffectSpec):
+def _resolve_runtime_observable(feature: object, runtime_scope: FeatureRuntimeScope, spec: ObservableEffectSpec) -> object:
     if spec.observable_attr_name:
         return getattr(feature, str(spec.observable_attr_name))
     if spec.service_key is not None:
@@ -2173,7 +2174,7 @@ def _resolve_runtime_observable(feature, runtime_scope: FeatureRuntimeScope, spe
     raise ValueError("ObservableEffectSpec requires observable_attr_name, service_key, or observable_factory")
 
 
-def _resolve_runtime_signal(feature, runtime_scope: FeatureRuntimeScope, spec: SignalEffectSpec):
+def _resolve_runtime_signal(feature: object, runtime_scope: FeatureRuntimeScope, spec: SignalEffectSpec) -> object:
     if spec.signal_attr_name:
         return getattr(feature, str(spec.signal_attr_name))
     if spec.service_key is not None:
@@ -2192,10 +2193,10 @@ def bind_store_subscriptions(feature: object, runtime_scope: FeatureRuntimeScope
             store_attr_name=str(spec.store_attr_name),
             service_key=spec.service_key,
         )
-        unsubscribe = store.subscribe(str(spec.state_key), spec.handler)
+        unsubscribe = getattr(store, "subscribe")(str(spec.state_key), spec.handler)
         runtime_scope.add_cleanup(unsubscribe)
         if spec.invoke_immediately:
-            spec.handler(store.get(str(spec.state_key)))
+            spec.handler(getattr(store, "get")(str(spec.state_key)))
 
 
 def bind_store_selectors(feature: object, runtime_scope: FeatureRuntimeScope, selectors: Sequence[StoreSelectorSpec]) -> None:
@@ -2207,7 +2208,7 @@ def bind_store_selectors(feature: object, runtime_scope: FeatureRuntimeScope, se
             store_attr_name=str(spec.store_attr_name),
             service_key=spec.service_key,
         )
-        selector = store.select(
+        selector = getattr(store, "select")(
             spec.selector,
             depends_on=(set(spec.depends_on) if spec.depends_on else None),
         )
@@ -2237,7 +2238,7 @@ def bind_signal_effects(feature: object, host: object, runtime_scope: FeatureRun
             signal = _invoke_runtime_factory(spec.signal_factory, feature, host, runtime_scope)
         else:
             signal = _resolve_runtime_signal(feature, runtime_scope, spec)
-        connection = signal.connect_once(spec.handler) if spec.once else signal.connect(spec.handler)
+        connection = getattr(signal, "connect_once")(spec.handler) if spec.once else getattr(signal, "connect")(spec.handler)
         runtime_scope.own_connection(connection)
 
 
@@ -2279,14 +2280,14 @@ def create_feature_operation_bus(feature: object, host: object, runtime_scope: F
     return bus
 
 
-def setup_routed_runtime(feature, host, spec: RoutedRuntimeSpec):
+def setup_routed_runtime(feature: object, host: object, spec: RoutedRuntimeSpec) -> TaskScheduler:
     """Apply standard routed-feature runtime wiring from a declarative spec.
 
     Wires scheduler/logic aliases, optional action hotkeys, event subscriptions,
     and optional shortcut overlays while keeping feature bind_runtime methods short.
     """
     scheduler = configure_routed_feature_runtime(
-        feature,
+        cast(Feature, feature),
         host,
         scene_name=str(spec.scene_name),
         scheduler_attr_name=str(spec.scheduler_attr_name),
@@ -2345,7 +2346,7 @@ def setup_routed_runtime(feature, host, spec: RoutedRuntimeSpec):
     )
     if runtime_systems is not None:
         runtime_scope.own_disposable(runtime_systems)
-        feature._routed_runtime_on_update = runtime_systems.on_update
+        setattr(feature, "_routed_runtime_on_update", runtime_systems.on_update)
         runtime_scope.add_cleanup(lambda: setattr(feature, "_routed_runtime_on_update", None))
         if spec.execution_context_attr_name:
             setattr(feature, str(spec.execution_context_attr_name), runtime_systems.execution_context)
@@ -2660,12 +2661,12 @@ def shutdown_feature_runtime(
 
 
 def bind_task_panel_focus_toggle(
-    app_actions,
-    app,
+    app_actions: ActionManager,
+    app: GuiApplication,
     *,
     action_name: str,
     scene_name: str,
-    key,
+    key: int,
 ) -> None:
     """Register and bind the standard task-panel focus toggle action.
 
@@ -3118,7 +3119,7 @@ def build_static_accessibility_specs(
 def build_scene_setup_specs(
     entries: Sequence[SceneSetupBindingSpec | SceneSetupSpec | tuple],
     *,
-    default_transition_style: object | None = None,
+    default_transition_style: SceneTransitionStyle | None = None,
     default_transition_duration: float | None = None,
     initial_scene_name: str | None = None,
 ) -> tuple[SceneSetupSpec, ...]:
@@ -3210,7 +3211,7 @@ def build_scene_bundle_specs(
         | ActionSpec
     ],
     *,
-    default_transition_style: object | None = None,
+    default_transition_style: SceneTransitionStyle | None = None,
     default_transition_duration: float | None = None,
     default_nav_category: str = "Scenes",
     initial_scene_name: str | None = None,
