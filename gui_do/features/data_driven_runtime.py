@@ -2545,7 +2545,7 @@ def register_routed_feature_companions(feature: object, host: object, lifecycle_
     return tuple(providers)
 
 
-def bind_routed_feature_lifecycle(feature, host, lifecycle_spec: RoutedFeatureLifecycleSpec):
+def bind_routed_feature_lifecycle(feature: Feature, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> TaskScheduler:
     """Bind runtime resources for a routed feature from one lifecycle spec."""
     runtime_spec = _resolve_routed_feature_runtime_spec(feature, host, lifecycle_spec)
     scheduler = setup_routed_runtime(feature, host, runtime_spec)
@@ -2599,14 +2599,14 @@ def register_feature_companions(feature: object, host: object, *, companion_prov
 
 
 def bind_feature_runtime(
-    feature,
-    host,
+    feature: Feature,
+    host: object,
     *,
     runtime_spec: RoutedRuntimeSpec,
     runtime_spec_attr_name: str = "_runtime_spec",
     scheduler_attr_name: str | None = None,
     bind_escape_to_exit_scene: str | None = None,
-):
+) -> TaskScheduler:
     """Bind routed runtime and optional Escape->exit action wiring.
 
     This composes setup_routed_runtime with common feature-side attribute storage
