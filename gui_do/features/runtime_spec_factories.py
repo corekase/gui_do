@@ -1,9 +1,19 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .data_driven_runtime import (
+        ActionSpec,
+        StaticAccessibilitySpec,
+        WindowSpec,
+        WindowTitlebarControlsSpec,
+    )
+
 
 def make_window_toggle_spec(
     *,
-    window_spec_cls,
+    window_spec_cls: type[WindowSpec],
     key: str,
     feature_attribute_name: str,
     task_panel_slot_index: int | None = None,
@@ -15,8 +25,8 @@ def make_window_toggle_spec(
     toggle_attribute_name: str | None = None,
     accessibility_label: str | None = None,
     window_effects: dict | None = None,
-    titlebar_controls=None,
-):
+    titlebar_controls: WindowTitlebarControlsSpec | None = None,
+) -> WindowSpec:
     """Build a WindowSpec-like object with conventional defaults for window toggles."""
     normalized_key = str(key)
     normalized_label = task_panel_label or normalized_key.replace("_", " ").title()
@@ -36,7 +46,7 @@ def make_window_toggle_spec(
     )
 
 
-def make_scene_nav_action(*, action_spec_cls, action_id: str, label: str, target_scene: str, category: str = "Scenes"):
+def make_scene_nav_action(*, action_spec_cls: type[ActionSpec], action_id: str, label: str, target_scene: str, category: str = "Scenes") -> ActionSpec:
     """Build a scene-navigation ActionSpec-like object with consistent defaults."""
     return action_spec_cls(
         action_id=str(action_id),
@@ -47,7 +57,7 @@ def make_scene_nav_action(*, action_spec_cls, action_id: str, label: str, target
     )
 
 
-def make_exit_action(*, action_spec_cls, action_id: str = "exit", label: str = "Exit", category: str = "File"):
+def make_exit_action(*, action_spec_cls: type[ActionSpec], action_id: str = "exit", label: str = "Exit", category: str = "File") -> ActionSpec:
     """Build a standard exit ActionSpec-like object."""
     return action_spec_cls(
         action_id=str(action_id),
@@ -60,11 +70,11 @@ def make_exit_action(*, action_spec_cls, action_id: str = "exit", label: str = "
 
 def make_palette_toggle_action(
     *,
-    action_spec_cls,
+    action_spec_cls: type[ActionSpec],
     action_id: str = "palette_toggle",
     label: str = "Toggle Command Palette",
     key: int | None = None,
-):
+) -> ActionSpec:
     """Build a standard command-palette toggle ActionSpec-like object."""
     return action_spec_cls(
         action_id=str(action_id),
@@ -76,7 +86,7 @@ def make_palette_toggle_action(
     )
 
 
-def make_static_accessibility_spec(*, static_accessibility_spec_cls, control_attr: str, label: str, role: str = "button"):
+def make_static_accessibility_spec(*, static_accessibility_spec_cls: type[StaticAccessibilitySpec], control_attr: str, label: str, role: str = "button") -> StaticAccessibilitySpec:
     """Build a StaticAccessibilitySpec-like object with a button-role default."""
     return static_accessibility_spec_cls(
         control_attr=str(control_attr),
