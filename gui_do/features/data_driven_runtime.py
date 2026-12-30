@@ -2238,7 +2238,7 @@ def bind_signal_effects(feature: object, host: object, runtime_scope: FeatureRun
         runtime_scope.own_connection(connection)
 
 
-def create_feature_operation_bus(feature, host, runtime_scope: FeatureRuntimeScope, spec: RoutedRuntimeSpec) -> FeatureOperationBus | None:
+def create_feature_operation_bus(feature: object, host: object, runtime_scope: FeatureRuntimeScope, spec: RoutedRuntimeSpec) -> FeatureOperationBus | None:
     """Create and configure a feature-scoped operation bus when requested."""
     needs_bus = bool(spec.operations or spec.failure_policies or spec.operation_service_key is not None or spec.operation_bus_attr_name)
     if not needs_bus:
@@ -2516,7 +2516,7 @@ def shutdown_routed_runtime(feature, host, spec: RoutedRuntimeSpec) -> None:
     feature._routed_runtime_on_update = None
 
 
-def _resolve_routed_feature_runtime_spec(feature, host, lifecycle_spec: RoutedFeatureLifecycleSpec) -> RoutedRuntimeSpec:
+def _resolve_routed_feature_runtime_spec(feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> RoutedRuntimeSpec:
     """Resolve routed runtime spec from a static value or dynamic factory."""
     if lifecycle_spec.runtime_spec_factory is not None:
         return lifecycle_spec.runtime_spec_factory(feature, host)
@@ -2525,7 +2525,7 @@ def _resolve_routed_feature_runtime_spec(feature, host, lifecycle_spec: RoutedFe
     raise ValueError("RoutedFeatureLifecycleSpec requires runtime_spec or runtime_spec_factory")
 
 
-def register_routed_feature_companions(feature, host, lifecycle_spec: RoutedFeatureLifecycleSpec) -> tuple[object, ...]:
+def register_routed_feature_companions(feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> tuple[object, ...]:
     """Register companion providers declared by RoutedFeatureLifecycleSpec.
 
     Entries in ``companion_providers`` can be either provider instances or
