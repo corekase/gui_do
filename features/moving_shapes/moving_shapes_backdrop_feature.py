@@ -8,7 +8,7 @@ from typing import ClassVar
 
 import pygame
 
-from gui_do import DirectFeature, VirtualCanvas
+from gui_do import DirectFeature, VirtualCanvas, VirtualResolution
 from gui_do.app.virtual_resolution import virtual_resolution_for
 
 from .moving_shapes_specs import (
@@ -57,7 +57,8 @@ class MovingShapesBackdropFeature(DirectFeature):
     def bind_runtime(self, host: object) -> None:
         """Initialize random shape positions using virtual screen bounds."""
         vr = virtual_resolution_for(host)
-        width, height = vr.physical_to_virtual_size(host.screen_rect.size)
+        screen_rect = getattr(host, "screen_rect")
+        width, height = vr.physical_to_virtual_size(screen_rect.size)
         self._randomize_positions(width, height)
         # Sprites are source surfaces: rebuild them physical-sized so a scaled
         # display shows finer detail instead of upscaling the design bitmap.
@@ -71,8 +72,9 @@ class MovingShapesBackdropFeature(DirectFeature):
         screen converted through the host's virtual resolution.
         """
         vr = virtual_resolution_for(host)
+        screen_rect = getattr(host, "screen_rect")
         width, height = vr.physical_to_virtual_size(
-            (int(host.screen_rect.width), int(host.screen_rect.height))
+            (int(screen_rect.width), int(screen_rect.height))
         )
         frame_delta = max(0.0, float(dt_seconds))
         for shape in self._shapes:
@@ -139,7 +141,7 @@ class MovingShapesBackdropFeature(DirectFeature):
                     )
                 )
 
-    def _rebuild_sprites_physical(self, vr: object) -> None:
+    def _rebuild_sprites_physical(self, vr: VirtualResolution) -> None:
         """Re-render every cached sprite at its physical (scaled) radius."""
         for shape in self._shapes:
             shape.sprite = self._render_sprite(

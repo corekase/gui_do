@@ -39,7 +39,7 @@ class MainFeature(Feature):
     def __init__(self) -> None:
         super().__init__("main_demo", scene_name="main")
         self._help_overlay: ShortcutHelpOverlay | None = None
-        self._host = None
+        self._host: object | None = None
 
     def build(self, host: object) -> None:
         self._host = host

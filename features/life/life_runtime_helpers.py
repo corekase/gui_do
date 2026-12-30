@@ -13,6 +13,7 @@ from .life_logic_feature import LifeLogicFeature
 from .life_specs import LIFE_KEY_COMMAND, LIFE_KEY_TOPIC, LIFE_LOGIC_TOPIC
 
 if TYPE_CHECKING:
+    from gui_do import CanvasControl, ToggleControl, ValueChangeReason
     from .life_feature import LifeFeature
 
 
@@ -40,11 +41,17 @@ def send_life_logic_command(feature: LifeFeature, command: str, **extra: Any) ->
 
 
 def life_reset(feature: LifeFeature) -> None:
-    feature.life_origin = [feature.canvas.logical_size[0] / 2.0, feature.canvas.logical_size[1] / 2.0]
+    canvas = feature.canvas
+    if canvas is not None:
+        feature.life_origin = [canvas.logical_size[0] / 2.0, canvas.logical_size[1] / 2.0]
     feature.life_cell_size = 12
-    feature.zoom_slider.value = 5.0
-    feature.life_zoom_slider_last_value = round(feature.zoom_slider.value)
-    feature.toggle.pushed = False
+    zoom_slider = feature.zoom_slider
+    if zoom_slider is not None:
+        zoom_slider.value = 5.0
+        feature.life_zoom_slider_last_value = round(zoom_slider.value)
+    toggle = feature.toggle
+    if toggle is not None:
+        toggle.pushed = False
     feature.life_cells = set(LifeLogicFeature.DEFAULT_SEED)
     feature._send_life_logic_command("reset")
 
@@ -82,7 +89,7 @@ def zoom_life_view_about(feature: LifeFeature, anchor_local: tuple[float, float]
         feature.life_zoom_slider_last_value = int(slider_value)
 
 
-def on_life_zoom_slider_changed(feature: LifeFeature, value: float, _reason) -> None:
+def on_life_zoom_slider_changed(feature: LifeFeature, value: float, _reason: ValueChangeReason) -> None:
     # Apply the zoom continuously while dragging; rounding here would make the
     # handle jump between integer steps.
     sync_life_zoom_from_slider(feature, round(value))
@@ -97,7 +104,10 @@ def sync_life_zoom_from_slider(feature: LifeFeature, slider_value: int) -> None:
         feature.life_zoom_slider_last_value = slider_value
         return
     feature.life_zoom_slider_last_value = slider_value
-    center_local = (feature.canvas.logical_size[0] / 2.0, feature.canvas.logical_size[1] / 2.0)
+    canvas = feature.canvas
+    if canvas is None:
+        return
+    center_local = (canvas.logical_size[0] / 2.0, canvas.logical_size[1] / 2.0)
     zoom_life_view_about(feature, center_local, new_size)
 
 
@@ -105,11 +115,13 @@ def update_life(feature: LifeFeature) -> None:
     feature._update_life_frame_core(feature.demo, feature.canvas, feature.toggle)
 
 
-def update_life_frame_core(feature: LifeFeature, demo, canvas, toggle) -> None:
+def update_life_frame_core(feature: LifeFeature, demo: object, canvas: CanvasControl | None, toggle: ToggleControl | None) -> None:
     # The canvas draws in its logical (virtual) space and the cell model is
     # design-valued, so design units equal virtual units here: the cell size,
     # the trim gap, the origin and the (logical) event positions all share one
     # space and need no resolution conversion.
+    if canvas is None or toggle is None:
+        return
     cell_size = max(2, round(feature.life_cell_size))
     trim = 0 if cell_size <= 2 else 1
     while True:
@@ -135,7 +147,7 @@ def update_life_frame_core(feature: LifeFeature, demo, canvas, toggle) -> None:
         feature.life_cells = LifeLogicFeature.next_life_cycle(feature.life_cells)
         feature._send_life_logic_command("next")
 
-    canvas.canvas.fill(demo.app.theme.medium)
+    canvas.canvas.fill(getattr(getattr(demo, "app"), "theme").medium)
     logical_w, logical_h = canvas.logical_size
     for cx, cy in feature.life_cells:
         px = int(feature.life_origin[0] + (cx * cell_size))

@@ -24,6 +24,7 @@ from gui_do import (
     TimePickerControl,
     ToolbarControl,
     ToolbarItem,
+    UiNode,
 )
 from gui_do.features.control_spec import ControlDefinition
 from gui_do.features.layout_geometry import split_columns
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
     from .showcase_feature import ShowcaseFeature
 
 
-def extended_defs(feature: ShowcaseFeature, col_w: int, host) -> list[ControlDefinition]:
+def extended_defs(feature: ShowcaseFeature, col_w: int, host: object) -> list[ControlDefinition]:
     _ = host
     label_h = int(feature.LABEL_HEIGHT)
     label_gap = int(feature.LABEL_GAP)
@@ -68,7 +69,7 @@ def extended_defs(feature: ShowcaseFeature, col_w: int, host) -> list[ControlDef
         x: int,
         w: int,
         label: str,
-        control,
+        control: UiNode,
     ) -> None:
         label_control = LabelControl(
             f"label_{key}_ext",

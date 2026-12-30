@@ -151,23 +151,23 @@ class InputPage(ControlsDemoPage):
         )
         self.slider = SliderControl(
             "demo_input_slider", Rect(0, 0, width, 24), LayoutAxis.HORIZONTAL, 0.0, 100.0, 25.0,
-            on_change=lambda value, reason=None: self._set_status(f"slider {float(value):.1f}"),
+            on_change=lambda value, reason: self._set_status(f"slider {float(value):.1f}"),
         )
         self.range_slider = RangeSliderControl(
             "demo_input_range_slider", Rect(0, 0, width, 24),
             min_value=0, max_value=100, low_value=20, high_value=70,
-            on_change=lambda low, high, reason=None: self._set_status(f"range {low:.0f}–{high:.0f}"),
+            on_change=lambda low, high, reason: self._set_status(f"range {low:.0f}–{high:.0f}"),
         )
         self.scrollbar = ScrollbarControl(
             "demo_input_scrollbar", Rect(0, 0, width, 24), LayoutAxis.HORIZONTAL,
             content_size=resolve_virtual_metric(self._host, 1000),
             viewport_size=resolve_virtual_metric(self._host, 240),
             offset=0, step=resolve_virtual_metric(self._host, 24),
-            on_change=lambda offset, reason=None: self._set_status(f"scroll {int(offset)}"),
+            on_change=lambda offset, reason: self._set_status(f"scroll {int(offset)}"),
         )
         self.spinner = SpinnerControl(
             "demo_input_spinner", Rect(0, 0, width, 30), value=3,
-            on_change=lambda value, reason=None: self._set_status(f"spinner {value}"),
+            on_change=lambda value, reason: self._set_status(f"spinner {value}"),
         )
         self.text_input = TextInputControl(
             "demo_input_text_input", Rect(0, 0, width, 30), placeholder="Type here",
@@ -184,7 +184,7 @@ class InputPage(ControlsDemoPage):
                 DropdownOption(value="two", label="Second"),
                 DropdownOption(value="three", label="Third"),
             ],
-            on_change=lambda value, reason=None: self._set_status(f"dropdown {value}"),
+            on_change=lambda value, reason: self._set_status(f"dropdown {value}"),
         )
         self.chip_input = ChipInputControl(
             "demo_input_chip_input", Rect(0, 0, width, 32), values=["python", "pygame"],

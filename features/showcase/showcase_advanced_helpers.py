@@ -27,6 +27,7 @@ from gui_do import (
     RangeSliderControl,
     SpinnerControl,
     SpriteSheet,
+    UiNode,
 )
 from gui_do.features.control_spec import ControlDefinition
 
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from .showcase_feature import ShowcaseFeature
 
 
-def advanced_defs(feature: ShowcaseFeature, col_w: int, host) -> list[ControlDefinition]:
+def advanced_defs(feature: ShowcaseFeature, col_w: int, host: object) -> list[ControlDefinition]:
     import pygame as _pygame
 
     label_h = int(feature.LABEL_HEIGHT)
@@ -78,7 +79,7 @@ def advanced_defs(feature: ShowcaseFeature, col_w: int, host) -> list[ControlDef
     )
     feature._showcase_anim_ctrl = anim_ctrl
 
-    def _add_labeled(panel: PanelControl, y: int, *, key: str, label: str, control, control_h: int) -> int:
+    def _add_labeled(panel: PanelControl, y: int, *, key: str, label: str, control: UiNode, control_h: int) -> int:
         label_control = LabelControl(
             f"label_{key}_inline",
             Rect(0, 0, col_w, label_h),

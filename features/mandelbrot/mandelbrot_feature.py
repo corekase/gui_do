@@ -73,7 +73,7 @@ from .mandelbrot_specs import (
 )
 
 _LIFECYCLE_SPEC = build_mandel_lifecycle_spec(
-    runtime_spec_factory=lambda feature, host: feature._build_runtime_spec(host)
+    runtime_spec_factory=lambda feature, host: getattr(feature, "_build_runtime_spec")(host)
 )
 
 
