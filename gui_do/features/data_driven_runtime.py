@@ -160,12 +160,15 @@ from .runtime_config_builders import (
 
 if TYPE_CHECKING:
     from ..actions.action_manager import ActionManager
+    from ..actions.action_registry import ActionRegistry
     from ..app.gui_application import GuiApplication
     from ..controls.base.ui_node import UiNode
     from ..controls.chrome.task_panel_control import TaskPanelControl
     from ..controls.chrome.window_presenter import WindowPresenter
     from ..controls.composite.panel_control import PanelControl
+    from ..events.event_bus import EventBus
     from ..overlays.command_palette_manager import CommandPaletteManager
+    from ..overlays.shortcut_help_overlay import ShortcutHelpOverlay
     from ..overlays.tooltip_manager import TooltipManager
     from ..scheduling.task_scheduler import TaskScheduler
     from .feature_lifecycle import FeatureManager, FeatureWindowBinding, TabPanelManager
@@ -2005,7 +2008,7 @@ def add_scene_task_panel_items(
     )
 
 
-def centered_overlay_rect(surface, *, width: int, height: int, offset_x: int = 0, offset_y: int = 0) -> Rect:
+def centered_overlay_rect(surface: pygame.Surface, *, width: int, height: int, offset_x: int = 0, offset_y: int = 0) -> Rect:
     """Return a centered overlay rect on *surface* with optional pixel offsets."""
     w = max(1, int(width))
     h = max(1, int(height))
@@ -2018,9 +2021,9 @@ def centered_overlay_rect(surface, *, width: int, height: int, offset_x: int = 0
 
 
 def create_shortcut_help_overlay(
-    app,
+    app: GuiApplication,
     *,
-    action_registry=None,
+    action_registry: ActionRegistry | None = None,
     width: int = 600,
     height: int = 440,
     offset_x: int = 0,
@@ -2031,7 +2034,7 @@ def create_shortcut_help_overlay(
     manual_shortcuts_only: bool = False,
     exclude_section_titles: Sequence[str] = (),
     exclude_entry_labels: Sequence[str] = (),
-):
+) -> ShortcutHelpOverlay:
     """Create a ShortcutHelpOverlay centered on the app surface."""
     from ..overlays.shortcut_help_overlay import ShortcutHelpOverlay
 
@@ -2067,7 +2070,7 @@ def bind_feature_event_subscription(feature, app_events, spec: EventSubscription
     return token
 
 
-def unbind_feature_event_subscription(feature, app_events, *, attr_name: str) -> bool:
+def unbind_feature_event_subscription(feature: object, app_events: EventBus | None, *, attr_name: str) -> bool:
     """Unsubscribe and clear a feature-owned event subscription token attribute."""
     token = getattr(feature, str(attr_name), None)
     if token is None:
