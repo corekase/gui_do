@@ -2180,7 +2180,7 @@ def _resolve_runtime_signal(feature, runtime_scope: FeatureRuntimeScope, spec: S
     raise ValueError("SignalEffectSpec requires signal_attr_name, service_key, or signal_factory")
 
 
-def bind_store_subscriptions(feature, runtime_scope: FeatureRuntimeScope, subscriptions: Sequence[StoreSubscriptionSpec]) -> None:
+def bind_store_subscriptions(feature: object, runtime_scope: FeatureRuntimeScope, subscriptions: Sequence[StoreSubscriptionSpec]) -> None:
     """Bind AppStateStore key subscriptions into the runtime scope."""
     for spec in subscriptions:
         store = _resolve_runtime_store(
@@ -2195,7 +2195,7 @@ def bind_store_subscriptions(feature, runtime_scope: FeatureRuntimeScope, subscr
             spec.handler(store.get(str(spec.state_key)))
 
 
-def bind_store_selectors(feature, runtime_scope: FeatureRuntimeScope, selectors: Sequence[StoreSelectorSpec]) -> None:
+def bind_store_selectors(feature: object, runtime_scope: FeatureRuntimeScope, selectors: Sequence[StoreSelectorSpec]) -> None:
     """Bind selector-backed AppStateStore effects into the runtime scope."""
     for spec in selectors:
         store = _resolve_runtime_store(
@@ -2215,7 +2215,7 @@ def bind_store_selectors(feature, runtime_scope: FeatureRuntimeScope, selectors:
             spec.handler(selector.value)
 
 
-def bind_observable_effects(feature, host, runtime_scope: FeatureRuntimeScope, effects: Sequence[ObservableEffectSpec]) -> None:
+def bind_observable_effects(feature: object, host: object, runtime_scope: FeatureRuntimeScope, effects: Sequence[ObservableEffectSpec]) -> None:
     """Bind observable subscriptions into the runtime scope."""
     for spec in effects:
         if spec.observable_factory is not None:
@@ -2227,7 +2227,7 @@ def bind_observable_effects(feature, host, runtime_scope: FeatureRuntimeScope, e
             spec.handler(observable.value)
 
 
-def bind_signal_effects(feature, host, runtime_scope: FeatureRuntimeScope, effects: Sequence[SignalEffectSpec]) -> None:
+def bind_signal_effects(feature: object, host: object, runtime_scope: FeatureRuntimeScope, effects: Sequence[SignalEffectSpec]) -> None:
     """Bind signal connections into the runtime scope."""
     for spec in effects:
         if spec.signal_factory is not None:
