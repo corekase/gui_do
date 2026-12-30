@@ -159,10 +159,11 @@ from .runtime_config_builders import (
 
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
+    from ..controls.base.ui_node import UiNode
     from ..controls.chrome.window_presenter import WindowPresenter
     from ..overlays.command_palette_manager import CommandPaletteManager
     from ..scheduling.task_scheduler import TaskScheduler
-    from .feature_lifecycle import Feature, TabPanelManager
+    from .feature_lifecycle import Feature, FeatureWindowBinding, TabPanelManager
 
 
 # ---------------------------------------------------------------------------
@@ -1209,7 +1210,10 @@ def _ensure_command_palette_manager(host: object, *, palette_requested: bool = F
     return palette_manager
 
 
-def build_host_main_tab_order(host, window_toggle_controls) -> list:
+def build_host_main_tab_order(
+    host: object,
+    window_toggle_controls: Sequence[tuple[FeatureWindowBinding, UiNode]],
+) -> list[UiNode]:
     """Return the main-scene controls in declarative accessibility order.
 
     Keyboard focus order follows visual slot_index order, ensuring that tabbing
@@ -1224,7 +1228,7 @@ def build_host_main_tab_order(host, window_toggle_controls) -> list:
         Ordered list of controls for accessibility declaration, with windows sorted
         by their task_panel_slot_index for coherent focus flow.
     """
-    base_controls = [host.exit_button]
+    base_controls: list[UiNode] = [getattr(host, "exit_button")]
     sorted_windows = sorted(
         window_toggle_controls,
         key=lambda pair: (10_000 if pair[0].task_panel_slot_index is None else int(pair[0].task_panel_slot_index)),
@@ -1245,17 +1249,21 @@ def build_host_main_tab_order(host, window_toggle_controls) -> list:
     return base_controls
 
 
-def apply_host_main_accessibility(host, base_controls, static_accessibility_specs) -> None:
+def apply_host_main_accessibility(
+    host: object,
+    base_controls: Sequence[object],
+    static_accessibility_specs: Sequence[StaticAccessibilitySpec],
+) -> None:
     """Apply static and dynamic accessibility metadata after build_features."""
     for spec in static_accessibility_specs:
         control = getattr(host, spec.control_attr, None)
         if control is None:
             continue
         control.set_accessibility(role=spec.role, label=spec.label)
-    apply_window_toggle_accessibility(host, host.window_presentation, role="toggle")
+    apply_window_toggle_accessibility(host, getattr(host, "window_presentation"), role="toggle")
 
 
-def build_tools_menu_entries(host, *, exclude_labels: Iterable[str] = ()) -> list[MenuEntry]:
+def build_tools_menu_entries(host: object, *, exclude_labels: Iterable[str] = ()) -> list[MenuEntry]:
     """Build the optional Tools menu entry from the host action registry."""
     action_registry = getattr(host, "action_registry", None)
     if action_registry is None:
@@ -1368,7 +1376,12 @@ def ensure_scene_scheduler(feature, host, *, scene_name: str = "main", attr_name
     return scheduler
 
 
-def apply_window_toggle_accessibility(host, window_presentation, *, role: str = "toggle") -> None:
+def apply_window_toggle_accessibility(
+    host: object,
+    window_presentation: FeatureWindowPresentationModel,
+    *,
+    role: str = "toggle",
+) -> None:
     """Apply accessibility metadata for all window toggle controls declared by bindings."""
     _apply_window_toggle_accessibility(host, window_presentation, role=role)
 
