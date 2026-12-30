@@ -1,25 +1,34 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING, cast
 
 from pygame import Rect
 
 from ..app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
 from ..controls.input.window_toggle_button_control import WindowToggleButtonControl
 
+if TYPE_CHECKING:
+    from ..controls.base.ui_node import UiNode
+    from ..controls.chrome.task_panel_control import TaskPanelControl
+    from ..overlays.tooltip_manager import TooltipManager
+    from .data_driven_runtime import TaskPanelWindowToggleGroupSpec, _FlexTaskPanelSlotLayout
+    from .feature_lifecycle import FeatureWindowBinding, FeatureWindowPresentationModel
 
-def sorted_window_bindings(bindings):
+
+def sorted_window_bindings(bindings: Iterable[FeatureWindowBinding]) -> tuple[FeatureWindowBinding, ...]:
     """Return feature-window bindings ordered by explicit slot then declaration order."""
     ordered = list(bindings)
     with_slots = [b for b in ordered if getattr(b, "task_panel_slot_index", None) is not None]
     without_slots = [b for b in ordered if getattr(b, "task_panel_slot_index", None) is None]
-    with_slots.sort(key=lambda b: (int(b.task_panel_slot_index), str(getattr(b, "key", ""))))
+    # The filter above guarantees task_panel_slot_index is set for with_slots.
+    with_slots.sort(key=lambda b: (cast(int, b.task_panel_slot_index), str(getattr(b, "key", ""))))
     return (*with_slots, *without_slots)
 
 
-def collect_window_toggle_controls(host, window_presentation):
+def collect_window_toggle_controls(host: object, window_presentation: FeatureWindowPresentationModel) -> list[tuple[FeatureWindowBinding, UiNode]]:
     """Return sorted (binding, control) pairs for all available window toggles on host."""
-    controls = []
+    controls: list[tuple[FeatureWindowBinding, UiNode]] = []
     for binding in sorted_window_bindings(window_presentation.bindings()):
         toggle_attribute_name = getattr(binding, "toggle_attribute_name", None)
         if toggle_attribute_name is None:
@@ -30,7 +39,7 @@ def collect_window_toggle_controls(host, window_presentation):
     return controls
 
 
-def apply_window_toggle_accessibility(host, window_presentation, *, role: str = "toggle") -> None:
+def apply_window_toggle_accessibility(host: object, window_presentation: FeatureWindowPresentationModel, *, role: str = "toggle") -> None:
     """Apply accessibility metadata for all window toggle controls declared by bindings."""
     for binding, control in collect_window_toggle_controls(host, window_presentation):
         control.set_accessibility(
@@ -40,21 +49,21 @@ def apply_window_toggle_accessibility(host, window_presentation, *, role: str = 
 
 
 def add_window_toggle_task_panel_controls(
-    host,
-    task_panel,
-    app_layout,
-    window_presentation,
+    host: object,
+    task_panel: TaskPanelControl,
+    app_layout: _FlexTaskPanelSlotLayout,
+    window_presentation: FeatureWindowPresentationModel,
     *,
-    attr_owner=None,
+    attr_owner: object | None = None,
     flow_start_slot: int = 0,
     flow_slot_assignments: Mapping[str, int] | None = None,
     panel_rect_overrides: Mapping[str, Rect | tuple[int, int, int, int]] | None = None,
-):
+) -> list[tuple[FeatureWindowBinding, UiNode]]:
     """Create window toggle controls on the task panel from declarative bindings."""
     target = host if attr_owner is None else attr_owner
-    toggle_controls = []
-    slot_map = {} if flow_slot_assignments is None else {str(k): int(v) for k, v in flow_slot_assignments.items()}
-    rect_map = {
+    toggle_controls: list[tuple[FeatureWindowBinding, UiNode]] = []
+    slot_map: dict[str, int] = {} if flow_slot_assignments is None else {str(k): int(v) for k, v in flow_slot_assignments.items()}
+    rect_map: dict[str, Rect | tuple[int, int, int, int]] = {
         str(k): v
         for k, v in ({} if panel_rect_overrides is None else panel_rect_overrides).items()
     }
@@ -62,7 +71,7 @@ def add_window_toggle_task_panel_controls(
     used_slots: set[int] = set(slot_map.values())
     next_tab_index = int(flow_start_slot)
 
-    def _resolve_panel_rect(raw_rect) -> Rect:
+    def _resolve_panel_rect(raw_rect: Rect | tuple[int, int, int, int]) -> Rect:
         if isinstance(raw_rect, Rect):
             rel_left = int(raw_rect.left)
             rel_top = int(raw_rect.top)
@@ -85,7 +94,8 @@ def add_window_toggle_task_panel_controls(
         key = str(binding.key)
         assigned_slot = slot_map.get(key)
         if assigned_slot is None and getattr(binding, "task_panel_slot_index", None) is not None:
-            assigned_slot = int(binding.task_panel_slot_index)
+            # The guard above guarantees the slot index is set.
+            assigned_slot = cast(int, binding.task_panel_slot_index)
 
         if key in rect_map:
             control_rect = _resolve_panel_rect(rect_map[key])
@@ -103,7 +113,7 @@ def add_window_toggle_task_panel_controls(
         tab_index = int(assigned_slot) if assigned_slot is not None else int(next_tab_index)
         next_tab_index = max(next_tab_index + 1, tab_index + 1)
 
-        def _toggle_visibility(pushed, _key=binding.key):
+        def _toggle_visibility(pushed: bool, _key: str = binding.key) -> None:
             window_presentation.set_visible(
                 _key,
                 bool(pushed),
@@ -142,15 +152,16 @@ def add_window_toggle_task_panel_controls(
             int(toggle.rect.width),
             int(toggle.rect.height),
         )
-        toggle.task_panel_window_key = key
-        toggle.task_panel_panel_rect = panel_rect
+        # Dynamic introspection stamps: UiNode does not declare these attributes.
+        toggle.task_panel_window_key = key  # type: ignore[attr-defined]
+        toggle.task_panel_panel_rect = panel_rect  # type: ignore[attr-defined]
         if binding.toggle_attribute_name:
             setattr(target, binding.toggle_attribute_name, toggle)
         toggle_controls.append((binding, toggle))
     return toggle_controls
 
 
-def register_window_toggle_tooltips(tooltip_manager, toggle_controls) -> None:
+def register_window_toggle_tooltips(tooltip_manager: TooltipManager, toggle_controls: Iterable[tuple[FeatureWindowBinding, UiNode]]) -> None:
     """Register standardized window toggle tooltip labels."""
     for binding, toggle in toggle_controls:
         label = binding.task_panel_label or binding.action_label or binding.key.title()
@@ -158,16 +169,16 @@ def register_window_toggle_tooltips(tooltip_manager, toggle_controls) -> None:
 
 
 def add_task_panel_window_toggle_group(
-    host,
-    task_panel,
-    app_layout,
-    window_presentation,
-    spec,
+    host: object,
+    task_panel: TaskPanelControl,
+    app_layout: _FlexTaskPanelSlotLayout,
+    window_presentation: FeatureWindowPresentationModel,
+    spec: TaskPanelWindowToggleGroupSpec,
     *,
-    attr_owner=None,
+    attr_owner: object | None = None,
     flow_slot_assignments: Mapping[str, int] | None = None,
     panel_rect_overrides: Mapping[str, Rect | tuple[int, int, int, int]] | None = None,
-) -> list:
+) -> list[tuple[FeatureWindowBinding, UiNode]]:
     """Create window toggle controls from a declarative TaskPanelWindowToggleGroupSpec."""
     toggle_controls = add_window_toggle_task_panel_controls(
         host,
