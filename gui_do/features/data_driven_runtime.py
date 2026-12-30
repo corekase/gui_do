@@ -2462,7 +2462,7 @@ def setup_routed_runtime(feature, host, spec: RoutedRuntimeSpec):
     return scheduler
 
 
-def shutdown_routed_runtime(feature, host, spec: RoutedRuntimeSpec) -> None:
+def shutdown_routed_runtime(feature: object, host: object, spec: RoutedRuntimeSpec) -> None:
     """Unwire routed-feature runtime resources declared in RoutedRuntimeSpec."""
     app = getattr(host, "app", None)
     app_events = getattr(app, "events", None)
@@ -2513,7 +2513,7 @@ def shutdown_routed_runtime(feature, host, spec: RoutedRuntimeSpec) -> None:
         setattr(feature, str(spec.replay_attr_name), None)
     if spec.hot_swap_attr_name:
         setattr(feature, str(spec.hot_swap_attr_name), None)
-    feature._routed_runtime_on_update = None
+    setattr(feature, "_routed_runtime_on_update", None)
 
 
 def _resolve_routed_feature_runtime_spec(feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> RoutedRuntimeSpec:
@@ -2558,7 +2558,7 @@ def bind_routed_feature_lifecycle(feature, host, lifecycle_spec: RoutedFeatureLi
     return scheduler
 
 
-def shutdown_routed_feature_lifecycle(feature, host, lifecycle_spec: RoutedFeatureLifecycleSpec) -> bool:
+def shutdown_routed_feature_lifecycle(feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> bool:
     """Shutdown runtime resources for a routed feature from one lifecycle spec."""
     runtime_spec = None
     runtime_attr = str(lifecycle_spec.runtime_spec_attr_name)
@@ -2577,7 +2577,7 @@ def shutdown_routed_feature_lifecycle(feature, host, lifecycle_spec: RoutedFeatu
     return True
 
 
-def register_feature_companions(feature, host, *, companion_providers=()) -> tuple[object, ...]:
+def register_feature_companions(feature: object, host: object, *, companion_providers: Sequence[object | Callable[[], object]] = ()) -> tuple[object, ...]:
     """Register companion features/providers on the owning feature manager.
 
     Entries in *companion_providers* can be provider instances or zero-arg factories.
@@ -2626,8 +2626,8 @@ def bind_feature_runtime(
 
 
 def shutdown_feature_runtime(
-    feature,
-    host,
+    feature: object,
+    host: object,
     *,
     runtime_spec: RoutedRuntimeSpec | None = None,
     runtime_spec_attr_name: str = "_runtime_spec",
