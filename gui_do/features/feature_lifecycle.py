@@ -675,19 +675,19 @@ def normalize_window_effects_spec(window_effects: WindowEffectsSpec | Mapping[st
 
 
 def set_window_visible_state(
-    window,
+    window: object,
     visible: bool,
     *,
-    toggle=None,
+    toggle: object = None,
     from_toggle: bool = False,
     # Callable[..., None]: the app's tile_windows accepts visibility kwargs
     # (newly_visible/raised_windows/as_visibility_event/force); the call sites
     # below fall back to a zero-arg call on TypeError for signature variance.
     tile_windows: Callable[..., None] | None = None,
-    host=None,
+    host: object = None,
     host_setter_name: str | None = None,
-    app=None,
-    binding=None,
+    app: object = None,
+    binding: FeatureWindowBinding | None = None,
     focus_on_open: bool = True,
 ) -> None:
     """Apply canonical window/toggle visibility synchronization used by demo hosts.
@@ -724,7 +724,7 @@ def set_window_visible_state(
         surface = getattr(app, "surface", None)
         get_rect = getattr(surface, "get_rect", None)
         move_by = getattr(window, "move_by", None)
-        if not callable(get_rect) or not callable(move_by):
+        if get_rect is None or move_by is None or not callable(get_rect) or not callable(move_by):
             return False
         try:
             bounds = get_rect()
@@ -743,25 +743,25 @@ def set_window_visible_state(
 
     def _cancel_window_tiling_motion() -> None:
         if window is None:
-            return
-        window._window_tiling_animating = False
+            return None
+        setattr(window, "_window_tiling_animating", False)
         # Clear any size-tween state along with the cancelled tag so a later
         # solve does not believe a zoom animation is still running.
-        window._window_zoom_animating = False
-        window._window_zoom_animation_reference = None
-        window._window_zoom_animation_target = None
-        window._window_zoom_warm_at = None
-        window._window_tiling_animation_deadline = None
+        setattr(window, "_window_zoom_animating", False)
+        setattr(window, "_window_zoom_animation_reference", None)
+        setattr(window, "_window_zoom_animation_target", None)
+        setattr(window, "_window_zoom_warm_at", None)
+        setattr(window, "_window_tiling_animation_deadline", None)
         if app is None:
-            return
+            return None
         tweens = getattr(app, "tweens", None)
         cancel_for_tag = getattr(tweens, "cancel_all_for_tag", None)
         if not callable(cancel_for_tag):
-            return
+            return None
         try:
             cancel_for_tag(f"window_tiling:{id(window)}")
         except Exception:
-            return
+            return None
 
     window_effects = normalize_window_effects_spec(
         getattr(window, "window_effects", None),
@@ -772,8 +772,8 @@ def set_window_visible_state(
         and (window_effects["hide_show_enabled"] or window_effects["grow_shrink_enabled"])
         and hasattr(window, "begin_visibility_transition")
     )
-    if use_transition and hasattr(window, "ensure_visibility_transition_controller"):
-        window.ensure_visibility_transition_controller()
+    if use_transition and window is not None and hasattr(window, "ensure_visibility_transition_controller"):
+        getattr(window, "ensure_visibility_transition_controller")()
     if becoming_visible and window is not None and app is not None:
         ensure_chrome_layout = getattr(window, "ensure_chrome_layout", None)
         theme = getattr(app, "theme", None)
@@ -793,9 +793,9 @@ def set_window_visible_state(
     elif window is not None and was_visible and not is_visible:
         lower_window_in_parent(window)
     if window is not None and is_visible:
-        window.visible = True
+        setattr(window, "visible", True)
     if not from_toggle and toggle is not None and hasattr(toggle, "pushed"):
-        toggle.pushed = is_visible
+        setattr(toggle, "pushed", is_visible)
     layout_enabled = True
     if app is not None:
         is_window_layout_enabled = getattr(app, "is_window_layout_enabled", None)
@@ -825,21 +825,21 @@ def set_window_visible_state(
                 tile_windows()
         else:
             if window is not None:
-                window.visible = False
+                setattr(window, "visible", False)
             try:
                 tile_windows(as_visibility_event=True, force=True)
             except TypeError:
                 tile_windows()
     elif window is not None:
-        window.visible = is_visible
+        setattr(window, "visible", is_visible)
 
     # Opening a window places it by the row rules like any other arrival: it joins the row its
     # body belongs to, or opens one. There is no snap-to-top action on open.
 
-    if use_transition:
-        window.begin_visibility_transition(is_visible, app=app, binding=binding)
+    if use_transition and window is not None:
+        getattr(window, "begin_visibility_transition")(is_visible, app=app, binding=binding)
     elif window is not None:
-        window.visible = is_visible
+        setattr(window, "visible", is_visible)
 
     # Call host setter if provided
     if host is not None and host_setter_name:
