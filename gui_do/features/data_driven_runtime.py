@@ -1761,7 +1761,9 @@ class _TaskPanelSlotNode:
 class _FlexTaskPanelSlotLayout:
     """Flex-backed adapter exposing slot rectangles for task-panel content."""
 
-    def __init__(self, task_panel, spec: TaskPanelSlotLayoutSpec, host=None) -> None:
+    def __init__(
+        self, task_panel: TaskPanelControl, spec: TaskPanelSlotLayoutSpec, host: object | None = None
+    ) -> None:
         self._task_panel = task_panel
         # Slot geometry is authored in virtual-resolution space; resolve it
         # when a host (and therefore a virtual resolution) is available.
@@ -1807,12 +1809,14 @@ class _FlexTaskPanelSlotLayout:
         return Rect(self._slots[int(index)].rect)
 
 
-def create_task_panel_slot_layout(task_panel, spec: TaskPanelSlotLayoutSpec, host=None):
+def create_task_panel_slot_layout(
+    task_panel: TaskPanelControl, spec: TaskPanelSlotLayoutSpec, host: object | None = None
+) -> _FlexTaskPanelSlotLayout:
     """Create a flex-backed slot adapter for scene task-panel items."""
     return _FlexTaskPanelSlotLayout(task_panel, spec, host=host)
 
 
-def _resolve_scene_navigation_callback(host, spec: TaskPanelSceneNavButtonSpec):
+def _resolve_scene_navigation_callback(host: object, spec: TaskPanelSceneNavButtonSpec) -> Callable[[], object]:
     """Resolve scene-navigation callback with host-first overrides."""
     attr_name = spec.go_to_attr or f"go_to_{spec.target_scene}"
     cb = getattr(host, str(attr_name), None)
@@ -1830,7 +1834,12 @@ def _resolve_scene_navigation_callback(host, spec: TaskPanelSceneNavButtonSpec):
     return lambda: None
 
 
-def add_task_panel_scene_nav_button(task_panel, app_layout, host, spec: TaskPanelSceneNavButtonSpec):
+def add_task_panel_scene_nav_button(
+    task_panel: TaskPanelControl,
+    app_layout: _FlexTaskPanelSlotLayout,
+    host: object,
+    spec: TaskPanelSceneNavButtonSpec,
+) -> UiNode:
     """Add a scene-navigation button to a task panel from declarative spec."""
     resolved_slot_index = 0 if spec.slot_index is None else int(spec.slot_index)
     button = _add_task_panel_button(
