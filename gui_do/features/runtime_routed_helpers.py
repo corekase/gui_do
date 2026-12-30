@@ -1,26 +1,31 @@
 from __future__ import annotations
 
-from typing import Any
-from collections.abc import Callable
+from typing import Any, TYPE_CHECKING
+from collections.abc import Callable, Iterable, Sequence
+
+if TYPE_CHECKING:
+    from ..scheduling.task_scheduler import TaskScheduler
+    from .data_driven_runtime import LogicBindingSpec
+    from .feature_lifecycle import Feature
 
 
-def _apply_logic_bindings(feature, logic_bindings) -> None:
+def _apply_logic_bindings(feature: Feature, logic_bindings: Iterable[LogicBindingSpec]) -> None:
     for binding in logic_bindings:
         if feature.bound_logic_name(alias=binding.alias) is None:
             feature.bind_logic(binding.provider_name, alias=binding.alias)
 
 
 def configure_routed_feature_runtime(
-    feature,
-    host,
+    feature: Feature,
+    host: object,
     *,
-    ensure_scene_scheduler_fn,
+    ensure_scene_scheduler_fn: Callable[..., TaskScheduler],
     scene_name: str = "main",
     scheduler_attr_name: str = "scheduler",
     scheduler_dispatch_limit: int | None = None,
-    logic_bindings=(),
-    companion_providers=(),
-):
+    logic_bindings: Sequence[LogicBindingSpec] = (),
+    companion_providers: Iterable[Callable[[], Any]] = (),
+) -> TaskScheduler:
     """Single routed-runtime entrypoint for scheduler, logic bindings, and companions."""
     if companion_providers:
         lifecycle = RoutedFeatureLifecycleBuilder().extend(companion_providers)
@@ -49,7 +54,7 @@ class RoutedFeatureLifecycleBuilder:
         self._companions.append(companion_provider)
         return self
 
-    def extend(self, companion_providers) -> RoutedFeatureLifecycleBuilder:
+    def extend(self, companion_providers: Iterable[Callable[[], Any]]) -> RoutedFeatureLifecycleBuilder:
         for companion_provider in companion_providers:
             self.add_companion(companion_provider)
         return self
@@ -57,7 +62,7 @@ class RoutedFeatureLifecycleBuilder:
     def build(self) -> tuple[Callable[[], Any], ...]:
         return tuple(self._companions)
 
-    def register_on(self, feature, *, host=None) -> None:
+    def register_on(self, feature: Feature, *, host: object | None = None) -> None:
         providers = self.build()
         if not providers:
             return
@@ -82,7 +87,7 @@ class EventSubscriptionSpecBuilder:
         *,
         attr_name: str,
         topic: str,
-        handler,
+        handler: Callable[[object], object],
         scope: str | None = None,
     ) -> EventSubscriptionSpecBuilder:
         self._subscriptions.append(
