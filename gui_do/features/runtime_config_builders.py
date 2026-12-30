@@ -1,15 +1,40 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+
+    from .data_driven_runtime import (
+        ActionSpec,
+        CursorBindingSpec,
+        CursorSpec,
+        FeatureSpec,
+        FontRoleBindingSpec,
+        HostApplicationBindingSpec,
+        RuntimeSceneBindingSpec,
+        RuntimeSceneSpec,
+        SceneBundleBindingSpec,
+        SceneRootBindingSpec,
+        SceneRootSpec,
+        SceneSetupBindingSpec,
+        StaticAccessibilitySpec,
+        WindowSpec,
+        WindowToggleBindingSpec,
+    )
+    from .feature_lifecycle import SceneSetupSpec
+    from .runtime_models import HostApplicationConfig, TelemetryConfig
+
 
 def build_scene_setup_specs(
-    entries,
+    entries: Sequence[SceneSetupBindingSpec | SceneSetupSpec | tuple],
     *,
-    scene_setup_binding_spec_cls,
-    scene_setup_spec_cls,
-    default_transition_style=None,
-    default_transition_duration=None,
+    scene_setup_binding_spec_cls: type[SceneSetupBindingSpec],
+    scene_setup_spec_cls: type[SceneSetupSpec],
+    default_transition_style: object | None = None,
+    default_transition_duration: float | None = None,
     initial_scene_name: str | None = None,
-):
+) -> tuple[SceneSetupSpec, ...]:
     specs = []
     for entry in entries:
         if isinstance(entry, scene_setup_spec_cls):
@@ -50,6 +75,10 @@ def build_scene_setup_specs(
             )
             continue
 
+        # The injected-class isinstance() checks do not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        entry = cast(tuple, entry)
+
         if len(entry) == 2:
             name, pretty_name = entry
             transition_style = default_transition_style
@@ -75,13 +104,13 @@ def build_scene_setup_specs(
 
 
 def build_runtime_scene_specs(
-    entries,
+    entries: Sequence[RuntimeSceneBindingSpec | RuntimeSceneSpec | str | tuple],
     *,
-    runtime_scene_binding_spec_cls,
-    runtime_scene_spec_cls,
+    runtime_scene_binding_spec_cls: type[RuntimeSceneBindingSpec],
+    runtime_scene_spec_cls: type[RuntimeSceneSpec],
     pristine_asset: str | None = None,
     bind_escape_to_exit: bool = False,
-):
+) -> tuple[RuntimeSceneSpec, ...]:
     specs = []
     for entry in entries:
         if isinstance(entry, runtime_scene_spec_cls):
@@ -106,6 +135,10 @@ def build_runtime_scene_specs(
             )
             continue
 
+        # The injected-class isinstance() checks do not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        entry = cast(tuple, entry)
+
         if len(entry) == 2:
             scene_name, scene_asset = entry
             scene_bind_escape = bind_escape_to_exit
@@ -124,7 +157,7 @@ def build_runtime_scene_specs(
     return tuple(specs)
 
 
-def build_scene_root_specs(entries, *, scene_root_binding_spec_cls, scene_root_spec_cls):
+def build_scene_root_specs(entries: Sequence[SceneRootBindingSpec | SceneRootSpec | tuple[str, str] | tuple[str, str, bool]], *, scene_root_binding_spec_cls: type[SceneRootBindingSpec], scene_root_spec_cls: type[SceneRootSpec]) -> tuple[SceneRootSpec, ...]:
     specs = []
     for entry in entries:
         if isinstance(entry, scene_root_spec_cls):
@@ -139,6 +172,9 @@ def build_scene_root_specs(entries, *, scene_root_binding_spec_cls, scene_root_s
                 )
             )
             continue
+        # The injected-class isinstance() checks do not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        entry = cast(tuple, entry)
         if len(entry) == 2:
             scene_name, control_id = entry
             draw_background = False
@@ -156,7 +192,7 @@ def build_scene_root_specs(entries, *, scene_root_binding_spec_cls, scene_root_s
     return tuple(specs)
 
 
-def build_cursor_specs(entries, *, cursor_binding_spec_cls, cursor_spec_cls, default_hotspot=(0, 0)):
+def build_cursor_specs(entries: Sequence[CursorBindingSpec | CursorSpec | tuple[str, str] | tuple[str, str, tuple[int, int]]], *, cursor_binding_spec_cls: type[CursorBindingSpec], cursor_spec_cls: type[CursorSpec], default_hotspot: tuple[int, int] = (0, 0)) -> tuple[CursorSpec, ...]:
     specs = []
     for entry in entries:
         if isinstance(entry, cursor_spec_cls):
@@ -171,6 +207,9 @@ def build_cursor_specs(entries, *, cursor_binding_spec_cls, cursor_spec_cls, def
                 )
             )
             continue
+        # The injected-class isinstance() checks do not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        entry = cast(tuple, entry)
         if len(entry) == 2:
             name, path = entry
             hotspot = default_hotspot
@@ -188,7 +227,7 @@ def build_cursor_specs(entries, *, cursor_binding_spec_cls, cursor_spec_cls, def
     return tuple(specs)
 
 
-def build_font_role_specs(entries, *, font_role_binding_spec_cls, mapping_cls):
+def build_font_role_specs(entries: Sequence[FontRoleBindingSpec | tuple[str, int, str] | tuple[str, int, str, bool, bool] | Mapping[str, Mapping[str, object]]], *, font_role_binding_spec_cls: type[FontRoleBindingSpec], mapping_cls: type[Mapping[str, object]]) -> tuple[dict, ...]:
     role_map = {}
     passthrough_blocks = []
 
@@ -205,6 +244,9 @@ def build_font_role_specs(entries, *, font_role_binding_spec_cls, mapping_cls):
                 "italic": bool(entry.italic),
             }
             continue
+        # The injected-class isinstance() checks do not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        entry = cast(tuple, entry)
         if len(entry) == 3:
             role, size, font = entry
             bold = False
@@ -228,17 +270,17 @@ def build_font_role_specs(entries, *, font_role_binding_spec_cls, mapping_cls):
 
 
 def build_scene_bundle_specs(
-    entries,
+    entries: Sequence[SceneBundleBindingSpec | SceneSetupSpec | RuntimeSceneSpec | SceneRootSpec | ActionSpec],
     *,
-    scene_setup_spec_cls,
-    runtime_scene_spec_cls,
-    scene_root_spec_cls,
-    action_spec_cls,
-    default_transition_style=None,
-    default_transition_duration=None,
+    scene_setup_spec_cls: type[SceneSetupSpec],
+    runtime_scene_spec_cls: type[RuntimeSceneSpec],
+    scene_root_spec_cls: type[SceneRootSpec],
+    action_spec_cls: type[ActionSpec],
+    default_transition_style: object | None = None,
+    default_transition_duration: float | None = None,
     default_nav_category: str = "Scenes",
     initial_scene_name: str | None = None,
-):
+) -> tuple[tuple[SceneSetupSpec, ...], tuple[RuntimeSceneSpec, ...], tuple[SceneRootSpec, ...], tuple[ActionSpec, ...]]:
     scene_specs = []
     runtime_specs = []
     root_specs = []
@@ -257,6 +299,10 @@ def build_scene_bundle_specs(
         if isinstance(entry, action_spec_cls):
             action_specs.append(entry)
             continue
+
+        # The injected-class isinstance() checks do not negatively narrow in
+        # mypy; the remainder is the bundle spec by contract.
+        entry = cast("SceneBundleBindingSpec", entry)
 
         scene_name = str(entry.scene_name)
         if entry.emit_scene_setup_spec:
@@ -314,23 +360,23 @@ def build_scene_bundle_specs(
 
 
 def build_host_application_config(
-    config,
+    config: HostApplicationBindingSpec | HostApplicationConfig,
     *,
-    host_application_binding_spec_cls,
-    host_application_config_cls,
-    telemetry_config_cls,
-    build_scene_bundle_specs_fn,
-    build_scene_setup_specs_fn,
-    build_runtime_scene_specs_fn,
-    build_action_specs_fn,
-    build_scene_root_specs_fn,
-    build_feature_window_bundle_specs_fn,
-    build_feature_specs_fn,
-    build_window_toggle_specs_fn,
-    build_font_role_specs_fn,
-    build_cursor_specs_fn,
-    build_static_accessibility_specs_fn,
-):
+    host_application_binding_spec_cls: type[HostApplicationBindingSpec],
+    host_application_config_cls: type[HostApplicationConfig],
+    telemetry_config_cls: type[TelemetryConfig],
+    build_scene_bundle_specs_fn: Callable[..., tuple[tuple[SceneSetupSpec, ...], tuple[RuntimeSceneSpec, ...], tuple[SceneRootSpec, ...], tuple[ActionSpec, ...]]],
+    build_scene_setup_specs_fn: Callable[..., tuple[SceneSetupSpec, ...]],
+    build_runtime_scene_specs_fn: Callable[..., tuple[RuntimeSceneSpec, ...]],
+    build_action_specs_fn: Callable[..., tuple[ActionSpec, ...]],
+    build_scene_root_specs_fn: Callable[..., tuple[SceneRootSpec, ...]],
+    build_feature_window_bundle_specs_fn: Callable[..., tuple[tuple[FeatureSpec, ...], tuple[WindowSpec, ...]]],
+    build_feature_specs_fn: Callable[..., tuple[FeatureSpec, ...]],
+    build_window_toggle_specs_fn: Callable[..., tuple[WindowSpec, ...]],
+    build_font_role_specs_fn: Callable[..., tuple[dict, ...]],
+    build_cursor_specs_fn: Callable[..., tuple[CursorSpec, ...]],
+    build_static_accessibility_specs_fn: Callable[..., tuple[StaticAccessibilitySpec, ...]],
+) -> HostApplicationConfig:
     if isinstance(config, host_application_config_cls):
         return config
     if not isinstance(config, host_application_binding_spec_cls):

@@ -3095,7 +3095,9 @@ def build_font_role_specs(
     return _build_font_role_specs(
         entries,
         font_role_binding_spec_cls=FontRoleBindingSpec,
-        mapping_cls=Mapping,
+        # isinstance-only injection target; Mapping is abstract by design, so
+        # mypy's type-abstract check does not apply to this handoff.
+        mapping_cls=Mapping,  # type: ignore[type-abstract]
     )
 
 
