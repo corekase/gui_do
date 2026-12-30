@@ -8,6 +8,7 @@ insertion through the canonical runtime helpers.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
 
 from gui_do.features.data_driven_runtime import (
     TaskPanelButtonSpec,
@@ -18,6 +19,17 @@ from gui_do.features.data_driven_runtime import (
     create_task_panel_slot_layout,
     ensure_scene_task_panel,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from gui_do.controls.chrome.task_panel_control import TaskPanelControl
+    from gui_do.features.data_driven_runtime import (
+        SceneTaskPanelItemsResult,
+        TaskPanelWindowToggleGroupSpec,
+        _FlexTaskPanelSlotLayout,
+    )
+    from gui_do.features.feature_lifecycle import FeatureWindowPresentationModel
 
 
 @dataclass(frozen=True)
@@ -55,16 +67,16 @@ class SceneNavTaskButtonSpec:
 
 
 class SceneTaskPanelBuilder:
-    def __init__(self, host):
+    def __init__(self, host: object) -> None:
         self._host = host
         self._panel_spec: SceneTaskPanelBuildSpec | None = None
         self._slot_spec: TaskPanelSlotBuildSpec | None = None
         self._nav_specs: list[SceneNavTaskButtonSpec] = []
         self._button_specs: list[TaskPanelButtonSpec] = []
-        self._window_toggle_group_spec = None
-        self._window_presentation = None
-        self._window_toggle_attr_owner = None
-        self._tab_sequence_start = None
+        self._window_toggle_group_spec: TaskPanelWindowToggleGroupSpec | None = None
+        self._window_presentation: FeatureWindowPresentationModel | None = None
+        self._window_toggle_attr_owner: object | None = None
+        self._tab_sequence_start: int | None = None
 
     def panel(self, spec: SceneTaskPanelBuildSpec) -> SceneTaskPanelBuilder:
         self._panel_spec = spec
@@ -120,17 +132,17 @@ class SceneTaskPanelBuilder:
         )
         return self
 
-    def add_buttons(self, specs) -> SceneTaskPanelBuilder:
+    def add_buttons(self, specs: Iterable[TaskPanelButtonSpec]) -> SceneTaskPanelBuilder:
         self._button_specs.extend(tuple(specs))
         return self
 
     def with_window_toggles(
         self,
         *,
-        group_spec,
-        window_presentation,
-        attr_owner,
-        tab_sequence_start=None,
+        group_spec: TaskPanelWindowToggleGroupSpec | None,
+        window_presentation: FeatureWindowPresentationModel | None,
+        attr_owner: object | None,
+        tab_sequence_start: int | None = None,
     ) -> SceneTaskPanelBuilder:
         self._window_toggle_group_spec = group_spec
         self._window_presentation = window_presentation
@@ -138,7 +150,7 @@ class SceneTaskPanelBuilder:
         self._tab_sequence_start = tab_sequence_start
         return self
 
-    def build(self):
+    def build(self) -> tuple[TaskPanelControl, _FlexTaskPanelSlotLayout, SceneTaskPanelItemsResult]:
         if self._panel_spec is None:
             raise ValueError("SceneTaskPanelBuilder requires panel() before build().")
         if self._slot_spec is None:
@@ -180,7 +192,9 @@ class SceneTaskPanelBuilder:
                 style=spec.style,
                 accessibility_role=spec.accessibility_role,
                 accessibility_label=spec.accessibility_label,
-                tab_index=spec.tab_index,
+                # The builder-local spec allows tab_index=None; the runtime spec
+                # contract is int. The cast keeps today's pass-through behavior.
+                tab_index=cast(int, spec.tab_index),
             )
             for spec in self._nav_specs
         )
