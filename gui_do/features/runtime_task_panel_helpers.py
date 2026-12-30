@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, cast
 
 from pygame import Rect
 
@@ -9,29 +9,37 @@ from ..app.virtual_resolution import resolve_virtual_metric, resolve_virtual_off
 from ..controls.input.button_control import ButtonControl
 
 if TYPE_CHECKING:
-    # data_driven_runtime imports this module at runtime; the spec type is
+    # data_driven_runtime imports this module at runtime; the spec types are
     # type-only here (lazy annotations) so the cycle never executes.
-    from .data_driven_runtime import TaskPanelButtonSpec
+    from .data_driven_runtime import (
+        RightAnchoredTaskPanelButtonSpec,
+        TaskPanelButtonSpec,
+        _FlexTaskPanelSlotLayout,
+    )
+    from ..controls.base.ui_node import UiNode
+    from ..controls.chrome.task_panel_control import TaskPanelControl
 
 
 def add_task_panel_button(
-    task_panel,
-    app_layout,
+    task_panel: TaskPanelControl,
+    app_layout: _FlexTaskPanelSlotLayout,
     *,
     control_id: str,
     slot_index: int,
     label: str,
-    on_click,
+    on_click: Callable[[], object] | None,
     style: str = "angle",
     assign_tab_index: bool = True,
-):
+) -> UiNode:
     """Create and add a standard task-panel button positioned by task-panel slot index."""
     button = task_panel.add(
         ButtonControl(
             str(control_id),
             app_layout.slot_rect(int(slot_index)),
             str(label),
-            on_click,
+            # Declarative specs carry Callable[[], object] callbacks; ButtonControl
+            # consumes them as Callable[[], None] and discards the return value.
+            cast(Callable[[], None] | None, on_click),
             style=str(style),
         )
     )
@@ -40,7 +48,7 @@ def add_task_panel_button(
     return button
 
 
-def add_task_panel_buttons(host, task_panel, app_layout, specs: Sequence[TaskPanelButtonSpec], *, add_task_panel_button_fn) -> None:
+def add_task_panel_buttons(host: object, task_panel: TaskPanelControl, app_layout: _FlexTaskPanelSlotLayout, specs: Sequence[TaskPanelButtonSpec], *, add_task_panel_button_fn: Callable[..., UiNode]) -> None:
     """Create and assign host-owned task-panel buttons from declarative specs."""
     next_slot = 0
     used_slots: set[int] = set()
@@ -67,7 +75,7 @@ def add_task_panel_buttons(host, task_panel, app_layout, specs: Sequence[TaskPan
         setattr(host, spec.attr_name, button)
 
 
-def add_right_anchored_task_panel_button(host, task_panel, spec) -> object:
+def add_right_anchored_task_panel_button(host: object, task_panel: TaskPanelControl, spec: RightAnchoredTaskPanelButtonSpec) -> object:
     """Create one task-panel button anchored to the panel's right edge."""
     # Button geometry is authored in virtual-resolution space.
     width = resolve_virtual_metric(host, spec.width)
@@ -83,13 +91,17 @@ def add_right_anchored_task_panel_button(host, task_panel, spec) -> object:
             str(spec.control_id),
             rect,
             str(spec.label),
-            spec.on_click,
+            # Declarative specs carry Callable[[], object] callbacks; ButtonControl
+            # consumes them as Callable[[], None] and discards the return value.
+            cast(Callable[[], None] | None, spec.on_click),
             style=str(spec.style),
         )
     )
     if not bool(spec.include_in_task_panel_focus_cycle):
         button.set_tab_index(-1)
-        button.task_panel_focus_excluded = True
+        # Dynamic introspection stamp: UiNode does not declare this marker;
+        # TaskPanelFocusManager reads it via getattr(node, ..., False).
+        button.task_panel_focus_excluded = True  # type: ignore[attr-defined]
     else:
         peers = getattr(task_panel, "children", None)
         if not isinstance(peers, list):
