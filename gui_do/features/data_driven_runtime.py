@@ -161,6 +161,7 @@ from .runtime_config_builders import (
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..controls.base.ui_node import UiNode
+    from ..controls.chrome.task_panel_control import TaskPanelControl
     from ..controls.chrome.window_presenter import WindowPresenter
     from ..controls.composite.panel_control import PanelControl
     from ..overlays.command_palette_manager import CommandPaletteManager
@@ -1488,7 +1489,12 @@ def setup_scene_command_palette_bindings(
         app_actions.bind_global_pointer_button(int(spec.action.pointer_button), action_action_name, scene=spec.scene_name)
 
 
-def add_task_panel_buttons(host, task_panel, app_layout, specs: Sequence[TaskPanelButtonSpec]):
+def add_task_panel_buttons(
+    host: object,
+    task_panel: TaskPanelControl,
+    app_layout: _FlexTaskPanelSlotLayout,
+    specs: Sequence[TaskPanelButtonSpec],
+) -> None:
     """Create and assign host-owned task-panel buttons from declarative specs."""
     _add_task_panel_buttons(
         host,
@@ -1499,13 +1505,17 @@ def add_task_panel_buttons(host, task_panel, app_layout, specs: Sequence[TaskPan
     )
 
 
-def register_tooltip_specs(tooltip_manager, specs) -> None:
+def register_tooltip_specs(tooltip_manager: TooltipManager, specs: Iterable[tuple[object, object]]) -> None:
     """Register a sequence of tooltip specs as (control, message) pairs."""
     for control, message in specs:
         tooltip_manager.register(control, str(message))
 
 
-def register_tooltip_attr_specs(target, tooltip_manager, specs: Sequence[TooltipBindingSpec]) -> None:
+def register_tooltip_attr_specs(
+    target: object,
+    tooltip_manager: TooltipManager,
+    specs: Sequence[TooltipBindingSpec],
+) -> None:
     """Register tooltips from declarative attribute-based binding specs."""
     for spec in specs:
         control = getattr(target, str(spec.control_attr), None)
@@ -1514,7 +1524,13 @@ def register_tooltip_attr_specs(target, tooltip_manager, specs: Sequence[Tooltip
         tooltip_manager.register(control, str(spec.message))
 
 
-def _invoke_action_hotkey_handler(handler: Callable[..., object] | None, *, event, feature=None, host=None) -> object:
+def _invoke_action_hotkey_handler(
+    handler: Callable[..., object] | None,
+    *,
+    event: object,
+    feature: object | None = None,
+    host: object | None = None,
+) -> object:
     """Invoke an action-hotkey handler with compatible arity.
 
     Supported handler signatures:
