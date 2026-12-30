@@ -966,7 +966,7 @@ class PresenterButtonSpec:
 # Host application bootstrap
 # ---------------------------------------------------------------------------
 
-def bootstrap(host, config: HostApplicationConfig) -> None:
+def bootstrap(host: object, config: HostApplicationConfig) -> None:
     """Bootstrap a host application from a declarative HostApplicationConfig.
 
     Sets the following attributes on *host* as side-effects:
@@ -1004,58 +1004,61 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
         config.windowed_size,
         fallback=config.virtual_resolution,
     )
-    host.screen = create_display(session_size, fullscreen=effective_mode is ScreenMode.FULLSCREEN)
+    setattr(host, "screen", create_display(session_size, fullscreen=effective_mode is ScreenMode.FULLSCREEN))
     pygame.display.set_caption(config.window_title)
-    host.screen_rect = host.screen.get_rect()
+    setattr(host, "screen_rect", getattr(host, "screen").get_rect())
     # Resolution independence: map the real display onto the virtual reference
     # resolution features are authored against. No reference configured means
     # reference == display size (identity scale, today's behavior).
-    host.virtual_resolution = VirtualResolution.for_display(
-        host.screen.get_size(), config.virtual_resolution
+    setattr(
+        host,
+        "virtual_resolution",
+        VirtualResolution.for_display(getattr(host, "screen").get_size(), config.virtual_resolution),
     )
 
     # 2 – Font roles
-    host.font_roles = FontRoleRegistry()
-    setup_standard_font_roles(host.font_roles, config.fonts, *config.font_role_specs)
+    setattr(host, "font_roles", FontRoleRegistry())
+    setup_standard_font_roles(getattr(host, "font_roles"), config.fonts, *config.font_role_specs)
 
     # 3 – Application
-    host.app = GuiApplication(host.screen, font_roles=host.font_roles,
-                              virtual_resolution=host.virtual_resolution)
+    setattr(host, "app", GuiApplication(getattr(host, "screen"), font_roles=getattr(host, "font_roles"),
+                                        virtual_resolution=getattr(host, "virtual_resolution")))
 
     # 4 – Cursors
     default_cursor: str | None = None
     for cursor in config.cursors:
-        host.app.register_cursor(cursor.name, cursor.path, cursor.hotspot)
+        getattr(host, "app").register_cursor(cursor.name, cursor.path, cursor.hotspot)
         if default_cursor is None:
             default_cursor = cursor.name
     if default_cursor is not None:
-        host.app.set_cursor(default_cursor)
+        getattr(host, "app").set_cursor(default_cursor)
 
     # 5 – Telemetry
-    host.app.configure_telemetry(
+    getattr(host, "app").configure_telemetry(
         enabled=config.telemetry.enabled,
         live_analysis_enabled=config.telemetry.live_analysis_enabled,
         file_logging_enabled=config.telemetry.file_logging_enabled,
     )
 
     # 6 – Layout anchor bounds
-    host.app.layout.set_anchor_bounds(host.screen_rect)
+    getattr(host, "app").layout.set_anchor_bounds(getattr(host, "screen_rect"))
 
     # 7 – Scene transitions + scene setup
-    host.scene_transitions = SceneTransitionManager(
-        host.app,
+    setattr(host, "scene_transitions", SceneTransitionManager(
+        getattr(host, "app"),
         default_style=SceneTransitionStyle.FADE,
         default_duration=0.5,
-    )
-    apply_scene_setup_specs(host.app, config.scene_specs, scene_transitions=host.scene_transitions)
+    ))
+    apply_scene_setup_specs(getattr(host, "app"), config.scene_specs,
+                            scene_transitions=getattr(host, "scene_transitions"))
 
     # 8 – Navigation convenience helpers (go_to_{scene_name})
     for spec in config.scene_specs:
         sn = spec.name
-        setattr(host, f"go_to_{sn}", lambda _sn=sn: host.scene_transitions.go(_sn))
+        setattr(host, f"go_to_{sn}", lambda _sn=sn: getattr(host, "scene_transitions").go(_sn))
 
     # 9 – Scene presentation model
-    host.scene_presentation = ScenePresentationModel(host)
+    setattr(host, "scene_presentation", ScenePresentationModel(host))
 
     # 10 – Declared scene roots
     for root_spec in config.scene_roots:
@@ -1063,7 +1066,7 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
         setattr(
             host,
             root_attr,
-            host.scene_presentation.ensure_scene_root(
+            getattr(host, "scene_presentation").ensure_scene_root(
                 root_spec.scene_name,
                 control_id=root_spec.control_id,
                 draw_background=root_spec.draw_background,
@@ -1072,18 +1075,18 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
 
     # 11 – Features, window presentation
     instantiate_features_from_specs(host, config.feature_specs)
-    host.window_presentation = FeatureWindowPresentationModel(
+    setattr(host, "window_presentation", FeatureWindowPresentationModel(
         host,
-        tile_windows=host.app.tile_windows,
-    )
-    register_window_presentation_specs(host.window_presentation, config.window_specs)
-    register_features_from_specs(host.app, host, config.feature_specs)
+        tile_windows=getattr(host, "app").tile_windows,
+    ))
+    register_window_presentation_specs(getattr(host, "window_presentation"), config.window_specs)
+    register_features_from_specs(getattr(host, "app"), host, config.feature_specs)
 
     # 12 – Action registry + command palette
-    host.action_registry = ActionRegistry()
+    setattr(host, "action_registry", ActionRegistry())
     palette_spec = getattr(config, "palette_spec", None)
-    host._palette_spec = palette_spec
-    host._palette_manager = None
+    setattr(host, "_palette_spec", palette_spec)
+    setattr(host, "_palette_manager", None)
     wants_palette = bool(
         palette_spec is not None
         or any(str(getattr(spec, "kind", "")) == "palette_toggle" for spec in config.action_specs)
@@ -1093,29 +1096,29 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
     declare_host_actions(host, config.action_specs)
 
     # 13 – Build features, sync visibility, pristine assets, standard actions
-    host.app.build_features(host)
-    host.window_presentation.sync_initial_visibility()
-    _apply_runtime_scene_pristine_assets(host.app, config.runtime_scene_specs)
+    getattr(host, "app").build_features(host)
+    getattr(host, "window_presentation").sync_initial_visibility()
+    _apply_runtime_scene_pristine_assets(getattr(host, "app"), config.runtime_scene_specs)
     # Register window-presentation toggle handlers on the app-level action dispatcher
     # so they are callable by name (e.g. from the command palette selection path).
-    if host.app.actions is not None:
-        for _name, _cb in host.window_presentation.action_callbacks().items():
-            host.app.actions.register_action(_name, lambda _ev, _f=_cb: (_f() or True))
+    if getattr(host, "app").actions is not None:
+        for _name, _cb in getattr(host, "window_presentation").action_callbacks().items():
+            getattr(host, "app").actions.register_action(_name, lambda _ev, _f=_cb: (_f() or True))
     _bind_runtime_scene_exit_keys(
-        host.app.actions,
+        getattr(host, "app").actions,
         config.runtime_scene_specs,
         key=pygame.K_ESCAPE,
         action_name="exit",
     )
-    host.app.bind_features_runtime(host)
+    getattr(host, "app").bind_features_runtime(host)
 
     # 14 – Accessibility metadata
-    window_toggle_controls = _collect_window_toggle_controls(host, host.window_presentation)
+    window_toggle_controls = _collect_window_toggle_controls(host, getattr(host, "window_presentation"))
     base_controls = build_host_main_tab_order(host, window_toggle_controls)
     apply_host_main_accessibility(host, base_controls, config.static_accessibility_specs)
 
     # 15 – Switch to initial scene
-    host.app.switch_scene(config.initial_scene_name)
+    getattr(host, "app").switch_scene(config.initial_scene_name)
 
 
 def declare_host_actions(host: object, action_specs: Sequence[ActionSpec]) -> None:
