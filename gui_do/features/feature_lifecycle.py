@@ -1055,7 +1055,7 @@ class FeatureWindowPresentationModel:
     def get_binding(self, key: str) -> FeatureWindowBinding:
         return self._bindings[str(key)]
 
-    def get_window(self, key: str):
+    def get_window(self, key: str) -> object | None:
         binding = self.get_binding(key)
         feature = getattr(self.host, binding.feature_attribute_name, None)
         if feature is None:
@@ -1089,7 +1089,7 @@ class FeatureWindowPresentationModel:
         self._window_object_by_key[binding.key] = window
         return window
 
-    def get_toggle(self, key: str):
+    def get_toggle(self, key: str) -> object | None:
         binding = self.get_binding(key)
         if binding.toggle_attribute_name is None:
             return None
@@ -1139,7 +1139,7 @@ class FeatureWindowPresentationModel:
                 focus_on_open=False,
             )
 
-    def _key_for_window(self, window) -> str | None:
+    def _key_for_window(self, window: object) -> str | None:
         """Registered binding key for *window*, or None."""
         if window is None:
             return None
@@ -1156,11 +1156,11 @@ class FeatureWindowPresentationModel:
                 return candidate_key
         return None
 
-    def has_window(self, window) -> bool:
+    def has_window(self, window: object) -> bool:
         """True when *window* is registered with this presentation."""
         return self._key_for_window(window) is not None
 
-    def has_task_bar_entry(self, window) -> bool:
+    def has_task_bar_entry(self, window: object) -> bool:
         """True when *window* has a task bar / window-menu toggle entry.
 
         Registration alone is not enough: the demo's non-menu window is
@@ -1177,7 +1177,7 @@ class FeatureWindowPresentationModel:
             return False
         return getattr(self.host, str(toggle_attribute_name), None) is not None
 
-    def close_for_layout_drain(self, window) -> bool:
+    def close_for_layout_drain(self, window: object) -> bool:
         """Hide a task-bar window for automatic layout drain, without re-tiling.
 
         The layout handler is already solving the remaining set; the normal
@@ -1202,7 +1202,7 @@ class FeatureWindowPresentationModel:
         )
         return True
 
-    def toggle_window(self, window) -> bool:
+    def toggle_window(self, window: object) -> bool:
         """Toggle a window by object reference, routing through the presentation model.
 
         Looks up the registered key for *window* by control_id so that the task
