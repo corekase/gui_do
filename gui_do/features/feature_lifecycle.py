@@ -1445,9 +1445,9 @@ def apply_scene_setup_specs(app, scene_specs, *, scene_transitions=None):
 
 
 def toggle_window_visibility(
-    window,
+    window: UiNode | None,
     *,
-    host=None,
+    host: object | None = None,
     host_setter_name: str | None = None,
     host_toggle_attr_name: str | None = None,
 ) -> bool:
@@ -1473,7 +1473,7 @@ def toggle_window_visibility(
     return next_visible
 
 
-def _resolve_feature_window_size(host, size, virtual_resolution):
+def _resolve_feature_window_size(host: object, size: tuple[int, int], virtual_resolution: tuple[int, int] | None) -> tuple[int, int]:
     """Resolve a feature window's virtual authoring size to physical pixels.
 
     When the window declares its own reference resolution, resolve through that
