@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from collections.abc import Callable, Iterable, Sequence, Mapping
 import inspect
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pygame
 from pygame import Rect
@@ -25,6 +25,7 @@ from ..app.virtual_resolution import (
     resolve_virtual_size,
 )
 from .feature_lifecycle import (
+    Feature,
     FeatureWindowPresentationModel,
     SceneSetupSpec,
     WindowEffectsSpec,
@@ -163,8 +164,9 @@ if TYPE_CHECKING:
     from ..controls.chrome.window_presenter import WindowPresenter
     from ..controls.composite.panel_control import PanelControl
     from ..overlays.command_palette_manager import CommandPaletteManager
+    from ..overlays.tooltip_manager import TooltipManager
     from ..scheduling.task_scheduler import TaskScheduler
-    from .feature_lifecycle import Feature, FeatureWindowBinding, TabPanelManager
+    from .feature_lifecycle import FeatureManager, FeatureWindowBinding, TabPanelManager
 
 
 # ---------------------------------------------------------------------------
@@ -1362,17 +1364,23 @@ def add_menu_strip_from_spec(container: PanelControl, host: object, spec: MenuSt
     return menu_strip
 
 
-def register_companion_logic_features(feature_manager, host, providers) -> None:
+def register_companion_logic_features(
+    feature_manager: FeatureManager, host: object, providers: Iterable[object]
+) -> None:
     """Register companion logic features for a routed/direct feature."""
     for provider in providers:
-        feature_manager.register(provider, host)
+        # Providers arrive as object from companion_providers; FeatureManager.register
+        # validates the Feature instance at runtime, so this narrowing is safe.
+        feature_manager.register(cast(Feature, provider), host)
 
 
-def ensure_scene_scheduler(feature, host, *, scene_name: str = "main", attr_name: str = "scheduler"):
+def ensure_scene_scheduler(
+    feature: object, host: object, *, scene_name: str = "main", attr_name: str = "scheduler"
+) -> TaskScheduler:
     """Return and cache a scene scheduler on the feature instance."""
     scheduler = getattr(feature, attr_name, None)
     if scheduler is None:
-        scheduler = host.app.get_scene_scheduler(str(scene_name))
+        scheduler = getattr(host, "app").get_scene_scheduler(str(scene_name))
         setattr(feature, attr_name, scheduler)
     return scheduler
 
@@ -1387,14 +1395,16 @@ def apply_window_toggle_accessibility(
     _apply_window_toggle_accessibility(host, window_presentation, role=role)
 
 
-def register_window_toggle_tooltips(tooltip_manager, toggle_controls) -> None:
+def register_window_toggle_tooltips(
+    tooltip_manager: TooltipManager, toggle_controls: Iterable[tuple[FeatureWindowBinding, UiNode]]
+) -> None:
     """Register standardized window toggle tooltip labels."""
     _register_window_toggle_tooltips(tooltip_manager, toggle_controls)
 
 
 
 
-def _resolve_pointer_activation_pos(event, app):
+def _resolve_pointer_activation_pos(event: object, app: object) -> tuple[int, int] | None:
     pos = getattr(event, "pos", None)
     if isinstance(pos, tuple) and len(pos) == 2:
         return (int(pos[0]), int(pos[1]))
@@ -1404,7 +1414,7 @@ def _resolve_pointer_activation_pos(event, app):
     return None
 
 
-def _palette_middle_click_closes(event, palette_manager, app) -> bool:
+def _palette_middle_click_closes(event: object, palette_manager: object, app: object) -> bool:
     """True when a middle-click outside the open palette should close it."""
     if not bool(getattr(palette_manager, "is_open", False)):
         return False
@@ -1423,7 +1433,9 @@ def _palette_middle_click_closes(event, palette_manager, app) -> bool:
     return not (callable(contains) and bool(contains(pos)))
 
 
-def setup_scene_command_palette_bindings(app, palette_manager, spec: SceneCommandPaletteSpec) -> None:
+def setup_scene_command_palette_bindings(
+    app: GuiApplication, palette_manager: CommandPaletteManager, spec: SceneCommandPaletteSpec
+) -> None:
     """Register command palette toggle/action binds from one scene-level spec.
 
     Toggle bind: toggles the overall palette visibility.
@@ -1436,7 +1448,7 @@ def setup_scene_command_palette_bindings(app, palette_manager, spec: SceneComman
 
     toggle_action_name = str(spec.toggle.action_name)
     if not app_actions.has_action(toggle_action_name):
-        def _toggle(_event):
+        def _toggle(_event: object) -> bool:
             if palette_manager.is_open:
                 palette_manager.hide()
             else:
@@ -1452,7 +1464,7 @@ def setup_scene_command_palette_bindings(app, palette_manager, spec: SceneComman
 
     action_action_name = str(spec.action.action_name)
     if not app_actions.has_action(action_action_name):
-        def _action(event):
+        def _action(event: object) -> bool:
             # Show palette if not already open, and stop—next action will activate entry
             if not palette_manager.is_open:
                 palette_manager.show(app)
