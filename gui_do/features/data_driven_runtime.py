@@ -360,7 +360,7 @@ class ActionHotkeySpec:
     """
 
     action_name: str
-    handler: Callable[[object], object] | None = None
+    handler: Callable[[object], bool] | None = None
     key: int | None = None
     scene_name: str | None = None
     mod: int | None = None
@@ -1565,7 +1565,13 @@ def _invoke_action_hotkey_handler(
     return handler(feature, host, event)
 
 
-def register_action_hotkeys(app_actions, specs: Sequence[ActionHotkeySpec], *, feature=None, host=None) -> None:
+def register_action_hotkeys(
+    app_actions: ActionManager | None,
+    specs: Sequence[ActionHotkeySpec],
+    *,
+    feature: object | None = None,
+    host: object | None = None,
+) -> None:
     """Register multiple actions and optional key bindings from declarative specs."""
     if app_actions is None:
         return
@@ -1582,8 +1588,8 @@ def register_action_hotkeys(app_actions, specs: Sequence[ActionHotkeySpec], *, f
             if not needs_context_wrap:
                 app_actions.register_action(action_name, spec.handler)
             else:
-                def _make_handler(raw_handler):
-                    def _handler(event):
+                def _make_handler(raw_handler: Callable[..., object]) -> Callable[[object], bool]:
+                    def _handler(event: object) -> bool:
                         return bool(
                             _invoke_action_hotkey_handler(
                                 raw_handler,
