@@ -159,6 +159,7 @@ from .runtime_config_builders import (
 )
 
 if TYPE_CHECKING:
+    from ..actions.action_manager import ActionManager
     from ..app.gui_application import GuiApplication
     from ..controls.base.ui_node import UiNode
     from ..controls.chrome.task_panel_control import TaskPanelControl
@@ -1631,7 +1632,9 @@ def register_action_hotkeys(app_actions, specs: Sequence[ActionHotkeySpec], *, f
                 )
 
 
-def register_global_pointer_actions(app_actions, specs: Sequence[GlobalPointerActionSpec]) -> None:
+def register_global_pointer_actions(
+    app_actions: ActionManager | None, specs: Sequence[GlobalPointerActionSpec]
+) -> None:
     """Register declarative global pointer-button bindings."""
     if app_actions is None:
         return
@@ -1647,7 +1650,9 @@ def register_global_pointer_actions(app_actions, specs: Sequence[GlobalPointerAc
             bind_global_pointer(button, action_name, scene=str(spec.scene_name))
 
 
-def bind_palette_window_action_bind(host, app_actions, *, action_name: str = "command_palette_action") -> None:
+def bind_palette_window_action_bind(
+    host: object, app_actions: ActionManager | None, *, action_name: str = "command_palette_action"
+) -> None:
     """Register an action bind that activates entries in an open palette.
 
     The event is consumed in all cases; if the palette is closed or pointer is not
@@ -1662,7 +1667,7 @@ def bind_palette_window_action_bind(host, app_actions, *, action_name: str = "co
     if app is None:
         return
 
-    def _handler(event):
+    def _handler(event: object) -> bool:
         if not palette_manager.is_open:
             return True
         if _palette_middle_click_closes(event, palette_manager, app):
@@ -1676,7 +1681,9 @@ def bind_palette_window_action_bind(host, app_actions, *, action_name: str = "co
     app_actions.register_action(action_name, _handler)
 
 
-def register_control_key_bindings(feature, app_actions, specs) -> None:
+def register_control_key_bindings(
+    feature: object, app_actions: ActionManager | None, specs: Sequence[ControlKeyBindingSpec]
+) -> None:
     """Register declarative key-to-control bindings from ControlKeyBindingSpec entries.
 
     Each spec resolves ``control_attr`` on *feature* at registration time and binds
@@ -1690,8 +1697,8 @@ def register_control_key_bindings(feature, app_actions, specs) -> None:
         if control is None:
             continue
         action_name = str(spec.action_name) if spec.action_name else f"_ctrl_{spec.control_attr}"
-        def _make_handler(c):
-            def _handler(_e):
+        def _make_handler(c: object) -> Callable[[object], bool]:
+            def _handler(_e: object) -> bool:
                 invoke = getattr(c, "_invoke_click", None)
                 if callable(invoke):
                     invoke()
