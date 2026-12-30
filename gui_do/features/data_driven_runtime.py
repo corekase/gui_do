@@ -2080,7 +2080,7 @@ def unbind_feature_event_subscription(feature, app_events, *, attr_name: str) ->
     return True
 
 
-def _resolve_parent_runtime_service_scope(host) -> ServiceScope | None:
+def _resolve_parent_runtime_service_scope(host: object) -> ServiceScope | None:
     runtime_scope = getattr(host, "runtime_scope", None)
     scope = getattr(runtime_scope, "service_scope", None)
     if isinstance(scope, ServiceScope):
@@ -2115,7 +2115,7 @@ def _invoke_runtime_factory(factory: Callable[..., object], feature, host, runti
     return factory(feature, host, runtime_scope)
 
 
-def create_feature_runtime_scope(feature, host, spec: RoutedRuntimeSpec) -> FeatureRuntimeScope:
+def create_feature_runtime_scope(feature: object, host: object, spec: RoutedRuntimeSpec) -> FeatureRuntimeScope:
     """Create and attach a lifecycle-owned runtime scope for a feature."""
     scope = FeatureRuntimeScope(parent_scope=_resolve_parent_runtime_service_scope(host))
     attr_name = str(getattr(spec, "runtime_scope_attr_name", "runtime_scope") or "")
@@ -2125,8 +2125,8 @@ def create_feature_runtime_scope(feature, host, spec: RoutedRuntimeSpec) -> Feat
 
 
 def bind_feature_runtime_services(
-    feature,
-    host,
+    feature: object,
+    host: object,
     runtime_scope: FeatureRuntimeScope,
     bindings: Sequence[ServiceBindingSpec],
 ) -> None:
@@ -2140,7 +2140,7 @@ def bind_feature_runtime_services(
 
 
 def resolve_feature_runtime_services(
-    feature,
+    feature: object,
     runtime_scope: FeatureRuntimeScope,
     consumers: Sequence[ServiceConsumerSpec],
 ) -> None:
