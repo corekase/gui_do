@@ -1,25 +1,41 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, cast
 
-def build_feature_specs(entries, *, feature_spec_cls):
+if TYPE_CHECKING:
+    from .data_driven_runtime import (
+        ActionBindingSpec,
+        ActionSpec,
+        FeatureSpec,
+        FeatureWindowBundleBindingSpec,
+        StaticAccessibilitySpec,
+        WindowSpec,
+        WindowToggleBindingSpec,
+    )
+
+
+def build_feature_specs(entries: Sequence[tuple[str, Callable[[], object]] | FeatureSpec], *, feature_spec_cls: type[FeatureSpec]) -> tuple[FeatureSpec, ...]:
     """Build FeatureSpec-like values from shorthand tuples or instances."""
     specs = []
     for entry in entries:
         if isinstance(entry, feature_spec_cls):
             specs.append(entry)
             continue
-        attr_name, factory = entry
+        # The injected-class isinstance() check does not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        attr_name, factory = cast(tuple[str, Callable[[], object]], entry)
         specs.append(feature_spec_cls(attr_name=str(attr_name), factory=factory))
     return tuple(specs)
 
 
 def build_feature_window_bundle_specs(
-    entries,
+    entries: Sequence[FeatureWindowBundleBindingSpec | FeatureSpec | WindowSpec],
     *,
-    feature_spec_cls,
-    window_spec_cls,
-    make_window_toggle_spec_fn,
-):
+    feature_spec_cls: type[FeatureSpec],
+    window_spec_cls: type[WindowSpec],
+    make_window_toggle_spec_fn: Callable[..., WindowSpec],
+) -> tuple[tuple[FeatureSpec, ...], tuple[WindowSpec, ...]]:
     """Build parallel (FeatureSpec-like, WindowSpec-like) tuples from bundle entries."""
     feature_specs = []
     window_specs = []
@@ -30,7 +46,17 @@ def build_feature_window_bundle_specs(
         if isinstance(entry, window_spec_cls):
             window_specs.append(entry)
             continue
-        feature_specs.append(feature_spec_cls(attr_name=str(entry.feature_attribute_name), factory=entry.factory))
+        # The injected-class isinstance() checks do not negatively narrow in
+        # mypy; the remainder is the bundle spec by contract.
+        entry = cast("FeatureWindowBundleBindingSpec", entry)
+        # FeatureWindowBundleBindingSpec.factory is duck-typed ``object``; the
+        # runtime contract is a zero-arg factory (FeatureSpec.factory).
+        feature_specs.append(
+            feature_spec_cls(
+                attr_name=str(entry.feature_attribute_name),
+                factory=cast(Callable[[], object], entry.factory),
+            )
+        )
         window_specs.append(
             make_window_toggle_spec_fn(
                 entry.window_key,
@@ -50,7 +76,7 @@ def build_feature_window_bundle_specs(
     return tuple(feature_specs), tuple(window_specs)
 
 
-def build_window_toggle_specs(bindings, *, window_spec_cls, make_window_toggle_spec_fn):
+def build_window_toggle_specs(bindings: Sequence[WindowToggleBindingSpec | WindowSpec], *, window_spec_cls: type[WindowSpec], make_window_toggle_spec_fn: Callable[..., WindowSpec]) -> tuple[WindowSpec, ...]:
     """Build WindowSpec-like values from binding entries."""
     specs = []
     for binding in bindings:
@@ -76,14 +102,16 @@ def build_window_toggle_specs(bindings, *, window_spec_cls, make_window_toggle_s
     return tuple(specs)
 
 
-def build_scene_nav_actions(nav_entries, *, action_spec_cls, make_scene_nav_action_fn, category: str = "Scenes"):
+def build_scene_nav_actions(nav_entries: Sequence[tuple[str, str, str] | ActionSpec], *, action_spec_cls: type[ActionSpec], make_scene_nav_action_fn: Callable[..., ActionSpec], category: str = "Scenes") -> tuple[ActionSpec, ...]:
     """Build scene-navigation ActionSpec-like values from shorthand tuples."""
     specs = []
     for entry in nav_entries:
         if isinstance(entry, action_spec_cls):
             specs.append(entry)
             continue
-        action_id, label, target_scene = entry
+        # The injected-class isinstance() check does not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        action_id, label, target_scene = cast(tuple[str, str, str], entry)
         specs.append(
             make_scene_nav_action_fn(
                 str(action_id),
@@ -96,13 +124,13 @@ def build_scene_nav_actions(nav_entries, *, action_spec_cls, make_scene_nav_acti
 
 
 def build_action_specs(
-    entries,
+    entries: Sequence[ActionBindingSpec | ActionSpec],
     *,
-    action_spec_cls,
-    make_exit_action_fn,
-    make_scene_nav_action_fn,
-    make_palette_toggle_action_fn,
-):
+    action_spec_cls: type[ActionSpec],
+    make_exit_action_fn: Callable[..., ActionSpec],
+    make_scene_nav_action_fn: Callable[..., ActionSpec],
+    make_palette_toggle_action_fn: Callable[..., ActionSpec],
+) -> tuple[ActionSpec, ...]:
     """Build ActionSpec-like values from action-binding entries."""
     specs = []
     for entry in entries:
@@ -145,19 +173,21 @@ def build_action_specs(
 
 
 def build_static_accessibility_specs(
-    entries,
+    entries: Sequence[tuple[str, str] | StaticAccessibilitySpec],
     *,
-    static_accessibility_spec_cls,
-    make_static_accessibility_spec_fn,
+    static_accessibility_spec_cls: type[StaticAccessibilitySpec],
+    make_static_accessibility_spec_fn: Callable[..., StaticAccessibilitySpec],
     role: str = "button",
-):
+) -> tuple[StaticAccessibilitySpec, ...]:
     """Build StaticAccessibilitySpec-like values from shorthand tuples."""
     specs = []
     for entry in entries:
         if isinstance(entry, static_accessibility_spec_cls):
             specs.append(entry)
             continue
-        control_attr, label = entry
+        # The injected-class isinstance() check does not negatively narrow in
+        # mypy; the remainder is the shorthand tuple by contract.
+        control_attr, label = cast(tuple[str, str], entry)
         specs.append(
             make_static_accessibility_spec_fn(
                 str(control_attr),
