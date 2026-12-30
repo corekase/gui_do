@@ -272,7 +272,7 @@ def apply_category_visibility(
     active_key: str,
     placed_controls: list,
     control_labels: list,
-    category_fn,
+    category_fn: Callable[[int], str],
 ) -> None:
     """Show controls whose category matches *active_key*, hide all others.
 
@@ -303,7 +303,7 @@ def apply_category_visibility(
             label.enabled = False
 
 
-def make_labeled_slot_height_fn(label_height: int, label_gap: int):
+def make_labeled_slot_height_fn(label_height: int, label_gap: int) -> Callable[[int], int]:
     """Return a ``(control_height: int) -> int`` callable for labeled slot heights.
 
     Captures *label_height* and *label_gap* so callers avoid repeating those
@@ -345,7 +345,7 @@ class ControlRegistry:
         tracked_controls = [*registry.control_labels, *registry.controls]
     """
 
-    def __init__(self, container) -> None:
+    def __init__(self, container: ControlContainer) -> None:
         self._container = container
         self._controls: list = []
         self._control_labels: list = []
@@ -366,7 +366,7 @@ class ControlRegistry:
         """All :class:`PlacedControl` records created by :meth:`register`."""
         return self._placed_controls
 
-    def register(self, specs) -> None:
+    def register(self, specs: Sequence[ControlPlacementSpec]) -> None:
         """Place a sequence of :class:`ControlPlacementSpec` entries in the container."""
         place_control_specs(
             self._container,
@@ -376,18 +376,18 @@ class ControlRegistry:
             controls=self._controls,
         )
 
-    def add_label(self, label) -> None:
+    def add_label(self, label: LabelControl) -> None:
         """Add *label* to the container and track it in ``control_labels``."""
         self._container.add(label)
         self._control_labels.append(label)
 
-    def add_control(self, control) -> None:
+    def add_control(self, control: UiNode) -> None:
         """Add *control* to the container and track it in ``controls``."""
         self._container.add(control)
         self._controls.append(control)
 
 
-def add_group_label(container, name: str, text: str, group_rect, *, label_font_role: str = "body", control_labels: list | None = None):
+def add_group_label(container: ControlContainer, name: str, text: str, group_rect: Rect, *, label_font_role: str = "body", control_labels: list | None = None) -> None:
     """
     Add a group label to a container and optionally track it.
     """
@@ -427,7 +427,7 @@ class WindowRelativeRect:
     ``WindowControl``).
     """
 
-    def __init__(self, window, rect) -> None:
+    def __init__(self, window: UiNode, rect: Rect) -> None:
         """
         Parameters
         ----------
@@ -445,7 +445,7 @@ class WindowRelativeRect:
         self._w: int = rect.width
         self._h: int = rect.height
 
-    def resolve(self):
+    def resolve(self) -> Rect:
         """Return a ``pygame.Rect`` in current absolute screen coordinates."""
         from pygame import Rect as _Rect
         wr = self._window.rect
