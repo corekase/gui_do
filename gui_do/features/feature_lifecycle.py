@@ -508,7 +508,7 @@ class TabPanelManager:
     # Registration
     # ------------------------------------------------------------------
 
-    def register(self, key: str, controls) -> None:
+    def register(self, key: str, controls: list[UiNode]) -> None:
         """Register a list (or single control) of controls for *key*.
 
         Controls are hidden immediately upon registration (they will be shown
@@ -570,7 +570,7 @@ class TabPanelManager:
         """Return the control list registered for *key* (empty list if unknown)."""
         return list(self._panels.get(key, []))
 
-    def append_to(self, key: str, control) -> None:
+    def append_to(self, key: str, control: UiNode) -> None:
         """Append *control* to an existing panel and set its visibility to match
         the current active tab."""
         if key not in self._panels:
@@ -578,14 +578,14 @@ class TabPanelManager:
         self._panels[key].append(control)
         control.visible = self._active == key
 
-    def remove_from(self, key: str, control) -> None:
+    def remove_from(self, key: str, control: UiNode) -> None:
         """Remove *control* from panel *key* and hide it."""
         panel = self._panels.get(key)
         if panel is not None and control in panel:
             panel.remove(control)
         control.visible = False
 
-    def keys(self):
+    def keys(self) -> list[str]:
         """Return the registered tab keys."""
         return list(self._panels.keys())
 
@@ -594,7 +594,7 @@ class TabPanelManager:
 # Feature utility helpers
 # ---------------------------------------------------------------------------
 
-def resolve_scene_selection_callback(host) -> Callable[[str], None]:
+def resolve_scene_selection_callback(host: object) -> Callable[[str], None]:
     """Resolve scene-selection callback from host transitions, with app fallback."""
     scene_transitions = getattr(host, "scene_transitions", None)
     if scene_transitions is not None and hasattr(scene_transitions, "go"):
@@ -639,10 +639,10 @@ class WindowEffectsSpec:
     grow_shrink_enabled: bool = False
 
 
-def normalize_window_effects_spec(window_effects, *, operation: str) -> dict[str, bool]:
+def normalize_window_effects_spec(window_effects: WindowEffectsSpec | Mapping[str, bool] | None, *, operation: str) -> dict[str, bool]:
     defaults = _default_window_effects()
     if window_effects is None:
-        raw = {}
+        raw: dict[str, Any] = {}
     elif isinstance(window_effects, Mapping):
         raw = dict(window_effects)
     else:
@@ -1024,7 +1024,7 @@ class FeatureWindowPresentationModel:
         task_panel_style: str = "round",
         task_panel_slot_index: int | None = None,
         accessibility_label: str | None = None,
-        window_effects: object | None = None,
+        window_effects: WindowEffectsSpec | Mapping[str, bool] | None = None,
         titlebar_controls: dict | None = None,
         startup_visible: bool = False,
     ) -> FeatureWindowBinding:
