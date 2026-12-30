@@ -12,16 +12,19 @@ from .feature_lifecycle import create_anchored_feature_window
 from .runtime_registration_helpers import register_window_tab_builders
 
 if TYPE_CHECKING:
-    from .data_driven_runtime import WindowTitlebarControlsSpec
+    from ..controls.chrome.window_presenter import WindowPresenter
+    from .data_driven_runtime import AnchoredWindowSpec, TabBuilderSpec, WindowTitlebarControlsSpec
+    from .feature_lifecycle import TabPanelManager
+    from .runtime_models import ActiveTabUpdateRouter, TabbedPresenterSpec
 
 
 def create_tab_control_from_specs(
     control_id: str,
-    rect,
-    tab_specs,
+    rect: Rect,
+    tab_specs: Sequence[TabBuilderSpec],
     *,
     selected_key: str,
-    on_change,
+    on_change: Callable[[str], None] | None,
 ) -> TabControl:
     """Create a TabControl from declarative tab specs."""
     return TabControl(
@@ -58,7 +61,13 @@ def compute_tabbed_window_layout(
     return body_rect, body_content_rect
 
 
-def register_window_tab_builder_specs(tab_manager, feature, host, rect, tab_specs) -> None:
+def register_window_tab_builder_specs(
+    tab_manager: TabPanelManager,
+    feature: object,
+    host: object,
+    rect: Rect,
+    tab_specs: Sequence[TabBuilderSpec],
+) -> None:
     """Register tab content builders from TabBuilderSpec definitions."""
     register_window_tab_builders(
         tab_manager,
@@ -70,18 +79,18 @@ def register_window_tab_builder_specs(tab_manager, feature, host, rect, tab_spec
 
 
 def setup_feature_presenter_tabs(
-    presenter,
+    presenter: WindowPresenter,
     *,
     control_id: str,
-    tab_rect,
-    tab_specs,
+    tab_rect: Rect,
+    tab_specs: Sequence[TabBuilderSpec],
     selected_key: str,
-    on_change,
-    tab_manager,
-    feature,
-    host,
-    tab_content_rect,
-):
+    on_change: Callable[[str], None] | None,
+    tab_manager: TabPanelManager,
+    feature: object,
+    host: object,
+    tab_content_rect: Rect,
+) -> TabControl:
     """Create, attach, and register feature tab controls/builders in one call."""
     tab_control = create_tab_control_from_specs(
         control_id,
@@ -104,19 +113,19 @@ def setup_feature_presenter_tabs(
 
 
 def setup_feature_presenter_tabs_from_window_content(
-    presenter,
+    presenter: WindowPresenter,
     *,
-    window,
-    spec,
-    tab_specs,
-    on_change,
-    tab_manager,
-    feature,
-    host,
-    on_activate_callbacks: Sequence[tuple[str, Callable[[], object]]] = (),
-    compute_tabbed_window_layout_fn=None,
-    setup_feature_presenter_tabs_fn=None,
-):
+    window: WindowControl,
+    spec: TabbedPresenterSpec,
+    tab_specs: Sequence[TabBuilderSpec],
+    on_change: Callable[[str], None] | None,
+    tab_manager: TabPanelManager,
+    feature: object,
+    host: object,
+    on_activate_callbacks: Sequence[tuple[str, Callable[[], None]]] = (),
+    compute_tabbed_window_layout_fn: Callable[..., tuple[Rect, Rect]] | None = None,
+    setup_feature_presenter_tabs_fn: Callable[..., TabControl] | None = None,
+) -> TabControl:
     """Compute tab layout from window content and wire presenter tabs."""
     if compute_tabbed_window_layout_fn is None:
         compute_tabbed_window_layout_fn = compute_tabbed_window_layout
@@ -147,27 +156,30 @@ def setup_feature_presenter_tabs_from_window_content(
     return tab_control
 
 
-def register_tab_update_handlers(router, handlers) -> None:
+def register_tab_update_handlers(
+    router: ActiveTabUpdateRouter,
+    handlers: Sequence[tuple[str, Callable[..., object]]],
+) -> None:
     """Register multiple active-tab update handlers on a router."""
     for tab_key, handler in handlers:
         router.register(tab_key, handler)
 
 
 def create_presented_anchored_window(
-    host,
+    host: object,
     *,
     control_id: str,
     title: str,
     size: tuple[int, int],
     anchor: str,
     margin: tuple[int, int],
-    presenter,
-    window_control_cls=WindowControl,
+    presenter: WindowPresenter,
+    window_control_cls: type[WindowControl] = WindowControl,
     use_frame_backdrop: bool = True,
     titlebar_controls: WindowTitlebarControlsSpec | dict | None = None,
     virtual_resolution: tuple[int, int] | None = None,
-    create_anchored_feature_window_fn=None,
-):
+    create_anchored_feature_window_fn: Callable[..., WindowControl] | None = None,
+) -> WindowControl:
     """Create an anchored window and attach a presenter in one call."""
     if create_anchored_feature_window_fn is None:
         create_anchored_feature_window_fn = create_anchored_feature_window
@@ -192,7 +204,11 @@ def create_presented_anchored_window(
     return window
 
 
-def attach_feature_virtual_resolution(host, window, reference: tuple[int, int] | None):
+def attach_feature_virtual_resolution(
+    host: object,
+    window: WindowControl,
+    reference: tuple[int, int] | None,
+) -> WindowControl:
     """Calibrate a feature window's reference resolution against the live display.
 
     ``reference`` is the virtual resolution the feature was authored against.
@@ -220,13 +236,13 @@ def attach_feature_virtual_resolution(host, window, reference: tuple[int, int] |
 
 
 def create_presented_window_from_spec(
-    host,
+    host: object,
     *,
-    presenter,
-    spec,
-    window_control_cls=WindowControl,
-    create_presented_anchored_window_fn=None,
-):
+    presenter: WindowPresenter,
+    spec: AnchoredWindowSpec,
+    window_control_cls: type[WindowControl] = WindowControl,
+    create_presented_anchored_window_fn: Callable[..., WindowControl] | None = None,
+) -> WindowControl:
     """Create and attach a presenter-backed anchored window from a typed spec."""
     if create_presented_anchored_window_fn is None:
         create_presented_anchored_window_fn = create_presented_anchored_window
@@ -247,14 +263,14 @@ def create_presented_window_from_spec(
 
 
 def create_feature_presented_window(
-    host,
+    host: object,
     *,
-    feature,
-    presenter_cls,
-    spec,
-    window_control_cls=WindowControl,
-    create_presented_window_from_spec_fn=None,
-):
+    feature: object,
+    presenter_cls: Callable[..., WindowPresenter],
+    spec: AnchoredWindowSpec,
+    window_control_cls: type[WindowControl] = WindowControl,
+    create_presented_window_from_spec_fn: Callable[..., WindowControl] | None = None,
+) -> WindowControl:
     """Instantiate presenter from (feature, host) and create an anchored window from spec."""
     presenter = presenter_cls(feature, host)
     if create_presented_window_from_spec_fn is None:

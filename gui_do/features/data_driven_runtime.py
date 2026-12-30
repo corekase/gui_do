@@ -3276,7 +3276,7 @@ def setup_feature_presenter_tabs_from_window_content(
     tab_manager,
     feature,
     host,
-    on_activate_callbacks: Sequence[tuple[str, Callable[[], object]]] = (),
+    on_activate_callbacks: Sequence[tuple[str, Callable[[], None]]] = (),
 ):
     """Compute tab layout from ``window.content_rect`` and wire presenter tabs.
 
