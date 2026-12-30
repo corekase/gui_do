@@ -2689,14 +2689,14 @@ def bind_task_panel_focus_toggle(
     app_actions.bind_global_key(key, str(action_name), scene=str(scene_name))
 
 
-def add_window_control(window, controls: list, control):
+def add_window_control(window: WindowControl, controls: list[UiNode], control: UiNode) -> UiNode:
     """Add a control to a window and append it to the caller's control list."""
     added = window.add(control)
     controls.append(added)
     return added
 
 
-def add_window_label(window, controls: list, control_id: str, rect: Rect, text: str, *, align: str = "left"):
+def add_window_label(window: WindowControl, controls: list[UiNode], control_id: str, rect: Rect, text: str, *, align: str = "left") -> UiNode:
     """Create a label control, add it to a window, and track it in controls."""
     return add_window_control(
         window,
@@ -2705,9 +2705,9 @@ def add_window_label(window, controls: list, control_id: str, rect: Rect, text: 
     )
 
 
-def add_window_button(window, controls: list, control_id: str, rect: Rect, text: str, on_click, *, style=None):
+def add_window_button(window: WindowControl, controls: list[UiNode], control_id: str, rect: Rect, text: str, on_click: Callable[[], None] | None, *, style: str | None = None) -> UiNode:
     """Create a button control, add it to a window, and track it in controls."""
-    kwargs = {}
+    kwargs: dict[str, str] = {}
     if style is not None:
         kwargs["style"] = style
     return add_window_control(
@@ -2718,25 +2718,31 @@ def add_window_button(window, controls: list, control_id: str, rect: Rect, text:
 
 
 def add_window_button_row(
-    window,
-    controls: list,
+    window: WindowControl,
+    controls: list[UiNode],
     *,
     x: int,
     y: int,
     width: int,
     height: int,
     gap: int,
-    specs,
-):
+    specs: Sequence[
+        tuple[str, str, Callable[[], None] | None]
+        | tuple[str, str, Callable[[], None] | None, str]
+    ],
+) -> tuple[UiNode, ...]:
     """Add a horizontal row of buttons from (id, label, callback[, style]) specs."""
-    buttons = []
+    buttons: list[UiNode] = []
     left = int(x)
+    style: str | None
     for spec in specs:
         if len(spec) == 3:
-            control_id, label, on_click = spec
+            control_id, label, on_click = cast(tuple[str, str, Callable[[], None] | None], spec)
             style = None
         elif len(spec) == 4:
-            control_id, label, on_click, style = spec
+            control_id, label, on_click, style = cast(
+                tuple[str, str, Callable[[], None] | None, str], spec
+            )
         else:
             raise ValueError("Button row spec must have 3 or 4 values")
         button = add_window_button(
@@ -2768,11 +2774,11 @@ class TabLayoutContext:
         return ctx.build()
     """
 
-    def __init__(self, window, rect: Rect, *, pad: int = 8) -> None:
+    def __init__(self, window: WindowControl, rect: Rect, *, pad: int = 8) -> None:
         self._window = window
         self._rect = Rect(rect)
         self._pad = int(pad)
-        self._controls: list = []
+        self._controls: list[UiNode] = []
         self._x = rect.left + self._pad
         self._y = rect.top + self._pad
         self._w = rect.width - self._pad * 2
@@ -2805,7 +2811,7 @@ class TabLayoutContext:
     # Control placement helpers
     # ------------------------------------------------------------------
 
-    def add_control(self, control):
+    def add_control(self, control: UiNode) -> UiNode:
         """Add an already-constructed control to the window and control list.
 
         Does **not** advance the y cursor — call ``advance(n)`` afterwards.
@@ -2821,7 +2827,7 @@ class TabLayoutContext:
         width: int | None = None,
         advance: int | None = None,
         align: str = "left",
-    ):
+    ) -> UiNode:
         """Add a label at the current cursor and advance y.
 
         *width* defaults to the full content width (``self.width``).
@@ -2846,12 +2852,12 @@ class TabLayoutContext:
         width: int,
         height: int,
         text: str,
-        on_click,
+        on_click: Callable[[], None] | None,
         *,
-        style=None,
+        style: str | None = None,
         x_offset: int = 0,
         advance: int | None = None,
-    ):
+    ) -> UiNode:
         """Add a button at the current cursor and advance y.
 
         *x_offset* shifts the button right of the standard left margin.
@@ -2874,10 +2880,13 @@ class TabLayoutContext:
         *,
         height: int,
         gap: int,
-        specs,
+        specs: Sequence[
+            tuple[str, str, Callable[[], None] | None]
+            | tuple[str, str, Callable[[], None] | None, str]
+        ],
         width: int | None = None,
         advance: int | None = None,
-    ) -> tuple:
+    ) -> tuple[UiNode, ...]:
         """Add a horizontal button row at the current cursor and advance y.
 
         *width* is the per-button width.  *advance* defaults to ``height + 8``.
@@ -2904,7 +2913,7 @@ class TabLayoutContext:
         """Return remaining vertical space to rect.bottom, minus optional margin."""
         return int(self._rect.bottom - self._y - int(margin))
 
-    def build(self) -> list:
+    def build(self) -> list[UiNode]:
         """Return a copy of created controls for the caller."""
         return list(self._controls)
 
