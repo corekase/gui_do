@@ -78,6 +78,11 @@ select = [
 # strict=True is a behavior change and strict=False is pure noise.
 # UP042: the (str, Enum) mixins here are intentional; converting to StrEnum
 # changes str()/formatting output, which tests pin.
+# B009/B010: gui_do/features accesses duck-typed host attributes through
+# getattr/setattr with literal names — the `host: object` convention, where
+# direct dot access is rejected by the type checker on an object-typed host.
+# The rules' premise ("constant access is no safer than dot access") does not
+# hold where dot access cannot be written at all.
 ignore = [
     "F401",
     "I001",
@@ -89,6 +94,8 @@ ignore = [
     "RUF002",
     "RUF003",
     "B905",
+    "B009",
+    "B010",
     "UP042",
 ]
 
