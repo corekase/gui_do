@@ -2,10 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, ClassVar
 
-from gui_do import FeatureMessage, RoutedFeature, WindowControl
+from gui_do import (
+    ButtonControl,
+    CanvasControl,
+    FeatureMessage,
+    RoutedFeature,
+    SliderControl,
+    TaskScheduler,
+    ToggleControl,
+    ValueChangeReason,
+    WindowControl,
+)
 from gui_do.features.data_driven_runtime import (
+    RoutedRuntimeSpec,
     bind_feature_runtime,
     create_feature_presented_window,
     register_feature_companions,
@@ -47,17 +59,17 @@ class LifeFeature(RoutedFeature):
         self.life_cell_size = 12
         self.life_dragging = False
         self.life_zoom_slider_last_value = 5
-        self.scheduler = None
-        self._runtime_spec = None
-        self.demo = None  # Will be set during build_window
-        self.window = None
+        self.scheduler: TaskScheduler | None = None
+        self._runtime_spec: RoutedRuntimeSpec | None = None
+        self.demo: object = None  # Set to the host by the presenter during window construction
+        self.window: WindowControl | None = None
         self.menu_bar = None
-        self.canvas = None
-        self.reset_button = None
-        self.toggle = None
-        self.zoom_slider = None
+        self.canvas: CanvasControl | None = None
+        self.reset_button: ButtonControl | None = None
+        self.toggle: ToggleControl | None = None
+        self.zoom_slider: SliderControl | None = None
 
-    def on_register(self, host) -> None:
+    def on_register(self, host: object) -> None:
         """Auto-register the companion logic feature when this feature is registered."""
         register_feature_companions(
             self,
@@ -65,7 +77,7 @@ class LifeFeature(RoutedFeature):
             companion_providers=_LIFE_LIFECYCLE_SPEC.companion_providers,
         )
 
-    def build(self, host) -> None:
+    def build(self, host: object) -> None:
         """Build the Life feature UI using the new presenter/controller pattern."""
         from .life_presenter import LifePresenter
 
@@ -77,7 +89,7 @@ class LifeFeature(RoutedFeature):
             window_control_cls=WindowControl,
         )
 
-    def bind_runtime(self, host) -> None:
+    def bind_runtime(self, host: object) -> None:
         """Bind scheduler/runtime services required after scene construction."""
         runtime_spec = _LIFE_LIFECYCLE_SPEC.runtime_spec
         if runtime_spec is None and _LIFE_LIFECYCLE_SPEC.runtime_spec_factory is not None:
@@ -95,7 +107,7 @@ class LifeFeature(RoutedFeature):
         self.scheduler = getattr(self, str(scheduler_attr), None)
         self._send_life_logic_command("snapshot")
 
-    def shutdown_runtime(self, host) -> None:
+    def shutdown_runtime(self, host: object) -> None:
         shutdown_feature_runtime(
             self,
             host,
@@ -105,13 +117,13 @@ class LifeFeature(RoutedFeature):
         )
         self.scheduler = None
 
-    def message_handlers(self):
+    def message_handlers(self) -> dict[str, Callable[[object, FeatureMessage], None]]:
         """Route lifecycle feature messages by canonical topic."""
         return {
             LIFE_LOGIC_TOPIC: self._handle_life_logic_message,
         }
 
-    def _handle_life_logic_message(self, _host, message: FeatureMessage) -> None:
+    def _handle_life_logic_message(self, _host: object, message: FeatureMessage) -> None:
         if message.event != LIFE_EVENT_STATE:
             return
         cells = message.get(LIFE_KEY_CELLS)
@@ -133,7 +145,7 @@ class LifeFeature(RoutedFeature):
         """Zoom around a local canvas anchor while preserving the anchored world point."""
         zoom_life_view_about_helper(self, anchor_local, new_size)
 
-    def on_life_zoom_slider_changed(self, value: float, _reason) -> None:
+    def on_life_zoom_slider_changed(self, value: float, _reason: ValueChangeReason) -> None:
         """Slider callback that converts float slider values into integer zoom steps."""
         on_life_zoom_slider_changed_helper(self, value, _reason)
 
@@ -145,6 +157,6 @@ class LifeFeature(RoutedFeature):
         """Process queued canvas input, step simulation, then redraw visible cells."""
         update_life_helper(self)
 
-    def _update_life_frame_core(self, demo, canvas, toggle) -> None:
+    def _update_life_frame_core(self, demo: object, canvas: CanvasControl | None, toggle: ToggleControl | None) -> None:
         """Shared life frame update used by both feature and presenter update paths."""
         update_life_frame_core_helper(self, demo, canvas, toggle)

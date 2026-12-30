@@ -58,7 +58,7 @@ class LifeLogicFeature(LogicFeature):
                 count += 1
         return count
 
-    def on_logic_command(self, _host, message: FeatureMessage) -> None:
+    def on_logic_command(self, _host: object, message: FeatureMessage) -> None:
         on_logic_command_helper(self, message)
 
     def _handle_reset_command(self, sender_name: str, _message: FeatureMessage) -> None:

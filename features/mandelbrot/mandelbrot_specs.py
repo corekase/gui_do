@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from gui_do.features.data_driven_runtime import (
     AnchoredWindowSpec,
     LogicBindingSpec,
@@ -83,7 +85,7 @@ MANDEL_LOGIC_BINDINGS = (
 )
 
 
-def build_mandel_lifecycle_spec(runtime_spec_factory) -> RoutedFeatureLifecycleSpec:
+def build_mandel_lifecycle_spec(runtime_spec_factory: Callable[[], object]) -> RoutedFeatureLifecycleSpec:
     return RoutedFeatureLifecycleSpec(
         companion_providers=(
             lambda: MandelbrotLogicFeature(MANDEL_LOGIC_PRIMARY),

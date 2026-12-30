@@ -150,8 +150,8 @@ class GridLayout:
 
     def __init__(
         self,
-        row_tracks: Sequence[GridTrack],
-        col_tracks: Sequence[GridTrack],
+        row_tracks: Sequence[GridTrack | int | str],
+        col_tracks: Sequence[GridTrack | int | str],
         *,
         gap: int = 0,
         row_gap: int | None = None,

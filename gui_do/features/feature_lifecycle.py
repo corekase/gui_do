@@ -2004,7 +2004,7 @@ class RoutedFeature(Feature):
             return ("app", *explicit)
         return explicit
 
-    def message_handlers(self) -> dict[str, Callable[[Any, FeatureMessage], None]]:
+    def message_handlers(self) -> dict[str, Callable[[object, FeatureMessage], None]]:
         """Return mapping of topic names to message handlers."""
         return {}
 

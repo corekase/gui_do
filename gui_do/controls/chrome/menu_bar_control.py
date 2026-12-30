@@ -157,7 +157,7 @@ class MenuStripControl(UiNode):
         scene_items_provider: Callable[[], list[ContextMenuItem]] | None = None,
         window_items_provider: Callable[[], list[ContextMenuItem]] | None = None,
         on_scene_selected: Callable[[str], None] | None = None,
-        on_window_toggled: Callable[[UiNode, bool], None] | None = None,
+        on_window_toggled: Callable[[UiNode, bool], object] | None = None,
         window_presentation: _WindowPresentation | None = None,
     ) -> None:
         # The strip is scene chrome: its design height rides on the app's

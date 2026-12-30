@@ -76,8 +76,9 @@ class ControlsDemoPage:
 
     def update(self, dt_seconds: float) -> None:
         """Advance anything on this page that animates (no-op by default)."""
+        return None
 
-    def resolve_metric(self, px) -> int:
+    def resolve_metric(self, px: int) -> int:
         """Resolve one design-px metric to physical pixels via the host."""
         return resolve_virtual_metric(self._host, px)
 

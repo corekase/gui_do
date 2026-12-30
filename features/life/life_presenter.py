@@ -4,18 +4,23 @@ from __future__ import annotations
 
 from pygame import Rect
 
+from typing import cast
+
 from gui_do import (
     ButtonControl,
     CanvasControl,
     SliderControl,
     ToggleControl,
     FlexLayout,
+    LayoutAxis,
+    UiNode,
 )
 from gui_do.app.virtual_resolution import (
     resolve_virtual_metric,
     resolve_virtual_offset,
 )
 from gui_do.controls.chrome.window_presenter import WindowPresenter
+from gui_do.events.gui_event import GuiEvent
 
 from .life_specs import (
     _LIFE_CANVAS_CONTROL_SPEC,
@@ -32,21 +37,23 @@ from .life_specs import (
 class LifePresenter(WindowPresenter):
     """Window presenter for the Conway's Game of Life window."""
 
-    def __init__(self, feature, host):
+    def __init__(self, feature: object, host: object) -> None:
         super().__init__(None)
         self.feature = feature
         self.host = host
-        self.canvas = None
-        self.reset_button = None
-        self.toggle = None
-        self.zoom_slider = None
+        self.canvas: CanvasControl | None = None
+        self.reset_button: ButtonControl | None = None
+        self.toggle: ToggleControl | None = None
+        self.zoom_slider: SliderControl | None = None
 
-    def on_create(self):
+    def on_create(self) -> None:
         # Layout constants are authored in virtual-resolution space; resolve
         # them once against the window's own reference calibration (the
         # feature's declared virtual resolution), so the content scales with
         # the feature's authoring reference rather than the session's.
         window = self.window
+        if window is None:
+            return
         pad = resolve_virtual_offset(window, _LIFE_PAD)
         ctrl_gap = resolve_virtual_offset(window, _LIFE_CTRL_GAP)
         ctrl_h = resolve_virtual_metric(window, _LIFE_CTRL_H)
@@ -63,21 +70,22 @@ class LifePresenter(WindowPresenter):
         canvas_area = Rect(inner_rect.left, inner_rect.top, inner_rect.width, canvas_area_h)
         # Canvas control (flex grow=1)
         canvas_control = CanvasControl(
-            _LIFE_CANVAS_CONTROL_SPEC["control_id"],
+            str(_LIFE_CANVAS_CONTROL_SPEC["control_id"]),
             Rect(0, 0, canvas_area.width, canvas_size),
-            max_events=int(_LIFE_CANVAS_CONTROL_SPEC["max_events"]),
+            max_events=int(cast(int, _LIFE_CANVAS_CONTROL_SPEC["max_events"])),
         )
         canvas_layout = FlexLayout(direction="column", gap=0, padding=0)
         canvas_layout.add(canvas_control, grow=1, basis=canvas_size)
         canvas_layout.apply(canvas_area)
-        self.canvas = self._add_presenter_control(canvas_control)
+        canvas = cast(CanvasControl, self._add_presenter_control(canvas_control))
+        self.canvas = canvas
         # Pin the logical (backend) drawing size at build time. A later
         # set_virtual_size / window resize changes the physical rect, but the
         # pinned logical space stays stable, so user code sized against the
         # initial logical space (life_origin, cell_size, hit-math) never
         # desyncs; presentation scales the fixed buffer to the new rect.
-        self.canvas.set_logical_size(self.canvas.logical_size[0], self.canvas.logical_size[1])
-        self.feature.canvas = self.canvas
+        canvas.set_logical_size(canvas.logical_size[0], canvas.logical_size[1])
+        setattr(self.feature, "canvas", canvas)
 
         # Control strip (horizontal flex)
         strip_layout = FlexLayout(
@@ -96,48 +104,50 @@ class LifePresenter(WindowPresenter):
         on_change = getattr(self.feature, str(_LIFE_ZOOM_SLIDER_SPEC["on_change_attr"]))
         zoom_slider = SliderControl(
             str(_LIFE_ZOOM_SLIDER_SPEC["control_id"]),
-            Rect(0, 0, resolve_virtual_metric(window, _LIFE_ZOOM_SLIDER_SPEC["min_width"]), resolve_virtual_metric(window, _LIFE_ZOOM_SLIDER_SPEC["height"])),
-            _LIFE_ZOOM_SLIDER_SPEC["axis"],
-            float(_LIFE_ZOOM_SLIDER_SPEC["min"]),
-            float(_LIFE_ZOOM_SLIDER_SPEC["max"]),
-            float(_LIFE_ZOOM_SLIDER_SPEC["value"]),
+            Rect(0, 0, resolve_virtual_metric(window, float(cast(float, _LIFE_ZOOM_SLIDER_SPEC["min_width"]))), resolve_virtual_metric(window, float(cast(float, _LIFE_ZOOM_SLIDER_SPEC["height"])))),
+            cast(LayoutAxis, _LIFE_ZOOM_SLIDER_SPEC["axis"]),
+            float(cast(float, _LIFE_ZOOM_SLIDER_SPEC["min"])),
+            float(cast(float, _LIFE_ZOOM_SLIDER_SPEC["max"])),
+            float(cast(float, _LIFE_ZOOM_SLIDER_SPEC["value"])),
             on_change=on_change,
         )
         strip_layout.add(zoom_slider, grow=1)
-        self.zoom_slider = self._add_presenter_control(zoom_slider)
-        self.zoom_slider.set_accessibility(
+        zoom_slider_typed = cast(SliderControl, self._add_presenter_control(zoom_slider))
+        self.zoom_slider = zoom_slider_typed
+        zoom_slider_typed.set_accessibility(
             role=str(_LIFE_ZOOM_SLIDER_SPEC["accessibility_role"]),
             label=str(_LIFE_ZOOM_SLIDER_SPEC["accessibility_label"]),
         )
-        self._bind_control_refs(_LIFE_ZOOM_SLIDER_SPEC, self.zoom_slider)
+        self._bind_control_refs(_LIFE_ZOOM_SLIDER_SPEC, zoom_slider_typed)
 
         # Apply strip layout below the canvas area.
         strip_rect = Rect(inner_rect.left, canvas_area.bottom + ctrl_gap, inner_rect.width, ctrl_h)
         strip_layout.apply(strip_rect)
 
-        self.feature.demo = self.host
-        self.feature.window = self.window
+        setattr(self.feature, "demo", self.host)
+        setattr(self.feature, "window", window)
         # The canvas draws in its logical (virtual) space; origin and cell size
         # live in that same virtual space, so the feature is resolution-
         # independent without per-resolution math.
-        self.feature.life_origin = [self.canvas.logical_size[0] / 2.0, self.canvas.logical_size[1] / 2.0]
+        setattr(self.feature, "life_origin", [canvas.logical_size[0] / 2.0, canvas.logical_size[1] / 2.0])
         # Cell size is design-valued — the zoom model's space (range 2..24,
         # step 2, slider mapping (value+1)*2). Design units equal virtual units
         # in the canvas' logical space, so no resolution conversion is needed.
-        self.feature.life_cell_size = 12
-        self.feature.life_zoom_slider_last_value = round(self.zoom_slider.value)
-        self.feature.life_dragging = False
-        self.feature._send_life_logic_command("snapshot")
-        self.window.visible = False
+        setattr(self.feature, "life_cell_size", 12)
+        setattr(self.feature, "life_zoom_slider_last_value", round(zoom_slider_typed.value))
+        setattr(self.feature, "life_dragging", False)
+        getattr(self.feature, "_send_life_logic_command")("snapshot")
+        window.visible = False
 
-    def _add_presenter_control(self, control):
+    def _add_presenter_control(self, control: UiNode) -> UiNode:
         self.add_control(control)
         return control
 
-    def _build_strip_control_from_spec(self, control_spec) -> object:
+    def _build_strip_control_from_spec(self, control_spec: dict[str, object]) -> UiNode:
         kind = str(control_spec["kind"])
         button_w = resolve_virtual_metric(self.window, 80)
         ctrl_h = resolve_virtual_metric(self.window, _LIFE_CTRL_H)
+        control: UiNode
         if kind == "button":
             handler = getattr(self.feature, str(control_spec["handler_attr"]))
             control = ButtonControl(
@@ -166,7 +176,7 @@ class LifePresenter(WindowPresenter):
         self._bind_control_refs(control_spec, control)
         return control
 
-    def _bind_control_refs(self, control_spec, control) -> None:
+    def _bind_control_refs(self, control_spec: dict[str, object], control: UiNode) -> None:
         presenter_attr = control_spec.get("presenter_attr")
         feature_attr = control_spec.get("feature_attr")
         if presenter_attr:
@@ -174,18 +184,18 @@ class LifePresenter(WindowPresenter):
         if feature_attr:
             setattr(self.feature, str(feature_attr), control)
 
-    def handle_event(self, event):
+    def handle_event(self, event: GuiEvent) -> bool:
         return self._event_handler_impl(event)
 
-    def before_update(self, dt_seconds: float):
+    def before_update(self, dt_seconds: float) -> None:
         _ = dt_seconds
         self._preamble_impl()
 
-    def after_update(self, dt_seconds: float):
+    def after_update(self, dt_seconds: float) -> None:
         _ = dt_seconds
         self._postamble_impl()
 
-    def _event_handler_impl(self, event):
+    def _event_handler_impl(self, event: GuiEvent) -> bool:
         demo = self.host
         canvas = self.canvas
         window = self.window
@@ -234,7 +244,7 @@ class LifePresenter(WindowPresenter):
 
         return False
 
-    def _preamble_impl(self):
+    def _preamble_impl(self) -> None:
         # While the user drags the slider, leave the value alone: this sync rounds
         # to integers, which would re-quantise (and appear to reset) the drag.
         if getattr(self.zoom_slider, "dragging", False):
@@ -242,10 +252,10 @@ class LifePresenter(WindowPresenter):
         slider_value = max(0, min(11, round(self.zoom_slider.value)))
         self.feature.sync_life_zoom_from_slider(slider_value)
 
-    def _postamble_impl(self):
+    def _postamble_impl(self) -> None:
         self._update_life()
 
-    def _update_life(self):
+    def _update_life(self) -> None:
         self.feature._update_life_frame_core(self.host, self.canvas, self.toggle)
 
 

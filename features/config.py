@@ -19,7 +19,7 @@ from gui_do import (
 )
 
 
-def _build_demo_palette_entries(app):
+def _build_demo_palette_entries(app: object) -> tuple:
     feature_manager = getattr(app, "features", None)
     get_feature = getattr(feature_manager, "get", None)
     if not callable(get_feature):

@@ -186,8 +186,8 @@ class SurfaceEffects:
             for x in range(w):
                 for y in range(h):
                     dx, dy = x - cx, y - cy
-                    dist = math.sqrt(dx * dx + dy * dy) / max_dist
-                    a = int(min(255, dist * strength * 255))
+                    py_dist = math.sqrt(dx * dx + dy * dy) / max_dist
+                    a = int(min(255, py_dist * strength * 255))
                     mask.set_at((x, y), (0, 0, 0, a))
         result.blit(mask, (0, 0))
         return result

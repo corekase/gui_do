@@ -8,6 +8,8 @@ each frame, so a probe can prove they keep animating while the window is scaled.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pygame
 from pygame import Rect
 
@@ -65,7 +67,7 @@ def _sample_image(size: tuple[int, int]) -> pygame.Surface:
     return surface
 
 
-def _sprite_atlas(resolve) -> SpriteSheet:
+def _sprite_atlas(resolve: Callable[[int], int]) -> SpriteSheet:
     """A 4-frame strip for the animated image (one tile per frame).
 
     Tile dimensions resolve through *resolve* so the atlas stays physical-sized
@@ -215,7 +217,7 @@ class DisplayPage(ControlsDemoPage):
     def captions(self) -> tuple[LabelControl, ...]:
         return tuple(self._slots[attr][0] for _caption, attr, _height in self._rows)
 
-    def control_by_id(self, control_id: str):
+    def control_by_id(self, control_id: str) -> object:
         for control in self.controls():
             if getattr(control, "control_id", None) == control_id:
                 return control

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from time import perf_counter
+from typing import cast
 
 from pygame import Rect
 from gui_do import LogicFeature
@@ -26,9 +27,11 @@ class MandelbrotLogicFeature(LogicFeature):
         )
         self.max_iter = 48
 
-    def bind_runtime(self, _host) -> None:
-        self._feature_manager.register_runnable(self.name, "iterative_task", self.run_iterative_task)
-        self._feature_manager.register_runnable(self.name, "recursive_task", self.run_recursive_task)
+    def bind_runtime(self, _host: object) -> None:
+        feature_manager = getattr(self, "_feature_manager", None)
+        if feature_manager is not None:
+            feature_manager.register_runnable(self.name, "iterative_task", self.run_iterative_task)
+            feature_manager.register_runnable(self.name, "recursive_task", self.run_recursive_task)
 
     def mandel_col(self, k: int) -> tuple[int, int, int]:
         if k >= self.max_iter - 1:
@@ -51,10 +54,12 @@ class MandelbrotLogicFeature(LogicFeature):
                 return k
         return self.max_iter - 1
 
-    def run_iterative_task(self, scheduler, task_id, params):
-        width, height = params["size"]
-        center = params["center"]
-        scale = params["scale"]
+    def run_iterative_task(self, scheduler: object, task_id: str, params: dict[str, object]) -> None:
+        size = params["size"]
+        assert isinstance(size, tuple) and len(size) == 2
+        width, height = int(size[0]), int(size[1])
+        center = cast(complex, params["center"])
+        scale = cast(float, params["scale"])
         chunk_width = max(self.ITERATIVE_MIN_CHUNK, min(self.ITERATIVE_MAX_CHUNK, max(1, width // 8)))
         target_ms = max(0.25, float(self.ITERATIVE_TARGET_SLICE_MS))
         for y in range(height):
@@ -63,7 +68,7 @@ class MandelbrotLogicFeature(LogicFeature):
                 x_end = min(width, x + chunk_width)
                 slice_start = perf_counter()
                 row = [self.mandel_pixel(xx, y, width, height, center, scale) for xx in range(x, x_end)]
-                scheduler.send_message(task_id, (y, x, row))
+                getattr(scheduler, "send_message")(task_id, (y, x, row))
                 slice_elapsed_ms = (perf_counter() - slice_start) * 1000.0
                 if slice_elapsed_ms > target_ms and chunk_width > self.ITERATIVE_MIN_CHUNK:
                     chunk_width = max(self.ITERATIVE_MIN_CHUNK, int(chunk_width * 0.75))
@@ -71,7 +76,7 @@ class MandelbrotLogicFeature(LogicFeature):
                     chunk_width = min(self.ITERATIVE_MAX_CHUNK, int(chunk_width * 1.25))
                 x = x_end
 
-    def _recursive_fill(self, scheduler, task_id: str, x: int, y: int, w: int, h: int, width: int, height: int, center: complex, scale: float) -> None:
+    def _recursive_fill(self, scheduler: object, task_id: str, x: int, y: int, w: int, h: int, width: int, height: int, center: complex, scale: float) -> None:
         if w <= 0 or h <= 0:
             return
         if w <= self.RECURSIVE_LEAF_SPAN or h <= self.RECURSIVE_LEAF_SPAN:
@@ -87,9 +92,9 @@ class MandelbrotLogicFeature(LogicFeature):
                     elif value != first_value:
                         uniform = False
             if uniform and first_value is not None:
-                scheduler.send_message(task_id, (x, y, w, h, int(first_value)))
+                getattr(scheduler, "send_message")(task_id, (x, y, w, h, int(first_value)))
             else:
-                scheduler.send_message(task_id, (x, y, w, h, values))
+                getattr(scheduler, "send_message")(task_id, (x, y, w, h, values))
             return
         hw = w // 2
         hh = h // 2
@@ -98,11 +103,14 @@ class MandelbrotLogicFeature(LogicFeature):
         self._recursive_fill(scheduler, task_id, x, y + hh, hw, h - hh, width, height, center, scale)
         self._recursive_fill(scheduler, task_id, x + hw, y + hh, w - hw, h - hh, width, height, center, scale)
 
-    def run_recursive_task(self, scheduler, task_id, params):
-        width, height = params["size"]
-        center = params["center"]
-        scale = params["scale"]
-        rect = Rect(params.get("rect", Rect(0, 0, width, height)))
+    def run_recursive_task(self, scheduler: object, task_id: str, params: dict[str, object]) -> None:
+        size = params["size"]
+        assert isinstance(size, tuple) and len(size) == 2
+        width, height = int(size[0]), int(size[1])
+        center = cast(complex, params["center"])
+        scale = cast(float, params["scale"])
+        rect_param = params.get("rect")
+        rect = Rect(rect_param) if isinstance(rect_param, tuple) else Rect(0, 0, width, height)
         self._recursive_fill(scheduler, task_id, rect.x, rect.y, rect.width, rect.height, width, height, center, scale)
 
 

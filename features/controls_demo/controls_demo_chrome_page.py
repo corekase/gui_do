@@ -12,18 +12,19 @@ object to expose; both are noted as degraded in the stage log.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from pygame import Rect
 
 from gui_do import (
     ContextMenuItem,
+    InspectedProperty,
     LabelControl,
     MenuEntry,
     MenuStripControl,
     NotificationCenter,
     NotificationPanelControl,
     NotificationRecord,
+    PropertyDescriptor,
+    PropertyInspectorModel,
     PropertyInspectorPanel,
     StatusBarControl,
     StatusSlot,
@@ -58,32 +59,18 @@ _ROWS: tuple[tuple[str, str, int], ...] = (
 )
 
 
-@dataclass(frozen=True)
-class _StandInDescriptor:
-    """The bits of a property descriptor the inspector panel reads."""
-
-    name: str
-    label: str
-    group: str = "Demo"
-
-
-@dataclass(frozen=True)
-class _StandInProperty:
-    descriptor: _StandInDescriptor
-    value: object
-
-
-class _StandInModel:
+class _StandInModel(PropertyInspectorModel):
     """Minimal inspector model (the demo has no registered target object)."""
 
     def __init__(self) -> None:
+        super().__init__(None)
         self._rows = [
-            _StandInProperty(_StandInDescriptor("name", "Name"), "Controls Demo"),
-            _StandInProperty(_StandInDescriptor("size", "Size"), "1536 × 864"),
-            _StandInProperty(_StandInDescriptor("theme", "Theme"), "built-in"),
+            InspectedProperty(PropertyDescriptor(name="name", label="Name", group="Demo"), "Controls Demo"),
+            InspectedProperty(PropertyDescriptor(name="size", label="Size", group="Demo"), "1536 × 864"),
+            InspectedProperty(PropertyDescriptor(name="theme", label="Theme", group="Demo"), "built-in"),
         ]
 
-    def grouped(self) -> dict[str, list[_StandInProperty]]:
+    def grouped(self) -> dict[str, list[InspectedProperty]]:
         return {"Demo": list(self._rows)}
 
     def get_value(self, name: str) -> object:
@@ -238,7 +225,7 @@ class ChromePage(ControlsDemoPage):
     def captions(self) -> tuple[LabelControl, ...]:
         return tuple(self._slots[attr][0] for _caption, attr, _height in self._rows)
 
-    def control_by_id(self, control_id: str):
+    def control_by_id(self, control_id: str) -> object:
         for control in self.controls():
             if getattr(control, "control_id", None) == control_id:
                 return control

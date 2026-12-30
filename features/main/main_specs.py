@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pygame
 
 from gui_do.features.data_driven_runtime import (
@@ -81,7 +83,7 @@ MAIN_RUNTIME_SPEC = RoutedRuntimeSpec(
 MAIN_MENU_BAR_HEIGHT = 28
 
 
-def build_main_menu_strip_spec(screen_width: int, on_window_toggled) -> MenuStripSpec:
+def build_main_menu_strip_spec(screen_width: int, on_window_toggled: Callable[[object, bool], object] | None) -> MenuStripSpec:
     _ = screen_width
     return MenuStripSpec(
         control_id="desktop_menu_bar",
@@ -139,13 +141,13 @@ MAIN_TASK_PANEL_WINDOW_BUTTON_START_LEFT = int(
     + (MAIN_TASK_PANEL_WINDOW_TOGGLE_FIRST_FLOW_SLOT * MAIN_TASK_PANEL_WINDOW_BUTTON_STRIDE)
 )
 
-def build_main_task_panel_button_specs(host):
+def build_main_task_panel_button_specs(host: object) -> tuple[TaskPanelButtonSpec, ...]:
     return (
         TaskPanelButtonSpec(
             attr_name="exit_button",
             control_id="exit",
             label="Exit",
-            on_click=host.app.quit,
+            on_click=getattr(host, "app").quit,
             style="angle",
         ),
     )

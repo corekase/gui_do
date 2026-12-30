@@ -60,7 +60,7 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         "Juliet",
     ]
 
-    def _make_scroll_view():
+    def _make_scroll_view() -> ScrollViewControl:
         content_w = col_w - scroll_pad
         content_h = row_h * len(scroll_items)
         sv = ScrollViewControl(
@@ -86,7 +86,7 @@ def data_defs(feature: ShowcaseFeature, col_w: int) -> list[ControlDefinition]:
         sv.set_content_size(content_w, content_h)
         return sv
 
-    def _make_canvas_viewport_panel():
+    def _make_canvas_viewport_panel() -> PanelControl:
         panel = PanelControl("control_canvas_viewport_cell", Rect(0, 0, col_w, viewport_cell_h), draw_background=False)
         viewport = CanvasViewport(
             content_size=(2048, 1024),

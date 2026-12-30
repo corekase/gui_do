@@ -41,11 +41,11 @@ class MainFeature(Feature):
         self._help_overlay: ShortcutHelpOverlay | None = None
         self._host = None
 
-    def build(self, host) -> None:
+    def build(self, host: object) -> None:
         self._host = host
         build_main_scene_helper(self, host)
 
-    def bind_runtime(self, host) -> None:
+    def bind_runtime(self, host: object) -> None:
         """Wire runtime overlays and hotkeys from the declarative runtime spec."""
         self._host = host
         bind_feature_runtime(
@@ -57,7 +57,7 @@ class MainFeature(Feature):
         )
 
 
-    def shutdown_runtime(self, host) -> None:
+    def shutdown_runtime(self, host: object) -> None:
         shutdown_feature_runtime(
             self,
             host,
@@ -69,7 +69,7 @@ class MainFeature(Feature):
     def _toggle_help_overlay(self) -> None:
         toggle_help_overlay_helper(self)
 
-    def _require_host(self):
+    def _require_host(self) -> object:
         host = self._host
         if host is None:
             raise RuntimeError("MainFeature host is unavailable.")

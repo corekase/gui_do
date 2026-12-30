@@ -54,7 +54,7 @@ class MovingShapesBackdropFeature(DirectFeature):
         self._create_shapes()
         self._rng.shuffle(self._shapes)
 
-    def bind_runtime(self, host) -> None:
+    def bind_runtime(self, host: object) -> None:
         """Initialize random shape positions using virtual screen bounds."""
         vr = virtual_resolution_for(host)
         width, height = vr.physical_to_virtual_size(host.screen_rect.size)
@@ -64,7 +64,7 @@ class MovingShapesBackdropFeature(DirectFeature):
         if not vr.is_identity:
             self._rebuild_sprites_physical(vr)
 
-    def on_direct_update(self, host, dt_seconds: float) -> None:
+    def on_direct_update(self, host: object, dt_seconds: float) -> None:
         """Advance shape centers by velocity * dt and bounce off screen boundaries.
 
         Motion integrates in virtual pixels; the bounce bounds are the physical
@@ -93,7 +93,7 @@ class MovingShapesBackdropFeature(DirectFeature):
                 shape.center_y = float(height - shape.radius)
                 shape.velocity_y = -abs(shape.velocity_y)
 
-    def draw_direct(self, host, surface, _theme) -> None:
+    def draw_direct(self, host: object, surface: pygame.Surface, _theme: object) -> None:
         """Blit current shape sprites through a VirtualCanvas (virtual coords)."""
         canvas = VirtualCanvas(surface, virtual_resolution_for(host))
         for shape in self._shapes:
@@ -139,7 +139,7 @@ class MovingShapesBackdropFeature(DirectFeature):
                     )
                 )
 
-    def _rebuild_sprites_physical(self, vr) -> None:
+    def _rebuild_sprites_physical(self, vr: object) -> None:
         """Re-render every cached sprite at its physical (scaled) radius."""
         for shape in self._shapes:
             shape.sprite = self._render_sprite(

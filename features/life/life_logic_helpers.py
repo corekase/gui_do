@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, cast
 
 from gui_do import FeatureMessage
 
@@ -30,7 +31,8 @@ def on_logic_command(feature: LifeLogicFeature, message: FeatureMessage) -> None
     handler = feature._command_handlers.get(command)
     if handler is None:
         return
-    handler(str(message.sender), message)
+    handler_fn = cast(Callable[[str, FeatureMessage], object], handler)
+    handler_fn(str(message.sender), message)
 
 
 def handle_reset_command(feature: LifeLogicFeature, sender_name: str) -> None:

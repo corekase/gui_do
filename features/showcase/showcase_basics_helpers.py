@@ -92,7 +92,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         item_gap_y=row_gap,
     )
 
-    def make_arrow_boxes(w: int, h: int):
+    def make_arrow_boxes(w: int, h: int) -> PanelControl:
         panel = PanelControl("control_arrow_boxes_cell", Rect(0, 0, w, h), draw_background=False)
         # Only the grid, left-justified, no manual label
         cluster_w = min(cluster_dim, w)
@@ -121,7 +121,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             panel.add_at(control, control.rect.left, control.rect.top)
         return panel
 
-    def make_vertical_buttons(w: int, h: int):
+    def make_vertical_buttons(w: int, h: int) -> PanelControl:
         panel = PanelControl("control_button_cell", Rect(0, 0, w, h), draw_background=False)
         btn_w = min(btn_max_w, w)
         btn_h = max(btn_min_h, (h - inner_gap * 2) // 3)
@@ -140,7 +140,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             panel.add_at(control, control.rect.left, control.rect.top)
         return panel
 
-    def make_button_group(group_id: str, group_name: str, items: list):
+    def make_button_group(group_id: str, group_name: str, items: list) -> object:
         def _factory(w: int, h: int) -> PanelControl:
             panel = PanelControl(group_id, Rect(0, 0, w, h), draw_background=False)
             btn_w = min(btn_max_w, w)
@@ -166,7 +166,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
 
         return _factory
 
-    def make_toggle_group(group_id: str, items: list[tuple[str, str]]):
+    def make_toggle_group(group_id: str, items: list[tuple[str, str]]) -> object:
         def _factory(w: int, h: int) -> PanelControl:
             panel = PanelControl(group_id, Rect(0, 0, w, h), draw_background=False)
             btn_w = min(btn_max_w, w)
@@ -192,7 +192,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
 
         return _factory
 
-    def make_horiz_pair(w: int, h: int):
+    def make_horiz_pair(w: int, h: int) -> PanelControl:
         panel = PanelControl("control_horizontal_pair_cell", Rect(0, 0, w, h), draw_background=False)
         scrollbar = ScrollbarControl(
             "control_horizontal_scrollbar",
@@ -236,7 +236,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         panel.add_at(value_label, value_label.rect.left, value_label.rect.top)
         return panel
 
-    def make_vert_pair(w: int, h: int):
+    def make_vert_pair(w: int, h: int) -> PanelControl:
         panel = PanelControl("control_vertical_pair_cell", Rect(0, 0, w, h), draw_background=False)
         track_h = max(track_min_h, h)
         y = max(0, (h - track_h) // 2)
@@ -270,7 +270,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         panel.add_at(slider, slider.rect.left, slider.rect.top)
         return panel
 
-    def make_text_area_with_input(w: int, h: int):
+    def make_text_area_with_input(w: int, h: int) -> PanelControl:
         panel = PanelControl("control_text_area_cell", Rect(0, 0, w, h), draw_background=False)
         gap = cell_gap
         text_area = TextAreaControl(
@@ -304,7 +304,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         panel.add_at(text_input, text_input.rect.left, text_input.rect.top)
         return panel
 
-    def make_tab_control(w: int, h: int):
+    def make_tab_control(w: int, h: int) -> PanelControl:
         panel = PanelControl("control_tab_cell", Rect(0, 0, w, h), draw_background=False)
         tab = TabControl(
             "control_tab",
@@ -327,7 +327,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         panel.add_at(tab, tab.rect.left, tab.rect.top)
         return panel
 
-    def make_data_grid(w: int, h: int):
+    def make_data_grid(w: int, h: int) -> PanelControl:
         panel = PanelControl("control_data_grid_cell", Rect(0, 0, w, h), draw_background=False)
         dg = DataGridControl(
             "control_data_grid",

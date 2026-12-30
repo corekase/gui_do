@@ -335,9 +335,10 @@ class MenuStripSpec:
     scene_menu_include_current_scene: bool = False
     static_entries: Sequence[MenuEntry] = field(default_factory=tuple)
     tools_exclude_labels: Sequence[str] = field(default_factory=tuple)
-    # MenuStripControl discards the callback's return value; ``None`` keeps
-    # any-returning callbacks assignable (mypy None-return compatibility).
-    on_window_toggled: Callable[[object, bool], None] | None = None
+    # MenuStripControl discards the callback's return value; the ``object``
+    # return type keeps both None-returning and any-returning callbacks
+    # assignable (mypy callable covariance: None/bool <: object).
+    on_window_toggled: Callable[[object, bool], object] | None = None
     tab_index: int = 0
     accessibility_role: str = "menubar"
     accessibility_label: str = "Menu strip"
@@ -488,8 +489,8 @@ class TaskPanelSceneNavButtonSpec:
 class SceneTaskPanelItemsResult:
     """Created controls from one scene task-panel composition pass."""
 
-    scene_nav_buttons: tuple[object, ...] = field(default_factory=tuple)
-    window_toggle_controls: tuple[tuple[object, object], ...] = field(default_factory=tuple)
+    scene_nav_buttons: tuple[UiNode, ...] = field(default_factory=tuple)
+    window_toggle_controls: tuple[tuple[FeatureWindowBinding, UiNode], ...] = field(default_factory=tuple)
     window_toggle_placements: tuple[TaskPanelWindowTogglePlacement, ...] = field(default_factory=tuple)
 
 
@@ -1297,7 +1298,7 @@ def add_standard_menu_strip(
     scenes_shown: bool = True,
     windows_shown: bool = True,
     tools_exclude_labels: Sequence[str] = (),
-    on_window_toggled: Callable[[object, bool], None] | None = None,
+    on_window_toggled: Callable[[object, bool], object] | None = None,
     scene_menu_label: str = "Scene",
     window_menu_label: str = "Window",
     scene_menu_insert_index: int = 0,

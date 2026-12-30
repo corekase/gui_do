@@ -300,7 +300,7 @@ class InputPage(ControlsDemoPage):
     def captions(self) -> tuple[LabelControl, ...]:
         return tuple(self._slots[attr].caption for _caption, attr, _height in self._rows)
 
-    def control_by_id(self, control_id: str):
+    def control_by_id(self, control_id: str) -> object:
         for control in self.controls():
             if getattr(control, "control_id", None) == control_id:
                 return control

@@ -25,9 +25,9 @@ class ControlsDemoFeature(Feature):
 
     def __init__(self) -> None:
         super().__init__("controls_demo_feature", scene_name="main")
-        self.window = None
+        self.window: WindowControl | None = None
 
-    def build(self, host) -> None:
+    def build(self, host: object) -> None:
         self.window = create_feature_presented_window(
             host,
             feature=self,

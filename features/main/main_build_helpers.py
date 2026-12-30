@@ -37,11 +37,11 @@ if TYPE_CHECKING:
     from .main_feature import MainFeature
 
 
-def _add_opt_out_test_window(host) -> None:
+def _add_opt_out_test_window(host: object) -> None:
     text = "Non-Menu Window"
     text_w = 0
     text_h = 0
-    theme = getattr(host.app, "theme", None)
+    theme = getattr(getattr(host, "app"), "theme", None)
     font_manager = getattr(theme, "fonts", None)
     if font_manager is not None and hasattr(font_manager, "font_instance"):
         try:
@@ -60,7 +60,7 @@ def _add_opt_out_test_window(host) -> None:
     window_w = int(text_w + (content_pad * 2))
     window_h = int(text_h + (content_pad * 2))
 
-    host.opt_out_test_window = host.root.add(
+    window = getattr(host, "root").add(
         WindowControl(
             "opt_out_test_window",
             (window_w, window_h),
@@ -69,9 +69,10 @@ def _add_opt_out_test_window(host) -> None:
             titlebar_controls=MAIN_OPT_OUT_TEST_WINDOW_TITLEBAR_CONTROLS,
         )
     )
-    host.opt_out_test_window.visible = bool(MAIN_OPT_OUT_TEST_WINDOW_VISIBLE)
-    content_rect = host.opt_out_test_window.content_rect()
-    host.opt_out_test_window.add(
+    setattr(host, "opt_out_test_window", window)
+    window.visible = bool(MAIN_OPT_OUT_TEST_WINDOW_VISIBLE)
+    content_rect = window.content_rect()
+    window.add(
         LabelControl(
             "opt_out_test_label",
             Rect(content_rect.left + content_pad, content_rect.top + content_pad, int(text_w), int(text_h)),
@@ -81,8 +82,8 @@ def _add_opt_out_test_window(host) -> None:
     )
 
     # Register in presentation with default window-management participation.
-    host._opt_out_test_window_feature = SimpleNamespace(window=host.opt_out_test_window)
-    host.window_presentation.register_feature_window(
+    setattr(host, "_opt_out_test_window_feature", SimpleNamespace(window=window))
+    getattr(host, "window_presentation").register_feature_window(
         "opt_out_test",
         feature_attribute_name="_opt_out_test_window_feature",
         titlebar_controls=MAIN_OPT_OUT_TEST_WINDOW_TITLEBAR_CONTROLS,
@@ -90,24 +91,29 @@ def _add_opt_out_test_window(host) -> None:
     )
 
 
-def build_main_scene(feature: MainFeature, host) -> None:
-    host.root = host.app.add(
-        PanelControl("main_root", Rect(0, 0, host.screen_rect.width, host.screen_rect.height), draw_background=False),
+def build_main_scene(feature: MainFeature, host: object) -> None:
+    app = getattr(host, "app")
+    screen_rect = getattr(host, "screen_rect")
+    window_presentation = getattr(host, "window_presentation")
+
+    root = app.add(
+        PanelControl("main_root", Rect(0, 0, screen_rect.width, screen_rect.height), draw_background=False),
         scene_name="main",
     )
+    setattr(host, "root", root)
 
-    host.desktop_menu_bar = add_menu_strip_from_spec(
-        host.root,
+    setattr(host, "desktop_menu_bar", add_menu_strip_from_spec(
+        root,
         host,
-        build_main_menu_strip_spec(host.screen_rect.width, host.window_presentation.handle_window_toggle),
-    )
-    host.screen_title = host.root.add(
+        build_main_menu_strip_spec(screen_rect.width, window_presentation.handle_window_toggle),
+    ))
+    setattr(host, "screen_title", root.add(
         create_auto_sized_styled_label(
             host,
             MAIN_TITLE_SPEC,
             scene_name="main",
         )
-    )
+    ))
 
     builder = (
         SceneTaskPanelBuilder(host)
@@ -119,20 +125,21 @@ def build_main_scene(feature: MainFeature, host) -> None:
         builder = builder.add_scene_nav_runtime(nav_spec)
     builder = builder.with_window_toggles(
         group_spec=MAIN_TASK_PANEL_WINDOW_TOGGLE_GROUP_SPEC,
-        window_presentation=host.window_presentation,
+        window_presentation=window_presentation,
         attr_owner=host,
         tab_sequence_start=0,
     )
 
-    host.task_panel, _task_panel_layout, task_panel_items = builder.build()
+    task_panel, _task_panel_layout, task_panel_items = builder.build()
+    setattr(host, "task_panel", task_panel)
     toggle_controls = task_panel_items.window_toggle_controls
 
     # The help button mirrors slot 0's geometry. Pass the *design* values from
     # the layout spec: add_right_anchored_task_panel_button resolves them once
     # (passing the already-physical slot rect would scale twice).
-    host.help_button = add_right_anchored_task_panel_button(
+    setattr(host, "help_button", add_right_anchored_task_panel_button(
         host,
-        host.task_panel,
+        task_panel,
         RightAnchoredTaskPanelButtonSpec(
             attr_name="help_button",
             control_id="show_help",
@@ -144,17 +151,18 @@ def build_main_scene(feature: MainFeature, host) -> None:
             right_padding=16,
             style="angle",
         ),
-    )
+    ))
 
-    host._main_tooltip_manager = TooltipManager(default_delay_ms=500)
+    tooltip_manager = TooltipManager(default_delay_ms=500)
+    setattr(host, "_main_tooltip_manager", tooltip_manager)
     register_tooltip_attr_specs(
         host,
-        host._main_tooltip_manager,
+        tooltip_manager,
         MAIN_TOOLTIP_BINDINGS,
     )
-    register_window_toggle_tooltips(host._main_tooltip_manager, toggle_controls)
+    register_window_toggle_tooltips(tooltip_manager, toggle_controls)
 
-    host.app.tile_windows()
+    app.tile_windows()
     _add_opt_out_test_window(host)
 
 

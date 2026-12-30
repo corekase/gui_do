@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from pygame import Rect
 
-from gui_do import build_tab_builder_specs, create_tab_control_from_specs
+from gui_do import TabControl, build_tab_builder_specs, create_tab_control_from_specs
 from gui_do.controls.chrome.window_presenter import WindowPresenter
 
 from .controls_demo_pages import ControlsDemoPage, controls_demo_page_classes
@@ -42,11 +42,11 @@ def shown_in_tree(node: object | None) -> bool:
 class ControlsDemoPresenter(WindowPresenter):
     """Presenter shell for the Controls Demo window: a tab bar plus one page per tab."""
 
-    def __init__(self, feature, host) -> None:
+    def __init__(self, feature: object, host: object) -> None:
         super().__init__(None)
         self.feature = feature
         self.host = host
-        self.tabs = None
+        self.tabs: TabControl | None = None
         self._active_key: str = CONTROLS_DEMO_DEFAULT_TAB
         self._pages: dict[str, ControlsDemoPage] = {}
 
@@ -56,7 +56,10 @@ class ControlsDemoPresenter(WindowPresenter):
 
     def on_create(self) -> None:
         # The window is managed by the task bar and must start hidden.
-        self.window.visible = False
+        window = self.window
+        if window is None:
+            return
+        window.visible = False
         self._build_shell()
 
     def on_resize(self, new_rect: Rect) -> None:
