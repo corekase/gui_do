@@ -1711,12 +1711,13 @@ def register_control_key_bindings(
             app_actions.bind_key(int(spec.key), action_name, scene=str(spec.scene_name))
 
 
-def create_auto_sized_styled_label(host, spec: AutoSizedStyledLabelSpec, *, scene_name: str | None = None) -> LabelControl:
+def create_auto_sized_styled_label(host: object, spec: AutoSizedStyledLabelSpec, *, scene_name: str | None = None) -> LabelControl:
     """Create a styled label and auto-size it from the per-scene font manager."""
     # Label placement and sizing are authored in virtual-resolution space.
+    app = getattr(host, "app")
     left, top = resolve_virtual_point(host, (spec.left, spec.top))
     fallback_w, fallback_h = resolve_virtual_size(host, spec.fallback_size)
-    label = host.app.style_label(
+    label = app.style_label(
         LabelControl(
             str(spec.control_id),
             Rect(left, top, fallback_w, fallback_h),
@@ -1726,8 +1727,8 @@ def create_auto_sized_styled_label(host, spec: AutoSizedStyledLabelSpec, *, scen
         # it exactly once. Pre-resolving here doubled the title at 4K.
         size=int(spec.style_size),
     )
-    active_scene = str(scene_name) if scene_name is not None else str(getattr(host.app, "active_scene_name", ""))
-    scene_runtimes = getattr(host.app, "_scenes", None)
+    active_scene = str(scene_name) if scene_name is not None else str(getattr(app, "active_scene_name", ""))
+    scene_runtimes = getattr(app, "_scenes", None)
     scene_runtime = scene_runtimes.get(active_scene) if isinstance(scene_runtimes, dict) else None
     scene_font_manager = getattr(getattr(scene_runtime, "theme", None), "fonts", None)
     if scene_font_manager is not None and scene_font_manager.has_role(label.font_role):
@@ -1740,9 +1741,10 @@ def create_auto_sized_styled_label(host, spec: AutoSizedStyledLabelSpec, *, scen
     return label
 
 
-def ensure_scene_task_panel(host, spec: SceneTaskPanelSpec):
+def ensure_scene_task_panel(host: object, spec: SceneTaskPanelSpec) -> TaskPanelControl:
     """Create/return a scene task panel from a declarative spec."""
-    return host.scene_presentation.ensure_scene_task_panel(
+    scene_presentation = getattr(host, "scene_presentation")
+    return scene_presentation.ensure_scene_task_panel(
         str(spec.scene_name),
         control_id=str(spec.control_id),
         height=resolve_virtual_metric(host, spec.height),
@@ -1860,15 +1862,15 @@ def add_task_panel_scene_nav_button(
 
 
 def add_scene_task_panel_items(
-    host,
-    task_panel,
-    app_layout,
+    host: object,
+    task_panel: TaskPanelControl,
+    app_layout: _FlexTaskPanelSlotLayout,
     *,
     button_specs: Sequence[TaskPanelButtonSpec] = (),
     scene_nav_button_specs: Sequence[TaskPanelSceneNavButtonSpec] = (),
     window_toggle_group_spec: TaskPanelWindowToggleGroupSpec | None = None,
-    window_presentation=None,
-    window_toggle_attr_owner=None,
+    window_presentation: FeatureWindowPresentationModel | None = None,
+    window_toggle_attr_owner: object | None = None,
     tab_sequence_start: int | None = None,
 ) -> SceneTaskPanelItemsResult:
     """Compose scene task-panel content from declarative button/toggle specs."""
@@ -1916,7 +1918,7 @@ def add_scene_task_panel_items(
         )
 
     next_auto_slot = (max(used_slots) + 1) if used_slots else 0
-    scene_nav_buttons = []
+    scene_nav_buttons: list[UiNode] = []
     # Distinct loop variable: scene-nav specs are TaskPanelSceneNavButtonSpec,
     # not the TaskPanelButtonSpec bound by the loop above.
     for nav_spec in scene_nav_button_specs:
@@ -1941,7 +1943,7 @@ def add_scene_task_panel_items(
         )
         scene_nav_buttons.append(button)
 
-    window_toggle_controls = []
+    window_toggle_controls: list[tuple[FeatureWindowBinding, UiNode]] = []
     if effective_window_toggle_group_spec is not None and window_presentation is not None:
         window_toggle_controls = _add_task_panel_window_toggle_group(
             host,
@@ -1967,7 +1969,7 @@ def add_scene_task_panel_items(
     )
 
     if tab_sequence_start is not None:
-        ordered_items = []
+        ordered_items: list[tuple[int, UiNode, str, str]] = []
         for spec in button_specs:
             control = getattr(host, str(spec.attr_name), None)
             if control is None:
