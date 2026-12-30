@@ -11,8 +11,10 @@ from .lifecycle_models import FrameTimer, PlacedControl
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from typing import Any, Optional
-    from pygame import Rect
+    from pygame import Rect, Surface
     from ..controls.base.ui_node import ControlContainer, UiNode
+    from ..events.gui_event import GuiEvent
+    from ..theme.color_theme import ColorTheme
 
 from ..controls.chrome.menu_bar_control import (
     ContextMenuItem,
@@ -1646,7 +1648,7 @@ class Feature:
         self._font_roles: dict[str, str] = {}
         self._runtime_subscriptions: list[Callable] = []
 
-    def _track_runtime_subscription(self, unsubscribe):
+    def _track_runtime_subscription(self, unsubscribe: Callable | None) -> Callable | None:
         if unsubscribe is None or not callable(unsubscribe):
             return unsubscribe
         runtime_scope = getattr(self, "runtime_scope", None)
@@ -1668,31 +1670,31 @@ class Feature:
                 pass
         subscriptions.clear()
 
-    def on_register(self, host) -> None:
+    def on_register(self, host: object) -> None:
         return None
 
-    def on_unregister(self, host) -> None:
+    def on_unregister(self, host: object) -> None:
         return None
 
-    def build(self, host) -> None:
+    def build(self, host: object) -> None:
         return None
 
-    def bind_runtime(self, host) -> None:
+    def bind_runtime(self, host: object) -> None:
         return None
 
-    def configure_accessibility(self, host, tab_index_start: int) -> int:
+    def configure_accessibility(self, host: object, tab_index_start: int) -> int:
         return int(tab_index_start)
 
-    def shutdown_runtime(self, host) -> None:
+    def shutdown_runtime(self, host: object) -> None:
         return None
 
-    def handle_event(self, host, event) -> bool:
+    def handle_event(self, host: object, event: GuiEvent) -> bool:
         return False
 
-    def on_update(self, host) -> None:
+    def on_update(self, host: object) -> None:
         return None
 
-    def draw(self, host, surface, theme) -> None:
+    def draw(self, host: object, surface: Surface, theme: ColorTheme) -> None:
         return None
 
     def save_state(self) -> dict:
@@ -1801,7 +1803,7 @@ class Feature:
     def clear_messages(self) -> None:
         self._message_queue.clear()
 
-    def _drain_messages(self, host, *, should_dispatch: Callable[[FeatureMessage], bool], dispatch: Callable[[object, FeatureMessage], None]) -> None:
+    def _drain_messages(self, host: object, *, should_dispatch: Callable[[FeatureMessage], bool], dispatch: Callable[[object, FeatureMessage], None]) -> None:
         """Drain queued messages through a shared predicate/dispatch pipeline."""
         while self.has_messages():
             message = self.pop_message()
@@ -1928,7 +1930,7 @@ class Feature:
         required = requirements.get(str(hook_name), ())
         return tuple(str(name) for name in required)
 
-    def validate_host_for(self, host, hook_name: str) -> None:
+    def validate_host_for(self, host: object, hook_name: str) -> None:
         """Validate required host fields for one lifecycle hook."""
         required_fields = self.host_requirements_for(hook_name)
         if not required_fields:
@@ -1955,23 +1957,23 @@ class DirectFeature(Feature):
     DirectX bypasses the Windows GDI for direct hardware access.
     """
 
-    def handle_direct_event(self, host, event) -> bool:
+    def handle_direct_event(self, host: object, event: GuiEvent) -> bool:
         return False
 
-    def on_direct_update(self, host, dt_seconds: float) -> None:
+    def on_direct_update(self, host: object, dt_seconds: float) -> None:
         return None
 
-    def draw_direct(self, host, surface, theme) -> None:
+    def draw_direct(self, host: object, surface: Surface, theme: ColorTheme) -> None:
         return None
 
 
 class LogicFeature(Feature):
     """Feature subtype for domain logic routed through message commands."""
 
-    def on_logic_command(self, host, message: FeatureMessage) -> None:
+    def on_logic_command(self, host: object, message: FeatureMessage) -> None:
         return None
 
-    def on_update(self, host) -> None:
+    def on_update(self, host: object) -> None:
         self._drain_messages(
             host,
             should_dispatch=lambda message: message.command is not None,
@@ -1993,7 +1995,7 @@ class RoutedFeature(Feature):
         """Return mapping of topic names to message handlers."""
         return {}
 
-    def on_message(self, host, message: FeatureMessage) -> None:
+    def on_message(self, host: object, message: FeatureMessage) -> None:
         """Handle one routed message; unresolved topics are ignored by default."""
         handlers = self.message_handlers()
         topic = message.topic
@@ -2004,7 +2006,7 @@ class RoutedFeature(Feature):
             return
         handler(host, message)
 
-    def on_update(self, host) -> None:
+    def on_update(self, host: object) -> None:
         runtime_update = getattr(self, "_routed_runtime_on_update", None)
         if callable(runtime_update):
             runtime_update(host)
