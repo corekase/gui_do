@@ -1226,7 +1226,7 @@ class FeatureWindowPresentationModel:
         self.toggle(key)
         return True
 
-    def handle_window_toggle(self, window, next_visible: bool) -> bool:
+    def handle_window_toggle(self, window: object, next_visible: bool) -> bool:
         if window is None:
             return False
         key = self._bindings_by_window_object.get(window)
@@ -1332,10 +1332,10 @@ class ScenePresentationModel:
         self._roots[key] = root
         return root
 
-    def get_scene_root(self, scene_name: str):
+    def get_scene_root(self, scene_name: str) -> object | None:
         return self._roots.get(str(scene_name))
 
-    def register_scene_root(self, scene_name: str, root) -> None:
+    def register_scene_root(self, scene_name: str, root: object) -> None:
         self._roots[str(scene_name)] = root
 
     def ensure_scene_task_panel(
@@ -1383,10 +1383,10 @@ class ScenePresentationModel:
         self._task_panels[key] = panel
         return panel
 
-    def register_scene_task_panel(self, scene_name: str, panel) -> None:
+    def register_scene_task_panel(self, scene_name: str, panel: object) -> None:
         self._task_panels[str(scene_name)] = panel
 
-    def get_scene_task_panel(self, scene_name: str):
+    def get_scene_task_panel(self, scene_name: str) -> object | None:
         return self._task_panels.get(str(scene_name))
 
 
