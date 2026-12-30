@@ -160,6 +160,7 @@ from .runtime_config_builders import (
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..controls.chrome.window_presenter import WindowPresenter
+    from ..overlays.command_palette_manager import CommandPaletteManager
     from ..scheduling.task_scheduler import TaskScheduler
     from .feature_lifecycle import Feature, TabPanelManager
 
@@ -1117,14 +1118,14 @@ def bootstrap(host, config: HostApplicationConfig) -> None:
     host.app.switch_scene(config.initial_scene_name)
 
 
-def declare_host_actions(host, action_specs) -> None:
+def declare_host_actions(host: object, action_specs: Sequence[ActionSpec]) -> None:
     """Declare all standard actions on host.action_registry from declarative specs.
 
     Also binds any declared key to the application input dispatcher so the user's
     key choice (e.g. F5 for palette_toggle) is honoured without any hidden auto-binding.
     """
-    r = host.action_registry
-    app_actions = getattr(host.app, "actions", None)
+    r = getattr(host, "action_registry")
+    app_actions = getattr(getattr(host, "app"), "actions", None)
     for spec in action_specs:
         handler = _build_standard_action_handler(host, spec)
         if spec.category is None:
@@ -1135,32 +1136,40 @@ def declare_host_actions(host, action_specs) -> None:
             app_actions.register_action(str(spec.action_id), lambda _ev, _h=handler: _h(None, _ev))
         if spec.key is not None and app_actions is not None:
             app_actions.bind_key(int(spec.key), str(spec.action_id))
-    host.window_presentation.declare_actions(r, category="Windows")
+    getattr(host, "window_presentation").declare_actions(r, category="Windows")
 
 
-def _build_standard_action_handler(host, spec):
+def _build_standard_action_handler(host: object, spec: ActionSpec) -> Callable[[object, object], object]:
     """Return a callable action handler for a standard ActionSpec kind."""
     if spec.kind == "exit":
-        return lambda _ctx, _ev: (setattr(host.app, "running", False) or True)
+        def _stop(_ctx: object, _ev: object) -> object:
+            setattr(getattr(host, "app"), "running", False)
+            return True
+
+        return _stop
     if spec.kind == "scene_nav":
         target = str(spec.target)
-        return lambda _ctx, _ev, _t=target: (host.scene_transitions.go(_t) or True)
+
+        def _navigate(_ctx: object, _ev: object) -> object:
+            return getattr(host, "scene_transitions").go(target) or True
+
+        return _navigate
     if spec.kind == "palette_toggle":
-        def _toggle_palette(_ctx, _ev):
+        def _toggle_palette(_ctx: object, _ev: object) -> object:
             palette_manager = _ensure_command_palette_manager(host, palette_requested=True)
             if palette_manager is None:
                 return False
             if palette_manager.is_open:
                 palette_manager.hide()
             else:
-                palette_manager.show(host.app)
+                palette_manager.show(getattr(host, "app"))
             return True
 
         return _toggle_palette
     raise ValueError(f"Unsupported action kind: {spec.kind!r}")
 
 
-def _ensure_command_palette_manager(host, *, palette_requested: bool = False):
+def _ensure_command_palette_manager(host: object, *, palette_requested: bool = False) -> CommandPaletteManager | None:
     """Return a host palette manager, creating/configuring it lazily when needed."""
     palette_manager = getattr(host, "_palette_manager", None)
     if palette_manager is not None:
@@ -1176,7 +1185,7 @@ def _ensure_command_palette_manager(host, *, palette_requested: bool = False):
     from ..overlays.command_palette_manager import CommandPaletteManager
 
     palette_manager = CommandPaletteManager(app.overlay, app)
-    host._palette_manager = palette_manager
+    setattr(host, "_palette_manager", palette_manager)
 
     palette_spec = getattr(host, "_palette_spec", None)
     if palette_spec is not None and bool(getattr(palette_spec, "enable_builtin_entries", False)):
