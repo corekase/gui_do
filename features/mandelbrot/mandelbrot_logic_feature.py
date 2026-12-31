@@ -110,7 +110,9 @@ class MandelbrotLogicFeature(LogicFeature):
         center = cast(complex, params["center"])
         scale = cast(float, params["scale"])
         rect_param = params.get("rect")
-        rect = Rect(rect_param) if isinstance(rect_param, tuple) else Rect(0, 0, width, height)
+        # Launchers pass a pygame.Rect (not a tuple); accept both so a quadrant
+        # rect is honoured instead of silently falling back to the full canvas.
+        rect = Rect(rect_param) if isinstance(rect_param, (Rect, tuple)) else Rect(0, 0, width, height)
         self._recursive_fill(scheduler, task_id, rect.x, rect.y, rect.width, rect.height, width, height, center, scale)
 
 
