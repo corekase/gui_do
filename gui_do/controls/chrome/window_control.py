@@ -824,6 +824,25 @@ class WindowControl(UiNode, ControlContainer):
                 return False
         return True
 
+    def _clear_descendant_hovers(self) -> None:
+        """Clear hover on every hover-capable descendant of this window.
+
+        The window refuses pointer events whose position falls outside its rect
+        (``_accepts_event_scope``) or outside its content rect — the titlebar
+        (``_accepts_content_scope``) — so its content controls never receive the
+        motion that would clear their hover. A control hovered when the pointer
+        jumped out of either region would otherwise keep its hover visual (stuck
+        hover). This only clears (never sets) hover, so composite controls reset
+        their sub-region hover correctly; each control invalidates itself only if
+        its hover actually changed. Titlebar controls are not descendants (the
+        panel dispatches them directly), so they are never touched here.
+        """
+        pending = list(self.children)
+        while pending:
+            node = pending.pop()
+            node.reconcile_hover(False)
+            pending.extend(node.children)
+
     def _dispatch_window_handler(self, event: GuiEvent) -> bool:
         if (
             self.presenter is not None
@@ -907,8 +926,10 @@ class WindowControl(UiNode, ControlContainer):
         # Returning True here would prevent the scene from ever reaching the target
         # phase, so child controls would never receive events.
         if not self._accepts_event_scope(event, app):
+            self._clear_descendant_hovers()
             return False
         if not self._accepts_content_scope(event, app):
+            self._clear_descendant_hovers()
             return False
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
@@ -926,12 +947,14 @@ class WindowControl(UiNode, ControlContainer):
 
     def _handle_event_native(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
         if not self._accepts_event_scope(event, app):
+            self._clear_descendant_hovers()
             return False
         if self._dispatch_window_handler(event):
             return True
         in_bounds = self._is_position_in_window_bounds(event)
         if not self._accepts_content_scope(event, app):
             # Chrome/titlebar area: consume position-based events to prevent fall-through.
+            self._clear_descendant_hovers()
             return in_bounds
         child_handled = self._dispatch_children(event, app, reverse=True, theme=theme)
         return child_handled or in_bounds
@@ -940,8 +963,10 @@ class WindowControl(UiNode, ControlContainer):
         # Bubble phase: propagate normally without opaque-window clamping.
         # The target phase (handle_event) already ensures fall-through prevention.
         if not self._accepts_event_scope(event, app):
+            self._clear_descendant_hovers()
             return False
         if not self._accepts_content_scope(event, app):
+            self._clear_descendant_hovers()
             return False
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
