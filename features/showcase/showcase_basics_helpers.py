@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from pygame import Rect
 
@@ -23,6 +24,7 @@ from gui_do import (
     ImageControl,
     LabelControl,
     LayoutAxis,
+    NotificationCenter,
     NotificationPanelControl,
     PanelControl,
     RichLabelControl,
@@ -45,7 +47,9 @@ if TYPE_CHECKING:
 
 def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlPlacementSpec, ...]:
     image_path = str(Path(__file__).parent.parent / feature.IMAGE_PATH)
-    nc = feature._showcase_notification_center
+    # showcase_feature.build() constructs the notification center before
+    # invoking this builder, so it is always present here.
+    nc = cast(NotificationCenter, feature._showcase_notification_center)
     label_h = int(feature.LABEL_HEIGHT)
     label_gap = int(feature.LABEL_GAP)
     row_gap = int(feature.ROW_GAP)
@@ -140,7 +144,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             panel.add_at(control, control.rect.left, control.rect.top)
         return panel
 
-    def make_button_group(group_id: str, group_name: str, items: list) -> object:
+    def make_button_group(group_id: str, group_name: str, items: list[tuple[str, str]]) -> Callable[[int, int], PanelControl]:
         def _factory(w: int, h: int) -> PanelControl:
             panel = PanelControl(group_id, Rect(0, 0, w, h), draw_background=False)
             btn_w = min(btn_max_w, w)
@@ -166,7 +170,7 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
 
         return _factory
 
-    def make_toggle_group(group_id: str, items: list[tuple[str, str]]) -> object:
+    def make_toggle_group(group_id: str, items: list[tuple[str, str]]) -> Callable[[int, int], PanelControl]:
         def _factory(w: int, h: int) -> PanelControl:
             panel = PanelControl(group_id, Rect(0, 0, w, h), draw_background=False)
             btn_w = min(btn_max_w, w)
@@ -354,19 +358,6 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
         panel.add_at(dg, dg.rect.left, dg.rect.top)
         return panel
 
-    display_kw = {
-        "stack": display_stack,
-        "label_height": label_h,
-        "label_gap": label_gap,
-        "overflow_gap": row_gap,
-    }
-    input_kw = {
-        "stack": input_stack,
-        "label_height": label_h,
-        "label_gap": label_gap,
-        "overflow_gap": row_gap,
-    }
-
     display_row1 = build_horizontal_row_specs(
         [
             RowCellSpec(
@@ -396,7 +387,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             ),
         ],
         col_gap=col_gap_6,
-        **display_kw,
+        stack=display_stack,
+        label_height=label_h,
+        label_gap=label_gap,
+        overflow_gap=row_gap,
     )
 
     display_row2 = build_horizontal_row_specs(
@@ -434,7 +428,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             ),
         ],
         col_gap=feature.BASICS_COL_GAP,
-        **display_kw,
+        stack=display_stack,
+        label_height=label_h,
+        label_gap=label_gap,
+        overflow_gap=row_gap,
     )
 
     display_row3 = build_horizontal_row_specs(
@@ -449,7 +446,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             ),
         ],
         col_gap=feature.BASICS_COL_GAP,
-        **display_kw,
+        stack=display_stack,
+        label_height=label_h,
+        label_gap=label_gap,
+        overflow_gap=row_gap,
     )
 
     input_row1 = build_horizontal_row_specs(
@@ -522,7 +522,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             ),
         ],
         col_gap=col_gap_6,
-        **input_kw,
+        stack=input_stack,
+        label_height=label_h,
+        label_gap=label_gap,
+        overflow_gap=row_gap,
     )
 
     input_row2 = build_horizontal_row_specs(
@@ -556,7 +559,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             ),
         ],
         col_gap=feature.BASICS_COL_GAP,
-        **input_kw,
+        stack=input_stack,
+        label_height=label_h,
+        label_gap=label_gap,
+        overflow_gap=row_gap,
     )
 
     input_row3 = build_horizontal_row_specs(
@@ -565,7 +571,10 @@ def build_basics_specs(feature: ShowcaseFeature, bounds: Rect) -> tuple[ControlP
             RowCellSpec("vertical_pair", "Vertical Scrollbar and Slider", cell_h_140, 9, make_vert_pair),
         ],
         col_gap=col_gap_16,
-        **input_kw,
+        stack=input_stack,
+        label_height=label_h,
+        label_gap=label_gap,
+        overflow_gap=row_gap,
     )
 
     return display_row1 + display_row2 + display_row3 + input_row1 + input_row2 + input_row3

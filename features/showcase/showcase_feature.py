@@ -14,7 +14,9 @@ from gui_do import (
     ObservableValue,
     ProgressBarControl,
     TabControl,
+    TaskPanelControl,
     ToastSeverity,
+    UiNode,
     build_multi_column_grid_specs,
     build_notification_center,
     make_labeled_slot_height_fn,
@@ -154,7 +156,7 @@ class ShowcaseFeature(Feature):
         super().__init__("controls_showcase", scene_name="control_showcase")
         self.rect = Rect(rect) if rect is not None else Rect(0, 0, 0, 0)
 
-        self._host = None
+        self._host: object | None = None
         self._registry: ControlRegistry | None = None
         self._category_tabs: TabControl | None = None
         self._active_category_key: str = "input"
@@ -168,10 +170,10 @@ class ShowcaseFeature(Feature):
         self._frame_timer = FrameTimer()
         self._initial_focus_control = None
         self._pending_initial_focus = False
-        self.task_panel = None
-        self.showcase_return_button = None
+        self.task_panel: TaskPanelControl | None = None
+        self.showcase_return_button: UiNode | None = None
 
-    def _resolve_geometry(self, host) -> None:
+    def _resolve_geometry(self, host: object) -> None:
         """Resolve design-px layout constants to physical pixels.
 
         Each geometry class constant is shadowed by an instance attribute
@@ -198,24 +200,25 @@ class ShowcaseFeature(Feature):
         self.SCROLLBAR_DEFAULT_OFFSET = resolve_virtual_offset(host, SHOWCASE_SCROLLBAR_DEFAULT_OFFSET)
         self.SCROLLBAR_STEP = vr.resolve(SHOWCASE_SCROLLBAR_STEP)
 
-    def resolve_metric(self, px) -> int:
+    def resolve_metric(self, px: float) -> int:
         """Resolve one design-px metric to physical pixels via the host."""
         return resolve_virtual_metric(self._host, px)
 
-    def resolve_offset(self, px) -> int:
+    def resolve_offset(self, px: float) -> int:
         """Resolve one design-px offset (no pixel floor) via the host."""
         return resolve_virtual_offset(self._host, px)
 
-    def build(self, host) -> None:
+    def build(self, host: object) -> None:
         self._host = host
         # Geometry class constants are authored in virtual-resolution space;
         # resolve them once into instance attributes so every consumer (this
         # method and the category helpers) reads physical values. Task-panel
         # constants stay design-valued: the gui_do builders resolve them.
         self._resolve_geometry(host)
-        self._showcase_root = host.control_showcase_root
-        host.control_showcase_menu_bar = add_menu_strip_from_spec(
-            host.control_showcase_root,
+        showcase_root = getattr(host, "control_showcase_root")
+        self._showcase_root = showcase_root
+        showcase_menu_bar = add_menu_strip_from_spec(
+            showcase_root,
             host,
             MenuStripSpec(
                 control_id="control_showcase_menu_bar",
@@ -231,11 +234,12 @@ class ShowcaseFeature(Feature):
                 tools_exclude_labels=SHOWCASE_MENU_TOOLS_EXCLUDE_LABELS,
             ),
         )
+        setattr(host, "control_showcase_menu_bar", showcase_menu_bar)
 
         if self.rect.width <= 0 or self.rect.height <= 0:
             self.rect = default_rect_helper(self, host)
 
-        self._registry = ControlRegistry(host.control_showcase_root)
+        self._registry = ControlRegistry(showcase_root)
 
         root_content_rect = Rect(
             self.rect.left + self.CONTENT_PADDING_X,
@@ -303,10 +307,10 @@ class ShowcaseFeature(Feature):
 
         build_scene_task_panel_helper(self, host)
         apply_active_category_visibility_helper(self, host)
-        self._initial_focus_control = host.control_showcase_menu_bar
+        self._initial_focus_control = getattr(host, "control_showcase_menu_bar")
         self._pending_initial_focus = True
 
-    def bind_runtime(self, host) -> None:
+    def bind_runtime(self, host: object) -> None:
         runtime_spec = RoutedRuntimeSpec(
             scene_name=_CONTROLS_RUNTIME_SPEC.scene_name,
             task_panel_focus_toggles=tuple(_CONTROLS_RUNTIME_SPEC.task_panel_focus_toggles),
@@ -329,7 +333,7 @@ class ShowcaseFeature(Feature):
         )
 
 
-    def shutdown_runtime(self, host) -> None:
+    def shutdown_runtime(self, host: object) -> None:
         shutdown_feature_runtime(
             self,
             host,
@@ -338,7 +342,7 @@ class ShowcaseFeature(Feature):
             bind_escape_to_exit_scene="control_showcase",
         )
 
-    def on_update(self, host) -> None:
+    def on_update(self, host: object) -> None:
         dt = self._frame_timer.tick()
         on_update_helper(self, host, dt)
 
@@ -346,7 +350,9 @@ class ShowcaseFeature(Feature):
         if self._live_slider_label is None:
             return
         try:
-            numeric = float(value)
+            # Observable-effect contracts hand us loose ``object`` payloads; the
+            # except below catches any non-numeric value, so this conversion is safe.
+            numeric = float(value)  # type: ignore[arg-type]
         except Exception:
             numeric = float(self.SLIDER_DEFAULT_VALUE)
         self._live_slider_label.text = f"Slider observable value: {numeric:.1f}"
@@ -362,8 +368,8 @@ class ShowcaseFeature(Feature):
     def _data_defs(self, col_w: int) -> list[ControlDefinition]:
         return data_defs_helper(self, col_w)
 
-    def _advanced_defs(self, col_w: int, host) -> list[ControlDefinition]:
+    def _advanced_defs(self, col_w: int, host: object) -> list[ControlDefinition]:
         return advanced_defs_helper(self, col_w, host)
 
-    def _extended_defs(self, col_w: int, host) -> list[ControlDefinition]:
+    def _extended_defs(self, col_w: int, host: object) -> list[ControlDefinition]:
         return extended_defs_helper(self, col_w, host)

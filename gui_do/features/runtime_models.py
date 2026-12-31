@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from ..app.display import ScreenMode
 
 if TYPE_CHECKING:
+    from ..overlays.notification_center import NotificationCenter
     from ..overlays.toast_manager import ToastSeverity
 
 
@@ -35,7 +36,7 @@ def build_notification_center(
     specs: Sequence[NotificationSpec],
     *,
     max_records: int = 6,
-) -> object:
+) -> NotificationCenter:
     """Return a pre-populated NotificationCenter instance."""
     from ..overlays.notification_center import NotificationCenter, NotificationRecord
     from ..overlays.toast_manager import ToastSeverity as _Sev

@@ -28,7 +28,7 @@ def col_width(feature: ShowcaseFeature, bounds: Rect, num_cols: int) -> int:
     return cols[0].width if cols else bounds.width
 
 
-def default_rect(feature: ShowcaseFeature, host) -> Rect:
+def default_rect(feature: ShowcaseFeature, host: object) -> Rect:
     screen_rect = getattr(host, "screen_rect", None)
     if screen_rect is None:
         screen = getattr(host, "screen", None)
@@ -44,7 +44,7 @@ def default_rect(feature: ShowcaseFeature, host) -> Rect:
     )
 
 
-def set_active_category(feature: ShowcaseFeature, host, key: str) -> None:
+def set_active_category(feature: ShowcaseFeature, host: object, key: str) -> None:
     valid_keys = {k for k, _ in feature.SHOWCASE_CATEGORY_TABS}
     if key not in valid_keys or key == feature._active_category_key:
         return
@@ -52,7 +52,7 @@ def set_active_category(feature: ShowcaseFeature, host, key: str) -> None:
     apply_active_category_visibility(feature, host)
 
 
-def apply_active_category_visibility(feature: ShowcaseFeature, host) -> None:
+def apply_active_category_visibility(feature: ShowcaseFeature, host: object) -> None:
     reg = feature._registry
     apply_category_visibility(
         active_key=feature._active_category_key,
@@ -61,7 +61,7 @@ def apply_active_category_visibility(feature: ShowcaseFeature, host) -> None:
         category_fn=category_for_row,
     )
 
-    focus_controller = host.app.focus
+    focus_controller = getattr(host, "app").focus
     focused = getattr(focus_controller, "focused", None)
     if focused is None:
         return
@@ -74,12 +74,15 @@ def apply_active_category_visibility(feature: ShowcaseFeature, host) -> None:
         focus_controller.set_focus(fallback_focus_target)
 
 
-def build_scene_task_panel(feature: ShowcaseFeature, host) -> None:
+def build_scene_task_panel(feature: ShowcaseFeature, host: object) -> None:
+    scene_name = feature.scene_name
+    if scene_name is None:
+        return
     builder = (
         SceneTaskPanelBuilder(host)
         .panel(
             SceneTaskPanelBuildSpec(
-                scene_name=feature.scene_name,
+                scene_name=scene_name,
                 control_id="control_showcase_task_panel",
                 height=feature.TASK_PANEL_HEIGHT,
                 hidden_peek_pixels=feature.TASK_PANEL_HIDDEN_PEEK_PIXELS,
@@ -124,7 +127,7 @@ def build_scene_task_panel(feature: ShowcaseFeature, host) -> None:
     )
 
 
-def on_update(feature: ShowcaseFeature, host, dt: float) -> None:
+def on_update(feature: ShowcaseFeature, host: object, dt: float) -> None:
     if feature._indeterminate_bar is not None and feature._indeterminate_bar.visible:
         feature._indeterminate_bar.tick(dt)
     if feature._showcase_anim_ctrl is not None and feature._showcase_anim_ctrl.visible:
@@ -133,14 +136,15 @@ def on_update(feature: ShowcaseFeature, host, dt: float) -> None:
 
     if not feature._pending_initial_focus:
         return
-    if host.app.active_scene_name != feature.scene_name:
+    app = getattr(host, "app")
+    if app.active_scene_name != feature.scene_name:
         return
     target = feature._initial_focus_control
     if target is None:
         feature._pending_initial_focus = False
         return
-    if not host.app.scene.contains(target) or not target.visible or not target.enabled:
+    if not app.scene.contains(target) or not target.visible or not target.enabled:
         feature._pending_initial_focus = False
         return
-    host.app.focus.set_focus(target)
+    app.focus.set_focus(target)
     feature._pending_initial_focus = False
