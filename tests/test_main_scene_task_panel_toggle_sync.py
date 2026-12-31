@@ -1,6 +1,6 @@
 import unittest
 
-from Bootstrap import Bootstrap
+from Bootstrap import Host
 from gui_do.features.feature_lifecycle import FeatureWindowPresentationModel
 
 
@@ -43,7 +43,7 @@ class _StubApp:
 
 class TestMainSceneTaskPanelToggleSync(unittest.TestCase):
     def _make_demo(self, *, tiling_enabled: bool = False):
-        demo = Bootstrap.__new__(Bootstrap)
+        demo = Host.__new__(Host)
         demo.app = _StubApp(tiling_enabled=tiling_enabled)
         demo._life_feature = _StubFeature("life_window")
         demo._mandel_feature = _StubFeature("mandelbrot_window")

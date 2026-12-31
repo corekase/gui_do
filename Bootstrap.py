@@ -4,13 +4,15 @@ from gui_do import bootstrap
 from features.config import BOOTSTRAP
 
 
-class Bootstrap:
+class Host:
     """Materialize"""
 
     def __init__(self) -> None:
         bootstrap(self, BOOTSTRAP)
 
+    def run(self) -> None:
+        self.app.run()  # type: ignore[attr-defined]
+
 
 if __name__ == "__main__":
-    # "app" will be there by the time execution gets there
-    Bootstrap().app.run()  # type: ignore[attr-defined]
+    Host().run()
