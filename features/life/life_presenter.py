@@ -196,50 +196,56 @@ class LifePresenter(WindowPresenter):
         self._postamble_impl()
 
     def _event_handler_impl(self, event: GuiEvent) -> bool:
-        demo = self.host
         canvas = self.canvas
         window = self.window
+        if canvas is None or window is None:
+            return False
+        app = getattr(self.host, "app")
 
         if event.is_mouse_down(3) and event.collides(canvas.rect):
             pos = event.pos
             if pos is not None:
-                self.feature.life_dragging = True
-                demo.app.set_cursor("hand")
-                demo.app.set_lock_point(canvas, pos)
+                setattr(self.feature, "life_dragging", True)
+                app.set_cursor("hand")
+                app.set_lock_point(canvas, pos)
                 return True
 
-        if event.is_mouse_up(3) and self.feature.life_dragging:
-            self.feature.life_dragging = False
-            demo.app.set_cursor("normal")
-            demo.app.set_lock_point(None)
+        if event.is_mouse_up(3) and getattr(self.feature, "life_dragging"):
+            setattr(self.feature, "life_dragging", False)
+            app.set_cursor("normal")
+            app.set_lock_point(None)
             return True
 
-        if event.is_mouse_motion() and self.feature.life_dragging:
-            delta = demo.app.get_lock_point_motion_delta(event)
+        if event.is_mouse_motion() and getattr(self.feature, "life_dragging"):
+            delta = app.get_lock_point_motion_delta(event)
             if delta is None:
                 rel = event.rel
                 delta = (rel[0], rel[1]) if isinstance(rel, tuple) and len(rel) == 2 else (0, 0)
             # The lock-point delta is in physical pixels; the origin lives in
             # the canvas' logical (virtual) space, so convert before applying.
             delta_logical = canvas.delta_to_logical(delta)
-            self.feature.life_origin[0] -= delta_logical[0]
-            self.feature.life_origin[1] -= delta_logical[1]
+            origin = getattr(self.feature, "life_origin")
+            origin[0] -= delta_logical[0]
+            origin[1] -= delta_logical[1]
             return True
 
         if event.is_mouse_wheel():
-            locked = getattr(demo.app, "mouse_point_locked", False)
-            lock_pos = getattr(demo.app, "lock_point_pos", None)
+            locked = getattr(app, "mouse_point_locked", False)
+            lock_pos = getattr(app, "lock_point_pos", None)
             pointer_pos = lock_pos if locked and lock_pos is not None else event.pos
             if pointer_pos is not None and canvas.rect.collidepoint(pointer_pos):
                 if locked and lock_pos is not None:
-                    lp = demo.app.convert_to_window(lock_pos, window)
+                    lp = app.convert_to_window(lock_pos, window)
                     anchor_local = (lp[0] - (canvas.rect.left - window.rect.left), lp[1] - (canvas.rect.top - window.rect.top))
                 else:
                     anchor_local = (pointer_pos[0] - canvas.rect.left, pointer_pos[1] - canvas.rect.top)
                 # The anchor is measured in physical rect space; zoom_life_view_about
                 # works in the canvas' logical (virtual) space, so map it.
                 anchor_local = canvas.local_to_logical(anchor_local)
-                self.feature.zoom_life_view_about(anchor_local, self.feature.life_cell_size - (event.wheel_delta * 2))
+                getattr(self.feature, "zoom_life_view_about")(
+                    anchor_local,
+                    getattr(self.feature, "life_cell_size") - (event.wheel_delta * 2),
+                )
                 return True
 
         return False
@@ -247,16 +253,19 @@ class LifePresenter(WindowPresenter):
     def _preamble_impl(self) -> None:
         # While the user drags the slider, leave the value alone: this sync rounds
         # to integers, which would re-quantise (and appear to reset) the drag.
-        if getattr(self.zoom_slider, "dragging", False):
+        zoom_slider = self.zoom_slider
+        if zoom_slider is None:
             return
-        slider_value = max(0, min(11, round(self.zoom_slider.value)))
-        self.feature.sync_life_zoom_from_slider(slider_value)
+        if getattr(zoom_slider, "dragging", False):
+            return
+        slider_value = max(0, min(11, round(zoom_slider.value)))
+        getattr(self.feature, "sync_life_zoom_from_slider")(slider_value)
 
     def _postamble_impl(self) -> None:
         self._update_life()
 
     def _update_life(self) -> None:
-        self.feature._update_life_frame_core(self.host, self.canvas, self.toggle)
+        getattr(self.feature, "_update_life_frame_core")(self.host, self.canvas, self.toggle)
 
 
 __all__ = ["LifePresenter"]
