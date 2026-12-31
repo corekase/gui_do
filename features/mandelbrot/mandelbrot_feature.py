@@ -14,12 +14,16 @@ the feature drains those messages each frame and updates the canvas in-place.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from pygame import Rect
+from pygame import Rect, Surface
 
 from gui_do import (
+    ButtonControl,
+    CanvasControl,
+    LabelControl,
     RoutedFeature,
+    TaskScheduler,
     WindowControl,
 )
 from gui_do.features.data_driven_runtime import (
@@ -72,6 +76,9 @@ from .mandelbrot_specs import (
     build_mandel_lifecycle_spec,
 )
 
+if TYPE_CHECKING:
+    from .mandelbrot_logic_feature import MandelbrotLogicFeature
+
 _LIFECYCLE_SPEC = build_mandel_lifecycle_spec(
     runtime_spec_factory=lambda feature, host: getattr(feature, "_build_runtime_spec")(host)
 )
@@ -91,21 +98,21 @@ class MandelbrotFeature(RoutedFeature):
     def __init__(self) -> None:
         super().__init__("mandelbrot", scene_name="main")
         self.task_ids: set[str] = set()
-        self.scheduler = None
-        self.demo = None
-        self.window = None
-        self.primary_canvas = None
-        self.split_canvases: dict = {}
-        self.reset_button = None
-        self.task_buttons: tuple = ()
-        self.status_label = None
+        self.scheduler: TaskScheduler | None = None
+        self.demo: object | None = None
+        self.window: WindowControl | None = None
+        self.primary_canvas: CanvasControl | None = None
+        self.split_canvases: dict[str, CanvasControl] = {}
+        self.reset_button: ButtonControl | None = None
+        self.task_buttons: tuple[ButtonControl, ...] = ()
+        self.status_label: LabelControl | None = None
         self.status_text = "Mandelbrot: idle"
-        self._runtime_spec = None
+        self._runtime_spec: RoutedRuntimeSpec | None = None
         self._busy = False
         self._color_table: tuple[tuple[int, int, int], ...] = ((0, 0, 0),)
         self._mapped_color_tables: dict[int, tuple[int, ...]] = {}
-        self._idle_dispatch_limit = None
-        self._idle_ingest_limit = None
+        self._idle_dispatch_limit: int | None = None
+        self._idle_ingest_limit: int | None = None
         self._pending_tasks = StagedTaskQueue()
         self._launches_per_update = 1
 
@@ -113,14 +120,14 @@ class MandelbrotFeature(RoutedFeature):
     # Lifecycle hooks
     # ------------------------------------------------------------------
 
-    def on_register(self, host) -> None:
+    def on_register(self, host: object) -> None:
         register_feature_companions(
             self,
             host,
             companion_providers=_LIFECYCLE_SPEC.companion_providers,
         )
 
-    def build(self, host) -> None:
+    def build(self, host: object) -> None:
         self.window = create_feature_presented_window(
             host,
             feature=self,
@@ -129,7 +136,7 @@ class MandelbrotFeature(RoutedFeature):
             window_control_cls=WindowControl,
         )
 
-    def bind_runtime(self, host) -> None:
+    def bind_runtime(self, host: object) -> None:
         self.demo = host
         runtime_spec = self._build_runtime_spec(host)
         self.scheduler = bind_feature_runtime(
@@ -147,7 +154,7 @@ class MandelbrotFeature(RoutedFeature):
         self._refresh_color_table()
         self._busy = False
 
-    def _build_runtime_spec(self, host) -> RoutedRuntimeSpec:
+    def _build_runtime_spec(self, host: object) -> RoutedRuntimeSpec:
         return RoutedRuntimeSpec(
             scene_name="main",
             logic_bindings=MANDEL_LOGIC_BINDINGS,
@@ -161,7 +168,7 @@ class MandelbrotFeature(RoutedFeature):
             ),
         )
 
-    def shutdown_runtime(self, host) -> None:
+    def shutdown_runtime(self, host: object) -> None:
         shutdown_feature_runtime(
             self,
             host,
@@ -172,7 +179,7 @@ class MandelbrotFeature(RoutedFeature):
         self._pending_tasks.clear()
         self._set_busy(False)
 
-    def on_update(self, _host) -> None:
+    def on_update(self, _host: object) -> None:
         self._drain_pending_launches()
         self._drain_scheduler_events()
 
@@ -187,7 +194,7 @@ class MandelbrotFeature(RoutedFeature):
     # Canvas helpers
     # ------------------------------------------------------------------
 
-    def _logic(self, alias: str):
+    def _logic(self, alias: str) -> MandelbrotLogicFeature | None:
         return logic_helper(self, alias)
 
     def _refresh_color_table(self) -> None:
@@ -196,16 +203,16 @@ class MandelbrotFeature(RoutedFeature):
     def _color_for_iteration(self, value: int) -> tuple[int, int, int]:
         return color_for_iteration_helper(self, value)
 
-    def _mapped_colors_for_canvas(self, canvas) -> tuple[int, ...]:
+    def _mapped_colors_for_canvas(self, canvas: Surface) -> tuple[int, ...]:
         return mapped_colors_for_canvas_helper(self, canvas)
 
-    def _viewport(self, width: int, height: int) -> tuple:
+    def _viewport(self, width: int, height: int) -> tuple[complex, float]:
         return viewport_helper(self, width, height)
 
-    def _canvas_for_task(self, task_id: str):
+    def _canvas_for_task(self, task_id: str) -> Surface | None:
         return canvas_for_task_helper(self, task_id)
 
-    def _apply_result(self, task_id: str, payload) -> None:
+    def _apply_result(self, task_id: str, payload: tuple[Any, ...]) -> None:
         apply_result_helper(self, task_id, payload)
 
     # ------------------------------------------------------------------
@@ -215,27 +222,27 @@ class MandelbrotFeature(RoutedFeature):
     def _publish_status(self, kind: str, detail: str | None = None) -> None:
         publish_status_helper(self, kind, detail)
 
-    def _on_status_event(self, payload) -> None:
+    def _on_status_event(self, payload: object) -> None:
         on_status_event_helper(self, payload)
 
     # ------------------------------------------------------------------
     # Scheduler helpers
     # ------------------------------------------------------------------
 
-    def _get_scheduler(self, host):
+    def _get_scheduler(self, host: object) -> TaskScheduler:
         return get_scheduler_helper(self, host)
 
-    def _queue_task(self, host, task_id: str, logic_alias: str, runnable: str, params: dict) -> None:
+    def _queue_task(self, host: object, task_id: str, logic_alias: str, runnable: str, params: dict[str, object]) -> None:
         """Register one background task with the scheduler."""
         queue_task_helper(self, host, task_id, logic_alias, runnable, params)
 
-    def _queue_staged_tasks(self, host, tasks: list[tuple[str, str, str, dict]]) -> None:
+    def _queue_staged_tasks(self, host: object, tasks: list[tuple[str, str, str, dict[str, object]]]) -> None:
         queue_staged_tasks_helper(self, host, tasks)
 
     def _drain_pending_launches(self) -> None:
         drain_pending_launches_helper(self)
 
-    def _set_buttons_enabled(self, host, enabled: bool) -> None:
+    def _set_buttons_enabled(self, host: object, enabled: bool) -> None:
         set_buttons_enabled_helper(self, host, enabled)
 
     def _show_primary(self) -> None:
@@ -244,7 +251,7 @@ class MandelbrotFeature(RoutedFeature):
     def _show_split(self) -> None:
         show_split_helper(self)
 
-    def _clear_canvases(self, host) -> None:
+    def _clear_canvases(self, host: object) -> None:
         clear_canvases_helper(self, host)
 
     def _drain_scheduler_events(self) -> None:
@@ -254,7 +261,7 @@ class MandelbrotFeature(RoutedFeature):
     # Public actions
     # ------------------------------------------------------------------
 
-    def clear(self, host) -> None:
+    def clear(self, host: object) -> None:
         """Cancel all running tasks, clear canvases, and reset the UI."""
         sched = self._get_scheduler(host)
         sched.remove_tasks(*MANDEL_ALL_TASK_IDS)
@@ -266,12 +273,14 @@ class MandelbrotFeature(RoutedFeature):
         self._set_buttons_enabled(host, True)
         self._publish_status(MANDEL_KIND_CLEARED)
 
-    def _begin_launch(self, host, *, split: bool = False):
+    def _begin_launch(self, host: object, *, split: bool = False) -> TaskScheduler | None:
         return begin_launch_helper(self, host, split=split)
 
-    def launch_iterative(self, host) -> None:
+    def launch_iterative(self, host: object) -> None:
         """Row-by-row scanline render: one task on the primary canvas."""
         if self._begin_launch(host) is None:
+            return
+        if self.primary_canvas is None:
             return
         w, h = self.primary_canvas.canvas.get_size()
         center, scale = self._viewport(w, h)
@@ -279,9 +288,11 @@ class MandelbrotFeature(RoutedFeature):
                          {"size": (w, h), "center": center, "scale": scale})
         self._publish_status(MANDEL_KIND_RUNNING_ITERATIVE)
 
-    def launch_recursive(self, host) -> None:
+    def launch_recursive(self, host: object) -> None:
         """Recursive quad-subdivide render: one task on the primary canvas."""
         if self._begin_launch(host) is None:
+            return
+        if self.primary_canvas is None:
             return
         w, h = self.primary_canvas.canvas.get_size()
         center, scale = self._viewport(w, h)
@@ -289,9 +300,11 @@ class MandelbrotFeature(RoutedFeature):
                          {"size": (w, h), "center": center, "scale": scale, "rect": Rect(0, 0, w, h)})
         self._publish_status(MANDEL_KIND_RUNNING_RECURSIVE)
 
-    def launch_one_split(self, host) -> None:
+    def launch_one_split(self, host: object) -> None:
         """Four tasks each rendering a quadrant of the single primary canvas."""
         if self._begin_launch(host) is None:
+            return
+        if self.primary_canvas is None:
             return
         w, h = self.primary_canvas.canvas.get_size()
         center, scale = self._viewport(w, h)
@@ -314,7 +327,7 @@ class MandelbrotFeature(RoutedFeature):
         self._queue_staged_tasks(host, tasks)
         self._publish_status(MANDEL_KIND_RUNNING_ONE_SPLIT)
 
-    def launch_four_split(self, host) -> None:
+    def launch_four_split(self, host: object) -> None:
         """Four independent tasks, each with its own canvas and logic provider."""
         if self._begin_launch(host, split=True) is None:
             return

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from .mandelbrot_feature import MandelbrotFeature
@@ -16,7 +16,9 @@ def _run_logic_task(feature: MandelbrotFeature, host: object, logic_alias: str, 
 
 
 def _apply_task_result(feature: MandelbrotFeature, task_id: str, payload: object) -> None:
-    feature._apply_result(task_id, payload)
+    # The scheduler message bus delivers the runnable's result as a loose `object`;
+    # the mandelbrot runnables always produce a tuple, so narrow it at this adapter.
+    feature._apply_result(task_id, cast(tuple[Any, ...], payload))
 
 
 def queue_task(feature: MandelbrotFeature, host: object, task_id: str, logic_alias: str, runnable: str, params: dict[str, object]) -> None:

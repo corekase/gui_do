@@ -18,6 +18,7 @@ from .mandelbrot_specs import (
 from .mandelbrot_status_event import MandelStatusEvent
 
 if TYPE_CHECKING:
+    from gui_do import TaskScheduler
     from .mandelbrot_feature import MandelbrotFeature
 
 
@@ -54,10 +55,10 @@ def publish_status(feature: MandelbrotFeature, kind: str, detail: str | None = N
     demo = feature.demo
     if demo is not None:
         event = MandelStatusEvent(kind=kind, detail=detail)
-        demo.app.events.publish(MANDEL_STATUS_TOPIC, event.to_payload(), scope=MANDEL_STATUS_SCOPE)
+        getattr(demo, "app").events.publish(MANDEL_STATUS_TOPIC, event.to_payload(), scope=MANDEL_STATUS_SCOPE)
 
 
-def on_status_event(feature: MandelbrotFeature, payload) -> None:
+def on_status_event(feature: MandelbrotFeature, payload: object) -> None:
     event = MandelStatusEvent.from_payload(payload)
     text = _STATUS_TEXT.get(event.kind, event.detail or f"Mandelbrot: {event.kind}")
     feature.status_text = text
@@ -65,7 +66,7 @@ def on_status_event(feature: MandelbrotFeature, payload) -> None:
         feature.status_label.text = text
 
 
-def get_scheduler(feature: MandelbrotFeature, host):
+def get_scheduler(feature: MandelbrotFeature, host: object) -> TaskScheduler:
     sched = ensure_scene_scheduler(feature, host, scene_name="main")
     if sched is None:
         raise AttributeError("Mandelbrot scheduler not available")
@@ -73,7 +74,7 @@ def get_scheduler(feature: MandelbrotFeature, host):
     return sched
 
 
-def queue_staged_tasks(feature: MandelbrotFeature, host, tasks: list[tuple[str, str, str, dict]]) -> None:
+def queue_staged_tasks(feature: MandelbrotFeature, host: object, tasks: list[tuple[str, str, str, dict[str, object]]]) -> None:
     if not tasks:
         return
     first_task = tasks[0]
@@ -90,17 +91,18 @@ def drain_pending_launches(feature: MandelbrotFeature) -> None:
     feature._pending_tasks.drain(launches)
 
 
-def set_buttons_enabled(feature: MandelbrotFeature, host, enabled: bool) -> None:
+def set_buttons_enabled(feature: MandelbrotFeature, host: object, enabled: bool) -> None:
     for btn in feature.task_buttons:
         btn.enabled = enabled
     if not enabled:
-        focused = host.app.focus.focused_node
+        app = getattr(host, "app")
+        focused = app.focus.focused_node
         if focused in feature.task_buttons:
             reset = feature.reset_button
             if reset and reset.visible and reset.enabled and reset.accepts_focus():
-                host.app.focus.set_focus(reset)
+                app.focus.set_focus(reset)
             else:
-                host.app.focus.revalidate_focus(host.app.scene)
+                app.focus.revalidate_focus(app.scene)
 
 
 def show_primary(feature: MandelbrotFeature) -> None:
@@ -117,8 +119,8 @@ def show_split(feature: MandelbrotFeature) -> None:
         c.visible = True
 
 
-def clear_canvases(feature: MandelbrotFeature, host) -> None:
-    bg = host.app.theme.medium
+def clear_canvases(feature: MandelbrotFeature, host: object) -> None:
+    bg = getattr(host, "app").theme.medium
     if feature.primary_canvas:
         feature.primary_canvas.canvas.fill(bg)
     for c in feature.split_canvases.values():
@@ -133,7 +135,7 @@ def drain_scheduler_events(feature: MandelbrotFeature) -> None:
 
     for event in sched.get_finished_events():
         if event.task_id in feature.task_ids:
-            demo.app.events.publish("toast", {
+            getattr(demo, "app").events.publish("toast", {
                 "message": f"Mandelbrot task '{event.task_id}' completed.",
                 "title": "Mandelbrot",
                 "severity": "SUCCESS",
@@ -166,7 +168,7 @@ def drain_scheduler_events(feature: MandelbrotFeature) -> None:
     sched.clear_events()
 
 
-def begin_launch(feature: MandelbrotFeature, host, *, split: bool = False):
+def begin_launch(feature: MandelbrotFeature, host: object, *, split: bool = False) -> TaskScheduler | None:
     sched = feature._get_scheduler(host)
     if sched.tasks_busy_match_any(*MANDEL_ALL_TASK_IDS):
         return None
