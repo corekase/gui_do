@@ -21,16 +21,18 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
-      # Pinned type-check environment. tools/typecheck_baseline.txt is valid
-      # ONLY for these pins; bump them together with the baseline. pygame-ce
-      # (not pygame) matches the environment the baseline was computed under.
-      # Python >=3.12 is required: numpy 2.5.5 drops Python 3.11. The runtime
-      # version otherwise does not affect the count (mypy reads stdlib types
-      # from typeshed keyed on python_version, not the interpreter).
+      # Pinned type-check environment matching the maintained local dev setup.
+      # The gate's baselines -- typecheck_baseline.txt (gui_do) and
+      # typecheck_features_baseline.txt (features/ + Bootstrap.py) -- are valid
+      # ONLY for these pins; bump them together with the baselines. pygame-ce
+      # (not pygame) is the import name the package provides. numpy 2.6.0
+      # requires Python >=3.12. The runtime Python version otherwise does not
+      # affect the count (mypy reads stdlib types from typeshed keyed on
+      # python_version, not the interpreter).
       - name: Install pinned type-check environment
-        run: python -m pip install "mypy==2.5.0" "pygame-ce==2.5.8" "numpy==2.5.5"
+        run: python -m pip install "mypy==2.5.0" "pygame-ce==2.5.8" "numpy==2.6.0"
 
-      - name: Run mypy regression gate
+      - name: Run mypy regression gates (package + demo)
         run: python tools/typecheck_gate.py

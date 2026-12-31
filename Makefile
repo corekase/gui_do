@@ -19,7 +19,7 @@ help:
 	@echo "test-contracts  run the CI contract subset (fast)"
 	@echo "lint            run ruff over the codebase"
 	@echo "typecheck       run mypy over the package (requires mypy installed)"
-	@echo "typecheck-gate  run the mypy regression gate (count vs committed baseline)"
+	@echo "typecheck-gate  run the mypy regression gates (gui_do + demo vs committed baselines)"
 	@echo "coverage        run the suite under coverage and print the report"
 	@echo "demo            run the demo application"
 	@echo "clean           remove __pycache__ dirs and coverage artifacts"
