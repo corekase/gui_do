@@ -24,14 +24,14 @@ numpy is not available the functions fall back to a slower pure-Python path
 from __future__ import annotations
 
 import math
+from importlib.util import find_spec
 
 import pygame
 from pygame import Surface
 
-try:
-    _HAS_NUMPY = True
-except ImportError:
-    _HAS_NUMPY = False
+# numpy is optional: SurfaceEffects' pixel-array fast paths use it, but every
+# effect falls back to a pure-Python loop when it is absent.
+_HAS_NUMPY = find_spec("numpy") is not None
 
 
 class SurfaceEffects:

@@ -30,10 +30,6 @@ def setUpModule() -> None:
         pygame.display.set_mode((1, 1))
 
 
-def _alpha_bytes(surface: Surface) -> bytes:
-    return pygame.image.tobytes(surface, "RGBA")
-
-
 def _themed_app(size: tuple[int, int]) -> GuiApplication:
     """Plain app with the font roles window chrome and buttons resolve."""
     app = GuiApplication(pygame.Surface(size))
@@ -42,40 +38,16 @@ def _themed_app(size: tuple[int, int]) -> GuiApplication:
     return app
 
 
-class TestScanlineFloodFill(unittest.TestCase):
-    def test_scanline_fill_matches_reference_bfs(self):
-        def build() -> Surface:
-            surface = Surface((46, 26), pygame.SRCALPHA).convert_alpha()
-            pygame.draw.rect(surface, (0, 0, 0, 255), Rect(0, 0, 46, 26), 1)
-            return surface
-
-        filled = build()
-        expected = build()
+class TestRoundStyleFill(unittest.TestCase):
+    def test_flood_fills_interior_and_preserves_border(self):
         factory = BuiltInGraphicsFactory.__new__(BuiltInGraphicsFactory)
-        factory._flood_fill(filled, (20, 12), (0, 150, 150))
-
-        # Reference: ordinary 4-connected BFS fill.
-        pixels = pygame.PixelArray(expected)
-        new_colour = expected.map_rgb((0, 150, 150))
-        old_colour = pixels[(20, 12)]
-        queue = [(20, 12)]
-        width, height = expected.get_size()
-        while queue:
-            x, y = queue.pop(0)
-            if pixels[x, y] != old_colour:
-                continue
-            pixels[x, y] = new_colour
-            if x > 0:
-                queue.append((x - 1, y))
-            if x < width - 1:
-                queue.append((x + 1, y))
-            if y > 0:
-                queue.append((x, y - 1))
-            if y < height - 1:
-                queue.append((x, y + 1))
-        del pixels
-
-        self.assertEqual(_alpha_bytes(filled), _alpha_bytes(expected))
+        surface = Surface((46, 26), pygame.SRCALPHA).convert_alpha()
+        factory._draw_round_style_bitmap(surface, (255, 0, 0), (0, 150, 150))
+        width, height = surface.get_size()
+        # The rounded interior is flood-filled with the background colour.
+        self.assertEqual(surface.get_at((width // 2, height // 2)), (0, 150, 150, 255))
+        # The drawn border is untouched by the fill.
+        self.assertEqual(surface.get_at((0, height // 2)), (255, 0, 0, 255))
 
 
 class TestButtonBackdropCache(unittest.TestCase):

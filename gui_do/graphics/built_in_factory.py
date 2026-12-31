@@ -7,13 +7,12 @@ from typing import TYPE_CHECKING
 
 import pygame
 from pygame import Rect, Surface
-from pygame import PixelArray
 from pygame.draw import circle, line, polygon, rect as draw_rect
-from pygame.surfarray import blit_array
 from pygame.transform import rotate, smoothscale
 
 from ..app.first_frame_profiler import first_frame_profiler
 from .built_in_definitions import BUILT_IN_COLOURS, draw_box_bitmap, draw_frame_bitmap
+from .virtual_canvas import _flood_fill_arg_order
 
 if TYPE_CHECKING:
     from ..theme.color_theme import ColorTheme
@@ -117,48 +116,6 @@ class BuiltInGraphicsFactory:
     def _center(bigger: int, smaller: int) -> int:
         return int((bigger / 2) - (smaller / 2))
 
-    def _flood_fill(self, surface: Surface, start: tuple[int, int], colour: tuple[int, int, int]) -> None:
-        pixels: PixelArray | None = None
-        try:
-            pixels = PixelArray(surface)
-            new_colour = surface.map_rgb(colour)
-            old_colour = pixels[start]
-            if old_colour == new_colour:
-                return
-            width, height = surface.get_size()
-            # Scanline flood fill: spans are filled per row and only new runs are
-            # queued, which is substantially cheaper than a per-pixel BFS on the
-            # wide rounded-button bitmaps built during a zoom animation.
-            stack: list[tuple[int, int]] = [(int(start[0]), int(start[1]))]
-            while stack:
-                x, y = stack.pop()
-                if pixels[x, y] != old_colour:
-                    continue
-                left = x
-                while left > 0 and pixels[left - 1, y] == old_colour:
-                    left -= 1
-                right = x
-                while right < width - 1 and pixels[right + 1, y] == old_colour:
-                    right += 1
-                for fill_x in range(left, right + 1):
-                    # pygame-ce 2.5.8 stubs lack PixelArray.__setitem__; runtime supports it.
-                    pixels[fill_x, y] = new_colour  # type: ignore[index]
-                for next_y in (y - 1, y + 1):
-                    if 0 <= next_y < height:
-                        fill_x = left
-                        while fill_x <= right:
-                            if pixels[fill_x, next_y] == old_colour:
-                                stack.append((fill_x, next_y))
-                                while fill_x <= right and pixels[fill_x, next_y] == old_colour:
-                                    fill_x += 1
-                            else:
-                                fill_x += 1
-            # blit_array accepts PixelArray at runtime; its stubs type ndarray only.
-            blit_array(surface, pixels)  # type: ignore[arg-type]
-        finally:
-            if pixels is not None:
-                del pixels
-
     def build_disabled_bitmap(self, idle_bitmap: Surface) -> Surface:
         out = idle_bitmap.copy()
         out.fill((160, 160, 160, 255), special_flags=pygame.BLEND_RGBA_MULT)
@@ -253,7 +210,14 @@ class BuiltInGraphicsFactory:
         line(surface, border, (radius, height - 1), (width - radius, height - 1), 1)
         line(surface, border, (0, radius), (0, height - radius), 1)
         line(surface, border, (width - 1, radius), (width - 1, height - radius), 1)
-        self._flood_fill(surface, (width // 2, height // 2), background)
+        # Fill the rounded interior with pygame's native flood fill. The native
+        # argument order varies between pygame builds, so probe it once (shared
+        # with VirtualCanvas.flood_fill).
+        start = (width // 2, height // 2)
+        if _flood_fill_arg_order() == "ce":
+            pygame.draw.flood_fill(surface, start, background)
+        else:
+            pygame.draw.flood_fill(surface, background, start)
 
     def _draw_round_button_surface(self, text: str, rect: Rect, state: str, *, font_role: str = "body", highlight: bool = False) -> Surface:
         width, height = rect.size
