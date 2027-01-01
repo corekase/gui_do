@@ -133,6 +133,11 @@ class SplitButtonControl(UiNode):
             if changed:
                 self.invalidate()
 
+    def reconcile_press(self, wants_press: bool, app: GuiApplication | None = None) -> None:
+        if self._main_pressed and not wants_press:
+            self._main_pressed = False
+            self.invalidate()
+
     def on_focus_changed(self, is_focused: bool) -> None:
         if is_focused:
             return

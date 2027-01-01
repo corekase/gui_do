@@ -165,6 +165,12 @@ class ColorPickerControl(UiNode):
 
         return False
 
+    def reconcile_press(self, wants_press: bool, app: GuiApplication | None = None) -> None:
+        if not wants_press and (self._dragging_sv or self._dragging_hue):
+            self._dragging_sv = False
+            self._dragging_hue = False
+            self.invalidate()
+
     def _handle_key(self, key: int) -> bool:
         if self._hex_editing:
             if key == pygame.K_RETURN or key == pygame.K_KP_ENTER:

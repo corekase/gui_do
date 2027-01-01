@@ -170,6 +170,16 @@ class SplitterControl(UiNode):
     def update(self, dt_seconds: float) -> None:
         pass
 
+    def reconcile_hover(self, wants_hover: bool) -> None:
+        if self._hovered and not wants_hover:
+            self._hovered = False
+            self.invalidate()
+
+    def reconcile_press(self, wants_press: bool, app: GuiApplication | None = None) -> None:
+        if self._dragging and not wants_press:
+            self._dragging = False
+            self.invalidate()
+
     def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False

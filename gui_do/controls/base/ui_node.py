@@ -532,6 +532,18 @@ class UiNode:
     def reconcile_hover(self, _wants_hover: bool) -> None:
         """Update hover state during focus traversal. No-op for nodes without hover visuals."""
 
+    def reconcile_press(self, _wants_press: bool, _app: "GuiApplication | None" = None) -> None:
+        """Clear transient press state when the pointer leaves this node's scope.
+
+        Containers that refuse pointer events by scope (``WindowControl``) call
+        this with ``False`` for every descendant when the pointer jumps out of
+        the node's rect or content rect: the clearing mouse-up/motion never
+        arrives, so a control that clears ``pressed`` only on release would stay
+        stuck in its pressed visual (and keep any press side effect running,
+        e.g. a repeat timer). No-op for nodes without press state. ``app`` lets
+        controls with press side effects clean up.
+        """
+
     def begin_focus_activation_visual(self) -> None:
         """No-op base. Controls with activation visuals override this."""
 

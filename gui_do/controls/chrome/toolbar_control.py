@@ -137,6 +137,11 @@ class ToolbarControl(UiNode):
             self._hovered_index = -1
             self.invalidate()
 
+    def reconcile_press(self, wants_press: bool, app: GuiApplication | None = None) -> None:
+        if self._pressed_index != -1 and not wants_press:
+            self._pressed_index = -1
+            self.invalidate()
+
     def _on_enabled_changed(self, old_enabled: bool, new_enabled: bool) -> None:
         self._hovered_index = -1
         self._pressed_index = -1

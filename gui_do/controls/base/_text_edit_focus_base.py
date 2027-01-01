@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pygame
 
 from .ui_node import UiNode
+
+if TYPE_CHECKING:
+    from ...app.gui_application import GuiApplication
 
 
 class _TextEditFocusBase(UiNode):
@@ -33,6 +38,10 @@ class _TextEditFocusBase(UiNode):
             self._drag_selecting = False
         if invalidate:
             self.invalidate()
+
+    def reconcile_press(self, wants_press: bool, app: GuiApplication | None = None) -> None:
+        if self._drag_selecting and not wants_press:
+            self._drag_selecting = False
 
     def _update_text_edit_blink(self, dt_seconds: float) -> bool:
         if not self._focused:

@@ -84,7 +84,7 @@ important thing this subsystem pins down.
   return whether it was consumed; `on_event_capture` / `on_event_bubble` SHALL be capture/bubble
   phase hooks; `handle_routed_event` SHALL handle focus-routed events.
 - **CTL-011**: `UiNode` SHALL support per-frame `update(dt_seconds)` and focus-activation visuals
-  (`reconcile_hover`, `begin/end_focus_activation_visual`, `should_arm_focus_activation_for_event`).
+  (`reconcile_hover`, `reconcile_press`, `begin/end_focus_activation_visual`, `should_arm_focus_activation_for_event`).
 - **CTL-012**: `UiNode` SHALL support phased drawing: `draw_screen_phase(...)` (screen lifecycle)
   and `draw_window_phase(...)` (window lifecycle) on top of the base `draw(surface, theme)`.
 - **CTL-013**: `UiNode.preferred_size(available_w, available_h)` (alias `measure(...)`) SHALL return

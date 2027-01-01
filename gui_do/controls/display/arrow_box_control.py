@@ -84,6 +84,11 @@ class ArrowBoxControl(_HoverPressControlBase):
             return True
         return False
 
+    def reconcile_press(self, wants_press: bool, app: GuiApplication | None = None) -> None:
+        if self.pressed and not wants_press and app is not None:
+            app.timers.remove_timer(self._timer_id)
+        super().reconcile_press(wants_press, app)
+
     def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         factory = theme.graphics_factory
         render_direction = int(self.direction) % 360
