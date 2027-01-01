@@ -982,6 +982,7 @@ def bootstrap(host: object, config: HostApplicationConfig) -> None:
 
     Sets the following attributes on *host* as side-effects:
     - screen, screen_rect, virtual_resolution, font_roles, app
+    - run (delegates to app.run())
     - scene_transitions
     - scene_presentation
     - One ``{scene_name}_root`` attribute per SceneRootSpec
@@ -1034,6 +1035,9 @@ def bootstrap(host: object, config: HostApplicationConfig) -> None:
     # 3 – Application
     setattr(host, "app", GuiApplication(getattr(host, "screen"), font_roles=getattr(host, "font_roles"),
                                         virtual_resolution=getattr(host, "virtual_resolution")))
+
+    # 3a – Convenience run() delegating to the application run loop.
+    setattr(host, "run", lambda: getattr(host, "app").run())
 
     # 4 – Cursors
     default_cursor: str | None = None

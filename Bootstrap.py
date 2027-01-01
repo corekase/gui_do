@@ -10,9 +10,6 @@ class Host:
     def __init__(self) -> None:
         bootstrap(self, BOOTSTRAP)
 
-    def run(self) -> None:
-        self.app.run()  # type: ignore[attr-defined]
-
 
 if __name__ == "__main__":
-    Host().run()
+    Host().run()  # type: ignore[attr-defined]
