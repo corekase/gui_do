@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 import pygame
 
@@ -10,6 +10,81 @@ from .font_manager import FontManager, _FontInstance
 
 if TYPE_CHECKING:
     from ..graphics.built_in_factory import BuiltInGraphicsFactory
+
+
+class FontFacade(Protocol):
+    """Structural font surface controls reach through ``theme.fonts``.
+
+    Both :class:`FontManager` and the scaled :class:`_ScaledFonts` facade
+    satisfy this protocol, so a :class:`Theme` reference can hand out fonts
+    without the caller knowing which concrete facade it carries.
+    """
+
+    @property
+    def revision(self) -> int: ...
+
+    def font_instance(self, role_name: str, *, size: int | None = None) -> _FontInstance: ...
+
+    def scaled_size(self, ratio: float) -> int: ...
+
+    def has_role(self, role_name: str) -> bool: ...
+
+    def register_role(
+        self,
+        role_name: str,
+        *,
+        size: int,
+        file_path: str | None = None,
+        system_name: str | None = None,
+        bold: bool = False,
+        italic: bool = False,
+    ) -> None: ...
+
+    def get_font(self, role_name: str, *, size: int | None = None) -> pygame.font.Font: ...
+
+    def render_text(self, text: str, color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface: ...
+
+    def render_text_with_shadow(self, text: str, color: tuple[int, int, int], shadow_color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface: ...
+
+
+class Theme(Protocol):
+    """Structural interface shared by :class:`ColorTheme` and :class:`ScaledThemeView`.
+
+    Draw/handoff signatures accept ``Theme`` so a scaled view -- a duck-typed
+    proxy that is not a static ``ColorTheme`` subclass -- flows through them
+    without a cast (see AGENTS.md "Theme typing").
+    """
+
+    @property
+    def light(self) -> tuple[int, int, int]: ...
+
+    @property
+    def medium(self) -> tuple[int, int, int]: ...
+
+    @property
+    def dark(self) -> tuple[int, int, int]: ...
+
+    @property
+    def background(self) -> tuple[int, int, int]: ...
+
+    @property
+    def highlight(self) -> tuple[int, int, int]: ...
+
+    @property
+    def text(self) -> tuple[int, int, int]: ...
+
+    @property
+    def shadow(self) -> tuple[int, int, int]: ...
+
+    @property
+    def fonts(self) -> FontFacade: ...
+
+    @property
+    def graphics_factory(self) -> BuiltInGraphicsFactory: ...
+
+    def render_text(self, text: str, *, role: str = "body", size: int | None = None, color: tuple[int, int, int] | None = None, shadow: bool = True) -> pygame.Surface: ...
+
+    def scaled(self, scale: float) -> Theme: ...
 
 
 class _ScaledFonts:
@@ -71,6 +146,34 @@ class _ScaledFonts:
         display = max(0.05, float(getattr(self._fonts, "display_scale", 1.0)))
         return max(1, round(design * self._zoom * display))
 
+    # Declared explicitly (not just via ``__getattr__``) so this facade statically
+    # satisfies :class:`FontFacade`; each delegates to the wrapped manager.
+    @property
+    def revision(self) -> int:
+        return self._fonts.revision
+
+    def has_role(self, role_name: str) -> bool:
+        return self._fonts.has_role(role_name)
+
+    def register_role(
+        self,
+        role_name: str,
+        *,
+        size: int,
+        file_path: str | None = None,
+        system_name: str | None = None,
+        bold: bool = False,
+        italic: bool = False,
+    ) -> None:
+        self._fonts.register_role(
+            role_name,
+            size=size,
+            file_path=file_path,
+            system_name=system_name,
+            bold=bold,
+            italic=italic,
+        )
+
 
 class ScaledThemeView:
     """Theme proxy that hands a scaled graphics factory to delegated controls.
@@ -84,8 +187,39 @@ class ScaledThemeView:
         object.__setattr__(self, "_theme", theme)
         object.__setattr__(self, "_scale", float(scale))
 
+    # Palette members are declared explicitly so this view statically satisfies
+    # the Theme protocol; ``__getattr__`` delegation is invisible to type checkers.
+    # Each delegates to the wrapped theme, so behaviour is unchanged.
     @property
-    def graphics_factory(self) -> object:
+    def light(self) -> tuple[int, int, int]:
+        return self._theme.light
+
+    @property
+    def medium(self) -> tuple[int, int, int]:
+        return self._theme.medium
+
+    @property
+    def dark(self) -> tuple[int, int, int]:
+        return self._theme.dark
+
+    @property
+    def background(self) -> tuple[int, int, int]:
+        return self._theme.background
+
+    @property
+    def highlight(self) -> tuple[int, int, int]:
+        return self._theme.highlight
+
+    @property
+    def text(self) -> tuple[int, int, int]:
+        return self._theme.text
+
+    @property
+    def shadow(self) -> tuple[int, int, int]:
+        return self._theme.shadow
+
+    @property
+    def graphics_factory(self) -> BuiltInGraphicsFactory:
         return self._theme.factory_for(self._scale)
 
     @property

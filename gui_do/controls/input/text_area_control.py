@@ -15,7 +15,7 @@ from ...overlays.clipboard import ClipboardManager
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
     from ...theme.font_manager import _FontInstance
 
 _H_PAD = 6
@@ -30,7 +30,7 @@ class TextAreaControl(AbstractTextInputControl):
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size multi-line text area
 
-    def _resolve_fs(self, theme: ColorTheme | None = None) -> int:
+    def _resolve_fs(self, theme: Theme | None = None) -> int:
         """Resolve the effective font size for the theme in effect.
 
         An explicit ``font_size`` is a design value and resolves through the
@@ -42,7 +42,7 @@ class TextAreaControl(AbstractTextInputControl):
             return theme.fonts.scaled_size(self._FONT_SCALE)
         return max(8, round(16 * float(self._FONT_SCALE)))
 
-    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: ColorTheme | None = None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: Theme | None = None) -> int:
         font = self._get_font(theme)
         if font is None:
             return 0
@@ -110,7 +110,7 @@ class TextAreaControl(AbstractTextInputControl):
         y = self.rect.top + self._vpad(theme) + (len(line_spans) - 1) * font.line_height
         return (self.rect.left + self._pad(theme) + px, y)
 
-    def _pad(self, theme: ColorTheme | None) -> int:
+    def _pad(self, theme: Theme | None) -> int:
         """Resolved horizontal padding for the space ``theme`` draws in.
 
         The font scales with the display scale (glyph widths are physical), so
@@ -122,13 +122,13 @@ class TextAreaControl(AbstractTextInputControl):
             return _H_PAD
         return max(1, round(_H_PAD * draw_ratio(theme)))
 
-    def _vpad(self, theme: ColorTheme | None) -> int:
+    def _vpad(self, theme: Theme | None) -> int:
         """Resolved vertical padding — see :meth:`_pad`."""
         if theme is None:
             return _V_PAD
         return max(1, round(_V_PAD * draw_ratio(theme)))
 
-    def _get_font(self, theme: ColorTheme | None) -> _FontInstance | None:
+    def _get_font(self, theme: Theme | None) -> _FontInstance | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme))
         return None
@@ -248,7 +248,7 @@ class TextAreaControl(AbstractTextInputControl):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -430,7 +430,7 @@ class TextAreaControl(AbstractTextInputControl):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         r = self.rect
         # Resolved insets/border: the font scales with the display scale while
         # the raw design constants would not (same defect class as text input).
@@ -608,7 +608,7 @@ class TextAreaControl(AbstractTextInputControl):
 
             return _measure
 
-    def _get_visual_line_spans(self, lines: list[str] | None = None, theme: ColorTheme | None = None) -> list[tuple[int, int, str]]:
+    def _get_visual_line_spans(self, lines: list[str] | None = None, theme: Theme | None = None) -> list[tuple[int, int, str]]:
         if lines is None:
             lines = self._get_wrapped_lines_cached(theme)
         if not lines:
@@ -677,14 +677,14 @@ class TextAreaControl(AbstractTextInputControl):
         # caller's tuple unpack never receives None.
         return (-1, 0, 0, None)
 
-    def _text_width(self, theme: ColorTheme, text: str) -> int:
+    def _text_width(self, theme: Theme, text: str) -> int:
         try:
             w, _ = theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme)).text_size(text)
             return w
         except Exception:
             return len(text) * (self._resolve_fs() // 2)
 
-    def _get_line_height(self, theme: ColorTheme) -> int:
+    def _get_line_height(self, theme: Theme) -> int:
         try:
             return theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme)).line_height
         except Exception:
@@ -696,7 +696,7 @@ class TextAreaControl(AbstractTextInputControl):
         except Exception:
             return self._resolve_fs() + 2
 
-    def _get_wrapped_lines(self, theme: ColorTheme) -> list[str]:
+    def _get_wrapped_lines(self, theme: Theme) -> list[str]:
         max_width = self.rect.width - self._pad(theme) * 2
         cache_key = (self._value, self._font_role, self._resolve_fs(), max_width)
         if self._line_cache_key == cache_key:
@@ -705,7 +705,7 @@ class TextAreaControl(AbstractTextInputControl):
         self._line_cache_key = cache_key
         return self._wrapped_lines
 
-    def _get_wrapped_lines_cached(self, theme: ColorTheme | None = None) -> list[str]:
+    def _get_wrapped_lines_cached(self, theme: Theme | None = None) -> list[str]:
         """Return cached wrapped lines; falls back to raw split if no cache available."""
         if self._wrapped_lines is not None and self._line_cache_key is not None:
             return self._wrapped_lines
@@ -716,7 +716,7 @@ class TextAreaControl(AbstractTextInputControl):
         # crashed on first themeless access before a draw populated the cache.)
         return self._value.split("\n")
 
-    def _wrap(self, theme: ColorTheme, max_width: int) -> list[str]:
+    def _wrap(self, theme: Theme, max_width: int) -> list[str]:
         """Word-wrap self._value into a list of display line strings."""
         if max_width < 1:
             return self._value.split("\n")

@@ -15,7 +15,7 @@ from .built_in_definitions import BUILT_IN_COLOURS, draw_box_bitmap, draw_frame_
 from .virtual_canvas import _flood_fill_arg_order
 
 if TYPE_CHECKING:
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import Theme
 
 
 HIDE_ICON_FILL = (255, 255, 255)
@@ -57,7 +57,7 @@ _ARROW_POLYGON_POINTS_NORMALIZED = (
 class BuiltInGraphicsFactory:
     """Built-in bitmap factory for the control API."""
 
-    def __init__(self, theme: ColorTheme, scale: float = 1.0) -> None:
+    def __init__(self, theme: Theme, scale: float = 1.0) -> None:
         self.theme = theme
         # Zoom factor for the whole graphics pipeline: window definitions declare
         # design sizes and every derived pixel size resolves through it.

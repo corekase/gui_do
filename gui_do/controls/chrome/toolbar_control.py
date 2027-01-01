@@ -15,7 +15,7 @@ from ..base._hit_space import draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 # Ratios relative to the default font size (typically 16 px).
 # All geometry is derived from these at draw/event time so the control
@@ -147,7 +147,7 @@ class ToolbarControl(UiNode):
         self._pressed_index = -1
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self._hovered_index = -1
             self._pressed_index = -1
@@ -187,7 +187,7 @@ class ToolbarControl(UiNode):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         r = self.rect
         fonts = theme.fonts
         font_size, pad_x, _sep_pad = self._layout_metrics(theme)
@@ -244,7 +244,7 @@ class ToolbarControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _layout_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int, int]:
+    def _layout_metrics(self, theme: Theme | None = None) -> tuple[int, int, int]:
         """(font size, button padding, separator padding) for ``self.rect``'s space.
 
         ``theme=None`` means window (design) space: event dispatch maps the pointer
@@ -263,7 +263,7 @@ class ToolbarControl(UiNode):
             max(2, fonts.scaled_size(_SEP_MARGIN_RATIO)),
         )
 
-    def _item_layout(self, theme: ColorTheme | None = None) -> list[_ToolbarItemLayout]:
+    def _item_layout(self, theme: Theme | None = None) -> list[_ToolbarItemLayout]:
         """Per-item geometry, laid out in the rect space of ``self.rect``.
 
         The layout is derived on demand rather than cached across draws: a
@@ -293,7 +293,7 @@ class ToolbarControl(UiNode):
             x += btn_w + _BTN_GAP
         return layout
 
-    def _index_at(self, pos: tuple, theme: ColorTheme | None = None) -> int:
+    def _index_at(self, pos: tuple, theme: Theme | None = None) -> int:
         """Index of the item under *pos*, hit-testing the geometry that was drawn."""
         point = to_drawn_space(self, pos, self._drawn_zoom)
         if point is not None and self._hit_rects:

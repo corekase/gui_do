@@ -18,7 +18,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...theme.font_manager import _FontInstance
 
 
@@ -273,7 +273,7 @@ class TreeControl(_VirtualizedScrollListBase):
     def _total_height(self) -> int:
         return self._content_height()
 
-    def _visible_rect(self, theme: ColorTheme | None = None) -> Rect:
+    def _visible_rect(self, theme: Theme | None = None) -> Rect:
         """Content area (excluding the bar), resolved for the caller's space.
 
         During a scaled draw ``self.rect`` is the canvas rect, so the bar width must be
@@ -281,7 +281,7 @@ class TreeControl(_VirtualizedScrollListBase):
         """
         return Rect(self.rect.x, self.rect.y, self._row_draw_width(theme), self.rect.height)
 
-    def _row_at(self, pos: tuple, theme: ColorTheme | None = None) -> int:
+    def _row_at(self, pos: tuple, theme: Theme | None = None) -> int:
         """Return the flat row index at pixel position, or -1."""
         vr = self._visible_rect(theme)
         if not vr.collidepoint(pos):
@@ -294,19 +294,19 @@ class TreeControl(_VirtualizedScrollListBase):
             return idx
         return -1
 
-    def _indent_for(self, theme: ColorTheme | None = None) -> int:
+    def _indent_for(self, theme: Theme | None = None) -> int:
         """Indent per depth level in the caller's space (design when no theme)."""
         if theme is None:
             return max(4, int(self._indent_width))
         return max(2, resolve_design_size(theme, max(4, int(self._indent_width))))
 
-    def _arrow_size_for(self, theme: ColorTheme | None = None) -> int:
+    def _arrow_size_for(self, theme: Theme | None = None) -> int:
         """Disclosure-triangle size in the caller's space (design when no theme)."""
         if theme is None:
             return int(_ARROW_SIZE)
         return max(3, resolve_design_size(theme, _ARROW_SIZE))
 
-    def _arrow_rect(self, row_rect: Rect, depth: int, theme: ColorTheme | None = None) -> Rect:
+    def _arrow_rect(self, row_rect: Rect, depth: int, theme: Theme | None = None) -> Rect:
         """Return the rect of the expand/collapse arrow for a row.
 
         A draw hands the scaled theme in, so the triangle and the indent follow the
@@ -321,7 +321,7 @@ class TreeControl(_VirtualizedScrollListBase):
     def _get_cached_text_surface(self, font: _FontInstance, cache_key: tuple, label: str, color: tuple[int, int, int]) -> pygame.Surface:
         return self._cached_text(font, label, color)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -446,7 +446,7 @@ class TreeControl(_VirtualizedScrollListBase):
 
         return False
 
-    def _scroll_to_row(self, row_idx: int, theme: ColorTheme | None = None) -> None:
+    def _scroll_to_row(self, row_idx: int, theme: Theme | None = None) -> None:
         row_y = row_idx * self._row_height
         vh = self._viewport_height(theme)
         if row_y < self._scroll_offset:
@@ -455,7 +455,7 @@ class TreeControl(_VirtualizedScrollListBase):
             self._scroll_offset = row_y + self._row_height - vh
         self._clamp_scroll(theme)
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         row_h = self._draw_row_height(theme)
         if not self.visible:
             return

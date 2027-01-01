@@ -12,7 +12,7 @@ from ..base._hit_space import draw_ratio
 from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
     from ...theme.font_manager import _FontInstance
 
 _V_PAD = 4
@@ -121,7 +121,7 @@ class RichLabelControl(UiNode):
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size rich label text
 
-    def _resolve_fs(self, theme: ColorTheme | None) -> int:
+    def _resolve_fs(self, theme: Theme | None) -> int:
         """Return the effective font size for the theme in effect.
 
         An explicit ``font_size`` is a design value, so it resolves through the
@@ -140,7 +140,7 @@ class RichLabelControl(UiNode):
     # Rendering
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         color = self._color if self._color is not None else (theme.text if self.enabled else theme.medium)
         font_revision = theme.fonts.revision
         fs = self._resolve_fs(theme)
@@ -168,7 +168,7 @@ class RichLabelControl(UiNode):
                 surface.blit(surf, (x, y))
             y += lh
 
-    def _wrap_text(self, theme: ColorTheme, color: tuple) -> list[pygame.Surface]:
+    def _wrap_text(self, theme: Theme, color: tuple) -> list[pygame.Surface]:
         """Word-wrap styled text into rendered line surfaces."""
         max_width = self.rect.width - self._pad(theme) * 2
         if max_width < 1:
@@ -294,7 +294,7 @@ class RichLabelControl(UiNode):
         flush()
         return segments
 
-    def _style_roles(self, theme: ColorTheme) -> dict[str, str]:
+    def _style_roles(self, theme: Theme) -> dict[str, str]:
         size = self._resolve_fs(theme)
         cache_key = (self._font_role, size)
         cached = self._style_role_cache.get(cache_key)
@@ -328,7 +328,7 @@ class RichLabelControl(UiNode):
 
     def _measure_text(
         self,
-        theme: ColorTheme,
+        theme: Theme,
         text: str,
         style: str,
         *,
@@ -350,7 +350,7 @@ class RichLabelControl(UiNode):
 
     def _render_piece(
         self,
-        theme: ColorTheme,
+        theme: Theme,
         text: str,
         style: str,
         base_color: tuple,
@@ -367,7 +367,7 @@ class RichLabelControl(UiNode):
 
     def _render_line(
         self,
-        theme: ColorTheme,
+        theme: Theme,
         tokens: list[tuple[str, str]],
         color: tuple,
         *,
@@ -396,19 +396,19 @@ class RichLabelControl(UiNode):
             x += piece.get_width()
         return line_surface
 
-    def _pad(self, theme: ColorTheme | None) -> int:
+    def _pad(self, theme: Theme | None) -> int:
         """Resolved horizontal padding — the font scales, the raw inset does not."""
         if theme is None:
             return _H_PAD
         return max(1, round(_H_PAD * draw_ratio(theme)))
 
-    def _vpad(self, theme: ColorTheme | None) -> int:
+    def _vpad(self, theme: Theme | None) -> int:
         """Resolved vertical padding — see :meth:`_pad`."""
         if theme is None:
             return _V_PAD
         return max(1, round(_V_PAD * draw_ratio(theme)))
 
-    def _x_for_line(self, line_width: int, theme: ColorTheme | None = None) -> int:
+    def _x_for_line(self, line_width: int, theme: Theme | None = None) -> int:
         if self._align == "center":
             return self.rect.left + max(0, (self.rect.width - line_width) // 2)
         if self._align == "right":

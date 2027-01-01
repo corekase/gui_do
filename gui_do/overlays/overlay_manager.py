@@ -13,7 +13,7 @@ from ..events.gui_event import EventType, GuiEvent
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..controls.composite.overlay_panel_control import OverlayPanelControl
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import ColorTheme, Theme
 
 
 @dataclass
@@ -28,7 +28,7 @@ class OverlayRecord:
     on_dismiss: Callable[[], None] | None = None
     #: Theme to draw this overlay with (e.g. a scaled view when the control that
     #: opened it lives inside a render-zoomed window). ``None`` = the scene theme.
-    theme: object | None = None
+    theme: Theme | None = None
 
 
 @dataclass
@@ -63,7 +63,7 @@ class OverlayManager:
         focus_owner_id: str | None = None,
         consume_unhandled_keys: bool = False,
         on_dismiss: Callable[[], None] | None = None,
-        theme: object | None = None,
+        theme: Theme | None = None,
     ) -> OverlayHandle:
         """Register and show an overlay. Replaces any existing overlay with the same id."""
         self.hide(owner_id)
@@ -183,9 +183,6 @@ class OverlayManager:
         dismissible_owner_ids: list[str] | None = [] if pointer_down else None
         consume_unhandled_keys = False
 
-        # rec.theme may be a ScaledThemeView — a duck-typed proxy that is not a
-        # static ColorTheme subclass (see AGENTS.md "Theme-typing debt"); the
-        # routed-event handoffs below carry it duck-typed (targeted ignores).
         for rec in reversed(self._records):
             if pointer_down and rec.dismiss_on_outside_click and dismissible_owner_ids is not None:
                 dismissible_owner_ids.append(rec.owner_id)
@@ -201,16 +198,16 @@ class OverlayManager:
                     await_inside_hit = False
                     if deferred_records is not None:
                         for pending in deferred_records:
-                            if pending.control.handle_routed_event(event, app, theme=rec.theme):  # type: ignore[arg-type]
+                            if pending.control.handle_routed_event(event, app, theme=rec.theme):
                                 return True
                         deferred_records.clear()
-                    if rec.control.handle_routed_event(event, app, theme=rec.theme or theme_default):  # type: ignore[arg-type]
+                    if rec.control.handle_routed_event(event, app, theme=rec.theme or theme_default):
                         return True
                 else:
                     if deferred_records is not None:
                         deferred_records.append(rec)
                 continue
-            if rec.control.handle_routed_event(event, app, theme=rec.theme or theme_default):  # type: ignore[arg-type]
+            if rec.control.handle_routed_event(event, app, theme=rec.theme or theme_default):
                 return True
 
         if pointer_down and pointer_pos is not None and not inside_hit:
@@ -229,9 +226,7 @@ class OverlayManager:
         """
         for rec in self._records:
             if rec.control.visible:
-                # rec.theme may be a ScaledThemeView — a duck-typed proxy that is
-                # not a static ColorTheme subclass (see AGENTS.md "Theme-typing debt").
-                rec.control.draw(surface, rec.theme or theme)  # type: ignore[arg-type]
+                rec.control.draw(surface, rec.theme or theme)
 
     @staticmethod
     def anchor_position(

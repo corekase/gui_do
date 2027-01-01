@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from ...app.gui_application import GuiApplication
     from ...app.scene import Scene
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
 
     class _WindowPresentation(Protocol):
         """Contract MenuStripControl needs from a window-presentation model.
@@ -115,7 +115,7 @@ class _FlyoutPanel(_MenuOverlayPanelBase):
         cls,
         items: list[ContextMenuItem],
         *,
-        theme: ColorTheme | None = None,
+        theme: Theme | None = None,
         min_width: int | None = None,
         scale: float = 1.0,
     ) -> tuple[int, int]:
@@ -313,7 +313,7 @@ class MenuStripControl(UiNode):
     # Geometry helpers
     # ------------------------------------------------------------------
 
-    def _entry_padding_x(self, theme: ColorTheme | None = None) -> int:
+    def _entry_padding_x(self, theme: Theme | None = None) -> int:
         """Horizontal padding inside a menu entry, in the caller's space.
 
         The padding is a design value: used raw inside a scaled draw it made every
@@ -324,7 +324,7 @@ class MenuStripControl(UiNode):
             return int(_ENTRY_PADDING_X)
         return max(2, resolve_design_size(theme, _ENTRY_PADDING_X))
 
-    def _entry_rects(self, theme: ColorTheme | None) -> list[Rect]:
+    def _entry_rects(self, theme: Theme | None) -> list[Rect]:
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
             raise RuntimeError("MenuStripControl requires a non-None theme with a valid 'fonts' attribute.")
         scaled_size = theme.fonts.scaled_size(self._FONT_SCALE)
@@ -433,7 +433,7 @@ class MenuStripControl(UiNode):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
@@ -508,7 +508,7 @@ class MenuStripControl(UiNode):
         super().update(dt_seconds)
         self._refresh_open_flyout_if_needed()
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 
@@ -697,9 +697,7 @@ class MenuStripControl(UiNode):
         flyout_theme = app.theme.scaled(scale) if hasattr(getattr(app, "theme", None), "scaled") else getattr(app, "theme", None)
         w, h = _FlyoutPanel.measure(
             entry.items,
-            # flyout_theme may be a ScaledThemeView (window render zoom), which is
-            # not a static ColorTheme subclass (see AGENTS.md "Theme-typing debt").
-            theme=flyout_theme,  # type: ignore[arg-type]
+            theme=flyout_theme,
             min_width=entry.flyout_min_width,
             scale=scale,
         )

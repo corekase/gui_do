@@ -19,7 +19,7 @@ from ..events.gui_event import EventType, GuiEvent
 
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import Theme
     from ..theme.font_manager import _FontInstance
 
 
@@ -85,7 +85,7 @@ _BREADCRUMB_H = 22
 _TITLE_BAR_H = 24
 
 
-def _c(theme: ColorTheme, name: str, fallback: tuple) -> tuple:
+def _c(theme: Theme, name: str, fallback: tuple) -> tuple:
     return getattr(theme, name, fallback)
 
 
@@ -271,7 +271,7 @@ class _FileDialogPanel(OverlayPanelControl):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible:
             return False
         if event.kind == EventType.KEY_DOWN and event.key == pygame.K_ESCAPE:
@@ -286,7 +286,7 @@ class _FileDialogPanel(OverlayPanelControl):
                 return True
         return self.rect.collidepoint(event.pos) if hasattr(event, "pos") and event.pos else False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 

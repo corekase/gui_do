@@ -16,7 +16,7 @@ from ..base._hit_space import display_scale, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...graphics.built_in_factory import InteractiveVisuals
 
 
@@ -140,7 +140,7 @@ class ScrollbarControl(_AxisDragControlBase):
         # driven by directional/page/home/end keys and pointer interaction.
         return
 
-    def _handle_length(self, theme: "ColorTheme | None" = None) -> int:
+    def _handle_length(self, theme: "Theme | None" = None) -> int:
         """Thumb length, in the rect space of the draw the theme belongs to.
 
         The minimum length is a design constant: flooring it at 12 *pixels* kept
@@ -170,7 +170,7 @@ class ScrollbarControl(_AxisDragControlBase):
         ratio = min(max(pixel / float(travel_span), 0.0), 1.0)
         return round(ratio * max_offset)
 
-    def handle_rect(self, theme: "ColorTheme | None" = None) -> Rect:
+    def handle_rect(self, theme: "Theme | None" = None) -> Rect:
         """Thumb rect in the rect space of the current draw.
 
         Always derived from ``offset``: the press-time drag pixel lives in window
@@ -246,7 +246,7 @@ class ScrollbarControl(_AxisDragControlBase):
         track_origin = self.rect.left if is_h else self.rect.top
         return pointer_axis - track_origin - self._drag_anchor_offset
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         if not self.visible or not self.enabled:
             if self.dragging:
                 self._end_drag(app)
@@ -373,7 +373,7 @@ class ScrollbarControl(_AxisDragControlBase):
         if "offset" in state:
             self._set_offset(int(state["offset"]))
 
-    def _press_hits_handle(self, pointer: tuple[int, int], theme: "ColorTheme | None" = None) -> bool:
+    def _press_hits_handle(self, pointer: tuple[int, int], theme: "Theme | None" = None) -> bool:
         """True when *pointer* lands on the thumb as it was painted.
 
         The press must match the paint (a zoomed draw puts the thumb somewhere the
@@ -393,7 +393,7 @@ class ScrollbarControl(_AxisDragControlBase):
             return None
         return Rect(self._drawn_handle)
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: "pygame.Surface", theme: "Theme") -> None:
         handle = self.handle_rect(theme)
         self._drawn_handle = Rect(handle)
         self._drawn_zoom = display_scale(self)

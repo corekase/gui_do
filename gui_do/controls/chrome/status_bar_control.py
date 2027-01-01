@@ -12,7 +12,7 @@ from ..base.ui_node import UiNode
 from ..base._hit_space import draw_ratio
 
 if TYPE_CHECKING:
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...theme.font_manager import _FontInstance
     from ...events.gui_event import GuiEvent
     from ...app.gui_application import GuiApplication
@@ -110,10 +110,10 @@ class StatusBarControl(UiNode):
     def accepts_mouse_focus(self) -> bool:
         return False
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         r = self.rect
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)

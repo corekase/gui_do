@@ -37,7 +37,7 @@ from pygame import Rect
 from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...data.presentation_model import ObservableValue
 
 _MARQUEE_SPEED = 1.5   # full widths per second
@@ -153,7 +153,7 @@ class ProgressBarControl(UiNode):
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 

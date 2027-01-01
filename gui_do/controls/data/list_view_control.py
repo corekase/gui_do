@@ -18,7 +18,7 @@ from ..base._thumb_drag_lock import begin_thumb_drag, captured_pointer_pos, end_
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ..composite.scroll_view_control import ScrollViewControl
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
     from ...theme.font_manager import _FontInstance
 
 
@@ -218,7 +218,7 @@ class ListViewControl(_VirtualizedScrollListBase):
     def item_count(self) -> int:
         return len(self._items)
 
-    def select(self, index: int, *, scroll_to: bool = True, theme: ColorTheme | None = None) -> None:
+    def select(self, index: int, *, scroll_to: bool = True, theme: Theme | None = None) -> None:
         if not (0 <= index < len(self._items)):
             return
         if not self._multi_select:
@@ -250,7 +250,7 @@ class ListViewControl(_VirtualizedScrollListBase):
         self._selected_indices = [0]
         self._selected_set = {0}
 
-    def scroll_to_item(self, index: int, theme: ColorTheme | None = None) -> None:
+    def scroll_to_item(self, index: int, theme: Theme | None = None) -> None:
         if not self._items:
             return
         index = max(0, min(index, len(self._items) - 1))
@@ -271,7 +271,7 @@ class ListViewControl(_VirtualizedScrollListBase):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _viewport_height(self, theme: ColorTheme | None = None) -> int:
+    def _viewport_height(self, theme: Theme | None = None) -> int:
         """Viewport height, clamped to an enclosing scroll view when present."""
         base_height = super()._viewport_height(theme)
         parent_scroll = self._parent_scroll_view()
@@ -352,7 +352,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             width -= self._scrollbar_width_for(theme)
         return Rect(self.rect.x, self.rect.y, max(1, width), self.rect.height)
 
-    def _row_at_y(self, y: int, theme: ColorTheme | None = None) -> int:
+    def _row_at_y(self, y: int, theme: Theme | None = None) -> int:
         """Item index at pixel y (relative to the control's top).
 
         The rows are drawn at the ratio the theme carries, so hit-testing must divide
@@ -377,7 +377,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             self._hovered_index = -1
             self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -505,7 +505,7 @@ class ListViewControl(_VirtualizedScrollListBase):
                 pass
         self.invalidate()
 
-    def _handle_key(self, key: int, mod: int, theme: ColorTheme | None = None) -> bool:
+    def _handle_key(self, key: int, mod: int, theme: Theme | None = None) -> bool:
         if not self._items:
             return False
         current = self.selected_index
@@ -532,7 +532,7 @@ class ListViewControl(_VirtualizedScrollListBase):
             return True
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         row_h = self._draw_row_height(theme)
         if not self.visible:
             return

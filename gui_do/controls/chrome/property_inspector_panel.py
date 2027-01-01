@@ -17,7 +17,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...theme.font_manager import _FontInstance
 
 
@@ -148,7 +148,7 @@ class PropertyInspectorPanel(UiNode):
             for prop in props:
                 self._rows.append(_InspectorRow(is_header=False, prop=prop))
 
-    def _total_height(self, theme: ColorTheme | None = None) -> int:
+    def _total_height(self, theme: Theme | None = None) -> int:
         """Content total in the space ``theme`` resolves to (design by default)."""
         if theme is None:
             return sum(
@@ -159,7 +159,7 @@ class PropertyInspectorPanel(UiNode):
         row_h = resolve_design_size(theme, self._row_height)
         return sum(header_h if row.is_header else row_h for row in self._rows)
 
-    def _viewport_height(self, theme: ColorTheme | None = None) -> int:
+    def _viewport_height(self, theme: Theme | None = None) -> int:
         """Viewport in the same space as :meth:`_total_height`.
 
         The scroll model is design pixels; at scene level ``self.rect`` is
@@ -172,7 +172,7 @@ class PropertyInspectorPanel(UiNode):
         ratio = draw_ratio(theme)
         return max(1, round(self.rect.height / ratio)) if ratio > 0 else max(1, int(self.rect.height))
 
-    def _scrollbar_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_rect(self, theme: Theme | None = None) -> Rect | None:
         if not self._show_scrollbar or self._total_height(theme) <= self._viewport_height(theme):
             return None
         sb_w = _SCROLLBAR_WIDTH if theme is None else resolve_design_size(theme, _SCROLLBAR_WIDTH)
@@ -183,7 +183,7 @@ class PropertyInspectorPanel(UiNode):
             self.rect.height,
         )
 
-    def _scrollbar_handle_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_handle_rect(self, theme: Theme | None = None) -> Rect | None:
         sb = self._scrollbar_rect(theme)
         if sb is None:
             return None
@@ -202,13 +202,13 @@ class PropertyInspectorPanel(UiNode):
         pad = max(1, resolve_design_size(theme, 4))
         return Rect(sb.x + max(1, pad // 2), handle_y, max(1, sb.width - pad), handle_h)
 
-    def _clamp_scroll(self, theme: ColorTheme | None = None) -> None:
+    def _clamp_scroll(self, theme: Theme | None = None) -> None:
         total = self._total_height(theme)
         vh = self._viewport_height(theme)
         max_scroll = max(0, total - vh)
         self._scroll_offset = max(0, min(self._scroll_offset, max_scroll))
 
-    def _prop_at_y(self, pixel_y: int, theme: ColorTheme | None = None) -> InspectedProperty | None:
+    def _prop_at_y(self, pixel_y: int, theme: Theme | None = None) -> InspectedProperty | None:
         if theme is None:
             row_h = self._row_height
             header_h = self._header_height
@@ -232,7 +232,7 @@ class PropertyInspectorPanel(UiNode):
     # Events
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -302,7 +302,7 @@ class PropertyInspectorPanel(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 

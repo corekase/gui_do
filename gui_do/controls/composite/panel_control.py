@@ -12,7 +12,7 @@ from ..base.ui_node import ControlContainer, UiNode
 if TYPE_CHECKING:
     import pygame
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...layout.constraint_layout import ConstraintLayout
     from ...graphics.built_in_factory import InteractiveVisuals
     from ..chrome.window_control import WindowControl
@@ -361,7 +361,7 @@ class PanelControl(UiNode, ControlContainer):
         self._clear_window_titlebar_control_hovers()
         return True
 
-    def _consume_pointer_for_top_task_panel(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def _consume_pointer_for_top_task_panel(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         raw = event.pos
         if not (isinstance(raw, tuple) and len(raw) == 2):
             return False
@@ -383,7 +383,7 @@ class PanelControl(UiNode, ControlContainer):
         event.stop_propagation()
         return True
 
-    def _dispatch_titlebar_control_event(self, window: UiNode, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def _dispatch_titlebar_control_event(self, window: UiNode, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         handle = getattr(window, "handle_titlebar_control_event", None)
         if not callable(handle):
             return False
@@ -810,7 +810,7 @@ class PanelControl(UiNode, ControlContainer):
             if child.visible or bool(getattr(child, "is_visibility_transition_active", lambda: False)()):
                 child.update(dt_seconds)
 
-    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         # Release pointer capture if needed
         if self._pending_capture_release_owner_id is not None:
             owner_id = self._pending_capture_release_owner_id
@@ -1187,21 +1187,21 @@ class PanelControl(UiNode, ControlContainer):
         # Fallback: dispatch to children
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if self._consume_pointer_for_top_task_panel(event, app, theme=theme):
             return True
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         self.draw_screen_phase(surface, theme)
         self.draw_window_phase(surface, theme)
 
-    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme: Theme, app: GuiApplication | None = None) -> None:
         """Draw panel background and non-window children (screen lifecycle layer).
 
         The focused control is drawn last so that any content it draws outside its
@@ -1247,7 +1247,7 @@ class PanelControl(UiNode, ControlContainer):
         self,
         surface: pygame.Surface,
         rect: Rect,
-        theme: ColorTheme | None,
+        theme: Theme | None,
         inset_edge: str | None = None,
         inset_px: int = 0,
     ) -> None:
@@ -1340,7 +1340,7 @@ class PanelControl(UiNode, ControlContainer):
             surface, rgb, (end_x, cy - tick // 2), (end_x, cy + tick // 2), width=weight
         )
 
-    def draw_window_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
+    def draw_window_phase(self, surface: pygame.Surface, theme: Theme, app: GuiApplication | None = None) -> None:
         """Draw window children (window lifecycle layer), optionally with per-window hints.
 
         Window draw order follows child z-order strictly so visual layering

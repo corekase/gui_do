@@ -14,7 +14,7 @@ from ...events.value_change import ValueChangeReason
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 _HANDLE_R = 8   # handle radius in pixels
 _TRACK_H = 4    # track bar height in pixels
@@ -96,7 +96,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
     def update(self, dt_seconds: float) -> None:
         pass
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -174,7 +174,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
             return True
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 
@@ -246,7 +246,7 @@ class RangeSliderControl(_FocusActivatableControlBase):
         snapped = round(v / self._step) * self._step if self._step > 0 else v
         return max(self._min, min(snapped, self._max))
 
-    def _hit_radius(self, theme: ColorTheme | None = None) -> int:
+    def _hit_radius(self, theme: Theme | None = None) -> int:
         """Handle radius in the event's rect space (design with no theme).
 
         The draw resolves the radius through the theme's factory; the hit path

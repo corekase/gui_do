@@ -10,7 +10,7 @@ from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...graphics.built_in_factory import InteractiveVisuals
 
 
@@ -207,7 +207,7 @@ class CanvasControl(UiNode):
         self._canvas_view = self._canvas_backing.subsurface(Rect((0, 0), target_size))
         self._canvas_size = target_size
 
-    def handle_event(self, event: GuiEvent, _app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, _app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -310,7 +310,7 @@ class CanvasControl(UiNode):
         self._scaled_canvas_cache = (target, self._canvas_revision, scaled)
         return scaled
 
-    def draw(self, surface: Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: Surface, theme: "Theme") -> None:
         self._ensure_canvas_size()
         factory = theme.graphics_factory
         visual_size = (self.rect.width, self.rect.height)

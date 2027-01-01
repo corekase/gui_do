@@ -11,7 +11,7 @@ from ..base._hover_press_control_base import _HoverPressControlBase
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...graphics.built_in_factory import InteractiveVisuals
 
 
@@ -52,7 +52,7 @@ class ArrowBoxControl(_HoverPressControlBase):
             raise ValueError("on_activate callback must be callable or None")
         self.on_activate = callback
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             if self.pressed:
@@ -84,7 +84,7 @@ class ArrowBoxControl(_HoverPressControlBase):
             return True
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         factory = theme.graphics_factory
         render_direction = int(self.direction) % 360
         visual_key = (self.rect.width, self.rect.height, render_direction)

@@ -37,7 +37,7 @@ from ...app.error_handling import report_nonfatal_error
 
 if TYPE_CHECKING:
     import pygame
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
     from ...events.gui_event import GuiEvent
     from ...app.gui_application import GuiApplication
 
@@ -149,7 +149,7 @@ class ErrorBoundary(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         self._sync_child_rect()
 
         if self._error is not None:
@@ -162,7 +162,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="draw")
             self._draw_placeholder(surface)
 
-    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme: Theme, app: GuiApplication | None = None) -> None:
         self._sync_child_rect()
         if self._error is not None:
             self._draw_placeholder(surface)
@@ -173,7 +173,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="draw_screen_phase")
             self._draw_placeholder(surface)
 
-    def draw_window_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
+    def draw_window_phase(self, surface: pygame.Surface, theme: Theme, app: GuiApplication | None = None) -> None:
         if self._error is not None:
             return
         try:
@@ -185,7 +185,7 @@ class ErrorBoundary(UiNode):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -194,7 +194,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="handle_event")
             return False
 
-    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if self._error is not None:
             return False
         try:
@@ -203,7 +203,7 @@ class ErrorBoundary(UiNode):
             self._handle_error(exc, operation="on_event_capture")
             return False
 
-    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if self._error is not None:
             return False
         try:

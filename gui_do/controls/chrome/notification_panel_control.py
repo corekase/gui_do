@@ -17,7 +17,7 @@ from ..base._virtualized_scroll_list_base import hit_scroll_offset, project_scro
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...theme.font_manager import _FontInstance
 
 
@@ -34,7 +34,7 @@ _SEVERITY_COLORS = {
 }
 
 
-def _c(theme: ColorTheme, name: str, fallback: tuple) -> tuple:
+def _c(theme: Theme, name: str, fallback: tuple) -> tuple:
     return getattr(theme, name, fallback)
 
 
@@ -89,7 +89,7 @@ class NotificationPanelControl(OverlayPanelControl):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -173,7 +173,7 @@ class NotificationPanelControl(OverlayPanelControl):
         return False
 
     @staticmethod
-    def _metrics(theme: ColorTheme | None = None) -> tuple[int, int, int, int]:
+    def _metrics(theme: Theme | None = None) -> tuple[int, int, int, int]:
         """(row, header, padding, scrollbar) sizes for the space at hand.
 
         ``theme=None`` means the control/window space events arrive in (design
@@ -190,14 +190,14 @@ class NotificationPanelControl(OverlayPanelControl):
             max(1, resolve_design_size(theme, _SCROLLBAR_W)),
         )
 
-    def _scrollbar_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_rect(self, theme: Theme | None = None) -> Rect | None:
         _row_h, _header_h, _pad, sb_w = self._metrics(theme)
         lr = self._list_rect(theme)
         if self._total_height(theme) <= lr.height:
             return None
         return Rect(self.rect.right - sb_w, lr.y, sb_w, lr.height)
 
-    def _scrollbar_handle_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_handle_rect(self, theme: Theme | None = None) -> Rect | None:
         sb_rect = self._scrollbar_rect(theme)
         if sb_rect is None:
             return None
@@ -216,7 +216,7 @@ class NotificationPanelControl(OverlayPanelControl):
         inset = max(1, sb_w // 4)
         return Rect(sb_rect.x + inset, handle_y, max(1, sb_w - inset * 2), handle_h)
 
-    def _set_scroll_from_handle_top(self, top: int, theme: ColorTheme | None = None) -> None:
+    def _set_scroll_from_handle_top(self, top: int, theme: Theme | None = None) -> None:
         # The drag arrives in the control's rect space; the model's units are design
         # pixels, so the physical travel is un-projected by the draw ratio.
         sb_rect = self._scrollbar_rect(theme)
@@ -234,7 +234,7 @@ class NotificationPanelControl(OverlayPanelControl):
         self._scroll_offset = round(offset_px / ratio_draw) if ratio_draw else round(offset_px)
         self._clamp_scroll(theme)
 
-    def _row_at(self, pos: tuple, theme: ColorTheme | None = None) -> int:
+    def _row_at(self, pos: tuple, theme: Theme | None = None) -> int:
         """Return the record index at *pos* within the list area, or -1.
 
         The scroll offset is projected into the space the draw used (see
@@ -251,7 +251,7 @@ class NotificationPanelControl(OverlayPanelControl):
         idx = rel_y // max(1, row_h)
         return int(idx) if idx >= 0 else -1
 
-    def _list_rect(self, theme: ColorTheme | None = None) -> Rect:
+    def _list_rect(self, theme: Theme | None = None) -> Rect:
         """Content area below the header, in the rect space of the caller."""
         _row_h, header_h, _pad, sb_w = self._metrics(theme)
         return Rect(
@@ -261,11 +261,11 @@ class NotificationPanelControl(OverlayPanelControl):
             max(1, self.rect.height - header_h),
         )
 
-    def _total_height(self, theme: ColorTheme | None = None) -> int:
+    def _total_height(self, theme: Theme | None = None) -> int:
         """Total content height for the space at hand (design by default)."""
         return len(self._center.all_records) * self._metrics(theme)[0]
 
-    def _clamp_scroll(self, theme: ColorTheme | None = None) -> None:
+    def _clamp_scroll(self, theme: Theme | None = None) -> None:
         # Design-pixel model: rows at design height minus the design viewport.
         total_design = len(self._center.all_records) * _ROW_H
         if theme is None:
@@ -316,7 +316,7 @@ class NotificationPanelControl(OverlayPanelControl):
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 

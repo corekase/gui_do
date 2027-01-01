@@ -6,7 +6,7 @@ from pygame import Rect
 
 from ...app.view_transform import transform_for
 from ...events.gui_event import EventPhase, GuiEvent
-from ...theme.color_theme import ColorTheme
+from ...theme.color_theme import ColorTheme, Theme
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -317,11 +317,11 @@ class UiNode:
         return count
 
     @staticmethod
-    def _dispatch_child_event(child: "UiNode", event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def _dispatch_child_event(child: "UiNode", event: GuiEvent, app: "GuiApplication", theme: Theme | None = None) -> bool:
         return bool(child.handle_routed_event(event, app, theme=theme))
 
     def _dispatch_children(
-        self, event: GuiEvent, app: "GuiApplication", *, reverse: bool, theme: ColorTheme | None = None
+        self, event: GuiEvent, app: "GuiApplication", *, reverse: bool, theme: Theme | None = None
     ) -> bool:
         children = self.children
         pos = getattr(event, "pos", None)
@@ -501,19 +501,19 @@ class UiNode:
     def update(self, _dt_seconds: float) -> None:
         """Per-frame state update."""
 
-    def handle_event(self, _event: GuiEvent, _app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, _event: GuiEvent, _app: "GuiApplication", theme: Theme | None = None) -> bool:
         """Handle one normalized GuiEvent and return whether consumed."""
         return False
 
-    def on_event_capture(self, _event: GuiEvent, _app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def on_event_capture(self, _event: GuiEvent, _app: "GuiApplication", theme: Theme | None = None) -> bool:
         """Capture-phase event hook."""
         return False
 
-    def on_event_bubble(self, _event: GuiEvent, _app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def on_event_bubble(self, _event: GuiEvent, _app: "GuiApplication", theme: Theme | None = None) -> bool:
         """Bubble-phase event hook."""
         return False
 
-    def handle_routed_event(self, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def handle_routed_event(self, event: GuiEvent, app: "GuiApplication", theme: Theme | None = None) -> bool:
         # --- Ensure theme is always valid and has fonts ---
         # theme is None on paths that pass no theme (overlays, the keyboard route).
         # A freshly built ColorTheme carries no font roles, so any control that
@@ -545,14 +545,14 @@ class UiNode:
         """No-op base. Returns False. Activatable controls override this."""
         return False
 
-    def draw_screen_phase(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
+    def draw_screen_phase(self, surface: "pygame.Surface", theme: "Theme", app: "GuiApplication | None" = None) -> None:
         """Screen-phase draw. Default calls draw(). PanelControl overrides for split-phase rendering."""
         self.draw(surface, theme)
 
-    def draw_window_phase(self, _surface: "pygame.Surface", _theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
+    def draw_window_phase(self, _surface: "pygame.Surface", _theme: "Theme", app: "GuiApplication | None" = None) -> None:
         """Window-phase draw. No-op for most nodes; PanelControl renders window children here."""
 
-    def draw(self, _surface: "pygame.Surface", _theme: "ColorTheme") -> None:
+    def draw(self, _surface: "pygame.Surface", _theme: "Theme") -> None:
         """Draw control onto target surface."""
 
     # ------------------------------------------------------------------

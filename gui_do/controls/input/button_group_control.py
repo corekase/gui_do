@@ -13,7 +13,7 @@ from .toggle_control import ToggleControl
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
     from ..base.ui_node import UiNode
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 class ButtonGroupControl(ToggleControl):
@@ -133,7 +133,7 @@ class ButtonGroupControl(ToggleControl):
         self._invoke_activate()
         return True
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             return False

@@ -13,7 +13,7 @@ from ...layout.layout_axis import LayoutAxis
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 _DIVIDER_THICKNESS = 6
@@ -170,7 +170,7 @@ class SplitterControl(UiNode):
     def update(self, dt_seconds: float) -> None:
         pass
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -265,7 +265,7 @@ class SplitterControl(UiNode):
                     pass
             self.invalidate()
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 

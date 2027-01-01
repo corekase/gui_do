@@ -7,7 +7,7 @@ from ...app.error_handling import io_error
 from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 class ImageControl(UiNode):
@@ -74,7 +74,7 @@ class ImageControl(UiNode):
         self._disabled_size = None
         self.invalidate()
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: "Theme") -> None:
         if not self.visible:
             return
         image = self._get_render_image()

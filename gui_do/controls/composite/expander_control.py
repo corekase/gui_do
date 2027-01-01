@@ -13,7 +13,7 @@ from ...events.gui_event import GuiEvent
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import FontFacade, Theme
     from ...theme.font_manager import FontManager
 
 # All geometry is derived at draw/event time from the active font size so the
@@ -190,7 +190,7 @@ class ExpanderControl(UiNode):
         for child in self._children:
             child.visible = visible
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self._hovered = False
             return False
@@ -219,7 +219,7 @@ class ExpanderControl(UiNode):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         r = self.rect
         fonts = theme.fonts
         self._last_draw_fonts = fonts
@@ -299,7 +299,7 @@ class ExpanderControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _header_h(self, fonts: FontManager | None) -> int:
+    def _header_h(self, fonts: FontFacade | None) -> int:
         """Compute header height from the active font size."""
         if fonts is None:
             return 28  # safe default when no theme

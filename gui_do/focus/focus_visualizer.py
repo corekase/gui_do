@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..controls.base.ui_node import UiNode
     from ..controls.chrome.window_control import WindowControl
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import ColorTheme, Theme
 
 
 class FocusVisualizer:
@@ -90,7 +90,7 @@ class FocusVisualizer:
             return
         self._draw_dashed_rect(surface, node, theme=theme)
 
-    def draw_hint_for_window(self, surface: pygame.Surface, theme: ColorTheme, window_node: UiNode) -> None:
+    def draw_hint_for_window(self, surface: pygame.Surface, theme: Theme, window_node: UiNode) -> None:
         """Draw hint when focused node belongs to the given window subtree."""
         node = self._focused_node()
         if node is None:

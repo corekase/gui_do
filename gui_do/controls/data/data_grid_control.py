@@ -21,7 +21,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...theme.font_manager import _FontInstance
 
 
@@ -263,20 +263,20 @@ class DataGridControl(_VirtualizedScrollListBase):
     # Geometry helpers
     # ------------------------------------------------------------------
 
-    def _header_height_for(self, theme: ColorTheme | None = None) -> int:
+    def _header_height_for(self, theme: Theme | None = None) -> int:
         """Header height for the space at hand (design when no theme)."""
         if theme is None:
             return _HEADER_HEIGHT
         return max(1, resolve_design_size(theme, _HEADER_HEIGHT))
 
-    def _row_area_top(self, theme: ColorTheme | None = None) -> int:
+    def _row_area_top(self, theme: Theme | None = None) -> int:
         """Rows (and the scrollbar) start below the header, resolved for a draw."""
         return self._header_height_for(theme)
 
-    def _header_rect(self, theme: ColorTheme | None = None) -> Rect:
+    def _header_rect(self, theme: Theme | None = None) -> Rect:
         return Rect(self.rect.x, self.rect.y, self.rect.width, self._header_height_for(theme))
 
-    def _content_rect(self, theme: ColorTheme | None = None) -> Rect:
+    def _content_rect(self, theme: Theme | None = None) -> Rect:
         header_h = self._header_height_for(theme)
         bar_w = self._scrollbar_width_for(theme) if self._show_scrollbar else 0
         return Rect(
@@ -299,7 +299,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             self._col_offsets_dirty = False
         return self._col_offsets_cache
 
-    def _col_x_offsets_for(self, theme: ColorTheme | None = None) -> list[int]:
+    def _col_x_offsets_for(self, theme: Theme | None = None) -> list[int]:
         """Column x offsets in the caller's space (design with no theme).
 
         Mirrors the draw, which resolves every column width through the theme's
@@ -313,7 +313,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             offsets.append(offsets[-1] + max(1, resolve_design_size(theme, col.width)))
         return offsets
 
-    def _row_at_y(self, y: int, theme: ColorTheme | None = None) -> int:
+    def _row_at_y(self, y: int, theme: Theme | None = None) -> int:
         """Row index at pixel y, relative to the content area's top (see the list view).
 
         The scroll offset is projected into the space the draw used, so a scrolled
@@ -327,7 +327,7 @@ class DataGridControl(_VirtualizedScrollListBase):
     def _get_cached_text_surface(self, font: _FontInstance, text: str, color: tuple) -> pygame.Surface:
         return self._cached_text(font, text, color)
 
-    def _scroll_to_row(self, index: int, theme: ColorTheme | None = None) -> None:
+    def _scroll_to_row(self, index: int, theme: Theme | None = None) -> None:
         if not self._rows:
             return
         index = max(0, min(index, len(self._rows) - 1))
@@ -347,7 +347,7 @@ class DataGridControl(_VirtualizedScrollListBase):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled and self.tab_index >= 0
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -415,7 +415,7 @@ class DataGridControl(_VirtualizedScrollListBase):
 
         return False
 
-    def _handle_mouse_down(self, event: GuiEvent, theme: ColorTheme | None = None) -> bool:
+    def _handle_mouse_down(self, event: GuiEvent, theme: Theme | None = None) -> bool:
         pos = event.pos
         if pos is None:
             return False
@@ -473,7 +473,7 @@ class DataGridControl(_VirtualizedScrollListBase):
                 return True
         return False
 
-    def _handle_mouse_motion(self, event: GuiEvent, theme: ColorTheme | None = None) -> bool:
+    def _handle_mouse_motion(self, event: GuiEvent, theme: Theme | None = None) -> bool:
         if self._resize_col is None:
             return False
         if event.pos is None:
@@ -490,7 +490,7 @@ class DataGridControl(_VirtualizedScrollListBase):
             self.invalidate()
         return True
 
-    def _handle_key(self, key: int, theme: ColorTheme | None = None) -> bool:
+    def _handle_key(self, key: int, theme: Theme | None = None) -> bool:
         if not self._rows:
             return False
         cur = self._selected_row
@@ -528,7 +528,7 @@ class DataGridControl(_VirtualizedScrollListBase):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         row_h = self._draw_row_height(theme)
         if not self.visible:
             return

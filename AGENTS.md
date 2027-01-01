@@ -160,21 +160,31 @@ Large operations have dedicated agent programs. All are `disable-model-invocatio
 - Tests: `unittest.TestCase`, `tests/test_*.py`, no pytest-specific features.
 - Ruff is configured in pyproject.toml (`[tool.ruff]` line-length 100, target py311). `[tool.ruff.lint]` pins an explicit `select` list (E, W, F, UP, B, SIM, C4, PERF, RUF) so results are deterministic across ruff releases, plus a documented `ignore` list (F401 tier re-exports, I001/I002 comment-banded imports, E501 historical overflow, E402 path setup, SIM105 best-effort except, RUF001–003 deliberate unicode, B905 zip semantics, B009/B010 literal-name getattr/setattr for `host: object` dynamic host access, UP042 (str, Enum) mixins). `make lint` runs it and CI enforces it (`.github/workflows/lint.yml`, ruff version pinned). mypy is configured (`[tool.mypy]`, scoped to `gui_do`, default non-strict mode so intentional duck-typing is not fought); `make typecheck` runs it (requires mypy installed). CI enforces regression gates (`.github/workflows/typecheck.yml`): `tools/typecheck_gate.py` runs two scoped checks — standard mypy over `gui_do` (baseline `tools/typecheck_baseline.txt`) and `--disallow-untyped-defs` over `features/` + `Bootstrap.py` (baseline `tools/typecheck_features_baseline.txt`) — failing only when a count rises above its baseline, in a pinned type-check environment (mypy==2.5.0, pygame-ce==2.5.8, numpy==2.6.0); legacy debt is tracked, new errors are blocked. black is not configured.
 
-### Theme-typing debt (tracked future work)
+### Theme typing: the `Theme` protocol
 
-`ScaledThemeView` is a duck-typed proxy: it stands in for `ColorTheme` at runtime
-(delegating palette/fonts/background via `__getattr__` and swapping only the
-graphics factory), but it is **not** a static subclass of `ColorTheme`. Every site
-that hands a scaled view to a parameter annotated `ColorTheme` therefore raises a
-mypy `arg-type` error. These are pre-existing baseline debt (e.g.
-`WindowControl._render_zoomed_canvas` passing `theme.scaled(render_zoom)` into
-`_draw_at_native(theme: ColorTheme)`).
+Draw/handoff signatures annotate the **`Theme` protocol**
+(`gui_do/theme/color_theme.py`), not the concrete `ColorTheme`. The protocol is
+the structural contract every theme-like object satisfies: the seven palette
+properties, `fonts: FontFacade`, `graphics_factory`, `render_text`, and
+`scaled(scale) -> Theme`. Both `ColorTheme` and `ScaledThemeView` (the
+duck-typed render-zoom proxy that delegates through `__getattr__` and swaps
+only the graphics factory) satisfy it structurally, so scaled-view handoffs
+type-check without casts or `# type: ignore[arg-type]` escapes.
 
-The durable fix is a shared `Theme` protocol (or making `ScaledThemeView` a nominal
-subtype) so draw/handoff signatures accept both without a cast. Until then, new
-handoff sites that pass a scaled view should carry a targeted
-`# type: ignore[arg-type]` with a comment pointing here, rather than silently
-raising the baseline. Do **not** widen the baseline to absorb new instances.
+Rules:
+
+- Annotate theme parameters/returns as `Theme` (or `Theme | None` where the
+  scene theme may be absent); reserve `ColorTheme` for the concrete class
+  itself (construction sites, `factory_for`/`fonts_for` plumbing).
+- New theme-like objects must satisfy `Theme` structurally. Do not add
+  duck-typed proxies that need `# type: ignore[arg-type]` at handoff sites,
+  and do **not** widen the typecheck baselines to absorb theme-typing errors.
+- `FontFacade` (same module) is the structural contract for `theme.fonts`:
+  `revision`, `font_instance`, `scaled_size`, `has_role`, `register_role`,
+  `get_font`, `render_text`, `render_text_with_shadow`.
+- Members outside the protocol (`factory_for`, `fonts_for`, `display_scale`,
+  `background_bitmap`, `text_scale`) are optional extensions: call sites that
+  need them duck-type via `getattr`; they are not part of the handoff contract.
 
 ### Fixes belong in the control, not in the feature
 

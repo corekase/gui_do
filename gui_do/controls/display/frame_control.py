@@ -6,7 +6,7 @@ from ..base.ui_node import UiNode
 
 if TYPE_CHECKING:
     import pygame
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...graphics.built_in_factory import InteractiveVisuals
 
 
@@ -31,7 +31,7 @@ class FrameControl(UiNode):
         self._border_width = next_width
         self.invalidate()
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: "pygame.Surface", theme: "Theme") -> None:
         factory = theme.graphics_factory
         visual_size = (self.rect.width, self.rect.height)
         if self._visuals is None or self._visual_size != visual_size:

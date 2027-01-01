@@ -13,7 +13,7 @@ from ...app.error_handling import logical_error
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 class _BitmapFactory(Protocol):
@@ -109,7 +109,7 @@ class ImageButtonControl(_HoverPressControlBase):
         self._visual_size = idle.get_size()
         self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             self.pressed = False
@@ -136,7 +136,7 @@ class ImageButtonControl(_HoverPressControlBase):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if self._visuals is None:
             return
         selected = theme.graphics_factory.resolve_visual_state(

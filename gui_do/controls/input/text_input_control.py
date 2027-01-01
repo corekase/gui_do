@@ -14,7 +14,7 @@ from ...overlays.clipboard import ClipboardManager
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
     from ...theme.font_manager import _FontInstance
 
 _H_PADDING = 4
@@ -133,7 +133,7 @@ class TextInputControl(AbstractTextInputControl):
         self._prefix_width_cache: dict[int, int] = {}
     _FONT_SCALE: float = 1.25   # 20/16 — slightly larger for text input legibility
 
-    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: ColorTheme | None = None) -> int:
+    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: Theme | None = None) -> int:
         """Map pixel x to logical (raw) caret index using formatter-aware mapping."""
         font = self._get_font(theme)
         if font is None:
@@ -189,12 +189,12 @@ class TextInputControl(AbstractTextInputControl):
         px, _ = font.text_size(display[:disp_idx])
         return (self.rect.left + self._pad(theme) - self._scroll_offset_px + px, self.rect.top)
 
-    def _get_font(self, theme: ColorTheme | None) -> _FontInstance | None:
+    def _get_font(self, theme: Theme | None) -> _FontInstance | None:
         if theme is not None and hasattr(theme, "fonts") and theme.fonts is not None:
             return theme.fonts.font_instance(self._font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
         return None
 
-    def _pad(self, theme: ColorTheme | None) -> int:
+    def _pad(self, theme: Theme | None) -> int:
         """Resolved horizontal padding for the space ``theme`` draws in.
 
         The font scales with the display scale (glyph widths are physical), so
@@ -295,7 +295,7 @@ class TextInputControl(AbstractTextInputControl):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -376,7 +376,7 @@ class TextInputControl(AbstractTextInputControl):
             return False
         return not (bool(mod & pygame.KMOD_ALT) or bool(mod & pygame.KMOD_META))
 
-    def _handle_key(self, key: int, ctrl: bool, shift: bool, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def _handle_key(self, key: int, ctrl: bool, shift: bool, app: GuiApplication, theme: Theme | None = None) -> bool:
         if ctrl:
             if key == pygame.K_a:
                 self.select_all()
@@ -505,7 +505,7 @@ class TextInputControl(AbstractTextInputControl):
     # Helpers
     # ------------------------------------------------------------------
 
-    def _insert_text(self, text: str, theme: ColorTheme | None = None) -> None:
+    def _insert_text(self, text: str, theme: Theme | None = None) -> None:
         if self._input_filter is not None:
             text = self._input_filter(str(text))
             if not text:
@@ -524,7 +524,7 @@ class TextInputControl(AbstractTextInputControl):
         self._scroll_to_cursor(theme=theme)
         self.invalidate()
 
-    def _delete_selection(self, theme: ColorTheme | None = None) -> None:
+    def _delete_selection(self, theme: Theme | None = None) -> None:
         sel = self.selection_range
         if sel[0] == sel[1]:
             return
@@ -534,7 +534,7 @@ class TextInputControl(AbstractTextInputControl):
         self._sel_active = None
         self._scroll_to_cursor(theme=theme)
 
-    def _scroll_to_cursor(self, theme: ColorTheme | None = None) -> None:
+    def _scroll_to_cursor(self, theme: Theme | None = None) -> None:
         """Adjust scroll so cursor is visible."""
         font = self._get_font(theme)
         if font is None:
@@ -585,7 +585,7 @@ class TextInputControl(AbstractTextInputControl):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self._visible:
             return
         # Background

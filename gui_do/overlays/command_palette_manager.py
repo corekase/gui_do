@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
     from ..controls.base.ui_node import UiNode
     from ..graphics.built_in_factory import InteractiveVisuals
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import Theme
     from ..theme.font_manager import _FontInstance
 
     class _WindowPresentation(Protocol):
@@ -42,7 +42,7 @@ _ROW_H = 28
 _MAX_VISIBLE_ROWS = 10
 
 
-def _resolved_none_color(theme: ColorTheme) -> tuple[int, int, int] | tuple[int, int, int, int]:
+def _resolved_none_color(theme: Theme) -> tuple[int, int, int] | tuple[int, int, int, int]:
     def _valid_color(value: object) -> bool:
         if not isinstance(value, (tuple, list)):
             return False
@@ -59,7 +59,7 @@ def _resolved_none_color(theme: ColorTheme) -> tuple[int, int, int] | tuple[int,
     return (0, 0, 0)
 
 
-def _resolved_highlight_color(theme: ColorTheme) -> tuple[int, int, int] | tuple[int, int, int, int]:
+def _resolved_highlight_color(theme: Theme) -> tuple[int, int, int] | tuple[int, int, int, int]:
     highlight_color = getattr(theme, "highlight", None)
     if (
         isinstance(highlight_color, (tuple, list))
@@ -94,7 +94,7 @@ class _CommandPalettePanel(OverlayPanelControl):
         EventType.MOUSE_MOTION,
     ))
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         # Wheel: move selected item first; scroll_to_item() in _move_selection_by_wheel
         # ensures the new selection scrolls into view automatically.
         if event.kind == EventType.MOUSE_WHEEL:
@@ -149,7 +149,7 @@ class _CommandPalettePanel(OverlayPanelControl):
 
         return result
 
-    def draw_screen_phase(self, surface: pygame.Surface, theme: ColorTheme, app: GuiApplication | None = None) -> None:
+    def draw_screen_phase(self, surface: pygame.Surface, theme: Theme, app: GuiApplication | None = None) -> None:
         pygame.draw.rect(surface, theme.medium, self.rect)
         for child in self.children:
             if child.visible:
@@ -169,7 +169,7 @@ class _CommandPaletteListView(ListViewControl):
         self._draw_font: _FontInstance | None = None
         self._draw_font_size = 0
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
         self._refresh_live_command_toggle_entries()
@@ -261,7 +261,7 @@ class _CommandPaletteListView(ListViewControl):
                 except Exception:
                     pass
 
-    def _draw_standard_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, item: ListItem, *, selected: bool = False) -> None:
+    def _draw_standard_row(self, surface: pygame.Surface, theme: Theme, row_rect: Rect, item: ListItem, *, selected: bool = False) -> None:
         ratio = draw_ratio(theme)
         entry = item.data
         if isinstance(entry, CommandEntry) and entry.category == "Scenes":
@@ -306,7 +306,7 @@ class _CommandPaletteListView(ListViewControl):
             ),
         )
 
-    def _draw_window_toggle_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, entry: CommandEntry) -> None:
+    def _draw_window_toggle_row(self, surface: pygame.Surface, theme: Theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         inset = max(1, round(2 * draw_ratio(theme)))
@@ -325,7 +325,7 @@ class _CommandPaletteListView(ListViewControl):
         )
         surface.blit(selected, button_rect)
 
-    def _draw_command_toggle_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, entry: CommandEntry) -> None:
+    def _draw_command_toggle_row(self, surface: pygame.Surface, theme: Theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         inset = max(1, round(2 * draw_ratio(theme)))
@@ -344,7 +344,7 @@ class _CommandPaletteListView(ListViewControl):
         )
         surface.blit(selected, button_rect)
 
-    def _draw_command_button_row(self, surface: pygame.Surface, theme: ColorTheme, row_rect: Rect, entry: CommandEntry) -> None:
+    def _draw_command_button_row(self, surface: pygame.Surface, theme: Theme, row_rect: Rect, entry: CommandEntry) -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         inset = max(1, round(2 * draw_ratio(theme)))

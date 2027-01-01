@@ -23,7 +23,7 @@ from ..base.ui_node import UiNode
 from ...graphics.sprite_sheet import FrameAnimation
 
 if TYPE_CHECKING:
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 class AnimatedImageControl(UiNode):
@@ -96,7 +96,7 @@ class AnimatedImageControl(UiNode):
     # Draw
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
         frame_surf = self._animation.current_surface

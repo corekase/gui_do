@@ -8,7 +8,7 @@ from .toggle_control import ToggleControl
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ..base.ui_node import UiNode
 
 
@@ -59,7 +59,7 @@ class WindowToggleButtonControl(ToggleControl):
         prefixed = [n for n in window_nodes if str(getattr(n, "control_id", "")).startswith(target)]
         return prefixed[0] if len(prefixed) == 1 else None
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             return False

@@ -14,7 +14,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 # Layout constants
 _HUE_W = 16         # width of the hue strip
@@ -107,7 +107,7 @@ class ColorPickerControl(UiNode):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -183,7 +183,7 @@ class ColorPickerControl(UiNode):
                 return True
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 
@@ -240,7 +240,7 @@ class ColorPickerControl(UiNode):
     # Layout
     # ------------------------------------------------------------------
 
-    def _layout_rects(self, theme: ColorTheme | None = None) -> tuple[Rect, Rect, Rect, Rect]:
+    def _layout_rects(self, theme: Theme | None = None) -> tuple[Rect, Rect, Rect, Rect]:
         """Component rects in the caller's space (design with no theme).
 
         The layout constants are design pixels (PD-21): the draw and the hit

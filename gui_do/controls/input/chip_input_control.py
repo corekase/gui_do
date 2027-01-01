@@ -14,7 +14,7 @@ from ..base._hit_space import draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 # Ratios relative to the default font size.
 _FONT_SCALE: float = 1.0            # chip label size ratio
@@ -169,7 +169,7 @@ class ChipInputControl(UiNode):
             self._cursor_visible = not self._cursor_visible
             self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -243,7 +243,7 @@ class ChipInputControl(UiNode):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         r = self.rect
         chip_font_size, input_font_size, pad_x, close_w, _chip_h = self._chip_metrics(theme)
         chip_rects = self._chip_layout(theme)
@@ -313,7 +313,7 @@ class ChipInputControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _chip_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int, int, int, int]:
+    def _chip_metrics(self, theme: Theme | None = None) -> tuple[int, int, int, int, int]:
         """(chip font, input font, chip padding, close width, chip height).
 
         Measured for the space ``self.rect`` is currently in: ``theme=None`` means
@@ -345,7 +345,7 @@ class ChipInputControl(UiNode):
     def _chip_height(font_size: int, pad_y: int) -> int:
         return font_size + pad_y * 2
 
-    def _chip_layout(self, theme: ColorTheme | None = None) -> list[Rect]:
+    def _chip_layout(self, theme: Theme | None = None) -> list[Rect]:
         """Chip rects, laid out in the rect space of ``self.rect``.
 
         Derived on demand rather than cached across draws: a render-zoomed window
@@ -368,7 +368,7 @@ class ChipInputControl(UiNode):
             x += chip_w + _CHIP_GAP
         return chips
 
-    def _close_layout(self, theme: ColorTheme | None = None) -> list[Rect | None]:
+    def _close_layout(self, theme: Theme | None = None) -> list[Rect | None]:
         """Per-chip close-button rects (``None`` when the control is disabled)."""
         _chip_font, _input_font, _pad_x, close_w, _chip_h = self._chip_metrics(theme)
         close_rects: list[Rect | None] = []

@@ -14,7 +14,7 @@ from ...events.gui_event import GuiEvent
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import FontFacade, Theme
     from ...theme.font_manager import FontManager
 
 
@@ -155,7 +155,7 @@ class SplitButtonControl(UiNode):
         self.close_dropdown()
         super()._on_visibility_changed(old_visible, new_visible)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         self._last_app = app
         if not self.visible or not self.enabled:
             self._main_hovered = False
@@ -205,7 +205,7 @@ class SplitButtonControl(UiNode):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         fonts = theme.fonts
         font_size = fonts.scaled_size(_FONT_SCALE)
         arrow_w = self._arrow_btn_w(fonts, theme)
@@ -251,7 +251,7 @@ class SplitButtonControl(UiNode):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _arrow_btn_w(self, fonts: FontManager | None, theme: ColorTheme | None = None) -> int:
+    def _arrow_btn_w(self, fonts: FontFacade | None, theme: Theme | None = None) -> int:
         """Arrow column width, in the rect space of the caller.
 
         The 14 px minimum is a design constant: left raw it kept the arrow column

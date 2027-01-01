@@ -15,7 +15,7 @@ from ..theme.font_manager import _FontInstance
 
 if TYPE_CHECKING:
     from ..app.gui_application import GuiApplication
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import Theme
     from .context_menu_manager import ContextMenuItem
 
 
@@ -63,7 +63,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         text_padding: int,
         min_width: int,
         font_size: int,
-        theme: ColorTheme | None = None,
+        theme: Theme | None = None,
     ) -> tuple[int, int]:
         h = int(padding) * 2
         for item in items:
@@ -149,7 +149,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                     return
         self._on_close()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         rects = self._item_rects()
 
         if event.kind == EventType.MOUSE_MOTION:
@@ -199,7 +199,7 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 

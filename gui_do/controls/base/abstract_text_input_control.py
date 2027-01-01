@@ -6,7 +6,7 @@ from ..base._text_edit_focus_base import _TextEditFocusBase
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
 
 class AbstractTextInputControl(_TextEditFocusBase):
     """
@@ -70,7 +70,7 @@ class AbstractTextInputControl(_TextEditFocusBase):
         return (start, end)
 
     # --- Event handling (keyboard/mouse) ---
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         # Subclasses should call this and extend as needed
         if not self.visible or not self.enabled:
             return False
@@ -91,6 +91,6 @@ class AbstractTextInputControl(_TextEditFocusBase):
         pass
 
     # --- Rendering hooks ---
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: "pygame.Surface", theme: "Theme") -> None:
         # Subclasses should implement drawing of text, caret, and selection
         pass

@@ -60,7 +60,7 @@ from pygame import Rect
 from ..controls.base.ui_node import UiNode
 
 if TYPE_CHECKING:
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import Theme
 
 
 Color = tuple[int, int, int]
@@ -397,7 +397,7 @@ class ParticleLayer(UiNode):
         """Advance the particle simulation.  Call once per frame before draw."""
         self.particle_system.update(dt)
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
         self.particle_system.draw(surface)

@@ -15,7 +15,7 @@ from ..base._hit_space import display_scale, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...graphics.built_in_factory import InteractiveVisuals
 
 
@@ -74,7 +74,7 @@ class SliderControl(_AxisDragControlBase):
         self._normalize_range()
         self.value = min(max(self.value, self.minimum), self.maximum)
 
-    def _handle_length(self, theme: "ColorTheme | None" = None) -> int:
+    def _handle_length(self, theme: "Theme | None" = None) -> int:
         """Thumb width, in the rect space of the draw the theme belongs to.
 
         ``handle_size`` is a design value: returned raw it kept the thumb at design
@@ -162,7 +162,7 @@ class SliderControl(_AxisDragControlBase):
             self.invalidate()
         return changed
 
-    def handle_rect(self, theme: "ColorTheme | None" = None) -> Rect:
+    def handle_rect(self, theme: "Theme | None" = None) -> Rect:
         """Thumb rect in the rect space of the current draw (derived from ``value``)."""
         self._normalize_range()
         handle_len = self._handle_length(theme)
@@ -244,7 +244,7 @@ class SliderControl(_AxisDragControlBase):
         """Axis pixel for *pointer_axis*, offset by the grab point, in the current rect space."""
         return pointer_axis - self._drag_anchor_offset + (handle_len // 2)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         if not self.visible or not self.enabled:
             if self.dragging:
                 self._end_drag(app)
@@ -376,7 +376,7 @@ class SliderControl(_AxisDragControlBase):
         if "value" in state:
             self._set_value(float(state["value"]))
 
-    def _press_hits_handle(self, pointer: tuple[int, int], theme: "ColorTheme | None" = None) -> bool:
+    def _press_hits_handle(self, pointer: tuple[int, int], theme: "Theme | None" = None) -> bool:
         """True when *pointer* lands on the thumb as it was painted.
 
         The press must match the paint (a zoomed draw puts the thumb somewhere the
@@ -397,7 +397,7 @@ class SliderControl(_AxisDragControlBase):
             return None
         return Rect(self._drawn_handle)
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: "pygame.Surface", theme: "Theme") -> None:
         handle = self.handle_rect(theme)
         self._drawn_handle = Rect(handle)
         self._drawn_zoom = display_scale(self)

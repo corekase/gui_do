@@ -12,7 +12,7 @@ from ...app.error_handling import logical_error
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 # One cached visual set per (look, size, font, ratio); a window that alternates
 # between a native and a zoomed draw needs two, so the cap leaves slack.
@@ -46,7 +46,7 @@ class ButtonControl(_TextButtonControlBase):
             raise logical_error("on_click callback must be callable or None", subsystem="gui.controls", operation="ButtonControl.set_on_click", source_skip_frames=1)
         self.on_click = callback
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             self.pressed = False
@@ -71,7 +71,7 @@ class ButtonControl(_TextButtonControlBase):
             return was_pressed
         return False
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: "pygame.Surface", theme: "Theme") -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         # The ratio is part of the key: a per-ratio factory rasterises at that

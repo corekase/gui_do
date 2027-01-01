@@ -14,7 +14,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...theme.font_manager import _FontInstance
 
 _BTN_W = 20
@@ -103,7 +103,7 @@ class SpinnerControl(_TextEditFocusBase):
     def update(self, dt_seconds: float) -> None:
         self._update_text_edit_blink(dt_seconds)
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -173,7 +173,7 @@ class SpinnerControl(_TextEditFocusBase):
             return True
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
         r = self.rect
@@ -247,7 +247,7 @@ class SpinnerControl(_TextEditFocusBase):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _button_rects(self, theme: ColorTheme | None = None) -> tuple[Rect, Rect]:
+    def _button_rects(self, theme: Theme | None = None) -> tuple[Rect, Rect]:
         """Spinner button rects in the caller's space (design with no theme).
 
         The draw and the hit path must resolve the button width the same way, or

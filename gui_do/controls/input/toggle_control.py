@@ -11,7 +11,7 @@ from ..base._text_button_control_base import _TextButtonControlBase
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...graphics.built_in_factory import InteractiveVisuals
 
 
@@ -64,7 +64,7 @@ class ToggleControl(_TextButtonControlBase):
     def _invoke_click(self) -> None:
         self._commit_toggle()
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         if not self.visible or not self.enabled:
             self.hovered = False
             return False
@@ -91,7 +91,7 @@ class ToggleControl(_TextButtonControlBase):
         if "pushed" in state:
             self.pushed = bool(state["pushed"])
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: "pygame.Surface", theme: "Theme") -> None:
         factory = theme.graphics_factory
         font_revision = factory.font_revision()
         visual_key = (self.style, self.text_on, self.text_off, self.font_role, self.rect.width, self.rect.height, font_revision)

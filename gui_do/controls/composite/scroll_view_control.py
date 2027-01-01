@@ -14,7 +14,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 class ScrollViewControl(UiNode, ControlContainer):
@@ -222,14 +222,14 @@ class ScrollViewControl(UiNode, ControlContainer):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled
 
-    def _scrollbar_geometry(self, theme: ColorTheme | None = None) -> tuple[Rect | None, Rect | None, Rect | None, Rect | None]:
+    def _scrollbar_geometry(self, theme: Theme | None = None) -> tuple[Rect | None, Rect | None, Rect | None, Rect | None]:
         y_track = self._scrollbar_y_track_rect(theme)
         y_handle = self._scrollbar_y_handle_rect(theme) if y_track is not None else None
         x_track = self._scrollbar_x_track_rect(theme)
         x_handle = self._scrollbar_x_handle_rect(theme) if x_track is not None else None
         return y_track, y_handle, x_track, x_handle
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             if self._drag_axis is not None:
                 end_thumb_drag(app, self.control_id)
@@ -329,7 +329,7 @@ class ScrollViewControl(UiNode, ControlContainer):
 
         return False
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 
@@ -366,7 +366,7 @@ class ScrollViewControl(UiNode, ControlContainer):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _scroll_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int]:
+    def _scroll_metrics(self, theme: Theme | None = None) -> tuple[int, int]:
         """(scrollbar width, handle minimum) for the space at hand.
 
         ``theme=None`` is the control/window space events use (design pixels); a
@@ -380,14 +380,14 @@ class ScrollViewControl(UiNode, ControlContainer):
             max(1, resolve_design_size(theme, 16)),
         )
 
-    def _viewport_w(self, theme: ColorTheme | None = None) -> int:
+    def _viewport_w(self, theme: Theme | None = None) -> int:
         bar_w, _handle_min = self._scroll_metrics(theme)
         w = self.rect.width
         if self._scroll_y_enabled and self._content_height > self.rect.height:
             w -= bar_w
         return max(1, w)
 
-    def _viewport_h(self, theme: ColorTheme | None = None) -> int:
+    def _viewport_h(self, theme: Theme | None = None) -> int:
         bar_w, _handle_min = self._scroll_metrics(theme)
         h = self.rect.height
         if self._scroll_x_enabled and self._content_width > self.rect.width:
@@ -412,7 +412,7 @@ class ScrollViewControl(UiNode, ControlContainer):
                 content_rect.height,
             )
 
-    def _draw_scrollbar_y(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def _draw_scrollbar_y(self, surface: pygame.Surface, theme: Theme) -> None:
         track_rect = self._scrollbar_y_track_rect(theme)
         handle_rect = self._scrollbar_y_handle_rect(theme)
         if track_rect is None or handle_rect is None:
@@ -422,7 +422,7 @@ class ScrollViewControl(UiNode, ControlContainer):
         self._drawn_y_handle = Rect(handle_rect)
         self._drawn_zoom = display_scale(self)
 
-    def _draw_scrollbar_x(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def _draw_scrollbar_x(self, surface: pygame.Surface, theme: Theme) -> None:
         track_rect = self._scrollbar_x_track_rect(theme)
         handle_rect = self._scrollbar_x_handle_rect(theme)
         if track_rect is None or handle_rect is None:
@@ -432,7 +432,7 @@ class ScrollViewControl(UiNode, ControlContainer):
         self._drawn_x_handle = Rect(handle_rect)
         self._drawn_zoom = display_scale(self)
 
-    def _scrollbar_y_track_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_y_track_rect(self, theme: Theme | None = None) -> Rect | None:
         if not self._scroll_y_enabled:
             return None
         bar_w, _handle_min = self._scroll_metrics(theme)
@@ -442,7 +442,7 @@ class ScrollViewControl(UiNode, ControlContainer):
             return None
         return Rect(self.rect.right - bar_w, self.rect.y, bar_w, vh)
 
-    def _scrollbar_y_handle_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_y_handle_rect(self, theme: Theme | None = None) -> Rect | None:
         """Thumb rect for the vertical bar, in the space of the caller.
 
         The proportion math runs in the rect space — the space the scroll
@@ -477,7 +477,7 @@ class ScrollViewControl(UiNode, ControlContainer):
         inset = max(1, bar_w // 6)
         return Rect(track_rect.x + inset, handle_y, max(1, bar_w - inset * 2), handle_h)
 
-    def _scrollbar_x_track_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_x_track_rect(self, theme: Theme | None = None) -> Rect | None:
         if not self._scroll_x_enabled:
             return None
         bar_w, _handle_min = self._scroll_metrics(theme)
@@ -487,7 +487,7 @@ class ScrollViewControl(UiNode, ControlContainer):
             return None
         return Rect(self.rect.x, self.rect.bottom - bar_w, vw, bar_w)
 
-    def _scrollbar_x_handle_rect(self, theme: ColorTheme | None = None) -> Rect | None:
+    def _scrollbar_x_handle_rect(self, theme: Theme | None = None) -> Rect | None:
         """Thumb rect for the horizontal bar — same rect-space math as the y bar."""
         track_rect = self._scrollbar_x_track_rect(theme)
         if track_rect is None:
@@ -510,7 +510,7 @@ class ScrollViewControl(UiNode, ControlContainer):
         inset = max(1, bar_w // 6)
         return Rect(handle_x, track_rect.y + inset, handle_w, max(1, track_rect.height - inset * 2))
 
-    def _set_scroll_from_y_handle_top(self, top: int, theme: ColorTheme | None = None) -> None:
+    def _set_scroll_from_y_handle_top(self, top: int, theme: Theme | None = None) -> None:
         track_rect = self._scrollbar_y_track_rect(theme)
         handle_rect = self._scrollbar_y_handle_rect(theme)
         if track_rect is None or handle_rect is None:
@@ -521,7 +521,7 @@ class ScrollViewControl(UiNode, ControlContainer):
         ratio = min(max(ratio, 0.0), 1.0)
         self.set_scroll(y=round(ratio * max_scroll))
 
-    def _set_scroll_from_x_handle_left(self, left: int, theme: ColorTheme | None = None) -> None:
+    def _set_scroll_from_x_handle_left(self, left: int, theme: Theme | None = None) -> None:
         track_rect = self._scrollbar_x_track_rect(theme)
         handle_rect = self._scrollbar_x_handle_rect(theme)
         if track_rect is None or handle_rect is None:

@@ -10,7 +10,7 @@ from .frame_quality import current_animation_quality
 from .window_effect_scratch_pad import WindowEffectScratchPad
 
 if TYPE_CHECKING:
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import Theme
 
 
 class WindowVisibilityTransitionController:
@@ -393,7 +393,7 @@ class WindowVisibilityTransitionController:
             if children:
                 stack.extend(children)
 
-    def _draw_window_local_buffer(self, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None]) -> None:
+    def _draw_window_local_buffer(self, theme: Theme, draw_window_standard: Callable[[pygame.Surface, Theme], None]) -> None:
         render_w, render_h = self._render_size
         self._ensure_buffer_capacity((render_w, render_h))
         assert self.buffer is not None
@@ -443,7 +443,7 @@ class WindowVisibilityTransitionController:
         rect.center = (round(center_x), round(center_y))
         return rect
 
-    def render(self, surface: pygame.Surface, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None]) -> None:
+    def render(self, surface: pygame.Surface, theme: Theme, draw_window_standard: Callable[[pygame.Surface, Theme], None]) -> None:
         draw_rect = self.painted_rect()
         if draw_rect is None:
             return

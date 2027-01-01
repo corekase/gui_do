@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import ColorTheme, Theme
     from ..composite.panel_control import PanelControl
     from ...graphics.built_in_factory import BuiltInGraphicsFactory, InteractiveVisuals, WindowChromeVisuals
     from ...graphics.shear_window import ShearWindowController
@@ -42,16 +42,16 @@ class _WindowContentHost(UiNode):
             if child.visible:
                 child.update(dt_seconds)
 
-    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         return self._dispatch_children(event, app, reverse=True, theme=theme)
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: "Theme") -> None:
         for child in self.children:
             if child.visible:
                 child.draw(surface, theme)
@@ -129,7 +129,7 @@ class WindowControl(UiNode, ControlContainer):
                 return float(value)
         return float(getattr(self, "zoom", 1.0) or 1.0)
 
-    def _feature_zoom(self, theme: "ColorTheme") -> float:
+    def _feature_zoom(self, theme: "Theme") -> float:
         """This window's feature-reference ratio relative to the session display scale.
 
         The window's geometry resolves through its own virtual-resolution
@@ -437,7 +437,7 @@ class WindowControl(UiNode, ControlContainer):
         return True
 
     def _draw_default_window_background(
-        self, surface: pygame.Surface, theme: "ColorTheme", factory: "BuiltInGraphicsFactory", *, visible_for_visuals: bool
+        self, surface: pygame.Surface, theme: "Theme", factory: "BuiltInGraphicsFactory", *, visible_for_visuals: bool
     ) -> None:
         visual_size = (
             self.rect.width,
@@ -642,7 +642,7 @@ class WindowControl(UiNode, ControlContainer):
         if self._hide_control_button.rect != target:
             self._hide_control_button.set_rect(target)
 
-    def _ensure_hide_control_button_visuals(self, theme: "ColorTheme") -> None:
+    def _ensure_hide_control_button_visuals(self, theme: "Theme") -> None:
         """Build the hide icon once, at design size, from the unscaled factory.
 
         Rasterising window chrome at postage-stamp sizes produces half-height,
@@ -921,7 +921,7 @@ class WindowControl(UiNode, ControlContainer):
     def _restore_event(event: GuiEvent, saved: tuple) -> None:
         event.pos, event.rel, event.raw_pos, event.raw_rel = saved
 
-    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def on_event_capture(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         # Capture phase: propagate normally without opaque-window clamping.
         # Returning True here would prevent the scene from ever reaching the target
         # phase, so child controls would never receive events.
@@ -933,7 +933,7 @@ class WindowControl(UiNode, ControlContainer):
             return False
         return self._dispatch_children(event, app, reverse=False, theme=theme)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         # Only the *event* is mapped into this window's space; the application's
         # logical pointer stays in screen space (OS cursor, capture lock rects and
         # other windows all read it).
@@ -945,7 +945,7 @@ class WindowControl(UiNode, ControlContainer):
         finally:
             self._restore_event(event, saved)
 
-    def _handle_event_native(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def _handle_event_native(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         if not self._accepts_event_scope(event, app):
             self._clear_descendant_hovers()
             return False
@@ -959,7 +959,7 @@ class WindowControl(UiNode, ControlContainer):
         child_handled = self._dispatch_children(event, app, reverse=True, theme=theme)
         return child_handled or in_bounds
 
-    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def on_event_bubble(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         # Bubble phase: propagate normally without opaque-window clamping.
         # The target phase (handle_event) already ensures fall-through prevention.
         if not self._accepts_event_scope(event, app):
@@ -973,7 +973,7 @@ class WindowControl(UiNode, ControlContainer):
     def _draw_standard(
         self,
         surface: pygame.Surface,
-        theme: "ColorTheme",
+        theme: "Theme",
         *,
         force_visible_visuals: bool = False,
     ) -> None:
@@ -1044,15 +1044,11 @@ class WindowControl(UiNode, ControlContainer):
             )
             for child in self.children:
                 if child.visible:
-                    # ``content_theme`` may be a ScaledThemeView, which
-                    # duck-types ColorTheme at runtime but is not statically
-                    # compatible. See the theme-typing note in AGENTS.md
-                    # (protocol refactor is tracked future work).
-                    child.draw(surface, content_theme)  # type: ignore[arg-type]
+                    child.draw(surface, content_theme)
         finally:
             surface.set_clip(previous_clip)
 
-    def ensure_chrome_layout(self, theme: "ColorTheme", *, record_profile: bool = False) -> None:
+    def ensure_chrome_layout(self, theme: "Theme", *, record_profile: bool = False) -> None:
         """Build the title bar at design size and let the blit scale it.
 
         Chrome rasterised at postage-stamp sizes loses its bands and colours; the
@@ -1105,7 +1101,7 @@ class WindowControl(UiNode, ControlContainer):
                 detail=f"title={self.title}",
             )
 
-    def draw(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def draw(self, surface: pygame.Surface, theme: "Theme") -> None:
         # Workspace suppression: a window outside the current workspace must not be
         # drawn by ANY path (visibility transitions and prewarm bypass the scene's
         # own filtering and painted it at its stale, overlapping position).
@@ -1130,7 +1126,7 @@ class WindowControl(UiNode, ControlContainer):
             return
         self._draw_zoomed(surface, theme, zoom)
 
-    def _draw_zoomed(self, surface: pygame.Surface, theme: "ColorTheme", zoom: float) -> None:
+    def _draw_zoomed(self, surface: pygame.Surface, theme: "Theme", zoom: float) -> None:
         """Draw the window with its whole subtree laid out at ``zoom``.
 
         Every rect in the subtree is re-placed relative to the window origin and
@@ -1161,7 +1157,7 @@ class WindowControl(UiNode, ControlContainer):
         self._zoom_needs_repaint = False
 
     def _render_zoomed_canvas(
-        self, theme: "ColorTheme", render_zoom: float
+        self, theme: "Theme", render_zoom: float
     ) -> pygame.Surface:
         """Render the subtree at ``render_zoom`` into the reusable zoom canvas."""
         size = (
@@ -1189,9 +1185,7 @@ class WindowControl(UiNode, ControlContainer):
                 1, round(old_titlebar_height * render_zoom)
             )
             scaled_theme = theme.scaled(render_zoom) if hasattr(theme, "scaled") else theme
-            # ScaledThemeView is a duck-typed proxy for ColorTheme, not a static
-            # subtype; the handoff is safe at runtime. See AGENTS.md "Theme-typing debt".
-            self._draw_at_native(canvas, scaled_theme)  # type: ignore[arg-type]
+            self._draw_at_native(canvas, scaled_theme)
         finally:
             self._restore_rects(entries)
             self.titlebar_height = old_titlebar_height
@@ -1213,7 +1207,7 @@ class WindowControl(UiNode, ControlContainer):
         return not (controller is not None and controller.should_render())
 
     def _draw_zoomed_buffered(
-        self, surface: pygame.Surface, theme: "ColorTheme", zoom: float
+        self, surface: pygame.Surface, theme: "Theme", zoom: float
     ) -> None:
         """Render at the tween's starting scale, then scale to the live frame.
 
@@ -1327,7 +1321,7 @@ class WindowControl(UiNode, ControlContainer):
         for node, rect in entries:
             node.rect = Rect(rect)
 
-    def _draw_at_native(self, surface: pygame.Surface, theme: "ColorTheme") -> None:
+    def _draw_at_native(self, surface: pygame.Surface, theme: "Theme") -> None:
         transition_controller = self.visibility_transition_controller
         if transition_controller is not None and transition_controller.should_render():
             transition_controller.render(

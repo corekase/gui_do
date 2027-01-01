@@ -9,7 +9,7 @@ from ..composite.panel_control import PanelControl
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 class TaskPanelControl(PanelControl):
@@ -307,7 +307,7 @@ class TaskPanelControl(PanelControl):
         self._sync_children_to_panel_position()
         super().update(0.0)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "ColorTheme | None" = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
         self._sync_children_to_panel_position()
         task_panel_focus = getattr(app, "task_panel_focus", None)
         focus_mode_active = False

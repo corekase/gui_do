@@ -9,7 +9,7 @@ from ...theme.design_metrics import resolve_design_size
 
 if TYPE_CHECKING:
     import pygame
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 
 
 class LabelControl(UiNode):
@@ -96,7 +96,7 @@ class LabelControl(UiNode):
             return (rw, rh)
         return (self.rect.width, self.rect.height)
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme") -> None:
+    def draw(self, surface: "pygame.Surface", theme: "Theme") -> None:
         colour = theme.text if self.enabled else theme.medium
         font_revision = theme.fonts.revision
         fs = (

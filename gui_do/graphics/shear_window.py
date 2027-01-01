@@ -12,7 +12,7 @@ import pygame
 from .window_effect_scratch_pad import WindowEffectScratchPad
 
 if TYPE_CHECKING:
-    from ..theme.color_theme import ColorTheme
+    from ..theme.color_theme import Theme
 
 
 class ShearWindowController:
@@ -511,7 +511,7 @@ class ShearWindowController:
             if children:
                 stack.extend(children)
 
-    def _draw_window_local_buffer(self, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None], window_rect: pygame.Rect) -> None:
+    def _draw_window_local_buffer(self, theme: Theme, draw_window_standard: Callable[[pygame.Surface, Theme], None], window_rect: pygame.Rect) -> None:
         assert self.buffer is not None
         self.buffer.fill((0, 0, 0, 0), pygame.Rect(0, 0, window_rect.width, window_rect.height))
 
@@ -530,7 +530,7 @@ class ShearWindowController:
             for control, original in reversed(shifted):
                 control.rect = original
 
-    def _refresh_buffer(self, surface: pygame.Surface, theme: ColorTheme, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None]) -> None:
+    def _refresh_buffer(self, surface: pygame.Surface, theme: Theme, draw_window_standard: Callable[[pygame.Surface, Theme], None]) -> None:
         window_rect = pygame.Rect(self.window.rect)
         self._ensure_buffer_capacity(window_rect.size)
         assert self.buffer is not None
@@ -830,7 +830,7 @@ class ShearWindowController:
         )
         return True
 
-    def render(self, surface: pygame.Surface, theme: ColorTheme | None = None, draw_window_standard: Callable[[pygame.Surface, ColorTheme], None] | None = None) -> None:
+    def render(self, surface: pygame.Surface, theme: Theme | None = None, draw_window_standard: Callable[[pygame.Surface, Theme], None] | None = None) -> None:
         if not self.active:
             return
 

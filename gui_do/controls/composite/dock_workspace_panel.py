@@ -21,7 +21,7 @@ from ...layout.dock_workspace import DockPane, DockSplit, DockTabs, DockWorkspac
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
 from ...theme.design_metrics import resolve_design_size
 
 
@@ -107,7 +107,7 @@ class DockWorkspacePanel(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         if not self.visible:
             return
 
@@ -124,7 +124,7 @@ class DockWorkspacePanel(UiNode):
             is_active = pane.pane_id == tabs.active_pane_id
             self._draw_tab(surface, theme, tab_rect, pane.title or pane.pane_id, is_active)
 
-    def _draw_placeholder(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def _draw_placeholder(self, surface: pygame.Surface, theme: Theme) -> None:
         fg = getattr(theme, "label_fg", (160, 160, 160))
         root = self._workspace.root if self._workspace else None
         if root is None:
@@ -148,7 +148,7 @@ class DockWorkspacePanel(UiNode):
     def _draw_tab(
         self,
         surface: pygame.Surface,
-        theme: ColorTheme,
+        theme: Theme,
         tab_rect: Rect,
         label: str,
         active: bool,
@@ -175,7 +175,7 @@ class DockWorkspacePanel(UiNode):
     # Events
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -208,7 +208,7 @@ class DockWorkspacePanel(UiNode):
             return self._workspace.root
         return None
 
-    def _tab_height_for(self, theme: ColorTheme | None = None) -> int:
+    def _tab_height_for(self, theme: Theme | None = None) -> int:
         """Tab-strip height in the caller's space.
 
         The strip is a design-pixel value; inside a scaled draw it must be resolved or
@@ -219,7 +219,7 @@ class DockWorkspacePanel(UiNode):
             return max(8, int(self._tab_height))
         return max(4, resolve_design_size(theme, max(8, int(self._tab_height))))
 
-    def _tab_rects(self, tabs: DockTabs, theme: ColorTheme | None = None) -> list[Rect]:
+    def _tab_rects(self, tabs: DockTabs, theme: Theme | None = None) -> list[Rect]:
         """Divide the panel rect evenly into one tab button per pane."""
         n = len(tabs.panes)
         if n == 0:

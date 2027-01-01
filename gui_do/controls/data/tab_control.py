@@ -16,7 +16,7 @@ from ..base._hit_space import display_scale, draw_ratio, to_drawn_space
 
 if TYPE_CHECKING:
     from ...app.gui_application import GuiApplication
-    from ...theme.color_theme import ColorTheme
+    from ...theme.color_theme import Theme
     from ...theme.font_manager import _FontInstance
 
 # Design (natural) pixels: the tab strip resolves both through the theme's
@@ -179,7 +179,7 @@ class TabControl(UiNode):
 
     _FONT_SCALE: float = 1.0   # 16/16 — body-size tab labels
 
-    def _tab_metrics(self, theme: ColorTheme | None = None) -> tuple[int, int]:
+    def _tab_metrics(self, theme: Theme | None = None) -> tuple[int, int]:
         """(row height, label padding) for the space ``self.rect`` is currently in.
 
         ``theme=None`` means window (design) space: event dispatch hands this
@@ -217,7 +217,7 @@ class TabControl(UiNode):
             self._text_cache.popitem(last=False)
         return surface
 
-    def _tab_layout(self, theme: ColorTheme | None = None) -> tuple[list[Rect], int]:
+    def _tab_layout(self, theme: Theme | None = None) -> tuple[list[Rect], int]:
         """Tab rects and row count, laid out in the rect space of ``self.rect``.
 
         The layout is derived on demand for the space at hand rather than cached
@@ -300,7 +300,7 @@ class TabControl(UiNode):
         )
         return tab_rects, strip_rect, (int(pos[0]), int(pos[1]))
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -362,7 +362,7 @@ class TabControl(UiNode):
     # Drawing
     # ------------------------------------------------------------------
 
-    def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
+    def draw(self, surface: pygame.Surface, theme: Theme) -> None:
         r = self.rect
         tab_rects, rows = self._tab_layout(theme)
         # Rects for the draw space only; event hit-testing re-derives them in
