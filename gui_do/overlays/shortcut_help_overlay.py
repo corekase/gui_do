@@ -72,7 +72,11 @@ def _wrap_text(font: pygame.font.Font | _FontInstance, text: str, max_width: int
     return lines
 
 
-def _font_render(font: pygame.font.Font | _FontInstance, text: str, color: tuple[int, int, int]) -> pygame.Surface:
+def _font_render(
+    font: pygame.font.Font | _FontInstance,
+    text: str,
+    color: tuple[int, int, int],
+) -> pygame.Surface:
     return font.render(str(text), True, color)
 
 
@@ -156,7 +160,11 @@ def _resolve_help_chrome(theme: ColorTheme | None) -> SimpleNamespace:
     )
 
 
-def _resolve_help_fonts(theme: ColorTheme | None) -> tuple[pygame.font.Font | _FontInstance, pygame.font.Font | _FontInstance, pygame.font.Font | _FontInstance]:
+def _resolve_help_fonts(theme: ColorTheme | None) -> tuple[
+    pygame.font.Font | _FontInstance,
+    pygame.font.Font | _FontInstance,
+    pygame.font.Font | _FontInstance,
+]:
     """Return ``(title, section, body)`` fonts resolved for *theme*.
 
     Explicit sizes bypass the font manager's display scaling (they render
@@ -200,7 +208,12 @@ class _ShortcutHelpPanel:
         self.enabled = self._base.enabled
         self.sections = list(sections)
 
-    def handle_routed_event(self, event: GuiEvent, app: GuiApplication, theme: ColorTheme | None = None) -> bool:
+    def handle_routed_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: ColorTheme | None = None,
+    ) -> bool:
         return self._base.handle_routed_event(event, app, theme=theme)
 
     def draw(self, surface: pygame.Surface, theme: ColorTheme) -> None:
@@ -264,14 +277,27 @@ class _ShortcutHelpPanel:
                 text_x = x + chord_col_w + chrome.col_gap
                 for i, line in enumerate(wrapped):
                     line_surf = _font_render(body_font, line, body_color)
-                    surface.blit(line_surf, (text_x, y + i * (line_surf.get_height() + chrome.line_gap)))
+                    surface.blit(
+                        line_surf,
+                        (text_x, y + i * (line_surf.get_height() + chrome.line_gap)),
+                    )
 
-                row_h = max(chord_surf.get_height(), len(wrapped) * (_font_line_height(body_font) + chrome.line_gap) - chrome.line_gap)
+                row_h = max(
+                    chord_surf.get_height(),
+                    len(wrapped) * (_font_line_height(body_font) + chrome.line_gap)
+                    - chrome.line_gap,
+                )
                 y += row_h + chrome.row_gap
 
                 if y > panel_rect.bottom - chrome.overflow_bottom:
                     more = _font_render(body_font, "...", body_color)
-                    surface.blit(more, (x + max_w - chrome.ellipsis_inset, panel_rect.bottom - chrome.ellipsis_bottom))
+                    surface.blit(
+                        more,
+                        (
+                            x + max_w - chrome.ellipsis_inset,
+                            panel_rect.bottom - chrome.ellipsis_bottom,
+                        ),
+                    )
                     return
 
             y += chrome.section_gap
@@ -444,7 +470,10 @@ class ShortcutHelpOverlay:
         (if present) is placed first.
         """
         manual_section = self._manual_section()
-        if manual_section is not None and manual_section.title.strip().lower() in self._exclude_section_titles:
+        if (
+            manual_section is not None
+            and manual_section.title.strip().lower() in self._exclude_section_titles
+        ):
             manual_section = None
         if manual_section is not None:
             filtered_manual_entries = [
@@ -452,7 +481,10 @@ class ShortcutHelpOverlay:
                 for entry in manual_section.entries
                 if entry.label.strip().lower() not in self._exclude_entry_labels
             ]
-            manual_section = ShortcutSection(title=manual_section.title, entries=filtered_manual_entries)
+            manual_section = ShortcutSection(
+                title=manual_section.title,
+                entries=filtered_manual_entries,
+            )
         if self._manual_shortcuts_only:
             if manual_section is None or not manual_section.entries:
                 return []
@@ -560,9 +592,16 @@ class ShortcutHelpOverlay:
     # Panel builder
     # ------------------------------------------------------------------
 
-    def _build_panel(self, sections: list[ShortcutSection]) -> OverlayPanelControl:  # type: ignore[return]
+    def _build_panel(
+        self,
+        sections: list[ShortcutSection],
+    ) -> OverlayPanelControl:  # type: ignore[return]
         """Create an :class:`~gui_do.OverlayPanelControl` rendering the shortcut help."""
-        return _ShortcutHelpPanel(self._overlay_id, self._rect, sections)  # type: ignore[return-value]
+        return _ShortcutHelpPanel(
+            self._overlay_id,
+            self._rect,
+            sections,
+        )  # type: ignore[return-value]
 
     # ------------------------------------------------------------------
     # Internal
@@ -633,7 +672,10 @@ class ShortcutHelpOverlay:
             for entry in section.entries:
                 chord = str(getattr(entry, "chord_display", "")).strip()
                 measured_chord_w = max(measured_chord_w, _font_text_size(body_font, chord)[0])
-        chord_col_w = min(chrome.chord_col_max_w, max(chrome.chord_col_min_w, measured_chord_w + chrome.chord_measure_pad))
+        chord_col_w = min(
+            chrome.chord_col_max_w,
+            max(chrome.chord_col_min_w, measured_chord_w + chrome.chord_measure_pad),
+        )
         max_chord_by_layout = max(chrome.min_col_w, max_w - chrome.min_text_col_w - chrome.col_gap)
         chord_col_w = min(chord_col_w, max_chord_by_layout)
         text_col_w = max(chrome.min_col_w, max_w - chord_col_w - chrome.col_gap)
@@ -651,7 +693,11 @@ class ShortcutHelpOverlay:
                     detail = str(getattr(entry, "description", "")).strip()
                     text_body = label if not detail else f"{label} - {detail}"
                     wrapped = _wrap_text(body_font, text_body, text_col_w) or [text_body]
-                    row_h = max(_font_line_height(body_font), len(wrapped) * (_font_line_height(body_font) + chrome.line_gap) - chrome.line_gap)
+                    row_h = max(
+                        _font_line_height(body_font),
+                        len(wrapped) * (_font_line_height(body_font) + chrome.line_gap)
+                        - chrome.line_gap,
+                    )
                     estimated += row_h + chrome.row_gap
                 estimated += chrome.section_gap
         estimated += chrome.pad_y
