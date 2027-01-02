@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from gui_do import LayoutAxis
-from gui_do.features.runtime.assembly import (
+from gui_do.features.runtime.spec_models import (
     AnchoredWindowSpec,
     LogicBindingSpec,
     RoutedFeatureLifecycleSpec,

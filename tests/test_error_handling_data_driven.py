@@ -8,7 +8,7 @@ from gui_do.app.error_handling import (
     logical_error,
     io_error,
 )
-from gui_do.features.runtime.assembly import (
+from gui_do.features.runtime.spec_models import (
     FeatureSpec,
     RuntimeSceneSpec,
     ActionSpec,

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import pygame
 
-from gui_do.features.runtime.assembly import (
+from gui_do.features.runtime.spec_models import (
     AutoSizedStyledLabelSpec,
     MenuStripSpec,
     PaletteInputBindSpec,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from gui_do.features.runtime.assembly import (
+from gui_do.features.runtime.spec_models import (
     AnchoredWindowSpec,
     LogicBindingSpec,
     RoutedFeatureLifecycleSpec,

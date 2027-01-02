@@ -8,7 +8,8 @@ import pygame
 
 from gui_do import GuiApplication, VirtualResolution, bootstrap
 from gui_do.app.virtual_resolution import AspectPolicy
-from gui_do.features.runtime.assembly import HostApplicationBindingSpec, build_host_application_config
+from gui_do.features.runtime.spec_models import HostApplicationBindingSpec
+from gui_do.features.runtime.assembly import build_host_application_config
 from gui_do.features.runtime.models import HostApplicationConfig
 
 

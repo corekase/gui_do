@@ -26,12 +26,14 @@ from gui_do import (
     TaskScheduler,
     WindowControl,
 )
+from gui_do.features.runtime.spec_models import (
+    EventSubscriptionSpec,
+    RoutedRuntimeSpec,
+)
 from gui_do.features.runtime.assembly import (
     bind_feature_runtime,
     create_feature_presented_window,
-    EventSubscriptionSpec,
     register_feature_companions,
-    RoutedRuntimeSpec,
     shutdown_feature_runtime,
 )
 from gui_do.scheduling.staged_task_queue import StagedTaskQueue

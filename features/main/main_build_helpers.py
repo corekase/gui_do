@@ -11,13 +11,13 @@ from pygame import Rect
 from gui_do import LabelControl, PanelControl, TooltipManager, WindowControl
 from gui_do.app.virtual_resolution import resolve_virtual_metric
 from gui_do.features.runtime.task_panel_helpers import add_right_anchored_task_panel_button
-from gui_do.features.runtime.assembly import (
-    RightAnchoredTaskPanelButtonSpec,
+from gui_do.features.runtime.spec_models import RightAnchoredTaskPanelButtonSpec
+from gui_do.features.runtime.scene_ui_helpers import (
     add_menu_strip_from_spec,
     create_auto_sized_styled_label,
     register_tooltip_attr_specs,
-    register_window_toggle_tooltips,
 )
+from gui_do.features.runtime.assembly import register_window_toggle_tooltips
 from gui_do.features.scene.task_panel_builder import SceneTaskPanelBuilder
 
 from .main_specs import (

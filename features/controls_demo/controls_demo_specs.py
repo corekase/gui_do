@@ -10,7 +10,7 @@ from __future__ import annotations
 from pygame import Rect
 
 from gui_do.app.virtual_resolution import resolve_virtual_metric
-from gui_do.features.runtime.assembly import AnchoredWindowSpec
+from gui_do.features.runtime.spec_models import AnchoredWindowSpec
 
 
 CONTROLS_DEMO_WINDOW_SPEC = AnchoredWindowSpec(

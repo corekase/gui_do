@@ -8,19 +8,8 @@ from typing import TYPE_CHECKING, Any, cast
 import pygame
 from pygame import Rect
 
-from ...controls.chrome.menu_bar_control import MenuEntry, MenuStripControl, SceneMenuOptions, WindowMenuOptions
 from ...controls.chrome.window_control import WindowControl
 from ...controls.data.tab_control import TabControl
-from ...controls.input.button_control import ButtonControl
-from ...controls.display.label_control import LabelControl
-from ...layout.flex_layout import FlexLayout
-from ...app.service_scope import ServiceScope
-from ...app.virtual_resolution import (
-    resolve_virtual_metric,
-    resolve_virtual_offset,
-    resolve_virtual_point,
-    resolve_virtual_size,
-)
 from ..lifecycle.core import Feature, setup_standard_font_roles
 from ..lifecycle.presentation import (
     FeatureWindowPresentationModel,
@@ -28,23 +17,17 @@ from ..lifecycle.presentation import (
     SceneSetupSpec,
     apply_scene_setup_specs,
     create_anchored_feature_window,
-    resolve_scene_selection_callback,
 )
-from ..lifecycle.window_effects import WindowEffectsSpec
 from .helpers import (
-    apply_accessibility_sequence as _apply_accessibility_sequence,
     apply_runtime_scene_pristine_assets as _apply_runtime_scene_pristine_assets,
     bind_runtime_scene_exit_keys as _bind_runtime_scene_exit_keys,
 )
 from .models import (
     ActiveTabUpdateRouter,
     HostApplicationConfig,
-    NotificationSpec,
     TabbedPresenterSpec,
     TelemetryConfig,
-    build_notification_center,
 )
-from .facilities import FeatureOperationBus, FeatureRuntimeScope
 from .effect_bindings import (
     bind_feature_event_subscription,
     bind_feature_runtime_services,
@@ -58,90 +41,15 @@ from .effect_bindings import (
     unbind_feature_event_subscription,
 )
 from .scene_ui_helpers import (
-    add_menu_strip_from_spec,
-    add_standard_menu_strip,
-    add_window_button,
-    add_window_button_row,
-    add_window_control,
-    add_window_label,
-    bind_palette_window_action_bind,
     bind_task_panel_focus_toggle,
-    build_tools_menu_entries,
-    centered_overlay_rect,
-    create_auto_sized_styled_label,
     create_shortcut_help_overlay,
     register_action_hotkeys,
     register_control_key_bindings,
     register_global_pointer_actions,
-    register_tooltip_attr_specs,
-    register_tooltip_specs,
     setup_scene_command_palette_bindings,
 )
-from ..scene.task_panel_builder import (
-    add_scene_task_panel_items,
-    add_task_panel_buttons,
-    add_task_panel_scene_nav_button,
-    create_task_panel_slot_layout,
-    ensure_scene_task_panel,
-)
-from .pipeline_systems import (
-    CapabilityContractRuntime,
-    ContractMigrationRuntime,
-    DurableOperationQueueRuntime,
-    DurableQueueRecord,
-    EffectLifetimeOrchestrator,
-    EventPipelineRuntime,
-    PolicyDecision,
-    ProjectionRuntime,
-    ReactiveDependencyGraphRuntime,
-    RuntimePolicyEngine,
-)
 from .systems import build_routed_runtime_systems
-from .systems_models import (
-    CapabilityProviderSpec,
-    CapabilityRequirementSpec,
-    CheckpointDomainSpec,
-    CheckpointSpec,
-    ContractMigrationSpec,
-    DurableOperationBindingSpec,
-    DurableOperationQueueSpec,
-    EffectBindingSpec,
-    ExecutionContextSpec,
-    EventPipelineSpec,
-    EventPipelineStageSpec,
-    FeatureDependencySpec,
-    HealthProbeSpec,
-    MigrationStepSpec,
-    MigrationTargetSpec,
-    ProjectionNodeSpec,
-    ProjectionSpec,
-    QoSPolicySpec,
-    ReactiveGraphSpec,
-    ReactiveNodeSpec,
-    ReactiveSourceSpec,
-    RecomputeNodeSpec,
-    ReplaySpec,
-    ReplacePolicySpec,
-    RuntimePolicySpec,
-    SagaSpec,
-    SagaStepSpec,
-    WorkflowSpec,
-    WorkflowStepSpec,
-    WorkloadBudgetClassSpec,
-    WorkloadBudgetSpec,
-)
-from .workflow_systems import (
-    CheckpointRecoveryRuntime,
-    ExecutionContextRuntime,
-    FeatureHealthRuntime,
-    FeatureHotSwapManager,
-    QoSPolicyRuntime,
-    RecomputeOrchestrator,
-    RuntimeReplayHarness,
-    SagaCompensationRuntime,
-    WorkloadBudgetBrokerRuntime,
-    WorkflowCoordinator,
-)
+from .workflow_systems import FeatureHotSwapManager
 from .registration_helpers import (
     instantiate_features_from_specs as _instantiate_features_from_specs,
     register_features_from_specs as _register_features_from_specs,
@@ -152,18 +60,11 @@ from .routed_helpers import (
     configure_routed_feature_runtime as _configure_routed_feature_runtime,
 )
 from .window_toggle_helpers import (
-    add_task_panel_window_toggle_group as _add_task_panel_window_toggle_group,
     apply_window_toggle_accessibility as _apply_window_toggle_accessibility,
     collect_window_toggle_controls as _collect_window_toggle_controls,
     register_window_toggle_tooltips as _register_window_toggle_tooltips,
 )
-from .task_panel_helpers import (
-    add_task_panel_button as _add_task_panel_button,
-    add_task_panel_buttons as _add_task_panel_buttons,
-)
 from .tab_helpers import (
-    TabLayoutContext,
-    build_tab_builder_specs,
     compute_tabbed_window_layout as _compute_tabbed_window_layout,
     create_feature_presented_window as _create_feature_presented_window,
     create_presented_anchored_window as _create_presented_anchored_window,
@@ -172,7 +73,7 @@ from .tab_helpers import (
     register_tab_update_handlers as _register_tab_update_handlers,
     register_window_tab_builder_specs as _register_window_tab_builder_specs,
     setup_feature_presenter_tabs as _setup_feature_presenter_tabs,
-    setup_feature_presenter_tabs_from_window_content as _setup_feature_presenter_tabs_from_window_content,
+    setup_feature_presenter_tabs_from_window_content as _setup_tabs_from_window_content,
 )
 from .spec_factories import (
     make_exit_action,
@@ -199,57 +100,26 @@ from .config_builders import (
     build_scene_setup_specs as _build_scene_setup_specs,
 )
 from .spec_models import (
-    AccessibilitySequenceSpec,
     ActionBindingSpec,
-    ActionHotkeySpec,
     ActionSpec,
     AnchoredWindowSpec,
-    AutoSizedStyledLabelSpec,
-    ControlKeyBindingSpec,
     CursorBindingSpec,
     CursorSpec,
-    EventSubscriptionSpec,
-    FailurePolicySpec,
-    FeatureOperationSpec,
     FeatureSpec,
     FeatureWindowBundleBindingSpec,
     FontRoleBindingSpec,
-    GlobalPointerActionSpec,
     HostApplicationBindingSpec,
     LogicBindingSpec,
-    MenuStripSpec,
-    ObservableEffectSpec,
-    PaletteBindingSpec,
-    PaletteInputBindSpec,
-    PresenterButtonSpec,
-    PresenterLabelSpec,
-    RightAnchoredTaskPanelButtonSpec,
     RoutedFeatureLifecycleSpec,
     RoutedRuntimeSpec,
     RuntimeSceneBindingSpec,
     RuntimeSceneSpec,
     SceneBundleBindingSpec,
-    SceneCommandPaletteSpec,
     SceneRootBindingSpec,
     SceneRootSpec,
     SceneSetupBindingSpec,
-    SceneTaskPanelItemsResult,
-    SceneTaskPanelSpec,
-    ServiceBindingSpec,
-    ServiceConsumerSpec,
-    ShortcutOverlaySpec,
-    SignalEffectSpec,
     StaticAccessibilitySpec,
-    StoreSelectorSpec,
-    StoreSubscriptionSpec,
     TabBuilderSpec,
-    TaskPanelButtonSpec,
-    TaskPanelFocusToggleSpec,
-    TaskPanelSceneNavButtonSpec,
-    TaskPanelSlotLayoutSpec,
-    TaskPanelWindowToggleGroupSpec,
-    TaskPanelWindowTogglePlacement,
-    TooltipBindingSpec,
     WindowSpec,
     WindowTitlebarControlsSpec,
     WindowToggleBindingSpec,
@@ -312,7 +182,11 @@ def bootstrap(host: object, config: HostApplicationConfig) -> None:
         config.windowed_size,
         fallback=config.virtual_resolution,
     )
-    setattr(host, "screen", create_display(session_size, fullscreen=effective_mode is ScreenMode.FULLSCREEN))
+    setattr(
+        host,
+        "screen",
+        create_display(session_size, fullscreen=effective_mode is ScreenMode.FULLSCREEN),
+    )
     pygame.display.set_caption(config.window_title)
     setattr(host, "screen_rect", getattr(host, "screen").get_rect())
     # Resolution independence: map the real display onto the virtual reference
@@ -321,7 +195,9 @@ def bootstrap(host: object, config: HostApplicationConfig) -> None:
     setattr(
         host,
         "virtual_resolution",
-        VirtualResolution.for_display(getattr(host, "screen").get_size(), config.virtual_resolution),
+        VirtualResolution.for_display(
+            getattr(host, "screen").get_size(), config.virtual_resolution
+        ),
     )
 
     # 2 – Font roles
@@ -329,8 +205,15 @@ def bootstrap(host: object, config: HostApplicationConfig) -> None:
     setup_standard_font_roles(getattr(host, "font_roles"), config.fonts, *config.font_role_specs)
 
     # 3 – Application
-    setattr(host, "app", GuiApplication(getattr(host, "screen"), font_roles=getattr(host, "font_roles"),
-                                        virtual_resolution=getattr(host, "virtual_resolution")))
+    setattr(
+        host,
+        "app",
+        GuiApplication(
+            getattr(host, "screen"),
+            font_roles=getattr(host, "font_roles"),
+            virtual_resolution=getattr(host, "virtual_resolution"),
+        ),
+    )
 
     # 3a – Convenience run() delegating to the application run loop.
     setattr(host, "run", lambda: getattr(host, "app").run())
@@ -424,7 +307,9 @@ def bootstrap(host: object, config: HostApplicationConfig) -> None:
     getattr(host, "app").bind_features_runtime(host)
 
     # 14 – Accessibility metadata
-    window_toggle_controls = _collect_window_toggle_controls(host, getattr(host, "window_presentation"))
+    window_toggle_controls = _collect_window_toggle_controls(
+        host, getattr(host, "window_presentation")
+    )
     base_controls = build_host_main_tab_order(host, window_toggle_controls)
     apply_host_main_accessibility(host, base_controls, config.static_accessibility_specs)
 
@@ -453,7 +338,9 @@ def declare_host_actions(host: object, action_specs: Sequence[ActionSpec]) -> No
     getattr(host, "window_presentation").declare_actions(r, category="Windows")
 
 
-def _build_standard_action_handler(host: object, spec: ActionSpec) -> Callable[[object, object], object]:
+def _build_standard_action_handler(
+    host: object, spec: ActionSpec
+) -> Callable[[object, object], object]:
     """Return a callable action handler for a standard ActionSpec kind."""
     if spec.kind == "exit":
         def _stop(_ctx: object, _ev: object) -> object:
@@ -483,7 +370,9 @@ def _build_standard_action_handler(host: object, spec: ActionSpec) -> Callable[[
     raise ValueError(f"Unsupported action kind: {spec.kind!r}")
 
 
-def _ensure_command_palette_manager(host: object, *, palette_requested: bool = False) -> CommandPaletteManager | None:
+def _ensure_command_palette_manager(
+    host: object, *, palette_requested: bool = False
+) -> CommandPaletteManager | None:
     """Return a host palette manager, creating/configuring it lazily when needed."""
     palette_manager = getattr(host, "_palette_manager", None)
     if palette_manager is not None:
@@ -504,7 +393,9 @@ def _ensure_command_palette_manager(host: object, *, palette_requested: bool = F
     palette_spec = getattr(host, "_palette_spec", None)
     if palette_spec is not None and bool(getattr(palette_spec, "enable_builtin_entries", False)):
         scene_transitions = getattr(host, "scene_transitions", None)
-        on_scene_selected = getattr(scene_transitions, "go", None) if scene_transitions is not None else None
+        on_scene_selected = (
+            getattr(scene_transitions, "go", None) if scene_transitions is not None else None
+        )
         window_presentation = None
         if bool(getattr(palette_spec, "connect_window_presentation", False)):
             window_presentation = getattr(host, "window_presentation", None)
@@ -514,7 +405,9 @@ def _ensure_command_palette_manager(host: object, *, palette_requested: bool = F
             window_presentation=window_presentation,
             include_scene_entries=bool(getattr(palette_spec, "include_scene_entries", True)),
             include_window_entries=bool(getattr(palette_spec, "include_window_entries", True)),
-            group_order=tuple(getattr(palette_spec, "group_order", ("scenes", "windows", "custom"))),
+            group_order=tuple(
+                getattr(palette_spec, "group_order", ("scenes", "windows", "custom"))
+            ),
             custom_entries_provider=getattr(palette_spec, "custom_entries_provider", None),
         )
     return palette_manager
@@ -541,7 +434,11 @@ def build_host_main_tab_order(
     base_controls: list[UiNode] = [getattr(host, "exit_button")]
     sorted_windows = sorted(
         window_toggle_controls,
-        key=lambda pair: (10_000 if pair[0].task_panel_slot_index is None else int(pair[0].task_panel_slot_index)),
+        key=lambda pair: (
+            10_000
+            if pair[0].task_panel_slot_index is None
+            else int(pair[0].task_panel_slot_index)
+        ),
     )
     showcase_button = getattr(host, "showcase_button", None)
 
@@ -685,7 +582,11 @@ def setup_routed_runtime(feature: object, host: object, spec: RoutedRuntimeSpec)
     if spec.service_consumers:
         resolve_feature_runtime_services(feature, runtime_scope, tuple(spec.service_consumers))
 
-    if operation_bus is not None and spec.operation_service_key is not None and spec.service_consumers:
+    if (
+        operation_bus is not None
+        and spec.operation_service_key is not None
+        and spec.service_consumers
+    ):
         resolve_feature_runtime_services(feature, runtime_scope, tuple(spec.service_consumers))
 
     if spec.store_subscriptions:
@@ -730,7 +631,11 @@ def setup_routed_runtime(feature: object, host: object, spec: RoutedRuntimeSpec)
         setattr(feature, "_routed_runtime_on_update", runtime_systems.on_update)
         runtime_scope.add_cleanup(lambda: setattr(feature, "_routed_runtime_on_update", None))
         if spec.execution_context_attr_name:
-            setattr(feature, str(spec.execution_context_attr_name), runtime_systems.execution_context)
+            setattr(
+                feature,
+                str(spec.execution_context_attr_name),
+                runtime_systems.execution_context,
+            )
         if spec.budget_attr_name:
             setattr(feature, str(spec.budget_attr_name), runtime_systems.budget_broker)
         if spec.checkpoint_attr_name:
@@ -816,7 +721,10 @@ def setup_routed_runtime(feature: object, host: object, spec: RoutedRuntimeSpec)
                 action_name = str(overlay_spec.toggle_action_name)
                 app_actions.register_action(action_name, _make_toggle(overlay))
                 if overlay_spec.toggle_key is not None:
-                    if bool(overlay_spec.toggle_global_key) and hasattr(app_actions, "bind_global_key"):
+                    if (
+                        bool(overlay_spec.toggle_global_key)
+                        and hasattr(app_actions, "bind_global_key")
+                    ):
                         if overlay_spec.toggle_scene_name is not None:
                             app_actions.bind_global_key(
                                 int(overlay_spec.toggle_key),
@@ -827,7 +735,11 @@ def setup_routed_runtime(feature: object, host: object, spec: RoutedRuntimeSpec)
                             app_actions.bind_global_key(int(overlay_spec.toggle_key), action_name)
                     else:
                         if overlay_spec.toggle_scene_name is not None:
-                            app_actions.bind_key(int(overlay_spec.toggle_key), action_name, scene=str(overlay_spec.toggle_scene_name))
+                            app_actions.bind_key(
+                                int(overlay_spec.toggle_key),
+                                action_name,
+                                scene=str(overlay_spec.toggle_scene_name),
+                            )
                         else:
                             app_actions.bind_key(int(overlay_spec.toggle_key), action_name)
 
@@ -904,7 +816,9 @@ def shutdown_routed_runtime(feature: object, host: object, spec: RoutedRuntimeSp
     setattr(feature, "_routed_runtime_on_update", None)
 
 
-def _resolve_routed_feature_runtime_spec(feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> RoutedRuntimeSpec:
+def _resolve_routed_feature_runtime_spec(
+    feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec
+) -> RoutedRuntimeSpec:
     """Resolve routed runtime spec from a static value or dynamic factory."""
     if lifecycle_spec.runtime_spec_factory is not None:
         return lifecycle_spec.runtime_spec_factory(feature, host)
@@ -913,7 +827,9 @@ def _resolve_routed_feature_runtime_spec(feature: object, host: object, lifecycl
     raise ValueError("RoutedFeatureLifecycleSpec requires runtime_spec or runtime_spec_factory")
 
 
-def register_routed_feature_companions(feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> tuple[object, ...]:
+def register_routed_feature_companions(
+    feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec
+) -> tuple[object, ...]:
     """Register companion providers declared by RoutedFeatureLifecycleSpec.
 
     Entries in ``companion_providers`` can be either provider instances or
@@ -933,7 +849,9 @@ def register_routed_feature_companions(feature: object, host: object, lifecycle_
     return tuple(providers)
 
 
-def bind_routed_feature_lifecycle(feature: Feature, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> TaskScheduler:
+def bind_routed_feature_lifecycle(
+    feature: Feature, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec
+) -> TaskScheduler:
     """Bind runtime resources for a routed feature from one lifecycle spec."""
     runtime_spec = _resolve_routed_feature_runtime_spec(feature, host, lifecycle_spec)
     scheduler = setup_routed_runtime(feature, host, runtime_spec)
@@ -946,7 +864,9 @@ def bind_routed_feature_lifecycle(feature: Feature, host: object, lifecycle_spec
     return scheduler
 
 
-def shutdown_routed_feature_lifecycle(feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec) -> bool:
+def shutdown_routed_feature_lifecycle(
+    feature: object, host: object, lifecycle_spec: RoutedFeatureLifecycleSpec
+) -> bool:
     """Shutdown runtime resources for a routed feature from one lifecycle spec."""
     runtime_spec = None
     runtime_attr = str(lifecycle_spec.runtime_spec_attr_name)
@@ -965,7 +885,12 @@ def shutdown_routed_feature_lifecycle(feature: object, host: object, lifecycle_s
     return True
 
 
-def register_feature_companions(feature: object, host: object, *, companion_providers: Sequence[object | Callable[[], object]] = ()) -> tuple[object, ...]:
+def register_feature_companions(
+    feature: object,
+    host: object,
+    *,
+    companion_providers: Sequence[object | Callable[[], object]] = (),
+) -> tuple[object, ...]:
     """Register companion features/providers on the owning feature manager.
 
     Entries in *companion_providers* can be provider instances or zero-arg factories.
@@ -1041,7 +966,9 @@ def shutdown_feature_runtime(
     return True
 
 
-def build_feature_specs(entries: Sequence[tuple[str, Callable[[], object]] | FeatureSpec]) -> tuple[FeatureSpec, ...]:
+def build_feature_specs(
+    entries: Sequence[tuple[str, Callable[[], object]] | FeatureSpec],
+) -> tuple[FeatureSpec, ...]:
     """Build FeatureSpec values from shorthand tuples or existing FeatureSpec instances.
 
     Each entry can be either:
@@ -1070,7 +997,9 @@ def build_feature_window_bundle_specs(
     )
 
 
-def build_window_toggle_specs(bindings: Sequence[WindowToggleBindingSpec | WindowSpec]) -> tuple[WindowSpec, ...]:
+def build_window_toggle_specs(
+    bindings: Sequence[WindowToggleBindingSpec | WindowSpec],
+) -> tuple[WindowSpec, ...]:
     """Build WindowSpec values from WindowToggleBindingSpec entries.
 
     Entries may also include pre-built WindowSpec instances for mixed workflows.
@@ -1183,7 +1112,11 @@ def build_runtime_scene_specs(
     )
 
 
-def build_scene_root_specs(entries: Sequence[SceneRootBindingSpec | SceneRootSpec | tuple[str, str] | tuple[str, str, bool]]) -> tuple[SceneRootSpec, ...]:
+def build_scene_root_specs(
+    entries: Sequence[
+        SceneRootBindingSpec | SceneRootSpec | tuple[str, str] | tuple[str, str, bool]
+    ],
+) -> tuple[SceneRootSpec, ...]:
     """Build SceneRootSpec values from shorthand tuples or binding specs."""
     return _build_scene_root_specs(
         entries,
@@ -1193,7 +1126,9 @@ def build_scene_root_specs(entries: Sequence[SceneRootBindingSpec | SceneRootSpe
 
 
 def build_cursor_specs(
-    entries: Sequence[CursorBindingSpec | CursorSpec | tuple[str, str] | tuple[str, str, tuple[int, int]]],
+    entries: Sequence[
+        CursorBindingSpec | CursorSpec | tuple[str, str] | tuple[str, str, tuple[int, int]]
+    ],
     *,
     default_hotspot: tuple[int, int] = (0, 0),
 ) -> tuple[CursorSpec, ...]:
@@ -1207,7 +1142,12 @@ def build_cursor_specs(
 
 
 def build_font_role_specs(
-    entries: Sequence[FontRoleBindingSpec | tuple[str, int, str] | tuple[str, int, str, bool, bool] | Mapping[str, Mapping[str, object]]],
+    entries: Sequence[
+        FontRoleBindingSpec
+        | tuple[str, int, str]
+        | tuple[str, int, str, bool, bool]
+        | Mapping[str, Mapping[str, object]]
+    ],
 ) -> tuple[dict, ...]:
     """Build ``HostApplicationConfig.font_role_specs`` from compact role entries.
 
@@ -1236,7 +1176,12 @@ def build_scene_bundle_specs(
     default_transition_duration: float | None = None,
     default_nav_category: str = "Scenes",
     initial_scene_name: str | None = None,
-) -> tuple[tuple[SceneSetupSpec, ...], tuple[RuntimeSceneSpec, ...], tuple[SceneRootSpec, ...], tuple[ActionSpec, ...]]:
+) -> tuple[
+    tuple[SceneSetupSpec, ...],
+    tuple[RuntimeSceneSpec, ...],
+    tuple[SceneRootSpec, ...],
+    tuple[ActionSpec, ...],
+]:
     """Build scene setup/runtime/root/action collections from scene bundles.
 
     Supports mixed input entries so callers can combine bundle shorthand with
@@ -1287,7 +1232,9 @@ def instantiate_features_from_specs(host: object, feature_specs: Sequence[Featur
     _instantiate_features_from_specs(host, feature_specs)
 
 
-def register_features_from_specs(app: GuiApplication, host: object, feature_specs: Sequence[FeatureSpec]) -> None:
+def register_features_from_specs(
+    app: GuiApplication, host: object, feature_specs: Sequence[FeatureSpec]
+) -> None:
     """Register instantiated host feature attributes to the application."""
     _register_features_from_specs(app, host, feature_specs)
 
@@ -1403,7 +1350,7 @@ def setup_feature_presenter_tabs_from_window_content(
     so presenter ``on_create`` implementations can stay declarative and avoid
     repeated geometry and callback boilerplate.
     """
-    return _setup_feature_presenter_tabs_from_window_content(
+    return _setup_tabs_from_window_content(
         presenter,
         window=window,
         spec=spec,

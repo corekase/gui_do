@@ -23,7 +23,7 @@ from gui_do.features.runtime.task_panel_helpers import (
     add_task_panel_button,
     add_right_anchored_task_panel_button,
 )
-from gui_do.features.runtime.assembly import (
+from gui_do.features.runtime.spec_models import (
     AccessibilitySequenceSpec,
     AnchoredWindowSpec,
     WindowTitlebarControlsSpec,
@@ -33,43 +33,53 @@ from gui_do.features.runtime.assembly import (
     TaskPanelWindowToggleGroupSpec,
     RightAnchoredTaskPanelButtonSpec,
     TaskPanelButtonSpec,
+)
+from gui_do.features.scene.task_panel_builder import (
     add_scene_task_panel_items,
     add_task_panel_buttons,
     add_task_panel_scene_nav_button,
+    create_task_panel_slot_layout,
+)
+from gui_do.features.runtime.scene_ui_helpers import (
     add_window_button,
     add_window_button_row,
     add_window_control,
     add_window_label,
-    apply_window_toggle_accessibility,
-    bind_feature_runtime,
-    configure_routed_feature_runtime,
-    build_tab_builder_specs,
     build_tools_menu_entries,
-    create_tab_control_from_specs,
-    compute_tabbed_window_layout,
-    create_task_panel_slot_layout,
-    create_feature_presented_window,
-    create_presented_anchored_window,
-    create_presented_window_from_spec,
-    ensure_scene_scheduler,
-    instantiate_features_from_specs,
+    register_tooltip_specs,
+)
+from gui_do.features.runtime.tab_helpers import (
+    build_tab_builder_specs,
+    TabLayoutContext,
+)
+from gui_do.features.runtime.spec_factories import (
     make_exit_action,
     make_palette_toggle_action,
     make_scene_nav_action,
     make_static_accessibility_spec,
     make_window_toggle_spec,
+)
+from gui_do.features.runtime.models import ActiveTabUpdateRouter
+from gui_do.features.runtime.assembly import (
+    apply_window_toggle_accessibility,
+    bind_feature_runtime,
+    configure_routed_feature_runtime,
+    create_tab_control_from_specs,
+    compute_tabbed_window_layout,
+    create_feature_presented_window,
+    create_presented_anchored_window,
+    create_presented_window_from_spec,
+    ensure_scene_scheduler,
+    instantiate_features_from_specs,
     register_features_from_specs,
     register_window_tab_builder_specs,
     register_window_presentation_specs,
-    register_tooltip_specs,
     register_companion_logic_features,
     register_feature_companions,
     register_window_toggle_tooltips,
     setup_feature_presenter_tabs,
     shutdown_feature_runtime,
     register_tab_update_handlers,
-    ActiveTabUpdateRouter,
-    TabLayoutContext,
 )
 
 

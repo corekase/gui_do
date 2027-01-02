@@ -2,7 +2,7 @@
 import unittest
 from dataclasses import FrozenInstanceError
 
-from gui_do.features.runtime.assembly import (
+from gui_do.features.runtime.spec_models import (
     FeatureSpec,
     RuntimeSceneSpec,
     ActionSpec,
@@ -12,10 +12,12 @@ from gui_do.features.runtime.assembly import (
     WindowTitlebarControlsSpec,
     LogicBindingSpec,
     TaskPanelButtonSpec,
-    TelemetryConfig,
-    ActiveTabUpdateRouter,
     PresenterLabelSpec,
     PresenterButtonSpec,
+)
+from gui_do.features.runtime.models import (
+    TelemetryConfig,
+    ActiveTabUpdateRouter,
 )
 
 

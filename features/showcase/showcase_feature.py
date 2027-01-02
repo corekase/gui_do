@@ -27,13 +27,15 @@ from gui_do.app.virtual_resolution import (
     resolve_virtual_offset,
     virtual_resolution_for,
 )
-from gui_do.features.runtime.assembly import (
-    bind_feature_runtime,
+from gui_do.features.runtime.spec_models import (
     ObservableEffectSpec,
     RoutedRuntimeSpec,
     MenuStripSpec,
-    add_menu_strip_from_spec,
-    build_tab_builder_specs,
+)
+from gui_do.features.runtime.scene_ui_helpers import add_menu_strip_from_spec
+from gui_do.features.runtime.tab_helpers import build_tab_builder_specs
+from gui_do.features.runtime.assembly import (
+    bind_feature_runtime,
     create_tab_control_from_specs,
     shutdown_feature_runtime,
 )

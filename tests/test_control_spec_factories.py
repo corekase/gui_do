@@ -269,25 +269,25 @@ class TestBuildHorizontalRowSpecsLabelMetrics(unittest.TestCase):
 
 class TestNotificationSpec(unittest.TestCase):
     def test_required_field(self):
-        from gui_do.features.runtime.assembly import NotificationSpec
+        from gui_do.features.runtime.models import NotificationSpec
         spec = NotificationSpec(message="Hello")
         self.assertEqual("Hello", spec.message)
 
     def test_defaults(self):
-        from gui_do.features.runtime.assembly import NotificationSpec
+        from gui_do.features.runtime.models import NotificationSpec
         spec = NotificationSpec(message="Hello")
         self.assertEqual("", spec.title)
         self.assertIsNone(spec.severity)
 
     def test_custom_values(self):
-        from gui_do.features.runtime.assembly import NotificationSpec
+        from gui_do.features.runtime.models import NotificationSpec
         spec = NotificationSpec(message="Msg", title="T", severity="custom_sev")
         self.assertEqual("Msg", spec.message)
         self.assertEqual("T", spec.title)
         self.assertEqual("custom_sev", spec.severity)
 
     def test_frozen(self):
-        from gui_do.features.runtime.assembly import NotificationSpec
+        from gui_do.features.runtime.models import NotificationSpec
         spec = NotificationSpec(message="x")
         with self.assertRaises(FrozenInstanceError):
             spec.message = "y"  # type: ignore[misc]
@@ -304,14 +304,17 @@ class TestNotificationSpec(unittest.TestCase):
 
 class TestBuildNotificationCenter(unittest.TestCase):
     def test_returns_notification_center(self):
-        from gui_do.features.runtime.assembly import build_notification_center
+        from gui_do.features.runtime.models import build_notification_center
         from gui_do.overlays.notification_center import NotificationCenter
         nc = build_notification_center((), max_records=10)
         self.assertIsInstance(nc, NotificationCenter)
 
     def test_records_populated(self):
         from gui_do import ToastSeverity
-        from gui_do.features.runtime.assembly import NotificationSpec, build_notification_center
+        from gui_do.features.runtime.models import (
+            NotificationSpec,
+            build_notification_center,
+        )
         specs = (
             NotificationSpec("Build OK", title="CI", severity=ToastSeverity.SUCCESS),
             NotificationSpec("Disk low", title="System", severity=ToastSeverity.WARNING),
@@ -328,19 +331,25 @@ class TestBuildNotificationCenter(unittest.TestCase):
         self.assertEqual(ToastSeverity.WARNING, by_message["Disk low"].severity)
 
     def test_empty_specs(self):
-        from gui_do.features.runtime.assembly import build_notification_center
+        from gui_do.features.runtime.models import build_notification_center
         nc = build_notification_center((), max_records=5)
         self.assertEqual(0, len(nc.records.value))
 
     def test_default_severity_is_info(self):
         from gui_do import ToastSeverity
-        from gui_do.features.runtime.assembly import NotificationSpec, build_notification_center
+        from gui_do.features.runtime.models import (
+            NotificationSpec,
+            build_notification_center,
+        )
         nc = build_notification_center((NotificationSpec("Hi"),), max_records=5)
         record = nc.records.value[0]
         self.assertEqual(ToastSeverity.INFO, record.severity)
 
     def test_max_records_honored(self):
-        from gui_do.features.runtime.assembly import NotificationSpec, build_notification_center
+        from gui_do.features.runtime.models import (
+            NotificationSpec,
+            build_notification_center,
+        )
         specs = tuple(NotificationSpec(f"Msg {i}") for i in range(10))
         nc = build_notification_center(specs, max_records=3)
         # NotificationCenter caps at max_records; newest records retained

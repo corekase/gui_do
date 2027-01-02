@@ -16,8 +16,8 @@ from gui_do import (
     ValueChangeReason,
     WindowControl,
 )
+from gui_do.features.runtime.spec_models import RoutedRuntimeSpec
 from gui_do.features.runtime.assembly import (
-    RoutedRuntimeSpec,
     bind_feature_runtime,
     create_feature_presented_window,
     register_feature_companions,
