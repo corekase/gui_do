@@ -26,7 +26,8 @@ def _hit_rect(node: UiNode) -> Rect:
 
 
 def _shown(node: object) -> bool:
-    """Visibility as rendered: the node's flag **and every ancestor's**, minus workspace suppression.
+    """Visibility as rendered: the node's flag **and every ancestor's**, minus workspace
+    suppression.
 
     Checking only the node's own flag let a control of a hidden window keep receiving (and
     consuming) events: task-bar windows that start hidden still have their pages' widgets at
@@ -236,7 +237,10 @@ class Scene:
         still carry widgets at design coordinates, and a task panel used as ordinary
         page content must not become a global pointer sink.
         """
-        if self._has_window_ancestor(task_panel) or not self._is_effectively_interactive(task_panel):
+        if (
+            self._has_window_ancestor(task_panel)
+            or not self._is_effectively_interactive(task_panel)
+        ):
             return False
         blocks_pointer_at = getattr(task_panel, "blocks_pointer_at", None)
         if callable(blocks_pointer_at):
@@ -264,7 +268,12 @@ class Scene:
             return
         self._clear_window_titlebar_control_hovers()
 
-    def _consume_pointer_for_task_panel(self, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def _consume_pointer_for_task_panel(
+        self,
+        event: GuiEvent,
+        app: "GuiApplication",
+        theme: ColorTheme | None = None,
+    ) -> bool:
         pointer_capture = getattr(app, "pointer_capture", None)
         if (
             pointer_capture is not None
@@ -285,7 +294,11 @@ class Scene:
         if top_task_panel is None:
             return False
         self._clear_window_titlebar_control_hovers()
-        consumed = bool(top_task_panel.handle_routed_event(event.with_phase(EventPhase.TARGET), app, theme=theme))
+        consumed = bool(top_task_panel.handle_routed_event(
+            event.with_phase(EventPhase.TARGET),
+            app,
+            theme=theme,
+        ))
         if consumed or event.propagation_stopped or event.default_prevented:
             return True
         event.prevent_default()
@@ -316,7 +329,12 @@ class Scene:
         for node in self.nodes:
             node._clear_active_windows()
 
-    def dispatch(self, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def dispatch(
+        self,
+        event: GuiEvent,
+        app: "GuiApplication",
+        theme: ColorTheme | None = None,
+    ) -> bool:
         # Validate theme once at the scene level before any per-node dispatch.
         if getattr(theme, "fonts", None) is None:
             theme = ColorTheme()
@@ -342,28 +360,45 @@ class Scene:
                     self._clear_active_windows()
         capture_event = event.with_phase(EventPhase.CAPTURE)
         for node in self.nodes:
-            if _shown(node) and node.enabled and self._dispatch_node_event(node, capture_event, app, theme=theme):
+            if (
+                _shown(node)
+                and node.enabled
+                and self._dispatch_node_event(node, capture_event, app, theme=theme)
+            ):
                 return True
             if capture_event.propagation_stopped:
                 return True
 
         target_event = event.with_phase(EventPhase.TARGET)
         for node in reversed(self.nodes):
-            if _shown(node) and node.enabled and self._dispatch_node_event(node, target_event, app, theme=theme):
+            if (
+                _shown(node)
+                and node.enabled
+                and self._dispatch_node_event(node, target_event, app, theme=theme)
+            ):
                 return True
             if target_event.propagation_stopped:
                 return True
 
         bubble_event = event.with_phase(EventPhase.BUBBLE)
         for node in self.nodes:
-            if _shown(node) and node.enabled and self._dispatch_node_event(node, bubble_event, app, theme=theme):
+            if (
+                _shown(node)
+                and node.enabled
+                and self._dispatch_node_event(node, bubble_event, app, theme=theme)
+            ):
                 return True
             if bubble_event.propagation_stopped:
                 return True
         return False
 
     @staticmethod
-    def _dispatch_node_event(node: UiNode, event: GuiEvent, app: "GuiApplication", theme: ColorTheme | None = None) -> bool:
+    def _dispatch_node_event(
+        node: UiNode,
+        event: GuiEvent,
+        app: "GuiApplication",
+        theme: ColorTheme | None = None,
+    ) -> bool:
         return bool(node.handle_routed_event(event, app, theme=theme))
 
     def top_focus_target_at(self, pos: tuple[int, int] | None) -> UiNode | None:
@@ -372,7 +407,11 @@ class Scene:
         _window, best = self._pointer_context_at_validated(pos)
         return best
 
-    def _pointer_context_at_validated(self, pos: tuple[int, int], windows: list[UiNode] | None = None) -> tuple[UiNode | None, UiNode | None]:
+    def _pointer_context_at_validated(
+        self,
+        pos: tuple[int, int],
+        windows: list[UiNode] | None = None,
+    ) -> tuple[UiNode | None, UiNode | None]:
         """Find (window_hit, best_focus_target) at pos. Accepts optional cached windows list.
 
         Args:
@@ -401,14 +440,21 @@ class Scene:
                 self._is_effectively_interactive(node)
                 and node.accepts_mouse_focus()
                 and node.hit_test(pos)
-                and (blocking_task_panel is None or self._is_descendant_of(node, blocking_task_panel))
+                and (
+                    blocking_task_panel is None
+                    or self._is_descendant_of(node, blocking_task_panel)
+                )
                 and (top_window is None or self._is_descendant_of(node, top_window))
             ):
                 best = node
                 break
         return top_window, best
 
-    def pointer_context_at(self, pos: tuple[int, int] | None, windows: list[UiNode] | None = None) -> tuple[bool, UiNode | None]:
+    def pointer_context_at(
+        self,
+        pos: tuple[int, int] | None,
+        windows: list[UiNode] | None = None,
+    ) -> tuple[bool, UiNode | None]:
         """Return ``(window_hit, focus_target)`` for one pointer position in one pass.
 
         Args:
@@ -420,14 +466,25 @@ class Scene:
         top_window, best = self._pointer_context_at_validated(pos, windows=windows)
         return (top_window is not None, best)
 
-    def draw(self, surface: "pygame.Surface", theme: "ColorTheme", app: "GuiApplication | None" = None) -> None:
-        if app is not None and self._top_task_panel_blocking(getattr(app, "logical_pointer_pos", None)) is not None:
+    def draw(
+        self,
+        surface: "pygame.Surface",
+        theme: "ColorTheme",
+        app: "GuiApplication | None" = None,
+    ) -> None:
+        if (
+            app is not None
+            and self._top_task_panel_blocking(getattr(app, "logical_pointer_pos", None)) is not None
+        ):
             self._clear_window_titlebar_control_hovers()
         # Draw all non-focused nodes first, then draw focused node last to ensure it's on top.
         focused_node = None
         if app is not None:
             focused_node = app.focus.focused_node
-            if (focused_node is not None and not self.contains(focused_node)) or (focused_node is not None and focused_node not in self.nodes):
+            if (
+                (focused_node is not None and not self.contains(focused_node))
+                or (focused_node is not None and focused_node not in self.nodes)
+            ):
                 focused_node = None
 
         for node in self.nodes:
