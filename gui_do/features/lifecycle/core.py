@@ -339,7 +339,11 @@ class Feature:
                 subsystem="feature_lifecycle",
                 operation="Feature.bind_logic",
                 exc_type=RuntimeError,
-                details={"feature_name": self.name, "logic_feature_name": logic_feature_name, "alias": alias},
+                details={
+                    "feature_name": self.name,
+                    "logic_feature_name": logic_feature_name,
+                    "alias": alias,
+                },
                 source_skip_frames=1,
             )
         self._feature_manager.bind_logic(self.name, logic_feature_name, alias=alias)
@@ -411,7 +415,13 @@ class Feature:
     def clear_messages(self) -> None:
         self._message_queue.clear()
 
-    def _drain_messages(self, host: object, *, should_dispatch: Callable[[FeatureMessage], bool], dispatch: Callable[[object, FeatureMessage], None]) -> None:
+    def _drain_messages(
+        self,
+        host: object,
+        *,
+        should_dispatch: Callable[[FeatureMessage], bool],
+        dispatch: Callable[[object, FeatureMessage], None],
+    ) -> None:
         """Drain queued messages through a shared predicate/dispatch pipeline."""
         while self.has_messages():
             message = self.pop_message()
@@ -449,7 +459,13 @@ class Feature:
         self._font_roles[local_name] = qualified_name
         return qualified_name
 
-    def register_font_roles(self, host: object, roles: dict[str, dict[str, Any]], *, scene_name: str | None = None) -> dict[str, str]:
+    def register_font_roles(
+        self,
+        host: object,
+        roles: dict[str, dict[str, Any]],
+        *,
+        scene_name: str | None = None,
+    ) -> dict[str, str]:
         """Register multiple namespaced font roles owned by this feature."""
         registered: dict[str, str] = {}
         for role_name, spec in dict(roles).items():
@@ -459,7 +475,11 @@ class Feature:
                     subsystem="feature_lifecycle",
                     operation="Feature.register_font_roles",
                     exc_type=TypeError,
-                    details={"feature_name": self.name, "role_name": role_name, "spec_type": type(spec).__name__},
+                    details={
+                        "feature_name": self.name,
+                        "role_name": role_name,
+                        "spec_type": type(spec).__name__,
+                    },
                     source_skip_frames=1,
                 )
             registered[role_name] = self.register_font_role(
@@ -552,7 +572,11 @@ class Feature:
             subsystem="feature_lifecycle",
             operation="Feature.validate_host_for",
             exc_type=AttributeError,
-            details={"feature_class": self.__class__.__name__, "hook_name": hook_name, "missing_fields": tuple(missing)},
+            details={
+                "feature_class": self.__class__.__name__,
+                "hook_name": hook_name,
+                "missing_fields": tuple(missing),
+            },
             source_skip_frames=1,
         )
 
@@ -712,7 +736,11 @@ class FeatureManager:
             except ValueError:
                 pass
         for consumer_name, alias_map in tuple(self._logic_bindings.items()):
-            aliases_to_remove = [alias for alias, provider_name in alias_map.items() if provider_name == feature.name]
+            aliases_to_remove = [
+                alias
+                for alias, provider_name in alias_map.items()
+                if provider_name == feature.name
+            ]
             for alias in aliases_to_remove:
                 alias_map.pop(alias, None)
             if not alias_map:
@@ -731,7 +759,12 @@ class FeatureManager:
     def features(self) -> Iterable[Feature]:
         return tuple(self._features.values())
 
-    def send_message(self, sender_name: str, target_feature_name: str, message: Mapping[str, Any]) -> bool:
+    def send_message(
+        self,
+        sender_name: str,
+        target_feature_name: str,
+        message: Mapping[str, Any],
+    ) -> bool:
         collector = telemetry_collector()
         if not isinstance(message, Mapping):
             raise logical_error(
@@ -739,7 +772,11 @@ class FeatureManager:
                 subsystem="feature_lifecycle",
                 operation="FeatureManager.send_message",
                 exc_type=TypeError,
-                details={"sender_name": sender_name, "target_feature_name": target_feature_name, "message_type": type(message).__name__},
+                details={
+                    "sender_name": sender_name,
+                    "target_feature_name": target_feature_name,
+                    "message_type": type(message).__name__,
+                },
                 source_skip_frames=1,
             )
         envelope = FeatureMessage.from_payload(str(sender_name), str(target_feature_name), message)
@@ -750,7 +787,11 @@ class FeatureManager:
                 "feature_lifecycle",
                 "send_message_missing_target",
                 0.0,
-                metadata={"sender": str(sender_name), "target": str(target_feature_name), "topic": topic},
+                metadata={
+                    "sender": str(sender_name),
+                    "target": str(target_feature_name),
+                    "topic": topic,
+                },
             )
             return False
         with collector.span(
@@ -768,7 +809,12 @@ class FeatureManager:
             )
             return True
 
-    def register_runnable(self, feature_name: str, runnable_name: str, runnable: Callable[..., Any]) -> None:
+    def register_runnable(
+        self,
+        feature_name: str,
+        runnable_name: str,
+        runnable: Callable[..., Any],
+    ) -> None:
         self._require_feature(feature_name)
         if not callable(runnable):
             raise logical_error(
@@ -776,7 +822,11 @@ class FeatureManager:
                 subsystem="feature_lifecycle",
                 operation="FeatureManager.register_runnable",
                 exc_type=TypeError,
-                details={"feature_name": feature_name, "runnable_name": runnable_name, "runnable_type": type(runnable).__name__},
+                details={
+                    "feature_name": feature_name,
+                    "runnable_name": runnable_name,
+                    "runnable_type": type(runnable).__name__,
+                },
                 source_skip_frames=1,
             )
         name = str(runnable_name).strip()
@@ -792,7 +842,13 @@ class FeatureManager:
         bucket = self._runnables.setdefault(str(feature_name), {})
         bucket[name] = runnable
 
-    def bind_logic(self, consumer_feature_name: str, logic_feature_name: str, *, alias: str = "default") -> None:
+    def bind_logic(
+        self,
+        consumer_feature_name: str,
+        logic_feature_name: str,
+        *,
+        alias: str = "default",
+    ) -> None:
         consumer = self._require_feature(consumer_feature_name)
         provider = self._require_feature(logic_feature_name)
         if not isinstance(provider, LogicFeature):
@@ -823,7 +879,13 @@ class FeatureManager:
         bucket = self._logic_bindings.get(str(consumer_feature_name), {})
         return bucket.get(alias_name)
 
-    def send_logic_message(self, consumer_feature_name: str, message: Mapping[str, Any], *, alias: str = "default") -> bool:
+    def send_logic_message(
+        self,
+        consumer_feature_name: str,
+        message: Mapping[str, Any],
+        *,
+        alias: str = "default",
+    ) -> bool:
         provider_name = self.bound_logic_name(consumer_feature_name, alias=alias)
         if provider_name is None:
             return False
@@ -846,7 +908,11 @@ class FeatureManager:
     def handle_event(self, event: GuiEvent, host: object | None = None) -> bool:
         collector = telemetry_collector()
         for feature, host_obj in self._iter_scene_feature_entries(override_host=host):
-            with collector.span("feature_lifecycle", "feature_handle_event", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "feature_handle_event",
+                metadata={"feature_name": feature.name},
+            ):
                 if feature.handle_event(host_obj, event):
                     return True
         return False
@@ -854,19 +920,31 @@ class FeatureManager:
     def update_features(self, host: object | None = None) -> None:
         collector = telemetry_collector()
         for feature, host_obj in self._iter_scene_feature_entries(override_host=host):
-            with collector.span("feature_lifecycle", "feature_update", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "feature_update",
+                metadata={"feature_name": feature.name},
+            ):
                 feature.on_update(host_obj)
 
     def draw(self, surface: Surface, theme: ColorTheme, host: object | None = None) -> None:
         collector = telemetry_collector()
         for feature, host_obj in self._iter_scene_feature_entries(override_host=host):
-            with collector.span("feature_lifecycle", "feature_draw", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "feature_draw",
+                metadata={"feature_name": feature.name},
+            ):
                 feature.draw(host_obj, surface, theme)
 
     def handle_direct_event(self, event: GuiEvent, host: object | None = None) -> bool:
         collector = telemetry_collector()
         for feature, host_obj in self._iter_scene_direct_feature_entries(override_host=host):
-            with collector.span("feature_lifecycle", "direct_feature_handle_event", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "direct_feature_handle_event",
+                metadata={"feature_name": feature.name},
+            ):
                 if feature.handle_direct_event(host_obj, event):
                     return True
         return False
@@ -874,42 +952,81 @@ class FeatureManager:
     def update_direct_features(self, dt_seconds: float, host: object | None = None) -> None:
         collector = telemetry_collector()
         for feature, host_obj in self._iter_scene_direct_feature_entries(override_host=host):
-            with collector.span("feature_lifecycle", "direct_feature_update", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "direct_feature_update",
+                metadata={"feature_name": feature.name},
+            ):
                 feature.on_direct_update(host_obj, dt_seconds)
 
-    def draw_direct_features(self, surface: Surface, theme: ColorTheme, host: object | None = None) -> None:
+    def draw_direct_features(
+        self,
+        surface: Surface,
+        theme: ColorTheme,
+        host: object | None = None,
+    ) -> None:
         collector = telemetry_collector()
         for feature, host_obj in self._iter_scene_direct_feature_entries(override_host=host):
-            with collector.span("feature_lifecycle", "direct_feature_draw", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "direct_feature_draw",
+                metadata={"feature_name": feature.name},
+            ):
                 feature.draw_direct(host_obj, surface, theme)
 
     def build_features(self, host: object) -> None:
         collector = telemetry_collector()
-        for feature, _host_obj in self._iter_scene_feature_entries(scene_name=None, include_all=True):
+        for feature, _host_obj in self._iter_scene_feature_entries(
+            scene_name=None,
+            include_all=True,
+        ):
             feature.validate_host_for(host, "build")
-            with collector.span("feature_lifecycle", "feature_build", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "feature_build",
+                metadata={"feature_name": feature.name},
+            ):
                 feature.build(host)
 
     def bind_runtime(self, host: object) -> None:
         collector = telemetry_collector()
-        for feature, _host_obj in self._iter_scene_feature_entries(scene_name=None, include_all=True):
+        for feature, _host_obj in self._iter_scene_feature_entries(
+            scene_name=None,
+            include_all=True,
+        ):
             feature.validate_host_for(host, "bind_runtime")
-            with collector.span("feature_lifecycle", "feature_bind_runtime", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "feature_bind_runtime",
+                metadata={"feature_name": feature.name},
+            ):
                 feature.bind_runtime(host)
             self._runtime_bound.add(feature.name)
 
     def shutdown_runtime(self, host: object | None = None) -> None:
         """Call shutdown_runtime(host) for features with active runtime bindings."""
         collector = telemetry_collector()
-        active_entries = self._iter_scene_feature_entries(scene_name=None, include_all=True, override_host=host)
+        active_entries = self._iter_scene_feature_entries(
+            scene_name=None,
+            include_all=True,
+            override_host=host,
+        )
         for feature, host_obj in reversed(active_entries):
             if feature.name not in self._runtime_bound:
                 continue
-            with collector.span("feature_lifecycle", "feature_shutdown_runtime", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "feature_shutdown_runtime",
+                metadata={"feature_name": feature.name},
+            ):
                 try:
                     feature.shutdown_runtime(host_obj)
                 finally:
-                    release_runtime_subscriptions = getattr(feature, "_release_runtime_subscriptions", None)
+                    release_runtime_subscriptions = getattr(
+                        feature,
+                        "_release_runtime_subscriptions",
+                        None,
+                    )
                     if callable(release_runtime_subscriptions):
                         release_runtime_subscriptions()
             self._runtime_bound.discard(feature.name)
@@ -917,9 +1034,16 @@ class FeatureManager:
     def configure_accessibility(self, host: object, tab_index_start: int) -> int:
         collector = telemetry_collector()
         next_index = int(tab_index_start)
-        for feature, _host_obj in self._iter_scene_feature_entries(scene_name=None, include_all=True):
+        for feature, _host_obj in self._iter_scene_feature_entries(
+            scene_name=None,
+            include_all=True,
+        ):
             feature.validate_host_for(host, "configure_accessibility")
-            with collector.span("feature_lifecycle", "feature_configure_accessibility", metadata={"feature_name": feature.name}):
+            with collector.span(
+                "feature_lifecycle",
+                "feature_configure_accessibility",
+                metadata={"feature_name": feature.name},
+            ):
                 next_index = int(feature.configure_accessibility(host, next_index))
         return next_index
 
@@ -935,7 +1059,10 @@ class FeatureManager:
             entries.append((feature, self._feature_hosts.get(feature.name, self.app)))
         return tuple(entries)
 
-    def _build_scene_direct_feature_entries(self, scene_name: str) -> tuple[tuple[DirectFeature, object], ...]:
+    def _build_scene_direct_feature_entries(
+        self,
+        scene_name: str,
+    ) -> tuple[tuple[DirectFeature, object], ...]:
         entries = []
         for feature in self._direct_features:
             if not self._is_feature_active_for_scene(feature, scene_name=scene_name):
@@ -943,10 +1070,19 @@ class FeatureManager:
             entries.append((feature, self._feature_hosts.get(feature.name, self.app)))
         return tuple(entries)
 
-    def _iter_scene_feature_entries(self, *, scene_name: str | None = None, include_all: bool = False, override_host: object | None = None) -> tuple[tuple[Feature, object], ...]:
+    def _iter_scene_feature_entries(
+        self,
+        *,
+        scene_name: str | None = None,
+        include_all: bool = False,
+        override_host: object | None = None,
+    ) -> tuple[tuple[Feature, object], ...]:
         if include_all:
             if override_host is None:
-                return tuple((feature, self._feature_hosts.get(feature.name, self.app)) for feature in self._features.values())
+                return tuple(
+                    (feature, self._feature_hosts.get(feature.name, self.app))
+                    for feature in self._features.values()
+                )
             return tuple((feature, override_host) for feature in self._features.values())
         target_scene_name = self.app.active_scene_name if scene_name is None else str(scene_name)
         entries = self._scene_feature_entries.get(target_scene_name)
@@ -957,10 +1093,19 @@ class FeatureManager:
             return entries
         return tuple((feature, override_host) for feature, _host_obj in entries)
 
-    def _iter_scene_direct_feature_entries(self, *, scene_name: str | None = None, include_all: bool = False, override_host: object | None = None) -> tuple[tuple[DirectFeature, object], ...]:
+    def _iter_scene_direct_feature_entries(
+        self,
+        *,
+        scene_name: str | None = None,
+        include_all: bool = False,
+        override_host: object | None = None,
+    ) -> tuple[tuple[DirectFeature, object], ...]:
         if include_all:
             if override_host is None:
-                return tuple((feature, self._feature_hosts.get(feature.name, self.app)) for feature in self._direct_features)
+                return tuple(
+                    (feature, self._feature_hosts.get(feature.name, self.app))
+                    for feature in self._direct_features
+                )
             return tuple((feature, override_host) for feature in self._direct_features)
         target_scene_name = self.app.active_scene_name if scene_name is None else str(scene_name)
         entries = self._scene_direct_feature_entries.get(target_scene_name)
@@ -989,7 +1134,12 @@ class FeatureManager:
             return override_host
         return self._feature_hosts.get(feature_name, self.app)
 
-    def _is_feature_active_for_scene(self, feature: Feature, *, scene_name: str | None = None) -> bool:
+    def _is_feature_active_for_scene(
+        self,
+        feature: Feature,
+        *,
+        scene_name: str | None = None,
+    ) -> bool:
         target_scene_name = self.app.active_scene_name if scene_name is None else scene_name
         feature_scene = feature.scene_name
         if feature_scene is None:
@@ -1009,7 +1159,10 @@ class FeatureManager:
             positional = [
                 parameter
                 for parameter in signature.parameters.values()
-                if parameter.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                if parameter.kind in (
+                    inspect.Parameter.POSITIONAL_ONLY,
+                    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                )
             ]
             if not positional:
                 continue
@@ -1017,11 +1170,16 @@ class FeatureManager:
             if host_parameter_name in ("host", "_host"):
                 continue
             raise logical_error(
-                f"{feature.__class__.__name__}.{hook_name} first positional parameter must be 'host' or '_host', got {host_parameter_name!r}",
+                f"{feature.__class__.__name__}.{hook_name} first positional parameter "
+                f"must be 'host' or '_host', got {host_parameter_name!r}",
                 subsystem="feature_lifecycle",
                 operation="FeatureManager._validate_host_contract",
                 exc_type=ValueError,
-                details={"feature_class": feature.__class__.__name__, "hook_name": hook_name, "parameter_name": host_parameter_name},
+                details={
+                    "feature_class": feature.__class__.__name__,
+                    "hook_name": hook_name,
+                    "parameter_name": host_parameter_name,
+                },
                 source_skip_frames=1,
             )
 
