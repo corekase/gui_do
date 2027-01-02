@@ -159,6 +159,8 @@ from .task_panel_helpers import (
     add_task_panel_buttons as _add_task_panel_buttons,
 )
 from .tab_helpers import (
+    TabLayoutContext,
+    build_tab_builder_specs,
     compute_tabbed_window_layout as _compute_tabbed_window_layout,
     create_feature_presented_window as _create_feature_presented_window,
     create_presented_anchored_window as _create_presented_anchored_window,
@@ -170,11 +172,11 @@ from .tab_helpers import (
     setup_feature_presenter_tabs_from_window_content as _setup_feature_presenter_tabs_from_window_content,
 )
 from .spec_factories import (
-    make_exit_action as _make_exit_action,
-    make_palette_toggle_action as _make_palette_toggle_action,
-    make_scene_nav_action as _make_scene_nav_action,
-    make_static_accessibility_spec as _make_static_accessibility_spec,
-    make_window_toggle_spec as _make_window_toggle_spec,
+    make_exit_action,
+    make_palette_toggle_action,
+    make_scene_nav_action,
+    make_static_accessibility_spec,
+    make_window_toggle_spec,
 )
 from .spec_builders import (
     build_action_specs as _build_action_specs,
@@ -1035,270 +1037,6 @@ def shutdown_feature_runtime(
     return True
 
 
-
-
-
-
-
-
-
-
-
-
-class TabLayoutContext:
-    """Cursor-tracking helper for building tab content layouts.
-
-    Carries window, control list, pad, x, and y cursor so tab build
-    methods describe *what* to place rather than tracking coordinates
-    manually.  Call ``build()`` to retrieve the accumulated control list.
-
-    Usage::
-
-        ctx = TabLayoutContext(self.window, rect)
-        ctx.add_label("my_lbl", 22, "Hello")
-        ctx.add_button_row(height=28, gap=8, specs=(...))
-        return ctx.build()
-    """
-
-    def __init__(self, window: WindowControl, rect: Rect, *, pad: int = 8) -> None:
-        self._window = window
-        self._rect = Rect(rect)
-        self._pad = int(pad)
-        self._controls: list[UiNode] = []
-        self._x = rect.left + self._pad
-        self._y = rect.top + self._pad
-        self._w = rect.width - self._pad * 2
-
-    # ------------------------------------------------------------------
-    # Read-only geometry accessors
-    # ------------------------------------------------------------------
-
-    @property
-    def x(self) -> int:
-        """Left x position for content (rect.left + pad)."""
-        return self._x
-
-    @property
-    def y(self) -> int:
-        """Current y cursor position."""
-        return self._y
-
-    @property
-    def width(self) -> int:
-        """Content width (rect.width - pad * 2)."""
-        return self._w
-
-    @property
-    def pad(self) -> int:
-        """Padding value supplied at construction."""
-        return self._pad
-
-    # ------------------------------------------------------------------
-    # Control placement helpers
-    # ------------------------------------------------------------------
-
-    def add_control(self, control: UiNode) -> UiNode:
-        """Add an already-constructed control to the window and control list.
-
-        Does **not** advance the y cursor — call ``advance(n)`` afterwards.
-        """
-        return add_window_control(self._window, self._controls, control)
-
-    def add_label(
-        self,
-        control_id: str,
-        height: int,
-        text: str,
-        *,
-        width: int | None = None,
-        advance: int | None = None,
-        align: str = "left",
-    ) -> UiNode:
-        """Add a label at the current cursor and advance y.
-
-        *width* defaults to the full content width (``self.width``).
-        *advance* defaults to ``height + 8``.  Pass ``advance=0`` to keep y
-        unchanged (useful when placing a label beside another control).
-        """
-        w = int(width) if width is not None else self._w
-        ctrl = add_window_label(
-            self._window,
-            self._controls,
-            str(control_id),
-            Rect(self._x, self._y, w, int(height)),
-            str(text),
-            align=str(align),
-        )
-        self._y += int(advance) if advance is not None else int(height) + 8
-        return ctrl
-
-    def add_button(
-        self,
-        control_id: str,
-        width: int,
-        height: int,
-        text: str,
-        on_click: Callable[[], None] | None,
-        *,
-        style: str | None = None,
-        x_offset: int = 0,
-        advance: int | None = None,
-    ) -> UiNode:
-        """Add a button at the current cursor and advance y.
-
-        *x_offset* shifts the button right of the standard left margin.
-        *advance* defaults to ``height + 8``.
-        """
-        ctrl = add_window_button(
-            self._window,
-            self._controls,
-            str(control_id),
-            Rect(self._x + int(x_offset), self._y, int(width), int(height)),
-            str(text),
-            on_click,
-            style=style,
-        )
-        self._y += int(advance) if advance is not None else int(height) + 8
-        return ctrl
-
-    def add_button_row(
-        self,
-        *,
-        height: int,
-        gap: int,
-        specs: Sequence[
-            tuple[str, str, Callable[[], None] | None]
-            | tuple[str, str, Callable[[], None] | None, str]
-        ],
-        width: int | None = None,
-        advance: int | None = None,
-    ) -> tuple[UiNode, ...]:
-        """Add a horizontal button row at the current cursor and advance y.
-
-        *width* is the per-button width.  *advance* defaults to ``height + 8``.
-        """
-        result = add_window_button_row(
-            self._window,
-            self._controls,
-            x=self._x,
-            y=self._y,
-            width=int(width) if width is not None else self._w,
-            height=int(height),
-            gap=int(gap),
-            specs=specs,
-        )
-        self._y += int(advance) if advance is not None else int(height) + 8
-        return result
-
-    def advance(self, amount: int) -> int:
-        """Advance the y cursor by *amount* and return the new y."""
-        self._y += int(amount)
-        return self._y
-
-    def remaining_height(self, *, margin: int = 0) -> int:
-        """Return remaining vertical space to rect.bottom, minus optional margin."""
-        return int(self._rect.bottom - self._y - int(margin))
-
-    def build(self) -> list[UiNode]:
-        """Return a copy of created controls for the caller."""
-        return list(self._controls)
-
-
-def make_window_toggle_spec(
-    key: str,
-    feature_attribute_name: str,
-    *,
-    task_panel_slot_index: int | None = None,
-    task_panel_label: str | None = None,
-    task_panel_style: str = "round",
-    action_label: str | None = None,
-    action_name: str | None = None,
-    task_panel_toggle_button_id: str | None = None,
-    toggle_attribute_name: str | None = None,
-    accessibility_label: str | None = None,
-    window_effects: dict | None = None,
-    titlebar_controls: WindowTitlebarControlsSpec | None = None,
-) -> WindowSpec:
-    """Build a WindowSpec with conventional defaults for demo/host window toggles."""
-    return _make_window_toggle_spec(
-        window_spec_cls=WindowSpec,
-        key=key,
-        feature_attribute_name=feature_attribute_name,
-        task_panel_slot_index=task_panel_slot_index,
-        task_panel_label=task_panel_label,
-        task_panel_style=task_panel_style,
-        action_label=action_label,
-        action_name=action_name,
-        task_panel_toggle_button_id=task_panel_toggle_button_id,
-        toggle_attribute_name=toggle_attribute_name,
-        accessibility_label=accessibility_label,
-        window_effects=window_effects or {},
-        titlebar_controls=titlebar_controls,
-    )
-
-
-def make_scene_nav_action(
-    action_id: str,
-    *,
-    label: str,
-    target_scene: str,
-    category: str = "Scenes",
-) -> ActionSpec:
-    """Build a scene-navigation ActionSpec with consistent defaults."""
-    return _make_scene_nav_action(
-        action_spec_cls=ActionSpec,
-        action_id=action_id,
-        label=label,
-        target_scene=target_scene,
-        category=category,
-    )
-
-
-def make_exit_action(
-    action_id: str = "exit",
-    *,
-    label: str = "Exit",
-    category: str = "File",
-) -> ActionSpec:
-    """Build a standard exit ActionSpec."""
-    return _make_exit_action(
-        action_spec_cls=ActionSpec,
-        action_id=action_id,
-        label=label,
-        category=category,
-    )
-
-
-def make_palette_toggle_action(
-    action_id: str = "palette_toggle",
-    *,
-    label: str = "Toggle Command Palette",
-    key: int | None = None,
-) -> ActionSpec:
-    """Build a standard command-palette toggle ActionSpec."""
-    return _make_palette_toggle_action(
-        action_spec_cls=ActionSpec,
-        action_id=action_id,
-        label=label,
-        key=key,
-    )
-
-
-def make_static_accessibility_spec(
-    control_attr: str,
-    *,
-    label: str,
-    role: str = "button",
-) -> StaticAccessibilitySpec:
-    """Build a StaticAccessibilitySpec with a role default suitable for buttons."""
-    return _make_static_accessibility_spec(
-        static_accessibility_spec_cls=StaticAccessibilitySpec,
-        control_attr=control_attr,
-        label=label,
-        role=role,
-    )
-
-
 def build_feature_specs(entries: Sequence[tuple[str, Callable[[], object]] | FeatureSpec]) -> tuple[FeatureSpec, ...]:
     """Build FeatureSpec values from shorthand tuples or existing FeatureSpec instances.
 
@@ -1566,23 +1304,6 @@ def register_window_tab_builders(
 ) -> None:
     """Register tab content builders from declarative (tab_key, builder_attr) specs."""
     _register_window_tab_builders(tab_manager, feature, host, rect, tab_specs)
-
-
-def build_tab_builder_specs(
-    tab_entries: Sequence[tuple[str, str]],
-    *,
-    builder_prefix: str = "_build_",
-    builder_suffix: str = "_tab",
-) -> tuple[TabBuilderSpec, ...]:
-    """Build TabBuilderSpec values from (key, label) entries with builder naming convention."""
-    return tuple(
-        TabBuilderSpec(
-            key=str(tab_key),
-            label=str(tab_label),
-            builder_attr=f"{builder_prefix}{tab_key}{builder_suffix}",
-        )
-        for tab_key, tab_label in tab_entries
-    )
 
 
 def create_tab_control_from_specs(
