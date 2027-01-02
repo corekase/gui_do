@@ -9,9 +9,9 @@ from ...app.virtual_resolution import resolve_virtual_metric, resolve_virtual_of
 from ...controls.input.button_control import ButtonControl
 
 if TYPE_CHECKING:
-    # data_driven_runtime imports this module at runtime; the spec types are
-    # type-only here (lazy annotations) so the cycle never executes.
-    from .assembly import _FlexTaskPanelSlotLayout
+    # scene.task_panel_builder imports this module at runtime; the slot layout
+    # type is type-only here (lazy annotations) so the cycle never executes.
+    from ..scene.task_panel_builder import _FlexTaskPanelSlotLayout
     from .spec_models import (
         RightAnchoredTaskPanelButtonSpec,
         TaskPanelButtonSpec,

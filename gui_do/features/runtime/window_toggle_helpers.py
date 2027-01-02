@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from ...controls.base.ui_node import UiNode
     from ...controls.chrome.task_panel_control import TaskPanelControl
     from ...overlays.tooltip_manager import TooltipManager
-    from .assembly import _FlexTaskPanelSlotLayout
+    from ..scene.task_panel_builder import _FlexTaskPanelSlotLayout
     from .spec_models import TaskPanelWindowToggleGroupSpec
     from ..lifecycle.core import FeatureWindowBinding, FeatureWindowPresentationModel
 
