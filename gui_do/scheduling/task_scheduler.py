@@ -95,7 +95,11 @@ class TaskScheduler:
         self._finished_events: dict[Hashable, TaskEvent] = {}
 
     @staticmethod
-    def recommended_worker_count(logical_cpus: int | None = None, reserve_for_ui: int = 1, cap: int = 4) -> int:
+    def recommended_worker_count(
+        logical_cpus: int | None = None,
+        reserve_for_ui: int = 1,
+        cap: int = 4,
+    ) -> int:
         """Return a conservative worker count that keeps capacity for the UI loop."""
         cpu_count = os.cpu_count() if logical_cpus is None else logical_cpus
         try:
@@ -139,13 +143,23 @@ class TaskScheduler:
         with self._lock:
             self._failed_events.pop(task_id, None)
             self._finished_events.pop(task_id, None)
-            if task_id in self._tasks or task_id in self._running or task_id in self._pending or task_id in self._suspended:
+            if (
+                task_id in self._tasks
+                or task_id in self._running
+                or task_id in self._pending
+                or task_id in self._suspended
+            ):
                 self._remove_task_internal(task_id)
 
             generation = self._task_generation.get(task_id, 0) + 1
             self._task_generation[task_id] = generation
             run_callable = self._build_task_callable(task_id, logic, parameters)
-            task = _Task(task_id=task_id, run_callable=run_callable, message_method=message_method, generation=generation)
+            task = _Task(
+                task_id=task_id,
+                run_callable=run_callable,
+                message_method=message_method,
+                generation=generation,
+            )
             self._tasks[task_id] = task
             self._pending[task_id] = None
 
@@ -267,7 +281,10 @@ class TaskScheduler:
     def set_max_queued_messages_per_task(self, max_queued_messages: int | None) -> None:
         if max_queued_messages is not None:
             if not isinstance(max_queued_messages, int):
-                raise ValueError(f"max_queued_messages must be int or None, got: {type(max_queued_messages).__name__}")
+                raise ValueError(
+                    f"max_queued_messages must be int or None, "
+                    f"got: {type(max_queued_messages).__name__}"
+                )
             if max_queued_messages <= 0:
                 raise ValueError(f"max_queued_messages must be > 0, got: {max_queued_messages}")
         with self._lock:
@@ -281,9 +298,15 @@ class TaskScheduler:
     def set_message_dispatch_limit(self, max_messages_per_update: int | None) -> None:
         if max_messages_per_update is not None:
             if not isinstance(max_messages_per_update, int):
-                raise ValueError(f"max_messages_per_update must be int or None, got: {type(max_messages_per_update).__name__}")
+                raise ValueError(
+                    f"max_messages_per_update must be int or None, "
+                    f"got: {type(max_messages_per_update).__name__}"
+                )
             if max_messages_per_update <= 0:
-                raise ValueError(f"max_messages_per_update must be > 0, got: {max_messages_per_update}")
+                raise ValueError(
+                    f"max_messages_per_update must be > "
+                    f"0, got: {max_messages_per_update}"
+                )
         with self._lock:
             self._message_dispatch_limit = max_messages_per_update
 
@@ -294,7 +317,10 @@ class TaskScheduler:
     def set_message_dispatch_time_budget_ms(self, budget_ms: float | None) -> None:
         if budget_ms is not None:
             if not isinstance(budget_ms, (int, float)):
-                raise ValueError(f"budget_ms must be number or None, got: {type(budget_ms).__name__}")
+                raise ValueError(
+                    f"budget_ms must be number or None, "
+                    f"got: {type(budget_ms).__name__}"
+                )
             if budget_ms <= 0:
                 raise ValueError(f"budget_ms must be > 0, got: {budget_ms}")
         with self._lock:
@@ -307,9 +333,15 @@ class TaskScheduler:
     def set_message_ingest_limit(self, max_messages_per_update: int | None) -> None:
         if max_messages_per_update is not None:
             if not isinstance(max_messages_per_update, int):
-                raise ValueError(f"max_messages_per_update must be int or None, got: {type(max_messages_per_update).__name__}")
+                raise ValueError(
+                    f"max_messages_per_update must be int or None, "
+                    f"got: {type(max_messages_per_update).__name__}"
+                )
             if max_messages_per_update <= 0:
-                raise ValueError(f"max_messages_per_update must be > 0, got: {max_messages_per_update}")
+                raise ValueError(
+                    f"max_messages_per_update must be > "
+                    f"0, got: {max_messages_per_update}"
+                )
         with self._lock:
             self._message_ingest_limit = max_messages_per_update
 
@@ -335,12 +367,20 @@ class TaskScheduler:
                     self._execution_state_changed.wait()
                     continue
                 queued_count = self._task_message_counts.get(task_id, 0)
-                if self._max_queued_messages_per_task is None or queued_count < self._max_queued_messages_per_task:
+                if (
+                    self._max_queued_messages_per_task is None
+                    or queued_count < self._max_queued_messages_per_task
+                ):
                     break
                 self._message_slots_changed.wait()
 
             self._task_message_counts[task_id] = self._task_message_counts.get(task_id, 0) + 1
-            message = _TaskMessage(task_id=task_id, callback=task.message_method, payload=payload, generation=task.generation)
+            message = _TaskMessage(
+                task_id=task_id,
+                callback=task.message_method,
+                payload=payload,
+                generation=task.generation,
+            )
         self._incoming_messages.put(message)
         collector.record_duration(
             "task_scheduler",
@@ -356,7 +396,11 @@ class TaskScheduler:
         return list(self._finished_events.values())
 
     def get_finished_tasks(self) -> list[Hashable]:
-        return [event.task_id for event in self._finished_events.values() if event.operation == "finished"]
+        return [
+            event.task_id
+            for event in self._finished_events.values()
+            if event.operation == "finished"
+        ]
 
     def get_failed_events(self) -> list[TaskEvent]:
         return list(self._failed_events.values())
@@ -366,7 +410,11 @@ class TaskScheduler:
         return self._failed_events.pop(task_id, None)
 
     def get_failed_tasks(self) -> list[tuple[Hashable, str]]:
-        return [(event.task_id, event.error or "") for event in self._failed_events.values() if event.operation == "failed"]
+        return [
+            (event.task_id, event.error or "")
+            for event in self._failed_events.values()
+            if event.operation == "failed"
+        ]
 
     def clear_events(self) -> None:
         self._finished_events.clear()
@@ -402,7 +450,12 @@ class TaskScheduler:
             )
             return finished
 
-    def _build_task_callable(self, task_id: Hashable, logic: Callable[..., Any], parameters: Any) -> Callable[[], Any]:
+    def _build_task_callable(
+        self,
+        task_id: Hashable,
+        logic: Callable[..., Any],
+        parameters: Any,
+    ) -> Callable[[], Any]:
         def run() -> Any:
             self._wait_if_execution_paused()
             outcome = logic(task_id) if parameters is None else logic(task_id, parameters)
@@ -418,12 +471,20 @@ class TaskScheduler:
                 self._execution_state_changed.wait()
 
     def _enqueue_completion(self, task_id: Hashable, generation: int, future: Future) -> None:
-        self._incoming_completions.put(_TaskCompletion(task_id=task_id, generation=generation, future=future))
+        self._incoming_completions.put(
+            _TaskCompletion(task_id=task_id, generation=generation, future=future),
+        )
 
     def _enqueue_failure(self, task_id: Hashable, generation: int, error: str) -> None:
-        self._incoming_failures.put(_TaskFailure(task_id=task_id, generation=generation, error=error))
+        self._incoming_failures.put(
+            _TaskFailure(task_id=task_id, generation=generation, error=error),
+        )
 
-    def _make_completion_callback(self, task_id: Hashable, generation: int) -> Callable[[Future], None]:
+    def _make_completion_callback(
+        self,
+        task_id: Hashable,
+        generation: int,
+    ) -> Callable[[Future], None]:
         """Done-callback factory: captures per-task identity at creation time."""
 
         def _done(done_future: Future) -> None:
@@ -445,7 +506,12 @@ class TaskScheduler:
             self._running.add(task_id)
             submitted += 1
         if submitted:
-            collector.record_duration("task_scheduler", "submitted_count", 0.0, metadata={"count": submitted})
+            collector.record_duration(
+                "task_scheduler",
+                "submitted_count",
+                0.0,
+                metadata={"count": submitted},
+            )
 
     def _collect_finished_tasks(self) -> list[Hashable]:
         collector = telemetry_collector()
@@ -471,7 +537,11 @@ class TaskScheduler:
                 self._finished_events[task_id] = TaskEvent("finished", task_id)
                 finished_task_ids.append(task_id)
             except Exception as exc:
-                self._enqueue_failure(task_id, completion.generation, f"{type(exc).__name__}: {exc}")
+                self._enqueue_failure(
+                    task_id,
+                    completion.generation,
+                    f"{type(exc).__name__}: {exc}",
+                )
             finally:
                 self._tasks.pop(task_id, None)
         if completions:
@@ -528,7 +598,10 @@ class TaskScheduler:
             with self._lock:
                 if not self._task_messages:
                     break
-                if self._message_dispatch_limit is not None and dispatched_count >= self._message_dispatch_limit:
+                if (
+                    self._message_dispatch_limit is not None
+                    and dispatched_count >= self._message_dispatch_limit
+                ):
                     break
                 if (
                     self._message_dispatch_time_budget_ms is not None
@@ -541,7 +614,10 @@ class TaskScheduler:
                 batch_size = 1 if self._message_dispatch_time_budget_ms is not None else 32
                 remaining_limit = batch_size
                 if self._message_dispatch_limit is not None:
-                    remaining_limit = min(remaining_limit, self._message_dispatch_limit - dispatched_count)
+                    remaining_limit = min(
+                        remaining_limit,
+                        self._message_dispatch_limit - dispatched_count,
+                    )
                 for _ in range(max(0, remaining_limit)):
                     if not self._task_messages:
                         break
@@ -571,7 +647,10 @@ class TaskScheduler:
                             f"Task message callback failed: {type(exc).__name__}: {exc}",
                         )
                     finally:
-                        decremented_counts[message.task_id] = decremented_counts.get(message.task_id, 0) + 1
+                        decremented_counts[message.task_id] = decremented_counts.get(
+                            message.task_id,
+                            0,
+                        ) + 1
                     dispatched_count += 1
             finally:
                 with self._lock:
@@ -594,7 +673,11 @@ class TaskScheduler:
             with self._lock:
                 if self._task_generation.get(failure.task_id) != failure.generation:
                     continue
-                self._failed_events[failure.task_id] = TaskEvent("failed", failure.task_id, failure.error)
+                self._failed_events[failure.task_id] = TaskEvent(
+                    "failed",
+                    failure.task_id,
+                    failure.error,
+                )
                 self._tasks.pop(failure.task_id, None)
                 self._running.discard(failure.task_id)
 
