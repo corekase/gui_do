@@ -5,7 +5,7 @@ from typing import Any, TYPE_CHECKING
 
 import pygame
 
-from ..layout.window_layout_handler import WINDOW_TILING_ANIMATION_DURATION_SECONDS
+from ..layout.window_layout_models import WINDOW_TILING_ANIMATION_DURATION_SECONDS
 from .frame_quality import current_animation_quality
 from .window_effect_scratch_pad import WindowEffectScratchPad
 
