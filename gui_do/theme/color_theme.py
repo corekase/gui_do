@@ -42,9 +42,24 @@ class FontFacade(Protocol):
 
     def get_font(self, role_name: str, *, size: int | None = None) -> pygame.font.Font: ...
 
-    def render_text(self, text: str, color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface: ...
+    def render_text(
+        self,
+        text: str,
+        color: tuple[int, int, int],
+        *,
+        role_name: str,
+        size: int | None = None,
+    ) -> pygame.Surface: ...
 
-    def render_text_with_shadow(self, text: str, color: tuple[int, int, int], shadow_color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface: ...
+    def render_text_with_shadow(
+        self,
+        text: str,
+        color: tuple[int, int, int],
+        shadow_color: tuple[int, int, int],
+        *,
+        role_name: str,
+        size: int | None = None,
+    ) -> pygame.Surface: ...
 
 
 class Theme(Protocol):
@@ -82,7 +97,15 @@ class Theme(Protocol):
     @property
     def graphics_factory(self) -> BuiltInGraphicsFactory: ...
 
-    def render_text(self, text: str, *, role: str = "body", size: int | None = None, color: tuple[int, int, int] | None = None, shadow: bool = True) -> pygame.Surface: ...
+    def render_text(
+        self,
+        text: str,
+        *,
+        role: str = "body",
+        size: int | None = None,
+        color: tuple[int, int, int] | None = None,
+        shadow: bool = True,
+    ) -> pygame.Surface: ...
 
     def scaled(self, scale: float) -> Theme: ...
 
@@ -120,12 +143,27 @@ class _ScaledFonts:
     def get_font(self, role_name: str, *, size: int | None = None) -> pygame.font.Font:
         return self._fonts.get_font(role_name, size=self._scaled_size(role_name, size))
 
-    def render_text(self, text: str, color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface:
+    def render_text(
+        self,
+        text: str,
+        color: tuple[int, int, int],
+        *,
+        role_name: str,
+        size: int | None = None,
+    ) -> pygame.Surface:
         return self._fonts.render_text(
             text, color, role_name=role_name, size=self._scaled_size(role_name, size)
         )
 
-    def render_text_with_shadow(self, text: str, color: tuple[int, int, int], shadow_color: tuple[int, int, int], *, role_name: str, size: int | None = None) -> pygame.Surface:
+    def render_text_with_shadow(
+        self,
+        text: str,
+        color: tuple[int, int, int],
+        shadow_color: tuple[int, int, int],
+        *,
+        role_name: str,
+        size: int | None = None,
+    ) -> pygame.Surface:
         return self._fonts.render_text_with_shadow(
             text, color, shadow_color, role_name=role_name, size=self._scaled_size(role_name, size)
         )
@@ -231,7 +269,15 @@ class ScaledThemeView:
     def fonts(self) -> _ScaledFonts:
         return self._theme.fonts_for(self._scale)
 
-    def render_text(self, text: str, *, role: str = "body", size: int | None = None, color: tuple[int, int, int] | None = None, shadow: bool = True) -> pygame.Surface:
+    def render_text(
+        self,
+        text: str,
+        *,
+        role: str = "body",
+        size: int | None = None,
+        color: tuple[int, int, int] | None = None,
+        shadow: bool = True,
+    ) -> pygame.Surface:
         """Font-rendered text, scaled to this view's ratio.
 
         Controls call ``theme.render_text`` directly rather than the factory, so
@@ -239,7 +285,13 @@ class ScaledThemeView:
         """
         # Render natively at the scaled point size so glyphs stay crisp.
         scaled_size = self.fonts.font_instance(role, size=size).point_size
-        return self._theme.render_text(text, role=role, size=scaled_size, color=color, shadow=shadow)
+        return self._theme.render_text(
+            text,
+            role=role,
+            size=scaled_size,
+            color=color,
+            shadow=shadow,
+        )
 
     def scaled(self, scale: float) -> ScaledThemeView:
         """Compose this view's ratio with an additional factor.
@@ -355,11 +407,25 @@ class ColorTheme:
     def background_bitmap(self) -> pygame.Surface | None:
         return self._background_bitmap
 
-    def render_text(self, text: str, *, role: str = "body", size: int | None = None, color: tuple[int, int, int] | None = None, shadow: bool = True) -> pygame.Surface:
+    def render_text(
+        self,
+        text: str,
+        *,
+        role: str = "body",
+        size: int | None = None,
+        color: tuple[int, int, int] | None = None,
+        shadow: bool = True,
+    ) -> pygame.Surface:
         text_color = self.text if color is None else color
         if not shadow:
             return self.fonts.render_text(text, text_color, role_name=role, size=size)
-        return self.fonts.render_text_with_shadow(text, text_color, self.shadow, role_name=role, size=size)
+        return self.fonts.render_text_with_shadow(
+            text,
+            text_color,
+            self.shadow,
+            role_name=role,
+            size=size,
+        )
 
     def register_font_role(
         self,
