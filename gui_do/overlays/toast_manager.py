@@ -174,7 +174,10 @@ class ToastManager:
         if not entries:
             self._suspended_toasts.pop(scene_name, None)
             return 0
-        self._suspended_toasts[scene_name] = _SuspendedToastState(scene_name=scene_name, entries=entries)
+        self._suspended_toasts[scene_name] = _SuspendedToastState(
+            scene_name=scene_name,
+            entries=entries,
+        )
         count = len(entries)
         self._toasts.clear()
         self._invalidate_layout_cache()
@@ -214,7 +217,10 @@ class ToastManager:
                 continue
             removed = True
             if entries:
-                self._suspended_toasts[scene_name] = _SuspendedToastState(scene_name=scene_name, entries=entries)
+                self._suspended_toasts[scene_name] = _SuspendedToastState(
+                    scene_name=scene_name,
+                    entries=entries,
+                )
             else:
                 self._suspended_toasts.pop(scene_name, None)
         if removed:
@@ -269,8 +275,16 @@ class ToastManager:
 
         # Draw each toast
         for entry, rect in layout:
-            color = entry.background_color if entry.background_color is not None else default_background_color
-            outline = entry.outline_color if entry.outline_color is not None else default_outline_color
+            color = (
+                entry.background_color
+                if entry.background_color is not None
+                else default_background_color
+            )
+            outline = (
+                entry.outline_color
+                if entry.outline_color is not None
+                else default_outline_color
+            )
             pygame.draw.rect(surface, color, rect, border_radius=radius)
             pygame.draw.rect(surface, outline, rect, width=outline_width, border_radius=radius)
             draw_y = rect.y + pad_y
@@ -321,7 +335,10 @@ class ToastManager:
         # used, so a toast consumes events over its area at every scale.
         for entry, rect in self._layout_toasts(font, theme):
             if rect.collidepoint(pos):
-                if kind in (pygame.MOUSEBUTTONDOWN, EventType.MOUSE_BUTTON_DOWN) and int(getattr(event, "button", 0) or 0) == 1:
+                if (
+                    kind in (pygame.MOUSEBUTTONDOWN, EventType.MOUSE_BUTTON_DOWN)
+                    and int(getattr(event, "button", 0) or 0) == 1
+                ):
                     callback = entry.on_click
                     if callable(callback):
                         try:
@@ -353,7 +370,11 @@ class ToastManager:
         self._invalidate_layout_cache()
         return self._draw_font
 
-    def _layout_toasts(self, font: _FontInstance, theme: ColorTheme | None = None) -> list[tuple[_ToastEntry, Rect]]:
+    def _layout_toasts(
+        self,
+        font: _FontInstance,
+        theme: ColorTheme | None = None,
+    ) -> list[tuple[_ToastEntry, Rect]]:
         # PD-29: the layout metrics are design pixels; a theme resolves them for
         # this draw so the box, its margins and the text inset grow with the
         # display scale. theme=None keeps the design contract for themeless
@@ -381,7 +402,10 @@ class ToastManager:
             int(self._toast_width),
             int(self._margin),
             int(self._gap),
-            tuple((int(entry.toast_id), str(entry.title or ""), str(entry.message)) for entry in self._toasts),
+            tuple(
+                (int(entry.toast_id), str(entry.title or ""), str(entry.message))
+                for entry in self._toasts
+            ),
         )
         if self._layout_cache_key == cache_key:
             return self._layout_cache
@@ -422,7 +446,8 @@ class ToastManager:
         return layout
 
     def on_event_bus_message(self, payload: Any) -> None:
-        """Handle event bus messages with keys: message, title, severity, duration, background_color, outline_color."""
+        """Handle event bus messages with keys: message, title, severity, duration,
+        background_color, outline_color."""
         if not isinstance(payload, dict):
             return
         message = payload.get("message", "")
@@ -432,4 +457,11 @@ class ToastManager:
         duration = payload.get("duration_seconds")
         background_color = payload.get("background_color")
         outline_color = payload.get("outline_color")
-        self.show(message, title=title, severity=severity, duration_seconds=duration, background_color=background_color, outline_color=outline_color)
+        self.show(
+            message,
+            title=title,
+            severity=severity,
+            duration_seconds=duration,
+            background_color=background_color,
+            outline_color=outline_color,
+        )
