@@ -28,7 +28,11 @@ class FeatureRuntimeScope:
     """
 
     def __init__(self, parent_scope: ServiceScope | None = None) -> None:
-        self._service_scope = parent_scope.child() if isinstance(parent_scope, ServiceScope) else ServiceScope()
+        self._service_scope = (
+            parent_scope.child()
+            if isinstance(parent_scope, ServiceScope)
+            else ServiceScope()
+        )
         self._cleanups: list[Callable[[], object]] = []
         self._disposed = False
 
@@ -165,7 +169,15 @@ class FeatureOperationContext:
         "runtime_scope",
     )
 
-    def __init__(self, *, feature: object, host: object, runtime_scope: FeatureRuntimeScope | None, handle: FeatureOperationHandle, attempt_index: int) -> None:
+    def __init__(
+        self,
+        *,
+        feature: object,
+        host: object,
+        runtime_scope: FeatureRuntimeScope | None,
+        handle: FeatureOperationHandle,
+        attempt_index: int,
+    ) -> None:
         self.feature = feature
         self.host = host
         self.runtime_scope = runtime_scope
@@ -197,7 +209,15 @@ class FeatureOperationContext:
 class FeatureOperationBus:
     """Scene-local operation registry with retry, timeout, and cancellation support."""
 
-    def __init__(self, *, feature: object = None, host: object = None, runtime_scope: FeatureRuntimeScope | None = None, timers: Timers | None = None, event_bus: EventBus | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        feature: object = None,
+        host: object = None,
+        runtime_scope: FeatureRuntimeScope | None = None,
+        timers: Timers | None = None,
+        event_bus: EventBus | None = None,
+    ) -> None:
         self._feature = feature
         self._host = host
         self._runtime_scope = runtime_scope
@@ -228,12 +248,20 @@ class FeatureOperationBus:
         self._failure_policies[str(name)] = {
             "retries": max(0, int(retries)),
             "retry_delay_seconds": max(0.0, float(retry_delay_seconds)),
-            "timeout_seconds": None if timeout_seconds is None else max(0.0, float(timeout_seconds)),
+            "timeout_seconds": None
+            if timeout_seconds is None
+            else max(0.0, float(timeout_seconds)),
             "publish_topic": None if publish_topic is None else str(publish_topic),
             "publish_scope": None if publish_scope is None else str(publish_scope),
         }
 
-    def register(self, operation_name: str, handler: Callable[..., object], *, failure_policy: str | None = None) -> Callable[[], None]:
+    def register(
+        self,
+        operation_name: str,
+        handler: Callable[..., object],
+        *,
+        failure_policy: str | None = None,
+    ) -> Callable[[], None]:
         name = str(operation_name)
         self._handlers[name] = (handler, None if failure_policy is None else str(failure_policy))
 
@@ -242,7 +270,13 @@ class FeatureOperationBus:
 
         return _unregister
 
-    def call(self, operation_name: str, payload: object = None, *, timeout_seconds: float | None = None) -> FeatureOperationHandle:
+    def call(
+        self,
+        operation_name: str,
+        payload: object = None,
+        *,
+        timeout_seconds: float | None = None,
+    ) -> FeatureOperationHandle:
         name = str(operation_name)
         handle = FeatureOperationHandle(self, name)
         self._handles[handle.request_id] = handle
@@ -251,7 +285,11 @@ class FeatureOperationBus:
             self.fail(handle, KeyError(f"unknown operation: {name}"))
             return handle
         _handler, failure_policy_name = entry
-        policy = self._failure_policies.get(str(failure_policy_name), _EMPTY_FAILURE_POLICY) if failure_policy_name is not None else _EMPTY_FAILURE_POLICY
+        policy = (
+            self._failure_policies.get(str(failure_policy_name), _EMPTY_FAILURE_POLICY)
+            if failure_policy_name is not None
+            else _EMPTY_FAILURE_POLICY
+        )
         effective_timeout: object = timeout_seconds
         if effective_timeout is None:
             effective_timeout = policy.get("timeout_seconds")
@@ -302,7 +340,13 @@ class FeatureOperationBus:
         self._timeout_ids[handle.request_id] = timer_id
         self._timers.add_once(timer_id, timeout_seconds, lambda: self._timeout(handle))
 
-    def _dispatch(self, handle: FeatureOperationHandle, payload: object, *, attempt_index: int) -> None:
+    def _dispatch(
+        self,
+        handle: FeatureOperationHandle,
+        payload: object,
+        *,
+        attempt_index: int,
+    ) -> None:
         entry = self._handlers.get(handle.operation_name)
         if entry is None:
             self.fail(handle, KeyError(f"unknown operation: {handle.operation_name}"))
@@ -318,9 +362,20 @@ class FeatureOperationBus:
         try:
             result = self._invoke_handler(handler, payload, context)
         except Exception as exc:
-            if self._maybe_retry(handle, payload, attempt_index=attempt_index, error=exc, failure_policy_name=failure_policy_name):
+            if self._maybe_retry(
+                handle,
+                payload,
+                attempt_index=attempt_index,
+                error=exc,
+                failure_policy_name=failure_policy_name,
+            ):
                 return
-            self._report_failure(handle.operation_name, exc, failure_policy_name=failure_policy_name, attempt_index=attempt_index)
+            self._report_failure(
+                handle.operation_name,
+                exc,
+                failure_policy_name=failure_policy_name,
+                attempt_index=attempt_index,
+            )
             self.fail(handle, exc)
             return
         if context.deferred or not handle.is_pending:
@@ -346,12 +401,24 @@ class FeatureOperationBus:
             return False
         delay_seconds = float(cast(float, policy.get("retry_delay_seconds", 0.0)))
         if delay_seconds <= 0.0 or self._timers is None:
-            self._report_failure(handle.operation_name, error, failure_policy_name=failure_policy_name, attempt_index=attempt_index, retrying=True)
+            self._report_failure(
+                handle.operation_name,
+                error,
+                failure_policy_name=failure_policy_name,
+                attempt_index=attempt_index,
+                retrying=True,
+            )
             self._dispatch(handle, payload, attempt_index=attempt_index + 1)
             return True
         timer_id = ("feature_operation_retry", handle.request_id, attempt_index + 1)
         self._retry_ids[handle.request_id] = timer_id
-        self._report_failure(handle.operation_name, error, failure_policy_name=failure_policy_name, attempt_index=attempt_index, retrying=True)
+        self._report_failure(
+            handle.operation_name,
+            error,
+            failure_policy_name=failure_policy_name,
+            attempt_index=attempt_index,
+            retrying=True,
+        )
         self._timers.add_once(
             timer_id,
             delay_seconds,
@@ -360,7 +427,11 @@ class FeatureOperationBus:
         return True
 
     @staticmethod
-    def _invoke_handler(handler: Callable[..., object], payload: object, context: FeatureOperationContext) -> object:
+    def _invoke_handler(
+        handler: Callable[..., object],
+        payload: object,
+        context: FeatureOperationContext,
+    ) -> object:
         try:
             signature = inspect.signature(handler)
         except (TypeError, ValueError):
@@ -371,7 +442,10 @@ class FeatureOperationBus:
         positional = [
             parameter
             for parameter in parameters
-            if parameter.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            if parameter.kind in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            )
         ]
         argc = len(positional)
         if argc <= 0:
