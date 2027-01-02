@@ -39,7 +39,10 @@ def build_scene_setup_specs(
     specs = []
     for entry in entries:
         if isinstance(entry, scene_setup_spec_cls):
-            make_initial = bool(entry.make_initial or (initial_scene_name is not None and str(entry.name) == str(initial_scene_name)))
+            make_initial = bool(
+                entry.make_initial
+                or (initial_scene_name is not None and str(entry.name) == str(initial_scene_name))
+            )
             specs.append(
                 scene_setup_spec_cls(
                     name=str(entry.name),
@@ -57,9 +60,20 @@ def build_scene_setup_specs(
             continue
 
         if isinstance(entry, scene_setup_binding_spec_cls):
-            transition_style = entry.transition_style if entry.transition_style is not None else default_transition_style
-            transition_duration = entry.transition_duration if entry.transition_duration is not None else default_transition_duration
-            make_initial = bool(entry.make_initial or (initial_scene_name is not None and str(entry.name) == str(initial_scene_name)))
+            transition_style = (
+                entry.transition_style
+                if entry.transition_style is not None
+                else default_transition_style
+            )
+            transition_duration = (
+                entry.transition_duration
+                if entry.transition_duration is not None
+                else default_transition_duration
+            )
+            make_initial = bool(
+                entry.make_initial
+                or (initial_scene_name is not None and str(entry.name) == str(initial_scene_name))
+            )
             specs.append(
                 scene_setup_spec_cls(
                     name=str(entry.name),
@@ -98,7 +112,10 @@ def build_scene_setup_specs(
                 pretty_name=None if pretty_name is None else str(pretty_name),
                 transition_style=transition_style,
                 transition_duration=transition_duration,
-                make_initial=bool(initial_scene_name is not None and str(name) == str(initial_scene_name)),
+                make_initial=bool(
+                    initial_scene_name is not None
+                    and str(name) == str(initial_scene_name)
+                ),
             )
         )
     return tuple(specs)
@@ -158,7 +175,14 @@ def build_runtime_scene_specs(
     return tuple(specs)
 
 
-def build_scene_root_specs(entries: Sequence[SceneRootBindingSpec | SceneRootSpec | tuple[str, str] | tuple[str, str, bool]], *, scene_root_binding_spec_cls: type[SceneRootBindingSpec], scene_root_spec_cls: type[SceneRootSpec]) -> tuple[SceneRootSpec, ...]:
+def build_scene_root_specs(
+    entries: Sequence[
+        SceneRootBindingSpec | SceneRootSpec | tuple[str, str] | tuple[str, str, bool]
+    ],
+    *,
+    scene_root_binding_spec_cls: type[SceneRootBindingSpec],
+    scene_root_spec_cls: type[SceneRootSpec],
+) -> tuple[SceneRootSpec, ...]:
     specs = []
     for entry in entries:
         if isinstance(entry, scene_root_spec_cls):
@@ -193,7 +217,15 @@ def build_scene_root_specs(entries: Sequence[SceneRootBindingSpec | SceneRootSpe
     return tuple(specs)
 
 
-def build_cursor_specs(entries: Sequence[CursorBindingSpec | CursorSpec | tuple[str, str] | tuple[str, str, tuple[int, int]]], *, cursor_binding_spec_cls: type[CursorBindingSpec], cursor_spec_cls: type[CursorSpec], default_hotspot: tuple[int, int] = (0, 0)) -> tuple[CursorSpec, ...]:
+def build_cursor_specs(
+    entries: Sequence[
+        CursorBindingSpec | CursorSpec | tuple[str, str] | tuple[str, str, tuple[int, int]]
+    ],
+    *,
+    cursor_binding_spec_cls: type[CursorBindingSpec],
+    cursor_spec_cls: type[CursorSpec],
+    default_hotspot: tuple[int, int] = (0, 0),
+) -> tuple[CursorSpec, ...]:
     specs = []
     for entry in entries:
         if isinstance(entry, cursor_spec_cls):
@@ -228,7 +260,17 @@ def build_cursor_specs(entries: Sequence[CursorBindingSpec | CursorSpec | tuple[
     return tuple(specs)
 
 
-def build_font_role_specs(entries: Sequence[FontRoleBindingSpec | tuple[str, int, str] | tuple[str, int, str, bool, bool] | Mapping[str, Mapping[str, object]]], *, font_role_binding_spec_cls: type[FontRoleBindingSpec], mapping_cls: type[Mapping[str, object]]) -> tuple[dict, ...]:
+def build_font_role_specs(
+    entries: Sequence[
+        FontRoleBindingSpec
+        | tuple[str, int, str]
+        | tuple[str, int, str, bool, bool]
+        | Mapping[str, Mapping[str, object]]
+    ],
+    *,
+    font_role_binding_spec_cls: type[FontRoleBindingSpec],
+    mapping_cls: type[Mapping[str, object]],
+) -> tuple[dict, ...]:
     role_map = {}
     passthrough_blocks = []
 
@@ -271,7 +313,9 @@ def build_font_role_specs(entries: Sequence[FontRoleBindingSpec | tuple[str, int
 
 
 def build_scene_bundle_specs(
-    entries: Sequence[SceneBundleBindingSpec | SceneSetupSpec | RuntimeSceneSpec | SceneRootSpec | ActionSpec],
+    entries: Sequence[
+        SceneBundleBindingSpec | SceneSetupSpec | RuntimeSceneSpec | SceneRootSpec | ActionSpec
+    ],
     *,
     scene_setup_spec_cls: type[SceneSetupSpec],
     runtime_scene_spec_cls: type[RuntimeSceneSpec],
@@ -281,7 +325,12 @@ def build_scene_bundle_specs(
     default_transition_duration: float | None = None,
     default_nav_category: str = "Scenes",
     initial_scene_name: str | None = None,
-) -> tuple[tuple[SceneSetupSpec, ...], tuple[RuntimeSceneSpec, ...], tuple[SceneRootSpec, ...], tuple[ActionSpec, ...]]:
+) -> tuple[
+    tuple[SceneSetupSpec, ...],
+    tuple[RuntimeSceneSpec, ...],
+    tuple[SceneRootSpec, ...],
+    tuple[ActionSpec, ...],
+]:
     scene_specs = []
     runtime_specs = []
     root_specs = []
@@ -311,14 +360,28 @@ def build_scene_bundle_specs(
                 scene_setup_spec_cls(
                     name=scene_name,
                     pretty_name=entry.pretty_name,
-                    transition_style=entry.transition_style if entry.transition_style is not None else default_transition_style,
-                    transition_duration=entry.transition_duration if entry.transition_duration is not None else default_transition_duration,
+                    transition_style=(
+                        entry.transition_style
+                        if entry.transition_style is not None
+                        else default_transition_style
+                    ),
+                    transition_duration=(
+                        entry.transition_duration
+                        if entry.transition_duration is not None
+                        else default_transition_duration
+                    ),
                     tiling_enabled=bool(entry.tiling_enabled),
                     tiling_gap=entry.tiling_gap,
                     tiling_padding=entry.tiling_padding,
                     tiling_avoid_task_panel=entry.tiling_avoid_task_panel,
                     tiling_relayout=bool(entry.tiling_relayout),
-                    make_initial=bool(entry.make_initial or (initial_scene_name is not None and scene_name == str(initial_scene_name))),
+                    make_initial=bool(
+                        entry.make_initial
+                        or (
+                            initial_scene_name is not None
+                            and scene_name == str(initial_scene_name)
+                        )
+                    ),
                 )
             )
 
@@ -345,10 +408,17 @@ def build_scene_bundle_specs(
             action_specs.append(
                 action_spec_cls(
                     action_id=str(entry.nav_action_id or f"nav_{scene_name}"),
-                    label=str(entry.nav_label or f"Go to {entry.pretty_name or scene_name.replace('_', ' ').title()}"),
+                    label=str(
+                        entry.nav_label
+                        or f"Go to {entry.pretty_name or scene_name.replace('_', ' ').title()}"
+                    ),
                     kind="scene_nav",
                     target=scene_name,
-                    category=None if entry.nav_category is None else str(entry.nav_category or default_nav_category),
+                    category=(
+                        None
+                        if entry.nav_category is None
+                        else str(entry.nav_category or default_nav_category)
+                    ),
                 )
             )
 
@@ -366,12 +436,20 @@ def build_host_application_config(
     host_application_binding_spec_cls: type[HostApplicationBindingSpec],
     host_application_config_cls: type[HostApplicationConfig],
     telemetry_config_cls: type[TelemetryConfig],
-    build_scene_bundle_specs_fn: Callable[..., tuple[tuple[SceneSetupSpec, ...], tuple[RuntimeSceneSpec, ...], tuple[SceneRootSpec, ...], tuple[ActionSpec, ...]]],
+    build_scene_bundle_specs_fn: Callable[..., tuple[
+        tuple[SceneSetupSpec, ...],
+        tuple[RuntimeSceneSpec, ...],
+        tuple[SceneRootSpec, ...],
+        tuple[ActionSpec, ...],
+    ]],
     build_scene_setup_specs_fn: Callable[..., tuple[SceneSetupSpec, ...]],
     build_runtime_scene_specs_fn: Callable[..., tuple[RuntimeSceneSpec, ...]],
     build_action_specs_fn: Callable[..., tuple[ActionSpec, ...]],
     build_scene_root_specs_fn: Callable[..., tuple[SceneRootSpec, ...]],
-    build_feature_window_bundle_specs_fn: Callable[..., tuple[tuple[FeatureSpec, ...], tuple[WindowSpec, ...]]],
+    build_feature_window_bundle_specs_fn: Callable[..., tuple[
+        tuple[FeatureSpec, ...],
+        tuple[WindowSpec, ...],
+    ]],
     build_feature_specs_fn: Callable[..., tuple[FeatureSpec, ...]],
     build_window_toggle_specs_fn: Callable[..., tuple[WindowSpec, ...]],
     build_font_role_specs_fn: Callable[..., tuple[dict, ...]],
@@ -385,7 +463,12 @@ def build_host_application_config(
 
     telemetry = config.telemetry if config.telemetry is not None else telemetry_config_cls()
 
-    bundle_scene_specs, bundle_runtime_specs, bundle_root_specs, bundle_action_specs = build_scene_bundle_specs_fn(
+    (
+        bundle_scene_specs,
+        bundle_runtime_specs,
+        bundle_root_specs,
+        bundle_action_specs
+    ) = build_scene_bundle_specs_fn(
         config.scene_bundle_entries,
         default_transition_style=config.scene_default_transition_style,
         default_transition_duration=config.scene_default_transition_duration,
