@@ -1,4 +1,4 @@
-"""Tests for gui_do/features/control_spec.py and related data-driven factory utilities."""
+"""Tests for gui_do/features/scene/control_spec.py and related data-driven factory utilities."""
 from __future__ import annotations
 
 import unittest
@@ -46,7 +46,7 @@ def _identity_slot_height(h: int) -> int:
 
 class TestControlDefinition(unittest.TestCase):
     def test_required_fields(self):
-        from gui_do.features.control_spec import ControlDefinition
+        from gui_do.features.scene.control_spec import ControlDefinition
         ctrl = _dummy_control()
         defn = ControlDefinition(
             name="spinner",
@@ -62,7 +62,7 @@ class TestControlDefinition(unittest.TestCase):
         self.assertIs(ctrl, defn.control_factory())
 
     def test_defaults(self):
-        from gui_do.features.control_spec import ControlDefinition
+        from gui_do.features.scene.control_spec import ControlDefinition
         defn = ControlDefinition(
             name="x", label_text="X", control_height=20, row_index=0, control_factory=lambda: None
         )
@@ -72,7 +72,7 @@ class TestControlDefinition(unittest.TestCase):
         self.assertIsNone(defn.accessibility_label)
 
     def test_frozen(self):
-        from gui_do.features.control_spec import ControlDefinition
+        from gui_do.features.scene.control_spec import ControlDefinition
         defn = ControlDefinition(
             name="x", label_text="X", control_height=20, row_index=0, control_factory=lambda: None
         )
@@ -91,7 +91,7 @@ class TestControlDefinition(unittest.TestCase):
 
 class TestBuildSpecsFromColumnSection(unittest.TestCase):
     def _make_defs(self, count: int = 2, *, column_index: int = 0):
-        from gui_do.features.control_spec import ControlDefinition
+        from gui_do.features.scene.control_spec import ControlDefinition
         return tuple(
             ControlDefinition(
                 name=f"ctrl_{i}",
@@ -108,21 +108,21 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         )
 
     def test_returns_correct_count(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(3)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
         self.assertEqual(3, len(specs))
 
     def test_specs_are_tuple(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(2)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
         self.assertIsInstance(specs, tuple)
 
     def test_names_preserved(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(2)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
@@ -130,7 +130,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         self.assertEqual("ctrl_1", specs[1].name)
 
     def test_column_index_forwarded(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(2, column_index=5)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
@@ -138,7 +138,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         self.assertEqual(5, specs[1].column_index)
 
     def test_row_indices_preserved(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(3)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
@@ -146,7 +146,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
             self.assertEqual(i, spec.row_index)
 
     def test_accessibility_forwarded(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(1)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
@@ -154,7 +154,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         self.assertEqual("Button 0", specs[0].accessibility_label)
 
     def test_bottom_y_advances(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(3)
         stack = _make_stack(top=10)
         specs, bottom_y = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
@@ -162,14 +162,14 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         self.assertEqual(last_spec.control_rect.bottom, bottom_y)
 
     def test_empty_definitions_returns_empty_tuple(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         stack = _make_stack(top=50)
         specs, bottom_y = build_specs_from_column_section((), stack=stack, slot_height_for=_identity_slot_height)
         self.assertEqual((), specs)
         self.assertEqual(50, bottom_y)
 
     def test_control_factory_called_once_per_definition(self):
-        from gui_do.features.control_spec import ControlDefinition, build_specs_from_column_section
+        from gui_do.features.scene.control_spec import ControlDefinition, build_specs_from_column_section
         call_counts = [0, 0]
 
         def factory0():
@@ -189,7 +189,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         self.assertEqual([1, 1], call_counts)
 
     def test_overflow_gap_accepted(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(2)
         stack = _make_stack()
         # Just verify no error raised with positive overflow_gap
@@ -203,7 +203,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         self.assertIsNotNone(build_specs_from_column_section)
 
     def test_rects_are_non_empty(self):
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(2)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
@@ -218,7 +218,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
         # placement slices each slot with exactly those metrics (showcase 4K
         # label-overlap defect: slots sized at 36/8 were sliced at 18/4).
         from gui_do import make_labeled_slot_height_fn
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(2)
         stack = _make_stack()
         slot_h = make_labeled_slot_height_fn(36, 8)
@@ -229,7 +229,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
     def test_specs_fall_back_to_design_label_metrics(self):
         # A plain slot callable carries no metrics; placement keeps the design
         # default (18/4) so themeless/design-space callers are unchanged.
-        from gui_do.features.control_spec import build_specs_from_column_section
+        from gui_do.features.scene.control_spec import build_specs_from_column_section
         defs = self._make_defs(1)
         stack = _make_stack()
         specs, _ = build_specs_from_column_section(defs, stack=stack, slot_height_for=_identity_slot_height)
@@ -244,7 +244,7 @@ class TestBuildSpecsFromColumnSection(unittest.TestCase):
 
 class TestBuildHorizontalRowSpecsLabelMetrics(unittest.TestCase):
     def test_specs_carry_explicit_label_metrics(self):
-        from gui_do.features.control_spec import RowCellSpec, build_horizontal_row_specs
+        from gui_do.features.scene.control_spec import RowCellSpec, build_horizontal_row_specs
         cells = tuple(
             RowCellSpec(
                 name=f"cell_{i}",
@@ -269,25 +269,25 @@ class TestBuildHorizontalRowSpecsLabelMetrics(unittest.TestCase):
 
 class TestNotificationSpec(unittest.TestCase):
     def test_required_field(self):
-        from gui_do.features.data_driven_runtime import NotificationSpec
+        from gui_do.features.runtime.assembly import NotificationSpec
         spec = NotificationSpec(message="Hello")
         self.assertEqual("Hello", spec.message)
 
     def test_defaults(self):
-        from gui_do.features.data_driven_runtime import NotificationSpec
+        from gui_do.features.runtime.assembly import NotificationSpec
         spec = NotificationSpec(message="Hello")
         self.assertEqual("", spec.title)
         self.assertIsNone(spec.severity)
 
     def test_custom_values(self):
-        from gui_do.features.data_driven_runtime import NotificationSpec
+        from gui_do.features.runtime.assembly import NotificationSpec
         spec = NotificationSpec(message="Msg", title="T", severity="custom_sev")
         self.assertEqual("Msg", spec.message)
         self.assertEqual("T", spec.title)
         self.assertEqual("custom_sev", spec.severity)
 
     def test_frozen(self):
-        from gui_do.features.data_driven_runtime import NotificationSpec
+        from gui_do.features.runtime.assembly import NotificationSpec
         spec = NotificationSpec(message="x")
         with self.assertRaises(FrozenInstanceError):
             spec.message = "y"  # type: ignore[misc]
@@ -304,14 +304,14 @@ class TestNotificationSpec(unittest.TestCase):
 
 class TestBuildNotificationCenter(unittest.TestCase):
     def test_returns_notification_center(self):
-        from gui_do.features.data_driven_runtime import build_notification_center
+        from gui_do.features.runtime.assembly import build_notification_center
         from gui_do.overlays.notification_center import NotificationCenter
         nc = build_notification_center((), max_records=10)
         self.assertIsInstance(nc, NotificationCenter)
 
     def test_records_populated(self):
         from gui_do import ToastSeverity
-        from gui_do.features.data_driven_runtime import NotificationSpec, build_notification_center
+        from gui_do.features.runtime.assembly import NotificationSpec, build_notification_center
         specs = (
             NotificationSpec("Build OK", title="CI", severity=ToastSeverity.SUCCESS),
             NotificationSpec("Disk low", title="System", severity=ToastSeverity.WARNING),
@@ -328,19 +328,19 @@ class TestBuildNotificationCenter(unittest.TestCase):
         self.assertEqual(ToastSeverity.WARNING, by_message["Disk low"].severity)
 
     def test_empty_specs(self):
-        from gui_do.features.data_driven_runtime import build_notification_center
+        from gui_do.features.runtime.assembly import build_notification_center
         nc = build_notification_center((), max_records=5)
         self.assertEqual(0, len(nc.records.value))
 
     def test_default_severity_is_info(self):
         from gui_do import ToastSeverity
-        from gui_do.features.data_driven_runtime import NotificationSpec, build_notification_center
+        from gui_do.features.runtime.assembly import NotificationSpec, build_notification_center
         nc = build_notification_center((NotificationSpec("Hi"),), max_records=5)
         record = nc.records.value[0]
         self.assertEqual(ToastSeverity.INFO, record.severity)
 
     def test_max_records_honored(self):
-        from gui_do.features.data_driven_runtime import NotificationSpec, build_notification_center
+        from gui_do.features.runtime.assembly import NotificationSpec, build_notification_center
         specs = tuple(NotificationSpec(f"Msg {i}") for i in range(10))
         nc = build_notification_center(specs, max_records=3)
         # NotificationCenter caps at max_records; newest records retained

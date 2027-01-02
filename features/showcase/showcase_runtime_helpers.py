@@ -9,13 +9,13 @@ from pygame import Rect
 from gui_do import (
     apply_category_visibility,
 )
-from gui_do.features.scene_task_panel_builder import (
+from gui_do.features.scene.task_panel_builder import (
     SceneNavTaskButtonSpec,
     SceneTaskPanelBuilder,
     SceneTaskPanelBuildSpec,
     TaskPanelSlotBuildSpec,
 )
-from gui_do.features.layout_geometry import split_columns
+from gui_do.features.scene.layout_geometry import split_columns
 
 from .showcase_helpers import category_for_row
 

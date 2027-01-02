@@ -43,7 +43,7 @@ _enable_windows_dpi_awareness()
 # These are the recommended way to build applications with gui_do.
 # Use bootstrap with declarative specs for all new apps.
 
-from .features.feature_lifecycle import (
+from .features.lifecycle.core import (
     Feature,
     DirectFeature,
     LogicFeature,
@@ -54,7 +54,7 @@ from .features.feature_lifecycle import (
     SceneSetupSpec,
     setup_standard_font_roles,
 )
-from .features.data_driven_runtime import (
+from .features.runtime.assembly import (
     FeatureSpec,
     WindowSpec,
     WindowEffectsSpec,
@@ -178,8 +178,8 @@ from .features.data_driven_runtime import (
     build_host_application_config,
     build_notification_center,
 )
-from .features.runtime_facilities import FeatureOperationBus, FeatureOperationContext, FeatureOperationHandle, FeatureRuntimeScope
-from .features.control_spec import (
+from .features.runtime.facilities import FeatureOperationBus, FeatureOperationContext, FeatureOperationHandle, FeatureRuntimeScope
+from .features.scene.control_spec import (
     ControlDefinition,
     build_specs_from_column_section,
     RowCellSpec,
@@ -196,7 +196,7 @@ from .app.gui_application import GuiApplication
 from .app.display import ScreenMode, create_display
 from .app.virtual_resolution import AspectPolicy, VirtualResolution
 from .persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
-from .features.feature_lifecycle import apply_scene_setup_specs
+from .features.lifecycle.core import apply_scene_setup_specs
 
 # ============================================================================
 # TIER 3: ESSENTIAL DATA & STATE MANAGEMENT
@@ -510,7 +510,7 @@ from .introspection.property_inspector import PropertyInspectorModel, InspectedP
 # Advanced feature wiring, presentation setup, and internal bootstrap helpers.
 # RECOMMENDATION: Use these only for extending bootstrap behavior.
 
-from .features.feature_lifecycle import (
+from .features.lifecycle.core import (
     FrameTimer,
     TabPanelManager,
     WindowRelativeRect,
@@ -529,9 +529,9 @@ from .features.feature_lifecycle import (
     apply_category_visibility,
     ControlRegistry,
 )
-from .features.layout_geometry import split_slot_bounds
-from .features.runtime_helpers import resolve_canvas_local_point
-from .features.runtime_helpers import (
+from .features.scene.layout_geometry import split_slot_bounds
+from .features.runtime.helpers import resolve_canvas_local_point
+from .features.runtime.helpers import (
     apply_accessibility_sequence,
     apply_accessibility_sequence_from_attrs,
     initialize_locale_registry,
@@ -540,14 +540,14 @@ from .features.runtime_helpers import (
     apply_runtime_scene_pristine_assets,
     bind_runtime_scene_exit_keys,
 )
-from .features.runtime_window_toggle_helpers import (
+from .features.runtime.window_toggle_helpers import (
     sorted_window_bindings,
     collect_window_toggle_controls,
     add_window_toggle_task_panel_controls,
     add_task_panel_window_toggle_group,
 )
-from .features.runtime_task_panel_helpers import add_task_panel_button
-from .features.data_driven_runtime import (
+from .features.runtime.task_panel_helpers import add_task_panel_button
+from .features.runtime.assembly import (
     build_tools_menu_entries,
     add_standard_menu_strip,
     add_menu_strip_from_spec,

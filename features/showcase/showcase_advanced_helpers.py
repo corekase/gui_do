@@ -29,7 +29,7 @@ from gui_do import (
     SpriteSheet,
     UiNode,
 )
-from gui_do.features.control_spec import ControlDefinition
+from gui_do.features.scene.control_spec import ControlDefinition
 
 from .showcase_inspectable import ShowcaseInspectable
 

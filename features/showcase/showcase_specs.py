@@ -1,7 +1,7 @@
 """Shared specs and top-level layout constants for the controls showcase feature."""
 
 import pygame
-from gui_do.features.data_driven_runtime import (
+from gui_do.features.runtime.assembly import (
     PaletteInputBindSpec,
     RoutedRuntimeSpec,
     SceneCommandPaletteSpec,

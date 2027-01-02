@@ -26,8 +26,8 @@ from gui_do import (
     ToolbarItem,
     UiNode,
 )
-from gui_do.features.control_spec import ControlDefinition
-from gui_do.features.layout_geometry import split_columns
+from gui_do.features.scene.control_spec import ControlDefinition
+from gui_do.features.scene.layout_geometry import split_columns
 
 if TYPE_CHECKING:
     from .showcase_feature import ShowcaseFeature

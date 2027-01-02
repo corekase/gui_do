@@ -4,7 +4,7 @@ import time
 import pygame
 from pygame import Rect
 
-from gui_do.features.feature_lifecycle import (
+from gui_do.features.lifecycle.core import (
     ControlPlacementSpec,
     FeatureWindowPresentationModel,
     FeatureMessage,

@@ -5,20 +5,20 @@ from typing import TYPE_CHECKING
 
 from pygame import Rect
 
-from ..text.localization import LocaleRegistry
+from ...text.localization import LocaleRegistry
 
 if TYPE_CHECKING:
     from typing import Protocol
 
-    from ..actions.action_manager import ActionManager
-    from ..actions.input_map import InputMap
-    from ..app.gui_application import GuiApplication
-    from ..controls.base.ui_node import UiNode
-    from ..text.localization import StringTable
+    from ...actions.action_manager import ActionManager
+    from ...actions.input_map import InputMap
+    from ...app.gui_application import GuiApplication
+    from ...controls.base.ui_node import UiNode
+    from ...text.localization import StringTable
 
     # data_driven_runtime imports this module at runtime; the spec type is
     # type-only here (lazy annotations), so the cycle never executes.
-    from .data_driven_runtime import AccessibilitySequenceSpec, RuntimeSceneSpec
+    from .spec_models import AccessibilitySequenceSpec, RuntimeSceneSpec
 
     class _DescriptorRegistry(Protocol):
         def register(self, owner_class: type, descriptor: object) -> None: ...

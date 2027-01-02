@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gui_do.features.data_driven_runtime import ensure_scene_scheduler
+from gui_do.features.runtime.assembly import ensure_scene_scheduler
 
 from .mandelbrot_specs import (
     MANDEL_ALL_TASK_IDS,

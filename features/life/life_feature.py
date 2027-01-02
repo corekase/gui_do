@@ -16,7 +16,7 @@ from gui_do import (
     ValueChangeReason,
     WindowControl,
 )
-from gui_do.features.data_driven_runtime import (
+from gui_do.features.runtime.assembly import (
     RoutedRuntimeSpec,
     bind_feature_runtime,
     create_feature_presented_window,

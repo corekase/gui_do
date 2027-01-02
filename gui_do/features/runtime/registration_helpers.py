@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING, Any
 from pygame import Rect
 
 if TYPE_CHECKING:
-    from ..app.gui_application import GuiApplication
-    from .data_driven_runtime import (
+    from ...app.gui_application import GuiApplication
+    from .spec_models import (
         FeatureSpec,
         WindowSpec,
         WindowTitlebarControlsSpec,
     )
-    from .feature_lifecycle import FeatureWindowPresentationModel, TabPanelManager
+    from ..lifecycle.core import FeatureWindowPresentationModel, TabPanelManager
 
 
 def _normalize_titlebar_controls_spec(

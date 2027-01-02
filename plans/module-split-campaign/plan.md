@@ -1,0 +1,231 @@
+# Module-Split Campaign — Oversized Modules (Debt Category 2)
+
+**Goal:** fully resolve the oversized-module debt: split every module > ~1,300 lines
+into focused structures, eliminating the E501 hotspots carried inside them.
+Behavior-preserving throughout — the 5,340-test suite is the primary net.
+
+**Baseline (measured 2027-01-01, HEAD a8798dd6):** suite 5,340 green · `ruff check .` clean ·
+typecheck gate 0/0 · E501 repo-wide 1,373 (matches pyproject comment).
+
+## Success criteria
+
+1. No target module remains > ~1,500 lines; every extracted module has one coherent job.
+2. E501 inside the split target modules → 0 (rewrapped in the tranche that moves the code);
+   pyproject.toml debt comment updated to the measured repo-wide count at close-out.
+3. Public API surface unchanged: root `gui_do.__all__` identical. Internal module paths are
+   rewritten to the canonical folder structure in the same tranche (no shim modules); every
+   consumer (tests, demo, root `__init__`, internal call sites) points at the canonical path.
+4. Gates green after every tranche (see Gate block below); mypy normalized-diff shows zero added lines.
+5. `docs/architecture.md` module list updated for new modules/folders at each phase close;
+   contract subset green.
+
+## Target modules and ordering
+
+Order = debt concentration first, established convention first, risk (reference count) last.
+
+| # | Module | Lines | E501 | Refs | Nature | Target |
+|---|--------|------:|-----:|-----:|--------|-------:|
+| P1 | `gui_do/features/data_driven_runtime.py` | 3,517 | 83 | 43 | facade: 46 spec dataclasses + ~80 wiring funcs | ≤ 1,400 |
+| P2 | `gui_do/features/runtime_systems.py` | 2,035 | 57 | 2 | ~40 spec dataclasses + ~25 runtime classes | ≤ 900 |
+| P3 | `gui_do/features/feature_lifecycle.py` | 2,482 | 55 | 38 | placement / window effects / presentation / Feature core | ≤ 1,100 |
+| P4 | `gui_do/overlays/command_palette_manager.py` | 1,380 | 38 | 8 | 5 top-level classes — clean class seams | ≤ 700 |
+| P5 | `gui_do/layout/window_layout_handler.py` | 2,495 | 8 | 21 | god class, ~80 methods | ≤ 1,100 |
+| P6 | `gui_do/controls/chrome/window_control.py` | 1,354 | 23 | 30 | god class, 90 methods | ≤ 750 |
+| P7 | `gui_do/controls/composite/panel_control.py` | 1,409 | 39 | 45 | god class, 64 methods | ≤ 750 |
+| P8 | `gui_do/app/gui_application.py` | 1,719 | 54 | 85 | god class, 111 methods — most central, last | ≤ 950 |
+
+E501 arithmetic: 357 long lines live inside P1–P8; rewrapping them at move time takes the
+repo-wide count 1,373 → ~1,016. Remaining long lines (`built_in_factory.py` 45,
+`menu_bar_control.py` 27, `scrollbar_control.py` 24, …) are adjacent optional work, out of scope.
+
+**`gui_do/__init__.py` (1,352 lines) — EXCLUDED (PD-1).** Protected public API surface per the
+repo's hierarchy contract; its size is the re-export manifest itself. Splitting relocates lines
+without reducing complexity and risks the public-API contract tests. Override available on request.
+
+## Folder reorganization (R-phases — runs before the P1 splits continue)
+
+User directive (2027-01-01): group `gui_do/features/` modules into folders by system instead
+of one flat pile. Per `docs/architecture.md:50` ("Prefer one canonical module path per symbol;
+avoid facades and re-export wrappers") and the `hierarchy` skill conventions: namespace
+subpackages (the repo's prevailing convention — only 5 of 23 gui_do folders carry
+`__init__.py`), stutter-free module names, all consumers rewritten in the same tranche, no
+shim modules. `docs/intent/` carries zero `gui_do.features` path references (audit unaffected).
+
+```
+gui_do/features/
+├── runtime/                      data-driven runtime system
+│   ├── assembly.py               ← data_driven_runtime.py (bootstrap/declare_host_actions/menu wiring/wrappers)
+│   ├── models.py                 ← runtime_models.py
+│   ├── spec_models.py            ← runtime_spec_models.py (T1.1)
+│   ├── spec_builders.py          ← runtime_spec_builders.py
+│   ├── config_builders.py        ← runtime_config_builders.py
+│   ├── spec_factories.py         ← runtime_spec_factories.py
+│   ├── facilities.py             ← runtime_facilities.py
+│   ├── systems.py                ← runtime_systems.py
+│   ├── helpers.py                ← runtime_helpers.py
+│   ├── routed_helpers.py         ← runtime_routed_helpers.py
+│   ├── registration_helpers.py   ← runtime_registration_helpers.py
+│   ├── task_panel_helpers.py     ← runtime_task_panel_helpers.py
+│   ├── tab_helpers.py            ← runtime_tab_helpers.py
+│   ├── window_toggle_helpers.py  ← runtime_window_toggle_helpers.py
+│   ├── effect_bindings.py        ← (T1.2 creates here)
+│   └── scene_ui_helpers.py       ← (T1.3 creates here)
+├── lifecycle/                    feature lifecycle system
+│   ├── core.py                   ← feature_lifecycle.py
+│   ├── models.py                 ← lifecycle_models.py
+│   ├── layout_helpers.py         ← lifecycle_layout_helpers.py
+│   └── font_roles.py             ← font_role_setup.py
+└── scene/                        scene composition system
+    ├── control_spec.py
+    ├── task_panel_builder.py     ← scene_task_panel_builder.py (absolute imports → relative, portability fix)
+    ├── presenter_control_builders.py
+    └── layout_geometry.py
+```
+
+Dependency facts that keep the graph acyclic (verified): `lifecycle/core.py` → `scene/layout_geometry.py`
+is function-local only; `scene/task_panel_builder.py` → `runtime/assembly.py` module-level;
+`runtime/spec_models.py` → `lifecycle/core.py` module-level. No runtime import back-edge from
+lifecycle/scene. Moved modules' parent-package imports deepen by one (`..` → `...`); sibling
+imports drop the folder prefix.
+
+- **R1** `runtime/`: git mv + renames; fix internal imports (depth, sibling, cross-folder);
+  root `__init__.py` (12 lines) + `gui_application.py:43` + docstring path refs; rewrite test
+  imports + ~20 monkeypatch seams (`gui_do.features.data_driven_runtime.*` → canonical paths);
+  rewrite demo imports; `docs/architecture.md` entry-point lines. Gate.
+- **R2** `lifecycle/`: same pattern (feature_lifecycle → lifecycle/core.py etc.). Gate.
+- **R3** `scene/`: same pattern + convert scene_task_panel_builder absolute imports to relative. Gate.
+- Facade re-export block/wrappers in `assembly.py` stay until P9 close-out (trim once all
+  consumers are canonical and the P1 splits have settled what assembly retains).
+
+## Tranche plan
+
+### P1 — data_driven_runtime.py (facade convention already exists in `gui_do/features/`)
+- **T1.1** Spec dataclasses (lines ~178–974, 46 frozen dataclasses, pure data) →
+  new `gui_do/features/runtime_spec_models.py`. Facade re-exports all 46 names.
+  Runtime deps into the new module: `WindowEffectsSpec` (feature_lifecycle, `default_factory`),
+  `ScreenMode` (default value), `Rect`. TYPE_CHECKING: `SceneTransitionStyle`, `TelemetryConfig`,
+  9 `runtime_systems` spec types, `UiNode`, `FeatureWindowBinding`. Re-point the 9 helper modules'
+  TYPE_CHECKING spec imports to the canonical module.
+- **T1.2** Runtime effect/service/scope binding funcs (bind_store_*, bind_observable/signal_effects,
+  create_feature_operation_bus, setup/shutdown_routed_runtime, create_feature_runtime_scope,
+  bind/resolve_feature_runtime_services, bind/shutdown_routed_feature_lifecycle,
+  register_routed_feature_companions, bind/shutdown_feature_runtime, register_feature_companions,
+  event-subscription bind/unbind) → new `gui_do/features/runtime_effect_bindings.py` (~600 lines).
+- **T1.3** Scene UI assembly funcs (menus, command-palette bindings, task-panel composition incl.
+  `_TaskPanelSlotNode`/`_FlexTaskPanelSlotLayout`, tooltips, hotkeys, global pointer actions,
+  control key bindings, auto-sized label, shortcut overlay, accessibility helpers, window
+  add_* helpers) → extend `scene_task_panel_builder.py` + new `runtime_scene_ui_helpers.py`.
+- **T1.4** Tab/presenter tail (TabLayoutContext, presenter/tab builders, presented-window creators,
+  make_* action/spec factories) → extend `runtime_tab_helpers.py` + new `runtime_presenter_helpers.py`
+  if the tail exceeds one module.
+- Facade retains: bootstrap, declare_host_actions, host menu wiring, thin `_build_*` wrappers,
+  `configure_routed_feature_runtime` delegation.
+
+### P2 — runtime_systems.py
+- **T2.1** ~40 spec dataclasses (lines 16–322) → new `gui_do/features/runtime_systems_models.py`
+  (or fold into `runtime_models.py` if seam mapping shows one coherent home; faculty-primitive
+  coherence rule applies).
+- **T2.2** Workflow/execution cluster (ExecutionContext*, WorkloadBudgetBroker, CheckpointRecovery,
+  Saga*, WorkflowCoordinator, RecomputeOrchestrator, QoSPolicy, FeatureHealth, Replay, HotSwap) →
+  new `gui_do/features/runtime_workflow_systems.py`.
+- **T2.3** Pipeline/queue/capability cluster (EventPipelineRuntime, DurableOperationQueue,
+  CapabilityContract, Projection, PolicyEngine, EffectLifetime, ContractMigration,
+  ReactiveDependencyGraph) → new `gui_do/features/runtime_pipeline_systems.py`.
+- `runtime_systems.py` retains `RoutedRuntimeSystems`, `validate_feature_dependencies`,
+  `build_routed_runtime_systems`, `_invoke_callable`.
+- Constraint (hierarchy contract): faculty spec-to-runtime mapping paths in data_driven_runtime
+  must keep resolving; root exports and doc references updated in the same pass if any symbol moves.
+
+### P3 — feature_lifecycle.py
+- **T3.1** Placement seam (ControlPlacementSpec, place_control*, register_placed_control,
+  apply_category_visibility, make_labeled_slot_height_fn, ControlRegistry, add_group_label,
+  WindowRelativeRect) → new `gui_do/features/lifecycle_placement.py`.
+- **T3.2** Window effects/visibility seam (WindowEffectsSpec, normalize_window_effects_spec,
+  set_window_visible_state, raise/lower_window_in_parent, minimize_window_menu_entries,
+  toggle_window_visibility, _default_window_effects) → new `gui_do/features/lifecycle_window_effects.py`.
+- **T3.3** Presentation seam (FeatureWindowBinding, FeatureWindowPresentationModel,
+  ScenePresentationModel, SceneSetupSpec, apply_scene_setup_specs, _resolve_feature_window_size,
+  create_anchored_feature_window, add_window_menu_strip) → new `gui_do/features/lifecycle_presentation.py`.
+- Retained: FeatureMessage, Feature, DirectFeature, LogicFeature, RoutedFeature, FeatureManager,
+  resolve_scene_selection_callback (module namesake core).
+
+### P4 — command_palette_manager.py
+- **T4.1** `_CommandPalettePanel` + `_CommandPaletteListView` + color helpers →
+  new `gui_do/overlays/command_palette_views.py`; `CommandEntry`/`CommandPaletteHandle` →
+  `command_palette_models.py` (or folded into views if tiny).
+- **T4.2** If `CommandPaletteManager` remains > 700 lines: split input-binding/refresh vs
+  execution seams.
+
+### P5–P8 — god classes (method-group extraction)
+Strategy (PD-2): extract cohesive method groups into mixin classes in sibling modules
+(`_<ClassName><Group>Mixin`), inherited by the god class — preserves monkeypatched call sites
+and unbound `Cls._helper` calls if tests use them. Pure geometry/state-free helpers become
+module-level functions where possible. Seam map via `method_usage_scan.sh` per module BEFORE
+cutting; staticmethod status and positional call shapes are frozen seams.
+- **P5 window_layout_handler:** groups = geometry/chrome metrics · animation/motion ·
+  layout planning (arrange/containers/placements) · row geometry & planning ·
+  drop/drag session & indicator. Mixins in `gui_do/layout/window_layout_*.py`.
+- **P6 window_control:** chrome paint · drag/resize gestures · titlebar/menu wiring.
+- **P7 panel_control:** frame/titlebar chrome paint · resize/move gestures · content layout.
+- **P8 gui_application:** event dispatch/routing · scene & window management · services/scope ·
+  frame governance · theme/runtime entries. Mixins or collaborator extraction, decided per group.
+
+### P9 — close-out
+- Update `pyproject.toml` E501 comment to measured count; `docs/architecture.md` module list;
+  contract subset + intent audit; full gates; demo boot check; coverage delta report.
+
+## Gate block (every tranche, separate commands — never chained mypy+suite)
+
+1. `ast.parse` the edited/new files.
+2. `ruff check .` — clean (E501 on touched files → 0).
+3. `/usr/bin/python3 tools/typecheck_gate.py` — both scopes 0.
+4. `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 /usr/bin/python3 -m unittest discover -s tests` — 5,340 green.
+5. Contract subset after any docs edit; demo boot (`timeout 8 … Bootstrap.py`, exit 124) at phase boundaries.
+
+## Facade discipline
+
+- Original module keeps re-exporting every moved public name (tests import via facade paths;
+  root `__init__.py` imports from `.features.feature_lifecycle` / `.features.data_driven_runtime`).
+- Internal framework call sites re-pointed to canonical modules in the same tranche (TYPE_CHECKING
+  imports included).
+- New modules: relative imports only, full annotations, naming follows existing
+  `runtime_*` / `lifecycle_*` / subsystem-prefix conventions.
+
+## Decision log
+
+- **PD-1** `__init__.py` excluded from the campaign: protected public API surface; size is
+  intrinsic to the re-export manifest; only 4 E501 lines. User may override.
+- **PD-2** God-class splits use mixin extraction (shared `self` state, MRO-safe, keeps
+  monkeypatched methods resolvable); collaborator extraction only where ownership clearly separates.
+- **PD-3** New module names follow the package's existing split conventions; faculty primitives
+  stay coherent inside `gui_do/features/` (hierarchy contract constraint).
+- **PD-4** E501 rewrap happens inside the tranche that moves the code (formatting-only,
+  behavior-preserving); repo-wide count updated once at close-out.
+- **PD-5** Phase order: features trio → palette → god classes by ascending reference count →
+  close-out. data_driven_runtime first (largest debt, established convention, 43 refs).
+- **PD-6** Folder reorganization (R-phases) precedes the remaining P1 splits so new modules
+  (effect_bindings, scene_ui_helpers, P2/P3 split targets) land in their final folders.
+  Canonical paths only — no shim modules; consumers rewritten in the same tranche per
+  architecture.md's "one canonical module path per symbol" pattern. Stutter-free names inside
+  system folders (`runtime/spec_models.py`, not `runtime/runtime_spec_models.py`).
+  Surface trim of assembly.py's re-export block/wrappers deferred to P9.
+
+## Status log
+
+| Tranche | Status | Result |
+|---------|--------|--------|
+| R1 runtime/ folder | done | 14 modules → `gui_do/features/runtime/` (stutter-free names); 14 runtime + 28 consumer files rewritten; residuals 0; suite 5,340 green; ruff clean; gate 0/0 |
+| R2 lifecycle/ folder | done | 4 modules → `gui_do/features/lifecycle/` (core/models/layout_helpers/font_roles); 32 files rewritten; architecture.md + intent/root_api.md paths updated; residuals 0; suite 5,340 green; ruff clean; gate 0/0; contract subset 23 OK; intent audit passed |
+| R3 scene/ folder | done | 4 modules → `gui_do/features/scene/` (control_spec, task_panel_builder←scene_task_panel_builder, presenter_control_builders, layout_geometry); task_panel_builder absolute imports → relative (portability fix); 19 files rewritten; residuals 0; suite 5,340 green; ruff clean; gate 0/0; demo boot exit 124; intent audit passed; E501 1,360 (−13 vs committed 1,373; +5 vs post-T1.1 = canonical-path import noise, deferred to P9 per PD-4). features/ now folder-only (runtime/lifecycle/scene) |
+| T1.1 spec models | done | 55 dataclasses → `runtime_spec_models.py`; facade 3,517→2,773 lines; 9 helper modules re-pointed; suite 5,340 green; gate 0/0; E501 repo 1,373→1,355; new module 0 E501 |
+| T1.2 effect bindings | done | 15 self-contained binding funcs → `runtime/effect_bindings.py` (217 lines moved; 322 after rewrap); assembly 2,773→2,566 lines; 10 public names re-exported into assembly facade, 5 private helpers internal; **orchestrators (setup/shutdown_routed_runtime, lifecycle/runtime bind-shutdown, companion registrants) stay in assembly — they wire scene-UI helpers that are T1.3's target, so extracting them now would be circular** (corrects the plan's self-contained-block assumption for lines 1325–1923); all 4 monkeypatch seams intact (no re-point); suite 5,340 green; ruff clean; gate 0/0; demo boot exit 124; effect_bindings E501 0 (17 lines rewrapped per PD-4); E501 repo 1,360→1,343 |
+| T1.3 scene UI assembly | pending | |
+| T1.4 tab/presenter tail | pending | |
+| T2.1–T2.3 runtime_systems | pending | |
+| T3.1–T3.3 feature_lifecycle | pending | |
+| T4.1–T4.2 command_palette | pending | |
+| T5.x window_layout_handler | pending | |
+| T6.x window_control | pending | |
+| T7.x panel_control | pending | |
+| T8.x gui_application | pending | |
+| P9 close-out | pending | |

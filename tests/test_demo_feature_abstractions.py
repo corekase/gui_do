@@ -4,7 +4,7 @@ from pygame import Rect
 
 from gui_do.controls.input.window_toggle_button_control import WindowToggleButtonControl
 from gui_do.events.gui_event import EventType, GuiEvent
-from gui_do.features.runtime_helpers import (
+from gui_do.features.runtime.helpers import (
     resolve_canvas_local_point,
     apply_accessibility_sequence,
     apply_accessibility_sequence_from_attrs,
@@ -14,16 +14,16 @@ from gui_do.features.runtime_helpers import (
     apply_runtime_scene_pristine_assets,
     bind_runtime_scene_exit_keys,
 )
-from gui_do.features.runtime_window_toggle_helpers import (
+from gui_do.features.runtime.window_toggle_helpers import (
     collect_window_toggle_controls,
     add_window_toggle_task_panel_controls,
     add_task_panel_window_toggle_group,
 )
-from gui_do.features.runtime_task_panel_helpers import (
+from gui_do.features.runtime.task_panel_helpers import (
     add_task_panel_button,
     add_right_anchored_task_panel_button,
 )
-from gui_do.features.data_driven_runtime import (
+from gui_do.features.runtime.assembly import (
     AccessibilitySequenceSpec,
     AnchoredWindowSpec,
     WindowTitlebarControlsSpec,
@@ -478,7 +478,7 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
         presenter = object()
         window = _StubWindow()
 
-        with patch("gui_do.features.data_driven_runtime.create_anchored_feature_window", return_value=window) as create_window:
+        with patch("gui_do.features.runtime.assembly.create_anchored_feature_window", return_value=window) as create_window:
             result = create_presented_anchored_window(
                 host,
                 control_id="x",
@@ -508,7 +508,7 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
             titlebar_controls=titlebar_controls,
         )
 
-        with patch("gui_do.features.data_driven_runtime.create_anchored_feature_window", return_value=window) as create_window:
+        with patch("gui_do.features.runtime.assembly.create_anchored_feature_window", return_value=window) as create_window:
             result = create_presented_window_from_spec(host, presenter=presenter, spec=spec)
 
         self.assertIs(window, result)
@@ -532,7 +532,7 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
                 self.feature = f
                 self.host = h
 
-        with patch("gui_do.features.data_driven_runtime.create_anchored_feature_window", return_value=window):
+        with patch("gui_do.features.runtime.assembly.create_anchored_feature_window", return_value=window):
             result = create_feature_presented_window(
                 host,
                 feature=feature,
@@ -619,7 +619,7 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
         host = _StubGlobalActionHost()
         runtime_spec = object()
 
-        with patch("gui_do.features.data_driven_runtime.setup_routed_runtime", return_value="sched") as setup_runtime:
+        with patch("gui_do.features.runtime.assembly.setup_routed_runtime", return_value="sched") as setup_runtime:
             scheduler = bind_feature_runtime(
                 feature,
                 host,
@@ -635,7 +635,7 @@ class TestDemoFeatureAbstractions(unittest.TestCase):
         self.assertEqual([(27, "exit", "main")], host.app.actions.bound)
         setup_runtime.assert_called_once_with(feature, host, runtime_spec)
 
-        with patch("gui_do.features.data_driven_runtime.shutdown_routed_runtime") as shutdown_runtime:
+        with patch("gui_do.features.runtime.assembly.shutdown_routed_runtime") as shutdown_runtime:
             did_shutdown = shutdown_feature_runtime(
                 feature,
                 host,

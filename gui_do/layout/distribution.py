@@ -10,7 +10,7 @@ pixel never reaches a track, and nested splits accumulate the loss.
 exact float proportions and snaps them with the largest-remainder method, so
 the parts sum to *total* exactly and no participant deviates from its fair
 share by more than one pixel.  Ties break by index order, reproducing the
-historical :func:`~gui_do.features.layout_geometry.partition_rects` convention
+historical :func:`~gui_do.features.scene.layout_geometry.partition_rects` convention
 (the earliest slots take the extra pixel) and keeping even-split geometry
 byte-identical.
 """

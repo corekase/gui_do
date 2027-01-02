@@ -5,15 +5,16 @@ from typing import TYPE_CHECKING, cast
 
 from pygame import Rect
 
-from ..app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
-from ..controls.input.window_toggle_button_control import WindowToggleButtonControl
+from ...app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
+from ...controls.input.window_toggle_button_control import WindowToggleButtonControl
 
 if TYPE_CHECKING:
-    from ..controls.base.ui_node import UiNode
-    from ..controls.chrome.task_panel_control import TaskPanelControl
-    from ..overlays.tooltip_manager import TooltipManager
-    from .data_driven_runtime import TaskPanelWindowToggleGroupSpec, _FlexTaskPanelSlotLayout
-    from .feature_lifecycle import FeatureWindowBinding, FeatureWindowPresentationModel
+    from ...controls.base.ui_node import UiNode
+    from ...controls.chrome.task_panel_control import TaskPanelControl
+    from ...overlays.tooltip_manager import TooltipManager
+    from .assembly import _FlexTaskPanelSlotLayout
+    from .spec_models import TaskPanelWindowToggleGroupSpec
+    from ..lifecycle.core import FeatureWindowBinding, FeatureWindowPresentationModel
 
 
 def sorted_window_bindings(bindings: Iterable[FeatureWindowBinding]) -> tuple[FeatureWindowBinding, ...]:

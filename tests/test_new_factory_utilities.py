@@ -37,7 +37,7 @@ def _make_container():
 
 
 def _make_placement_spec(name: str = "test", *, focusable: bool = True, labeled: bool = True):
-    from gui_do.features.feature_lifecycle import ControlPlacementSpec
+    from gui_do.features.lifecycle.core import ControlPlacementSpec
     ctrl = _dummy_control(name)
     return ControlPlacementSpec(
         name=name,
@@ -159,7 +159,7 @@ class TestMakeLabeledSlotHeightFn(unittest.TestCase):
 
     def test_matches_cell_caret_layout_labeled_slot_height(self):
         from gui_do import make_labeled_slot_height_fn
-        from gui_do.features.layout_geometry import labeled_slot_height
+        from gui_do.features.scene.layout_geometry import labeled_slot_height
         label_h, label_gap = 18, 4
         fn = make_labeled_slot_height_fn(label_h, label_gap)
         for control_h in (28, 34, 48, 90, 120):
@@ -168,7 +168,7 @@ class TestMakeLabeledSlotHeightFn(unittest.TestCase):
 
     def test_captures_parameters_independently(self):
         from gui_do import make_labeled_slot_height_fn
-        from gui_do.features.layout_geometry import labeled_slot_height
+        from gui_do.features.scene.layout_geometry import labeled_slot_height
         fn_a = make_labeled_slot_height_fn(18, 4)
         fn_b = make_labeled_slot_height_fn(20, 8)
         h = 40
@@ -191,11 +191,11 @@ class TestMakeLabeledSlotHeightFn(unittest.TestCase):
 class TestColumnFlowAnchorsFor(unittest.TestCase):
 
     def test_function_accessible(self):
-        from gui_do.features.layout_geometry import column_flow_anchors_for
+        from gui_do.features.scene.layout_geometry import column_flow_anchors_for
         self.assertTrue(callable(column_flow_anchors_for))
 
     def test_returns_tuple_of_rects(self):
-        from gui_do.features.layout_geometry import column_flow_anchors_for
+        from gui_do.features.scene.layout_geometry import column_flow_anchors_for
         bounds = Rect(0, 0, 800, 400)
         anchors = column_flow_anchors_for(
             bounds, 4, overall_rows=4, overall_columns=1
@@ -206,7 +206,7 @@ class TestColumnFlowAnchorsFor(unittest.TestCase):
             self.assertIsInstance(r, Rect)
 
     def test_repeatable_for_same_inputs(self):
-        from gui_do.features.layout_geometry import column_flow_anchors_for
+        from gui_do.features.scene.layout_geometry import column_flow_anchors_for
         bounds = Rect(10, 20, 600, 300)
         count = 6
         kwargs = {"overall_rows": 6, "overall_columns": 2, "column_spacing": 8, "row_spacing": 8}
@@ -216,7 +216,7 @@ class TestColumnFlowAnchorsFor(unittest.TestCase):
         self.assertEqual(anchors_a, anchors_b)
 
     def test_column_span_respected(self):
-        from gui_do.features.layout_geometry import column_flow_anchors_for
+        from gui_do.features.scene.layout_geometry import column_flow_anchors_for
         bounds = Rect(0, 0, 400, 200)
         anchors = column_flow_anchors_for(
             bounds, 2, overall_rows=4, overall_columns=1, column_span=2
@@ -229,7 +229,7 @@ class TestColumnFlowAnchorsFor(unittest.TestCase):
         self.assertGreater(anchors[0].width, single[0].width)
 
     def test_zero_count_returns_empty_tuple(self):
-        from gui_do.features.layout_geometry import column_flow_anchors_for
+        from gui_do.features.scene.layout_geometry import column_flow_anchors_for
         bounds = Rect(0, 0, 400, 200)
         anchors = column_flow_anchors_for(
             bounds, 0, overall_rows=4, overall_columns=1
@@ -529,7 +529,7 @@ class TestOverlayHelpers(unittest.TestCase):
 
         with (
             unittest.mock.patch(
-                "gui_do.features.data_driven_runtime.ShortcutHelpOverlay",
+                "gui_do.features.runtime.assembly.ShortcutHelpOverlay",
                 create=True,
             ) as overlay_cls,
             # The helper imports ShortcutHelpOverlay inside the function from
@@ -652,10 +652,10 @@ class TestTabbedPresenterSetupHelpers(unittest.TestCase):
         fake_tab_control = MagicMock()
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.compute_tabbed_window_layout",
+            "gui_do.features.runtime.assembly.compute_tabbed_window_layout",
             return_value=(fake_tab_rect, fake_content_rect),
         ) as compute_mock, unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.setup_feature_presenter_tabs",
+            "gui_do.features.runtime.assembly.setup_feature_presenter_tabs",
             return_value=fake_tab_control,
         ) as setup_mock:
             result = setup_feature_presenter_tabs_from_window_content(
@@ -762,7 +762,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ):
             setup_routed_runtime(feature, host, runtime_spec)
@@ -815,7 +815,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ):
             setup_routed_runtime(feature, host, runtime_spec)
@@ -840,7 +840,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ):
             setup_routed_runtime(feature, host, runtime_spec)
@@ -877,7 +877,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ):
             setup_routed_runtime(feature, host, runtime_spec)
@@ -913,7 +913,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ):
             setup_routed_runtime(feature, host, runtime_spec)
@@ -941,10 +941,10 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ), unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.create_shortcut_help_overlay",
+            "gui_do.features.runtime.assembly.create_shortcut_help_overlay",
             return_value=overlay_mock,
         ):
             setup_routed_runtime(feature, host, runtime_spec)
@@ -971,10 +971,10 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ), unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.create_shortcut_help_overlay",
+            "gui_do.features.runtime.assembly.create_shortcut_help_overlay",
             return_value=overlay_mock,
         ):
             setup_routed_runtime(feature, host, runtime_spec)
@@ -996,10 +996,10 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ), unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.bind_task_panel_focus_toggle",
+            "gui_do.features.runtime.assembly.bind_task_panel_focus_toggle",
         ) as bind_mock:
             setup_routed_runtime(feature, host, runtime_spec)
 
@@ -1024,10 +1024,10 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ), unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.bind_task_panel_focus_toggle",
+            "gui_do.features.runtime.assembly.bind_task_panel_focus_toggle",
         ) as bind_mock:
             setup_routed_runtime(feature, host, runtime_spec)
 
@@ -1060,14 +1060,14 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=scheduler,
         ) as setup_runtime_mock, unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.register_action_hotkeys",
+            "gui_do.features.runtime.assembly.register_action_hotkeys",
         ) as register_hotkeys_mock, unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.bind_feature_event_subscription",
+            "gui_do.features.runtime.assembly.bind_feature_event_subscription",
         ) as bind_event_mock, unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.create_shortcut_help_overlay",
+            "gui_do.features.runtime.assembly.create_shortcut_help_overlay",
             return_value=MagicMock(),
         ) as create_overlay_mock:
             result = setup_routed_runtime(feature, host, runtime_spec)
@@ -1103,7 +1103,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
             )
         )
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.unbind_feature_event_subscription",
+            "gui_do.features.runtime.assembly.unbind_feature_event_subscription",
         ) as unbind_mock:
             shutdown_routed_runtime(feature, host, runtime_spec)
 
@@ -1124,14 +1124,14 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.configure_routed_feature_runtime",
+            "gui_do.features.runtime.assembly.configure_routed_feature_runtime",
             return_value=object(),
         ) as setup_runtime_mock, unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.register_action_hotkeys",
+            "gui_do.features.runtime.assembly.register_action_hotkeys",
         ) as register_hotkeys_mock, unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.bind_feature_event_subscription",
+            "gui_do.features.runtime.assembly.bind_feature_event_subscription",
         ) as bind_event_mock, unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.create_shortcut_help_overlay",
+            "gui_do.features.runtime.assembly.create_shortcut_help_overlay",
         ) as create_overlay_mock:
             setup_routed_runtime(feature, host, runtime_spec)
 
@@ -1154,7 +1154,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.unbind_feature_event_subscription",
+            "gui_do.features.runtime.assembly.unbind_feature_event_subscription",
         ) as unbind_mock:
             shutdown_routed_runtime(feature, host, runtime_spec)
 
@@ -1177,7 +1177,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.register_companion_logic_features",
+            "gui_do.features.runtime.assembly.register_companion_logic_features",
         ) as register_mock:
             providers = register_routed_feature_companions(feature, host, lifecycle_spec)
 
@@ -1202,7 +1202,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.setup_routed_runtime",
+            "gui_do.features.runtime.assembly.setup_routed_runtime",
             return_value=scheduler,
         ) as setup_mock:
             result = bind_routed_feature_lifecycle(feature, host, lifecycle_spec)
@@ -1225,7 +1225,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.setup_routed_runtime",
+            "gui_do.features.runtime.assembly.setup_routed_runtime",
             return_value=object(),
         ) as setup_mock:
             bind_routed_feature_lifecycle(feature, host, lifecycle_spec)
@@ -1247,7 +1247,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.shutdown_routed_runtime",
+            "gui_do.features.runtime.assembly.shutdown_routed_runtime",
         ) as shutdown_mock:
             result = shutdown_routed_feature_lifecycle(feature, host, lifecycle_spec)
 
@@ -1272,7 +1272,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.shutdown_routed_runtime",
+            "gui_do.features.runtime.assembly.shutdown_routed_runtime",
         ) as shutdown_mock:
             result = shutdown_routed_feature_lifecycle(feature, host, lifecycle_spec)
 
@@ -1294,7 +1294,7 @@ class TestRoutedRuntimeHelpers(unittest.TestCase):
         )
 
         with unittest.mock.patch(
-            "gui_do.features.data_driven_runtime.shutdown_routed_runtime",
+            "gui_do.features.runtime.assembly.shutdown_routed_runtime",
         ) as shutdown_mock:
             result = shutdown_routed_feature_lifecycle(feature, host, lifecycle_spec)
 

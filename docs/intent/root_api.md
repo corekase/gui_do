@@ -51,7 +51,7 @@ knowing (or reaching into) the internal module layout.
 ## 4. Operations
 
 - **ROOT-020**: `bootstrap(host, config)` SHALL bootstrap a host application from
-  declarative specs (defined in `features/data_driven_runtime.py`).
+  declarative specs (defined in `features/runtime/spec_models.py`).
 - **ROOT-021**: `from gui_do import GuiApplication` SHALL provide the core application coordinator
   (Tier 2).
 - **ROOT-022**: `from gui_do import Feature, DirectFeature, LogicFeature, RoutedFeature` SHALL

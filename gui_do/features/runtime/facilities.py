@@ -5,14 +5,14 @@ from collections.abc import Callable, Hashable
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
-from ..app.error_handling import report_nonfatal_error
-from ..app.service_scope import ServiceKey, ServiceScope
+from ...app.error_handling import report_nonfatal_error
+from ...app.service_scope import ServiceKey, ServiceScope
 
 if TYPE_CHECKING:
     # Annotation-only references; lazy annotations keep features/ decoupled
     # from the events/scheduling runtime graph.
-    from ..events.event_bus import EventBus
-    from ..scheduling.timers import Timers
+    from ...events.event_bus import EventBus
+    from ...scheduling.timers import Timers
 
 
 _EMPTY_FAILURE_POLICY: dict[str, object] = {}

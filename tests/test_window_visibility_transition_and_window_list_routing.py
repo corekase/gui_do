@@ -9,7 +9,7 @@ from gui_do.graphics.shear_window import ShearWindowController
 from gui_do.graphics.window_effect_scratch_pad import WindowEffectScratchPad
 from gui_do.graphics.window_visibility_transition import WindowVisibilityTransitionController
 from gui_do.controls.chrome.window_control import WindowControl
-from gui_do.features.feature_lifecycle import FeatureWindowPresentationModel, set_window_visible_state
+from gui_do.features.lifecycle.core import FeatureWindowPresentationModel, set_window_visible_state
 from gui_do.overlays.command_palette_manager import CommandPaletteManager
 
 

@@ -24,7 +24,7 @@ from gui_do import (
     TreeControl,
     TreeNode,
 )
-from gui_do.features.control_spec import ControlDefinition
+from gui_do.features.scene.control_spec import ControlDefinition
 
 if TYPE_CHECKING:
     from .showcase_feature import ShowcaseFeature

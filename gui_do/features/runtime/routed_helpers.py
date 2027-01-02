@@ -4,9 +4,9 @@ from typing import Any, TYPE_CHECKING
 from collections.abc import Callable, Iterable, Sequence
 
 if TYPE_CHECKING:
-    from ..scheduling.task_scheduler import TaskScheduler
-    from .data_driven_runtime import LogicBindingSpec
-    from .feature_lifecycle import Feature
+    from ...scheduling.task_scheduler import TaskScheduler
+    from .spec_models import LogicBindingSpec
+    from ..lifecycle.core import Feature
 
 
 def _apply_logic_bindings(feature: Feature, logic_bindings: Iterable[LogicBindingSpec]) -> None:

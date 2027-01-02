@@ -20,7 +20,7 @@ from gui_do.layout.distribution import distribute
 from gui_do.layout.grid_layout import GridLayout, GridTrack, GridPlacement
 from gui_do.layout.flex_layout import FlexLayout, FlexItem, FlexDirection, FlexJustify
 from gui_do.layout.cell_caret_layout import CellCaretLayout
-from gui_do.features.layout_geometry import (
+from gui_do.features.scene.layout_geometry import (
     RowBoundsCalculator,
     centered_horizontal_strip_layout,
     column_flow_anchors_for,

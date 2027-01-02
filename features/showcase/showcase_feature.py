@@ -27,7 +27,7 @@ from gui_do.app.virtual_resolution import (
     resolve_virtual_offset,
     virtual_resolution_for,
 )
-from gui_do.features.data_driven_runtime import (
+from gui_do.features.runtime.assembly import (
     bind_feature_runtime,
     ObservableEffectSpec,
     RoutedRuntimeSpec,
@@ -37,8 +37,8 @@ from gui_do.features.data_driven_runtime import (
     create_tab_control_from_specs,
     shutdown_feature_runtime,
 )
-from gui_do.features.control_spec import ControlDefinition
-from gui_do.features.feature_lifecycle import ControlPlacementSpec
+from gui_do.features.scene.control_spec import ControlDefinition
+from gui_do.features.lifecycle.core import ControlPlacementSpec
 from .showcase_advanced_helpers import advanced_defs as advanced_defs_helper
 from .showcase_basics_helpers import build_basics_specs as build_basics_specs_helper
 from .showcase_data_helpers import data_defs as data_defs_helper

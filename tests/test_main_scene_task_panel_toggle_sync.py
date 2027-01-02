@@ -1,7 +1,7 @@
 import unittest
 
 from Bootstrap import Host
-from gui_do.features.feature_lifecycle import FeatureWindowPresentationModel
+from gui_do.features.lifecycle.core import FeatureWindowPresentationModel
 
 
 class _StubWindowParent:

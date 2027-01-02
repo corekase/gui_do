@@ -3,10 +3,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, cast
 
-from ..app.error_handling import logical_error
+from ...app.error_handling import logical_error
 
 if TYPE_CHECKING:
-    from ..theme.font_role_registry import FontRoleRegistry
+    from ...theme.font_role_registry import FontRoleRegistry
 
 
 def setup_standard_font_roles(

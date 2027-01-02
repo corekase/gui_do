@@ -7,8 +7,8 @@ from gui_do.data.presentation_model import (
     ObservableValue,
     PresentationModel,
 )
-from gui_do.features.feature_lifecycle import Feature
-from gui_do.features.runtime_facilities import FeatureRuntimeScope
+from gui_do.features.lifecycle.core import Feature
+from gui_do.features.runtime.facilities import FeatureRuntimeScope
 from gui_do.data.binding import Binding, BindingGroup
 from gui_do.data.invalidation import InvalidationTracker
 

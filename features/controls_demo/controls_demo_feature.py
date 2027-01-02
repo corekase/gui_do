@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from gui_do import Feature, WindowControl
-from gui_do.features.data_driven_runtime import create_feature_presented_window
+from gui_do.features.runtime.assembly import create_feature_presented_window
 
 from .controls_demo_presenter import ControlsDemoPresenter
 from .controls_demo_specs import CONTROLS_DEMO_WINDOW_SPEC

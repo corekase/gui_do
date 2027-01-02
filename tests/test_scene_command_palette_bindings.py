@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import unittest
 
-from gui_do.features.data_driven_runtime import (
+from gui_do.features.runtime.assembly import (
     PaletteInputBindSpec,
     SceneCommandPaletteSpec,
     bind_palette_window_action_bind,

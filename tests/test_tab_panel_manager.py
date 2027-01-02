@@ -1,7 +1,7 @@
 """Tests for TabPanelManager from feature_lifecycle."""
 import unittest
 
-from gui_do.features.feature_lifecycle import TabPanelManager
+from gui_do.features.lifecycle.core import TabPanelManager
 
 
 class _MockControl:

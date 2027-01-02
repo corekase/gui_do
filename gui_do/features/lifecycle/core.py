@@ -5,32 +5,32 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional, ClassVar
 from collections.abc import Sequence
 from collections.abc import Mapping
-from .font_role_setup import setup_standard_font_roles
-from .lifecycle_models import FrameTimer, PlacedControl
+from .font_roles import setup_standard_font_roles
+from .models import FrameTimer, PlacedControl
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from typing import Any, Optional
     from pygame import Rect, Surface
-    from ..actions.action_registry import ActionRegistry
-    from ..app.gui_application import GuiApplication
-    from ..controls.base.ui_node import ControlContainer, UiNode
-    from ..controls.chrome.window_control import WindowControl
-    from ..events.gui_event import GuiEvent
-    from ..persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
-    from ..theme.color_theme import ColorTheme
+    from ...actions.action_registry import ActionRegistry
+    from ...app.gui_application import GuiApplication
+    from ...controls.base.ui_node import ControlContainer, UiNode
+    from ...controls.chrome.window_control import WindowControl
+    from ...events.gui_event import GuiEvent
+    from ...persistence.scene_transition_manager import SceneTransitionManager, SceneTransitionStyle
+    from ...theme.color_theme import ColorTheme
 
-from ..controls.chrome.menu_bar_control import (
+from ...controls.chrome.menu_bar_control import (
     ContextMenuItem,
     MenuEntry,
     MenuStripControl,
     SceneMenuOptions,
     WindowMenuOptions,
 )
-from ..app.error_handling import logical_error
-from ..app.virtual_resolution import VirtualResolution, resolve_virtual_size
+from ...app.error_handling import logical_error
+from ...app.virtual_resolution import VirtualResolution, resolve_virtual_size
 import inspect
-from ..telemetry.telemetry import telemetry_collector
+from ...telemetry.telemetry import telemetry_collector
 from collections import deque, OrderedDict
 from dataclasses import dataclass, field
 
@@ -60,7 +60,7 @@ class ControlPlacementSpec:
     label_gap: int = 4
 
 
-from ..controls.display.label_control import LabelControl
+from ...controls.display.label_control import LabelControl
 def place_control(
     container: ControlContainer,
     name: str,
@@ -318,7 +318,7 @@ def make_labeled_slot_height_fn(label_height: int, label_gap: int) -> Callable[[
         slot_h = make_labeled_slot_height_fn(LABEL_HEIGHT, LABEL_GAP)
         h = slot_h(34)
     """
-    from .layout_geometry import labeled_slot_height
+    from ..scene.layout_geometry import labeled_slot_height
 
     lh = int(label_height)
     lg = int(label_gap)
@@ -1317,7 +1317,7 @@ class ScenePresentationModel:
         if root is not None:
             return root
         from pygame import Rect
-        from ..controls.composite.panel_control import PanelControl
+        from ...controls.composite.panel_control import PanelControl
 
         screen_rect = getattr(self.host, "screen_rect", None)
         if screen_rect is None:
@@ -1361,7 +1361,7 @@ class ScenePresentationModel:
         if panel is not None:
             return panel
         from pygame import Rect
-        from ..controls.chrome.task_panel_control import TaskPanelControl
+        from ...controls.chrome.task_panel_control import TaskPanelControl
 
         screen_rect = getattr(self.host, "screen_rect", None)
         if screen_rect is None:

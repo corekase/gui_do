@@ -5,17 +5,17 @@ from typing import TYPE_CHECKING
 
 from pygame import Rect
 
-from ..app.virtual_resolution import VirtualResolution
-from ..controls.chrome.window_control import WindowControl
-from ..controls.data.tab_control import TabControl, TabItem
-from .feature_lifecycle import create_anchored_feature_window
-from .runtime_registration_helpers import register_window_tab_builders
+from ...app.virtual_resolution import VirtualResolution
+from ...controls.chrome.window_control import WindowControl
+from ...controls.data.tab_control import TabControl, TabItem
+from ..lifecycle.core import create_anchored_feature_window
+from .registration_helpers import register_window_tab_builders
 
 if TYPE_CHECKING:
-    from ..controls.chrome.window_presenter import WindowPresenter
-    from .data_driven_runtime import AnchoredWindowSpec, TabBuilderSpec, WindowTitlebarControlsSpec
-    from .feature_lifecycle import TabPanelManager
-    from .runtime_models import ActiveTabUpdateRouter, TabbedPresenterSpec
+    from ...controls.chrome.window_presenter import WindowPresenter
+    from .spec_models import AnchoredWindowSpec, TabBuilderSpec, WindowTitlebarControlsSpec
+    from ..lifecycle.core import TabPanelManager
+    from .models import ActiveTabUpdateRouter, TabbedPresenterSpec
 
 
 def create_tab_control_from_specs(

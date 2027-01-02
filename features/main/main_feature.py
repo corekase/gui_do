@@ -8,7 +8,7 @@ from gui_do import (
     Feature,
     ShortcutHelpOverlay,
 )
-from gui_do.features.data_driven_runtime import (
+from gui_do.features.runtime.assembly import (
     bind_feature_runtime,
     shutdown_feature_runtime,
 )

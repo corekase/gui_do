@@ -23,13 +23,13 @@ from gui_do.app.virtual_resolution import (
     virtual_resolution_for,
 )
 from gui_do.controls.chrome.task_panel_control import TaskPanelControl
-from gui_do.features.data_driven_runtime import (
+from gui_do.features.runtime.assembly import (
     RightAnchoredTaskPanelButtonSpec,
     TaskPanelSlotLayoutSpec,
     create_task_panel_slot_layout,
 )
-from gui_do.features.feature_lifecycle import create_anchored_feature_window
-from gui_do.features.runtime_task_panel_helpers import add_right_anchored_task_panel_button
+from gui_do.features.lifecycle.core import create_anchored_feature_window
+from gui_do.features.runtime.task_panel_helpers import add_right_anchored_task_panel_button
 
 
 def _scaled_host(scale: float = 2.0, reference=(1920, 1080)):

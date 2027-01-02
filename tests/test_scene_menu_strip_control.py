@@ -8,7 +8,7 @@ from gui_do.controls.chrome.menu_bar_control import MenuEntry, MenuStripControl,
 from gui_do.controls.base.ui_node import UiNode
 from gui_do.events.gui_event import EventType, GuiEvent
 from gui_do.focus.focus_manager import FocusManager
-from gui_do.features.feature_lifecycle import add_window_menu_strip
+from gui_do.features.lifecycle.core import add_window_menu_strip
 from gui_do.overlays.context_menu_manager import ContextMenuItem
 
 

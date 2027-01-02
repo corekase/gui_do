@@ -35,8 +35,8 @@
 
 - `gui_do/__init__.py`: Public API re-exports.
 - `gui_do/app/gui_application.py`: Runtime host application coordinator.
-- `gui_do/features/feature_lifecycle.py`: Feature registration and lifecycle.
-- `gui_do/features/data_driven_runtime.py`: Declarative runtime assembly.
+- `gui_do/features/lifecycle/core.py`: Feature registration and lifecycle.
+- `gui_do/features/runtime/assembly.py`: Declarative runtime assembly.
 
 ## Import Rules
 

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from pygame import Rect
 
-from ..layout.distribution import distribute
+from ...layout.distribution import distribute
 
 
 class ColumnStack:

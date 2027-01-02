@@ -26,8 +26,8 @@ from .mandelbrot_specs import (
 
 
 # --- Refactored: Use gui_do presenter control builder and layout helpers ---
-from gui_do.features.presenter_control_builders import ControlFactory, PanelPresenterMixin
-from gui_do.features.layout_geometry import VerticalGridSequencePlacer
+from gui_do.features.scene.presenter_control_builders import ControlFactory, PanelPresenterMixin
+from gui_do.features.scene.layout_geometry import VerticalGridSequencePlacer
 
 class MandelbrotPresenter(WindowPresenter, PanelPresenterMixin):
     """Constructs the Mandelbrot window controls and wires them to the feature."""

@@ -27,9 +27,9 @@ from gui_do.app.virtual_resolution import (
 from gui_do.controls.base.ui_node import UiNode
 from gui_do.controls.chrome.window_control import WindowControl
 from gui_do.controls.chrome.window_presenter import WindowPresenter
-from gui_do.features.data_driven_runtime import AnchoredWindowSpec
-from gui_do.features.feature_lifecycle import _resolve_feature_window_size
-from gui_do.features.runtime_tab_helpers import (
+from gui_do.features.runtime.assembly import AnchoredWindowSpec
+from gui_do.features.lifecycle.core import _resolve_feature_window_size
+from gui_do.features.runtime.tab_helpers import (
     attach_feature_virtual_resolution,
     create_presented_anchored_window,
     create_presented_window_from_spec,

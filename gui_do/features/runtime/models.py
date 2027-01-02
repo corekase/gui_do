@@ -4,11 +4,11 @@ from dataclasses import dataclass, field
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from ..app.display import ScreenMode
+from ...app.display import ScreenMode
 
 if TYPE_CHECKING:
-    from ..overlays.notification_center import NotificationCenter
-    from ..overlays.toast_manager import ToastSeverity
+    from ...overlays.notification_center import NotificationCenter
+    from ...overlays.toast_manager import ToastSeverity
 
 
 @dataclass(frozen=True)
@@ -38,8 +38,8 @@ def build_notification_center(
     max_records: int = 6,
 ) -> NotificationCenter:
     """Return a pre-populated NotificationCenter instance."""
-    from ..overlays.notification_center import NotificationCenter, NotificationRecord
-    from ..overlays.toast_manager import ToastSeverity as _Sev
+    from ...overlays.notification_center import NotificationCenter, NotificationRecord
+    from ...overlays.toast_manager import ToastSeverity as _Sev
 
     center = NotificationCenter(None, max_records=max(1, int(max_records)))
     for spec in specs:

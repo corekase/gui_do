@@ -6,10 +6,10 @@ from collections.abc import Callable, Mapping, Sequence
 from uuid import uuid4
 from typing import Any, ClassVar, TYPE_CHECKING, TypedDict, cast
 
-from .runtime_facilities import FeatureOperationBus, FeatureOperationHandle, FeatureRuntimeScope
+from .facilities import FeatureOperationBus, FeatureOperationHandle, FeatureRuntimeScope
 
 if TYPE_CHECKING:
-    from .feature_lifecycle import FeatureManager
+    from ..lifecycle.core import FeatureManager
 
 
 @dataclass(frozen=True)

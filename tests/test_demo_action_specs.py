@@ -122,7 +122,7 @@ class TestDemoActionSpecs(unittest.TestCase):
         host._palette_manager = None
         lazy_manager = _StubPaletteManager()
 
-        with patch("gui_do.features.data_driven_runtime._ensure_command_palette_manager", return_value=lazy_manager) as ensure_mock:
+        with patch("gui_do.features.runtime.assembly._ensure_command_palette_manager", return_value=lazy_manager) as ensure_mock:
             declare_host_actions(host, ACTION_SPECS)
             by_id = self._declarations_by_id(host)
             self.assertTrue(by_id["palette_toggle"]["handler"](None, None))
@@ -134,7 +134,7 @@ class TestDemoActionSpecs(unittest.TestCase):
         host = self._make_host()
         host._palette_manager = None
 
-        with patch("gui_do.features.data_driven_runtime._ensure_command_palette_manager", return_value=None) as ensure_mock:
+        with patch("gui_do.features.runtime.assembly._ensure_command_palette_manager", return_value=None) as ensure_mock:
             declare_host_actions(host, ACTION_SPECS)
             by_id = self._declarations_by_id(host)
             self.assertFalse(by_id["palette_toggle"]["handler"](None, None))

@@ -37,9 +37,9 @@ from gui_do import (
     ToggleControl,
     build_horizontal_row_specs,
 )
-from gui_do.features.control_spec import RowCellSpec
-from gui_do.features.feature_lifecycle import ControlPlacementSpec
-from gui_do.features.layout_geometry import column_stack_from_anchor
+from gui_do.features.scene.control_spec import RowCellSpec
+from gui_do.features.lifecycle.core import ControlPlacementSpec
+from gui_do.features.scene.layout_geometry import column_stack_from_anchor
 
 if TYPE_CHECKING:
     from .showcase_feature import ShowcaseFeature

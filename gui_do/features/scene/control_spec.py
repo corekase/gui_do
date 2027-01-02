@@ -4,7 +4,7 @@
 control in a column section. Pass a sequence of them together with an active
 column stack to :func:`build_specs_from_column_section`
 and receive back a tuple of :class:`~gui_do.ControlPlacementSpec` objects ready
-for :func:`~gui_do.features.feature_lifecycle.place_control_specs`.
+for :func:`~gui_do.features.lifecycle.core.place_control_specs`.
 
 Typical usage::
 
@@ -36,7 +36,7 @@ Typical usage::
         overflow_gap=row_gap,
     )
 
-See also :mod:`gui_do.features.data_driven_runtime` for :class:`NotificationSpec`
+See also :mod:`gui_do.features.runtime.assembly` for :class:`NotificationSpec`
 and :func:`build_notification_center`.
 """
 
@@ -48,7 +48,7 @@ from typing import Any
 
 from pygame import Rect
 
-from .feature_lifecycle import ControlPlacementSpec
+from ..lifecycle.core import ControlPlacementSpec
 from .layout_geometry import ColumnStack, column_stack_from_anchor, labeled_slot_height, split_columns
 
 
@@ -107,7 +107,7 @@ def build_specs_from_column_section(
     ``add_slot_or_overflow`` method. The resulting
     :class:`~gui_do.ControlPlacementSpec` carries the final rect, accessibility
     metadata, and column/row indices ready for
-    :func:`~gui_do.features.feature_lifecycle.place_control_specs`.
+    :func:`~gui_do.features.lifecycle.core.place_control_specs`.
 
     Args:
         definitions: Ordered sequence of :class:`ControlDefinition` objects.
@@ -175,7 +175,7 @@ class RowCellSpec:
         control_height: Preferred intrinsic height of the control (before label
             overhead is added by the slot-height calculation).
         row_index: Category/visibility sort key for
-            :func:`~gui_do.features.feature_lifecycle.apply_category_visibility`.
+            :func:`~gui_do.features.lifecycle.core.apply_category_visibility`.
         cell_factory: Callable ``(width: int, height: int) -> control`` that
             builds the live control for this cell.  Height is the intrinsic
             control height *after* label overhead has been subtracted.

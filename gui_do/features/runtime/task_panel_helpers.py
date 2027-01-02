@@ -5,19 +5,19 @@ from typing import TYPE_CHECKING, cast
 
 from pygame import Rect
 
-from ..app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
-from ..controls.input.button_control import ButtonControl
+from ...app.virtual_resolution import resolve_virtual_metric, resolve_virtual_offset
+from ...controls.input.button_control import ButtonControl
 
 if TYPE_CHECKING:
     # data_driven_runtime imports this module at runtime; the spec types are
     # type-only here (lazy annotations) so the cycle never executes.
-    from .data_driven_runtime import (
+    from .assembly import _FlexTaskPanelSlotLayout
+    from .spec_models import (
         RightAnchoredTaskPanelButtonSpec,
         TaskPanelButtonSpec,
-        _FlexTaskPanelSlotLayout,
     )
-    from ..controls.base.ui_node import UiNode
-    from ..controls.chrome.task_panel_control import TaskPanelControl
+    from ...controls.base.ui_node import UiNode
+    from ...controls.chrome.task_panel_control import TaskPanelControl
 
 
 def add_task_panel_button(

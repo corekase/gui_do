@@ -1,6 +1,6 @@
 import unittest
 
-from gui_do.features.feature_lifecycle import SceneSetupSpec, apply_scene_setup_specs
+from gui_do.features.lifecycle.core import SceneSetupSpec, apply_scene_setup_specs
 
 
 class _StubApp:

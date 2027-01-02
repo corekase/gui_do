@@ -96,7 +96,7 @@ class _AppProtocol(Protocol):
 class _FeatureManagerProtocol(Protocol):
     """Structural contract for the feature manager accepted by the manager.
 
-    :class:`~gui_do.features.feature_lifecycle.FeatureManager` satisfies it;
+    :class:`~gui_do.features.lifecycle.core.FeatureManager` satisfies it;
     any stub exposing the same two methods satisfies it too.
     """
 

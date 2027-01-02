@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from gui_do.features.data_driven_runtime import (
+from ..runtime.assembly import (
     TaskPanelButtonSpec,
     SceneTaskPanelSpec,
     TaskPanelSceneNavButtonSpec,
@@ -23,13 +23,13 @@ from gui_do.features.data_driven_runtime import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from gui_do.controls.chrome.task_panel_control import TaskPanelControl
-    from gui_do.features.data_driven_runtime import (
+    from ...controls.chrome.task_panel_control import TaskPanelControl
+    from ..runtime.assembly import (
         SceneTaskPanelItemsResult,
         TaskPanelWindowToggleGroupSpec,
         _FlexTaskPanelSlotLayout,
     )
-    from gui_do.features.feature_lifecycle import FeatureWindowPresentationModel
+    from ..lifecycle.core import FeatureWindowPresentationModel
 
 
 @dataclass(frozen=True)

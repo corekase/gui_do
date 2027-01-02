@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from .data_driven_runtime import (
+    from .spec_models import (
         ActionSpec,
         CursorBindingSpec,
         CursorSpec,
@@ -22,9 +22,9 @@ if TYPE_CHECKING:
         WindowSpec,
         WindowToggleBindingSpec,
     )
-    from .feature_lifecycle import SceneSetupSpec
-    from ..persistence.scene_transition_manager import SceneTransitionStyle
-    from .runtime_models import HostApplicationConfig, TelemetryConfig
+    from ..lifecycle.core import SceneSetupSpec
+    from ...persistence.scene_transition_manager import SceneTransitionStyle
+    from .models import HostApplicationConfig, TelemetryConfig
 
 
 def build_scene_setup_specs(

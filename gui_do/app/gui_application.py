@@ -40,7 +40,7 @@ from ..layout.anchor_layout import AnchorLayout
 from ..layout.window_layout_handler import WindowLayoutHandler
 from ..theme.color_theme import ColorTheme
 from ..theme.font_role_registry import FontRoleRegistry
-from ..features.feature_lifecycle import Feature, FeatureManager
+from ..features.lifecycle.core import Feature, FeatureManager
 from .error_handling import logical_error, report_nonfatal_error
 from .input_event_kinds import LOGICALIZE_KINDS, POINTER_EVENT_KINDS
 from .runtime_entries import _FallthroughEntry, _SceneRuntime, _ScreenLifecycleEntry

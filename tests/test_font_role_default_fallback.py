@@ -1,6 +1,6 @@
 import unittest
 
-from gui_do.features.feature_lifecycle import setup_standard_font_roles
+from gui_do.features.lifecycle.core import setup_standard_font_roles
 from gui_do.theme.color_theme import ColorTheme
 from gui_do.theme.font_manager import FontManager
 from gui_do.theme.font_role_registry import FontRoleRegistry

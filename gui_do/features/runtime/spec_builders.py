@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from .data_driven_runtime import (
+    from .spec_models import (
         ActionBindingSpec,
         ActionSpec,
         FeatureSpec,

@@ -3,8 +3,8 @@ import unittest
 import pygame
 from pygame import Rect
 
-from gui_do.features.lifecycle_layout_helpers import calculate_grid_layout
-from gui_do.features.layout_geometry import (
+from gui_do.features.lifecycle.layout_helpers import calculate_grid_layout
+from gui_do.features.scene.layout_geometry import (
     inset_rect,
     centered_horizontal_strip_layout,
     split_slot_bounds,

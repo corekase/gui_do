@@ -1,6 +1,6 @@
 import unittest
 
-from gui_do.features.feature_lifecycle import create_anchored_feature_window
+from gui_do.features.lifecycle.core import create_anchored_feature_window
 
 
 class _DummyLayout:

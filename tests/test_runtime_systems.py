@@ -1,8 +1,8 @@
 import unittest
 
 from gui_do.data.presentation_model import ObservableValue
-from gui_do.features.feature_lifecycle import Feature, FeatureManager
-from gui_do.features.runtime_systems import (
+from gui_do.features.lifecycle.core import Feature, FeatureManager
+from gui_do.features.runtime.systems import (
     CapabilityContractRuntime,
     CapabilityProviderSpec,
     CapabilityRequirementSpec,
