@@ -40,12 +40,18 @@ class FocusManager:
         self._focus_change_listeners: list[Callable[[UiNode | None, UiNode | None], None]] = []
         self._last_hover_probe: tuple[int, int, int, int] | None = None
 
-    def add_focus_change_listener(self, listener: Callable[[UiNode | None, UiNode | None], None]) -> None:
+    def add_focus_change_listener(
+        self,
+        listener: Callable[[UiNode | None, UiNode | None], None],
+    ) -> None:
         if listener in self._focus_change_listeners:
             return
         self._focus_change_listeners.append(listener)
 
-    def remove_focus_change_listener(self, listener: Callable[[UiNode | None, UiNode | None], None]) -> None:
+    def remove_focus_change_listener(
+        self,
+        listener: Callable[[UiNode | None, UiNode | None], None],
+    ) -> None:
         try:
             self._focus_change_listeners.remove(listener)
         except ValueError:
@@ -112,7 +118,12 @@ class FocusManager:
     def _scope_key_for_window(window: UiNode | None) -> object:
         return "__screen__" if window is None else window
 
-    def _remembered_focus_for_scope(self, *, window: UiNode | None, candidates: list[UiNode]) -> UiNode | None:
+    def _remembered_focus_for_scope(
+        self,
+        *,
+        window: UiNode | None,
+        candidates: list[UiNode],
+    ) -> UiNode | None:
         scope_key = self._scope_key_for_window(window)
         remembered = self._scope_focus_memory.get(scope_key)
         if remembered is None:
@@ -122,7 +133,13 @@ class FocusManager:
         self._scope_focus_memory[scope_key] = None
         return None
 
-    def _preferred_scope_entry_target(self, *, _scene: Scene, window: UiNode | None, candidates: list[UiNode]) -> UiNode:
+    def _preferred_scope_entry_target(
+        self,
+        *,
+        _scene: Scene,
+        window: UiNode | None,
+        candidates: list[UiNode],
+    ) -> UiNode:
         """Pick the initial focus target when entering a scope.
 
         For window scope: prefer remembered target, else first candidate.
@@ -255,7 +272,11 @@ class FocusManager:
         self._armed_focus_elapsed_seconds = 0.0
         target.begin_focus_activation_visual()
 
-    def _try_arm_focused_control_for_adjustment_event(self, event: GuiEvent, target: UiNode) -> None:
+    def _try_arm_focused_control_for_adjustment_event(
+        self,
+        event: GuiEvent,
+        target: UiNode,
+    ) -> None:
         """Arm a focused control's activation visual for non-click adjustment keys.
 
         This is non-consuming: key handling still flows through to ``target.handle_event``.
@@ -309,7 +330,13 @@ class FocusManager:
             current = current.parent
         return None
 
-    def _focusable_nodes(self, scene: Scene, *, window: UiNode | None = None, cached_walk_nodes: list[UiNode] | None = None) -> list[UiNode]:
+    def _focusable_nodes(
+        self,
+        scene: Scene,
+        *,
+        window: UiNode | None = None,
+        cached_walk_nodes: list[UiNode] | None = None,
+    ) -> list[UiNode]:
         """Return focusable nodes from scene. Accepts optional cached BFS walk for efficiency.
 
         Args:
@@ -345,7 +372,9 @@ class FocusManager:
             if not interactive:
                 continue
             if ancestor_window is not None and not (
-                ancestor_window.visible and ancestor_window.enabled and getattr(ancestor_window, "active", False)
+                ancestor_window.visible
+                and ancestor_window.enabled
+                and getattr(ancestor_window, "active", False)
             ):
                 continue
             if window is not None and not self._is_descendant(node, window):
@@ -356,7 +385,15 @@ class FocusManager:
         ordered.sort(key=lambda item: (item[1].tab_index, item[0]))
         return [node for _, node in ordered]
 
-    def cycle_focus(self, scene: Scene, *, forward: bool = True, window: UiNode | None = None, pointer_pos: tuple[int, int] | None = None, cached_walk_nodes: list[UiNode] | None = None) -> bool:
+    def cycle_focus(
+        self,
+        scene: Scene,
+        *,
+        forward: bool = True,
+        window: UiNode | None = None,
+        pointer_pos: tuple[int, int] | None = None,
+        cached_walk_nodes: list[UiNode] | None = None,
+    ) -> bool:
         focused = self._focused_node
         if focused is not None and not self._is_focus_window_context_valid(focused):
             self.clear_focus()
@@ -370,7 +407,11 @@ class FocusManager:
             cached_walk_nodes=cached_walk_nodes,
         )
 
-        candidates = self._focusable_nodes(scene, window=window, cached_walk_nodes=cached_walk_nodes)
+        candidates = self._focusable_nodes(
+            scene,
+            window=window,
+            cached_walk_nodes=cached_walk_nodes,
+        )
         if not candidates:
             self.clear_focus()
             return False
@@ -378,7 +419,11 @@ class FocusManager:
         focused = self._focused_node
 
         if focused is None or focused not in candidates:
-            target = self._preferred_scope_entry_target(_scene=scene, window=window, candidates=candidates)
+            target = self._preferred_scope_entry_target(
+                _scene=scene,
+                window=window,
+                candidates=candidates,
+            )
             self.set_focus(target, via_keyboard=True)
             return True
 
@@ -397,7 +442,14 @@ class FocusManager:
         self.set_focus(next_node, via_keyboard=True)
         return True
 
-    def _reconcile_hover_state(self, scene: Scene, *, pointer_pos: tuple[int, int] | None, window: UiNode | None = None, cached_walk_nodes: list[UiNode] | None = None) -> None:
+    def _reconcile_hover_state(
+        self,
+        scene: Scene,
+        *,
+        pointer_pos: tuple[int, int] | None,
+        window: UiNode | None = None,
+        cached_walk_nodes: list[UiNode] | None = None,
+    ) -> None:
         """Normalize hover flags against the latest pointer position during traversal."""
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             self._last_hover_probe = None
@@ -405,7 +457,11 @@ class FocusManager:
         x = int(pointer_pos[0])
         y = int(pointer_pos[1])
         probe = (x, y)
-        walk_nodes = cached_walk_nodes if cached_walk_nodes is not None else scene._get_cached_bfs_walk()
+        walk_nodes = (
+            cached_walk_nodes
+            if cached_walk_nodes is not None
+            else scene._get_cached_bfs_walk()
+        )
         probe_key = (x, y, id(window), id(walk_nodes))
         if self._last_hover_probe == probe_key:
             return
@@ -417,7 +473,12 @@ class FocusManager:
             wants_hover = bool(node.visible and node.enabled and node.rect.collidepoint(probe))
             node.reconcile_hover(wants_hover)
 
-    def revalidate_focus(self, scene: Scene, cached_walk_nodes: list[UiNode] | None = None, app: GuiApplication | None = None) -> None:
+    def revalidate_focus(
+        self,
+        scene: Scene,
+        cached_walk_nodes: list[UiNode] | None = None,
+        app: GuiApplication | None = None,
+    ) -> None:
         """If the focused node is no longer focusable, move to the nearest valid node or clear.
 
         Searches within the same enclosing window as the previously focused node first.
@@ -444,7 +505,11 @@ class FocusManager:
             return  # still valid, nothing to do
 
         window = self._find_ancestor_window(focused)
-        candidates = self._focusable_nodes(scene, window=window, cached_walk_nodes=cached_walk_nodes)
+        candidates = self._focusable_nodes(
+            scene,
+            window=window,
+            cached_walk_nodes=cached_walk_nodes,
+        )
 
         if not candidates:
             self.clear_focus()
