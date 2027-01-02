@@ -69,7 +69,10 @@ class ScrollbarControl(_AxisDragControlBase):
         self._drawn_zoom: float = 1.0
         self._clamp_offset()
 
-    def set_on_change_callback(self, callback: ValueChangeCallback[int] | None) -> ValueChangeCallback[int] | None:
+    def set_on_change_callback(
+        self,
+        callback: ValueChangeCallback[int] | None,
+    ) -> ValueChangeCallback[int] | None:
         """Update callback at runtime."""
         validate_value_change_callback(callback)
         self.on_change = callback
@@ -110,7 +113,11 @@ class ScrollbarControl(_AxisDragControlBase):
             return 0.0
         return min(max(self.offset / max_off, 0.0), 1.0)
 
-    def _set_offset(self, new_offset: int, reason: ValueChangeReason = ValueChangeReason.PROGRAMMATIC) -> bool:
+    def _set_offset(
+        self,
+        new_offset: int,
+        reason: ValueChangeReason = ValueChangeReason.PROGRAMMATIC,
+    ) -> bool:
         old_offset = self.offset
         self.offset = int(new_offset)
         self._clamp_offset()
@@ -160,12 +167,22 @@ class ScrollbarControl(_AxisDragControlBase):
 
     def _offset_to_pixel_with_len(self, handle_len: int) -> int:
         max_offset = self._max_offset()
-        travel_span = max(1, (self.rect.width - handle_len) if self.axis == LayoutAxis.HORIZONTAL else (self.rect.height - handle_len))
+        travel_span = max(
+            1,
+            (self.rect.width - handle_len)
+            if self.axis == LayoutAxis.HORIZONTAL
+            else (self.rect.height - handle_len),
+        )
         ratio = 0.0 if max_offset <= 0 else self.offset / float(max_offset)
         return round(ratio * travel_span)
 
     def _pixel_to_offset(self, pixel: int, handle_len: int) -> int:
-        travel_span = max(1, (self.rect.width - handle_len) if self.axis == LayoutAxis.HORIZONTAL else (self.rect.height - handle_len))
+        travel_span = max(
+            1,
+            (self.rect.width - handle_len)
+            if self.axis == LayoutAxis.HORIZONTAL
+            else (self.rect.height - handle_len),
+        )
         max_offset = self._max_offset()
         ratio = min(max(pixel / float(travel_span), 0.0), 1.0)
         return round(ratio * max_offset)
@@ -185,7 +202,12 @@ class ScrollbarControl(_AxisDragControlBase):
         return Rect(self.rect.left, self.rect.top + pixel, self.rect.width, handle_len)
 
     def _lock_rect(self, pointer_pos: tuple[int, int], handle_len: int) -> Rect:
-        travel_span = max(1, (self.rect.width - handle_len) if self.axis == LayoutAxis.HORIZONTAL else (self.rect.height - handle_len))
+        travel_span = max(
+            1,
+            (self.rect.width - handle_len)
+            if self.axis == LayoutAxis.HORIZONTAL
+            else (self.rect.height - handle_len),
+        )
         if self.axis == LayoutAxis.HORIZONTAL:
             min_pointer = self.rect.left + self._drag_anchor_offset
             max_pointer = self.rect.left + travel_span + self._drag_anchor_offset
@@ -194,7 +216,12 @@ class ScrollbarControl(_AxisDragControlBase):
         max_pointer = self.rect.top + travel_span + self._drag_anchor_offset
         return Rect(pointer_pos[0], min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _lock_area_axis_rect(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int) -> Rect | None:
+    def _lock_area_axis_rect(
+        self,
+        app: "GuiApplication",
+        pointer_pos: tuple[int, int],
+        handle_len: int,
+    ) -> Rect | None:
         if app.lock_area is None:
             return None
         lock = Rect(app.lock_area)
@@ -202,13 +229,25 @@ class ScrollbarControl(_AxisDragControlBase):
             min_pointer = int(lock.left + self._drag_anchor_offset)
             max_pointer = int((lock.right - handle_len) + self._drag_anchor_offset)
             max_pointer = max(max_pointer, min_pointer)
-            return Rect(min_pointer, int(pointer_pos[1]), max(1, (max_pointer - min_pointer) + 1), 1)
+            return Rect(
+                min_pointer,
+                int(pointer_pos[1]),
+                max(1, (max_pointer - min_pointer) + 1),
+                1,
+            )
         min_pointer = int(lock.top + self._drag_anchor_offset)
         max_pointer = int((lock.bottom - handle_len) + self._drag_anchor_offset)
         max_pointer = max(max_pointer, min_pointer)
         return Rect(int(pointer_pos[0]), min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int, *, view_event: GuiEvent | None = None) -> None:
+    def _refresh_drag_lock_rect(
+        self,
+        app: "GuiApplication",
+        pointer_pos: tuple[int, int],
+        handle_len: int,
+        *,
+        view_event: GuiEvent | None = None,
+    ) -> None:
         lock_rect = self._lock_rect(pointer_pos, handle_len)
         axis_lock = self._lock_area_axis_rect(app, pointer_pos, handle_len)
         if axis_lock is not None:
@@ -221,11 +260,22 @@ class ScrollbarControl(_AxisDragControlBase):
         self._drag_lock_rect = Rect(lock_rect)
         app.pointer_capture.lock_rect = Rect(lock_rect)
 
-    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int, *, view_event: GuiEvent | None = None) -> tuple[tuple[int, int], int]:
+    def _constrained_drag_pointer(
+        self,
+        app: "GuiApplication",
+        pointer_pos: tuple[int, int],
+        handle_len: int,
+        *,
+        view_event: GuiEvent | None = None,
+    ) -> tuple[tuple[int, int], int]:
         self._refresh_drag_lock_rect(app, pointer_pos, handle_len, view_event=view_event)
         lock = getattr(self, "_drag_lock_rect", None) or app.pointer_capture.lock_rect
         if lock is None:
-            pointer_axis = int(pointer_pos[0]) if self.axis == LayoutAxis.HORIZONTAL else int(pointer_pos[1])
+            pointer_axis = (
+                int(pointer_pos[0])
+                if self.axis == LayoutAxis.HORIZONTAL
+                else int(pointer_pos[1])
+            )
             return pointer_pos, pointer_axis
         if self.axis == LayoutAxis.HORIZONTAL:
             pointer_axis = min(max(int(pointer_pos[0]), lock.left), lock.right - 1)
@@ -246,7 +296,12 @@ class ScrollbarControl(_AxisDragControlBase):
         track_origin = self.rect.left if is_h else self.rect.top
         return pointer_axis - track_origin - self._drag_anchor_offset
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: "GuiApplication",
+        theme: "Theme | None" = None,
+    ) -> bool:
         if not self.visible or not self.enabled:
             if self.dragging:
                 self._end_drag(app)
@@ -256,7 +311,11 @@ class ScrollbarControl(_AxisDragControlBase):
             self._end_drag(app)
             return False
 
-        if not self.focused and event.kind is EventType.KEY_DOWN and event.key in _SCROLLBAR_FOCUS_KEYS:
+        if (
+            not self.focused
+            and event.kind is EventType.KEY_DOWN
+            and event.key in _SCROLLBAR_FOCUS_KEYS
+        ):
             return False
 
         if event.is_key_down(pygame.K_HOME):
@@ -264,9 +323,15 @@ class ScrollbarControl(_AxisDragControlBase):
         if event.is_key_down(pygame.K_END):
             return self._set_offset(self._max_offset(), reason=ValueChangeReason.KEYBOARD)
         if event.is_key_down(pygame.K_PAGEUP):
-            return self._set_offset(self.offset - self._page_step(), reason=ValueChangeReason.KEYBOARD)
+            return self._set_offset(
+                self.offset - self._page_step(),
+                reason=ValueChangeReason.KEYBOARD,
+            )
         if event.is_key_down(pygame.K_PAGEDOWN):
-            return self._set_offset(self.offset + self._page_step(), reason=ValueChangeReason.KEYBOARD)
+            return self._set_offset(
+                self.offset + self._page_step(),
+                reason=ValueChangeReason.KEYBOARD,
+            )
         if self.axis == LayoutAxis.HORIZONTAL:
             if event.is_key_down(pygame.K_LEFT):
                 return self._set_offset(self.offset - self.step, reason=ValueChangeReason.KEYBOARD)
@@ -306,7 +371,10 @@ class ScrollbarControl(_AxisDragControlBase):
                 # _t freezes the press-branch transform (non-None here); the
                 # motion/up branches rebind the name, so the default-arg capture
                 # keeps this closure on the snapshot it was created with.
-                def _to_screen(rect: tuple[int, int, int, int], _t: ViewTransform | None = transform) -> tuple[int, int, int, int]:
+                def _to_screen(
+                    rect: tuple[int, int, int, int],
+                    _t: ViewTransform | None = transform,
+                ) -> tuple[int, int, int, int]:
                     converted = cast(ViewTransform, _t).window_to_screen_rect(pygame.Rect(rect))
                     return (converted.left, converted.top, converted.width, converted.height)
 
@@ -321,7 +389,11 @@ class ScrollbarControl(_AxisDragControlBase):
                 self.dragging = True
                 return True
 
-        if event.is_mouse_motion() and self.dragging and app.pointer_capture.is_owned_by(self.control_id):
+        if (
+            event.is_mouse_motion()
+            and self.dragging
+            and app.pointer_capture.is_owned_by(self.control_id)
+        ):
             # Screen pointer + the transform snapshotted at press.
             transform = getattr(self, "_drag_view_transform", None)
             if transform is None:
@@ -329,24 +401,53 @@ class ScrollbarControl(_AxisDragControlBase):
 
                 transform = _IDENTITY
             pointer_pos = transform.screen_to_window_point(app.logical_pointer_pos)
-            if self._ancestor_window() is None and isinstance(pointer_pos, tuple) and len(pointer_pos) == 2 and app.scene._point_in_window(pointer_pos):
+            if (
+                self._ancestor_window() is None
+                and isinstance(pointer_pos, tuple)
+                and len(pointer_pos) == 2
+                and app.scene._point_in_window(pointer_pos)
+            ):
                 self._end_drag(app, sync_pointer=True, release_pos=pointer_pos)
                 return False
             handle_len = self._handle_length(theme)
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(
+                app,
+                pointer_pos,
+                handle_len,
+                view_event=event,
+            )
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
-            return self._set_offset(self._pixel_to_offset(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
+            return self._set_offset(
+                self._pixel_to_offset(axis_pixel, handle_len),
+                reason=ValueChangeReason.MOUSE_DRAG,
+            )
 
         if event.is_mouse_up(1) and self.dragging:
-            pointer_pos = event_pointer if event_pointer is not None else app.pointer_position_for(self)
+            pointer_pos = (
+                event_pointer
+                if event_pointer is not None
+                else app.pointer_position_for(self)
+            )
             handle_len = self._handle_length(theme)
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(
+                app,
+                pointer_pos,
+                handle_len,
+                view_event=event,
+            )
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
-            self._set_offset(self._pixel_to_offset(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
+            self._set_offset(
+                self._pixel_to_offset(axis_pixel, handle_len),
+                reason=ValueChangeReason.MOUSE_DRAG,
+            )
             self._end_drag(app, sync_pointer=True)
             return True
 
-        logical_pointer = app.logical_pointer_pos if isinstance(app.logical_pointer_pos, tuple) and len(app.logical_pointer_pos) == 2 else None
+        logical_pointer = (
+            app.logical_pointer_pos
+            if isinstance(app.logical_pointer_pos, tuple) and len(app.logical_pointer_pos) == 2
+            else None
+        )
         wheel_hit = (
             isinstance(event_pointer, tuple)
             and self.rect.collidepoint(event_pointer)
@@ -361,7 +462,10 @@ class ScrollbarControl(_AxisDragControlBase):
             wheel_steps = int(wheel_delta)
             if wheel_steps == 0:
                 wheel_steps = 1 if wheel_delta > 0.0 else -1
-            return self._set_offset(self.offset - (wheel_steps * self.step), reason=ValueChangeReason.WHEEL)
+            return self._set_offset(
+                self.offset - (wheel_steps * self.step),
+                reason=ValueChangeReason.WHEEL,
+            )
         return False
 
     def capture_state(self) -> dict:  # type: ignore[override]
