@@ -22,7 +22,7 @@ if TYPE_CHECKING:
         WindowSpec,
         WindowToggleBindingSpec,
     )
-    from ..lifecycle.core import SceneSetupSpec
+    from ..lifecycle.presentation import SceneSetupSpec
     from ...persistence.scene_transition_manager import SceneTransitionStyle
     from .models import HostApplicationConfig, TelemetryConfig
 

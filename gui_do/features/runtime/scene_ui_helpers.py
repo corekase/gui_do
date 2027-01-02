@@ -26,7 +26,7 @@ from ...app.virtual_resolution import (
     resolve_virtual_point,
     resolve_virtual_size,
 )
-from ..lifecycle.core import resolve_scene_selection_callback
+from ..lifecycle.presentation import resolve_scene_selection_callback
 from .spec_models import (
     ActionHotkeySpec,
     AutoSizedStyledLabelSpec,

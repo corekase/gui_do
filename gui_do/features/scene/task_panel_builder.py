@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
     from ...controls.base.ui_node import UiNode
     from ...controls.chrome.task_panel_control import TaskPanelControl
-    from ..lifecycle.core import FeatureWindowBinding, FeatureWindowPresentationModel
+    from ..lifecycle.presentation import FeatureWindowBinding, FeatureWindowPresentationModel
     from ..runtime.spec_models import TaskPanelButtonSpec
 
 

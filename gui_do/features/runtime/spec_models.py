@@ -13,13 +13,13 @@ from typing import TYPE_CHECKING
 from pygame import Rect
 
 from ...app.display import ScreenMode
-from ..lifecycle.core import WindowEffectsSpec
+from ..lifecycle.window_effects import WindowEffectsSpec
 
 if TYPE_CHECKING:
     from ...controls.base.ui_node import UiNode
     from ...controls.chrome.menu_bar_control import MenuEntry
     from ...persistence.scene_transition_manager import SceneTransitionStyle
-    from ..lifecycle.core import FeatureWindowBinding, SceneSetupSpec
+    from ..lifecycle.presentation import FeatureWindowBinding, SceneSetupSpec
     from .models import TelemetryConfig
     from .systems_models import (
         CapabilityProviderSpec,

@@ -21,17 +21,16 @@ from ...app.virtual_resolution import (
     resolve_virtual_point,
     resolve_virtual_size,
 )
-from ..lifecycle.core import (
-    Feature,
+from ..lifecycle.core import Feature, setup_standard_font_roles
+from ..lifecycle.presentation import (
     FeatureWindowPresentationModel,
-    SceneSetupSpec,
-    WindowEffectsSpec,
     ScenePresentationModel,
+    SceneSetupSpec,
     apply_scene_setup_specs,
     create_anchored_feature_window,
     resolve_scene_selection_callback,
-    setup_standard_font_roles,
 )
+from ..lifecycle.window_effects import WindowEffectsSpec
 from .helpers import (
     apply_accessibility_sequence as _apply_accessibility_sequence,
     apply_runtime_scene_pristine_assets as _apply_runtime_scene_pristine_assets,
@@ -266,7 +265,8 @@ if TYPE_CHECKING:
     from ...overlays.tooltip_manager import TooltipManager
     from ...persistence.scene_transition_manager import SceneTransitionStyle
     from ...scheduling.task_scheduler import TaskScheduler
-    from ..lifecycle.core import FeatureManager, FeatureWindowBinding, TabPanelManager
+    from ..lifecycle.core import FeatureManager, TabPanelManager
+    from ..lifecycle.presentation import FeatureWindowBinding
 
 
 # ---------------------------------------------------------------------------

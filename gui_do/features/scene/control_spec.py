@@ -48,7 +48,7 @@ from typing import Any
 
 from pygame import Rect
 
-from ..lifecycle.core import ControlPlacementSpec
+from ..lifecycle.placement import ControlPlacementSpec
 from .layout_geometry import ColumnStack, column_stack_from_anchor, labeled_slot_height, split_columns
 
 

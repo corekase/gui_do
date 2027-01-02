@@ -8,7 +8,7 @@ from pygame import Rect
 from ...app.virtual_resolution import VirtualResolution
 from ...controls.chrome.window_control import WindowControl
 from ...controls.data.tab_control import TabControl, TabItem
-from ..lifecycle.core import create_anchored_feature_window
+from ..lifecycle.presentation import create_anchored_feature_window
 from .registration_helpers import register_window_tab_builders
 from .scene_ui_helpers import (
     add_window_button,

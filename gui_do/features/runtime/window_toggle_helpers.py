@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from ...overlays.tooltip_manager import TooltipManager
     from ..scene.task_panel_builder import _FlexTaskPanelSlotLayout
     from .spec_models import TaskPanelWindowToggleGroupSpec
-    from ..lifecycle.core import FeatureWindowBinding, FeatureWindowPresentationModel
+    from ..lifecycle.presentation import FeatureWindowBinding, FeatureWindowPresentationModel
 
 
 def sorted_window_bindings(bindings: Iterable[FeatureWindowBinding]) -> tuple[FeatureWindowBinding, ...]:

@@ -12,7 +12,8 @@ if TYPE_CHECKING:
         WindowSpec,
         WindowTitlebarControlsSpec,
     )
-    from ..lifecycle.core import FeatureWindowPresentationModel, TabPanelManager
+    from ..lifecycle.core import TabPanelManager
+    from ..lifecycle.presentation import FeatureWindowPresentationModel
 
 
 def _normalize_titlebar_controls_spec(
