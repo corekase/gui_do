@@ -70,7 +70,9 @@ class ChipInputControl(UiNode):
         self._values: list[str] = list(values or [])
         self._placeholder = placeholder
         self._max_values = max(1, int(max_values))
-        self._separator_keys = separator_keys or [pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_COMMA]
+        self._separator_keys = (
+            separator_keys or [pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_COMMA]
+        )
         self._on_change = on_change
         self._font_role = font_role
         self._edit_text: str = ""
@@ -169,7 +171,12 @@ class ChipInputControl(UiNode):
             self._cursor_visible = not self._cursor_visible
             self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: Theme | None = None,
+    ) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -272,7 +279,12 @@ class ChipInputControl(UiNode):
 
         for val, chip_rect in zip(self._values, chip_rects):
             chip_color = _CHIP_TEXT if self.enabled else _CHIP_TEXT_DISABLED
-            chip_surf = theme.render_text(val, role=self._font_role, size=chip_font_size, color=chip_color)
+            chip_surf = theme.render_text(
+                val,
+                role=self._font_role,
+                size=chip_font_size,
+                color=chip_color,
+            )
 
             chip_bg = _CHIP_BG_DISABLED if not self.enabled else _CHIP_BG
             pygame.draw.rect(surface, chip_bg, chip_rect, border_radius=_CHIP_CORNER)
@@ -286,20 +298,42 @@ class ChipInputControl(UiNode):
                 cx_mid = close_rect.left + close_rect.width // 2
                 cy_mid = close_rect.top + close_rect.height // 2
                 d = max(3, close_w // 4)
-                pygame.draw.line(surface, _CHIP_TEXT, (cx_mid - d, cy_mid - d), (cx_mid + d, cy_mid + d), 2)
-                pygame.draw.line(surface, _CHIP_TEXT, (cx_mid + d, cy_mid - d), (cx_mid - d, cy_mid + d), 2)
+                pygame.draw.line(
+                    surface,
+                    _CHIP_TEXT,
+                    (cx_mid - d, cy_mid - d),
+                    (cx_mid + d, cy_mid + d),
+                    2,
+                )
+                pygame.draw.line(
+                    surface,
+                    _CHIP_TEXT,
+                    (cx_mid + d, cy_mid - d),
+                    (cx_mid - d, cy_mid + d),
+                    2,
+                )
 
         x = chip_rects[-1].right + _CHIP_GAP if chip_rects else r.left + edge_pad
 
         # Input field area
         if self._edit_text:
-            input_surf = theme.render_text(self._edit_text, role=self._font_role, size=input_font_size, color=_INPUT_TEXT)
+            input_surf = theme.render_text(
+                self._edit_text,
+                role=self._font_role,
+                size=input_font_size,
+                color=_INPUT_TEXT,
+            )
             input_y = r.top + (r.height - input_surf.get_height()) // 2
             surface.blit(input_surf, (x, input_y))
             cursor_x = x + input_surf.get_width()
         else:
             if not self._focused:
-                ph_surf = theme.render_text(self._placeholder, role=self._font_role, size=input_font_size, color=_INPUT_PLACEHOLDER)
+                ph_surf = theme.render_text(
+                    self._placeholder,
+                    role=self._font_role,
+                    size=input_font_size,
+                    color=_INPUT_PLACEHOLDER,
+                )
                 ph_y = r.top + (r.height - ph_surf.get_height()) // 2
                 surface.blit(ph_surf, (x, ph_y))
             cursor_x = x
@@ -307,7 +341,13 @@ class ChipInputControl(UiNode):
         if self._focused and self._cursor_visible and self.enabled:
             cursor_top = max(r.top + 2, r.top + (r.height - input_font_size) // 2)
             cursor_bottom = min(r.bottom - 3, cursor_top + input_font_size)
-            pygame.draw.line(surface, _INPUT_TEXT, (cursor_x, cursor_top), (cursor_x, cursor_bottom), 1)
+            pygame.draw.line(
+                surface,
+                _INPUT_TEXT,
+                (cursor_x, cursor_top),
+                (cursor_x, cursor_bottom),
+                1,
+            )
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -328,7 +368,10 @@ class ChipInputControl(UiNode):
                 input_font,
                 max(3, round(_FALLBACK_FONT_SIZE * _CHIP_PAD_X_RATIO)),
                 max(10, round(_FALLBACK_FONT_SIZE * _CHIP_CLOSE_RATIO)),
-                self._chip_height(chip_font, max(2, round(_FALLBACK_FONT_SIZE * _CHIP_PAD_Y_RATIO))),
+                self._chip_height(
+                    chip_font,
+                    max(2, round(_FALLBACK_FONT_SIZE * _CHIP_PAD_Y_RATIO)),
+                ),
             )
         fonts = theme.fonts
         chip_font = fonts.scaled_size(_FONT_SCALE)
@@ -354,11 +397,19 @@ class ChipInputControl(UiNode):
         event point, which the window maps into window space.
         """
         chip_font, _input_font, pad_x, close_w, chip_h = self._chip_metrics(theme)
-        font = theme.fonts.font_instance(self._font_role, size=chip_font) if theme is not None else None
+        font = (
+            theme.fonts.font_instance(self._font_role, size=chip_font)
+            if theme is not None
+            else None
+        )
         y = self.rect.top + (self.rect.height - chip_h) // 2
         # The edge inset is design px (commented as such); resolve it like the
         # other metrics so the layout and the paint agree at display scale != 1.
-        edge_pad = _CHIP_EDGE_PAD if theme is None else max(1, round(_CHIP_EDGE_PAD * draw_ratio(theme)))
+        edge_pad = (
+            _CHIP_EDGE_PAD
+            if theme is None
+            else max(1, round(_CHIP_EDGE_PAD * draw_ratio(theme)))
+        )
         x = self.rect.left + edge_pad
         chips: list[Rect] = []
         for val in self._values:
@@ -374,7 +425,9 @@ class ChipInputControl(UiNode):
         close_rects: list[Rect | None] = []
         for chip_rect in self._chip_layout(theme):
             if self.enabled:
-                close_rects.append(Rect(chip_rect.right - close_w, chip_rect.top, close_w, chip_rect.height))
+                close_rects.append(
+                    Rect(chip_rect.right - close_w, chip_rect.top, close_w, chip_rect.height),
+                )
             else:
                 close_rects.append(None)
         return close_rects
