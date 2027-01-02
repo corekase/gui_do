@@ -170,7 +170,11 @@ class ListViewControl(_VirtualizedScrollListBase):
 
         self._items = converted
         if selected_keys:
-            selected = [i for i, item in enumerate(converted) if _value_key(item.value) in selected_keys]
+            selected = [
+                i
+                for i, item in enumerate(converted)
+                if _value_key(item.value) in selected_keys
+            ]
             if not self._multi_select and selected:
                 selected = [selected[0]]
             self._selected_indices = selected
@@ -317,7 +321,11 @@ class ListViewControl(_VirtualizedScrollListBase):
     def _content_height(self) -> int:
         return len(self._items) * self._row_height
 
-    def preferred_size(self, available_width: int = -1, available_height: int = -1) -> tuple[int, int]:  # type: ignore[override]
+    def preferred_size(
+        self,
+        available_width: int = -1,
+        available_height: int = -1,
+    ) -> tuple[int, int]:  # type: ignore[override]
         """Return preferred size as (available_width, content_height clamped to available).
 
         Useful for auto-sizing list views inside scroll containers or dialogs.
@@ -365,7 +373,13 @@ class ListViewControl(_VirtualizedScrollListBase):
         scroll = self._hit_scroll_offset(theme, len(self._items), row_h, self._viewport_height())
         return (y + scroll) // max(1, row_h)
 
-    def _get_cached_text_surface(self, font: _FontInstance, cache_key: tuple, label: str, color: tuple[int, int, int]) -> pygame.Surface:
+    def _get_cached_text_surface(
+        self,
+        font: _FontInstance,
+        cache_key: tuple,
+        label: str,
+        color: tuple[int, int, int],
+    ) -> pygame.Surface:
         return self._cached_text(font, label, color)
 
     def accepts_focus(self) -> bool:
@@ -377,7 +391,12 @@ class ListViewControl(_VirtualizedScrollListBase):
             self._hovered_index = -1
             self.invalidate()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: Theme | None = None,
+    ) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -425,15 +444,28 @@ class ListViewControl(_VirtualizedScrollListBase):
                     self._set_scroll_from_handle_top(top, theme)
                     return True
 
-        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._scrollbar_dragging:
+        if (
+            event.kind == EventType.MOUSE_BUTTON_UP
+            and event.button == 1
+            and self._scrollbar_dragging
+        ):
             self._scrollbar_dragging = False
             end_thumb_drag(app, self.control_id)
             return True
 
-        if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
+        if (
+            event.kind == EventType.MOUSE_BUTTON_DOWN
+            and event.button == 1
+            and isinstance(pointer, tuple)
+            and len(pointer) == 2
+        ):
             handle_rect = self._scrollbar_handle_rect(theme)
             sb_rect = self._scrollbar_rect(theme)
-            if handle_rect is not None and sb_rect is not None and self._thumb_pressed(pointer, handle_rect):
+            if (
+                handle_rect is not None
+                and sb_rect is not None
+                and self._thumb_pressed(pointer, handle_rect)
+            ):
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
                     app,
@@ -465,8 +497,16 @@ class ListViewControl(_VirtualizedScrollListBase):
             return False
 
         if event.kind == EventType.MOUSE_WHEEL:
-            pointer = event.pos if isinstance(event.pos, tuple) and len(event.pos) == 2 else app.logical_pointer_pos
-            if not (isinstance(pointer, tuple) and len(pointer) == 2 and self.rect.collidepoint(pointer)):
+            pointer = (
+                event.pos
+                if isinstance(event.pos, tuple) and len(event.pos) == 2
+                else app.logical_pointer_pos
+            )
+            if not (
+                isinstance(pointer, tuple)
+                and len(pointer) == 2
+                and self.rect.collidepoint(pointer)
+            ):
                 return False
             if self._parent_scroll_view() is not None and not self._show_scrollbar:
                 # Embedded lists can delegate wheel scrolling to parent scrollviews.
@@ -537,7 +577,10 @@ class ListViewControl(_VirtualizedScrollListBase):
         if not self.visible:
             return
         if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
-            raise RuntimeError("ListViewControl requires a non-None theme with a valid 'fonts' attribute. Ensure theme is passed everywhere this control is used.")
+            raise RuntimeError(
+                "ListViewControl requires a non-None theme with a valid 'fonts' attribute. Ensure "
+                "theme is passed everywhere this control is used."
+            )
 
         r = self.rect
         # Background
@@ -590,7 +633,10 @@ class ListViewControl(_VirtualizedScrollListBase):
             # Keep a row's label inside its own band: at very small scales the text is
             # taller than the row and would otherwise bleed into its neighbours.
             surface.set_clip(row_rect.clip(content_clip))
-            surface.blit(text_surf, (row_rect.x + 4, row_rect.y + (row_h - text_surf.get_height()) // 2))
+            surface.blit(
+                text_surf,
+                (row_rect.x + 4, row_rect.y + (row_h - text_surf.get_height()) // 2),
+            )
             surface.set_clip(content_clip)
 
         surface.set_clip(clip)
@@ -603,4 +649,9 @@ class ListViewControl(_VirtualizedScrollListBase):
         self._record_drawn_handle(handle_rect, theme)
         if sb_rect is not None and handle_rect is not None:
             pygame.draw.rect(surface, theme.dark, sb_rect)
-            pygame.draw.rect(surface, theme.medium, handle_rect, border_radius=max(1, round(2 * draw_ratio(theme))))
+            pygame.draw.rect(
+                surface,
+                theme.medium,
+                handle_rect,
+                border_radius=max(1, round(2 * draw_ratio(theme))),
+            )
