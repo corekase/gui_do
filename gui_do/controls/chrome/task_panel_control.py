@@ -79,7 +79,10 @@ class TaskPanelControl(PanelControl):
                 "can only have one task panel in this scope",
                 subsystem="controls",
                 operation="add_child",
-                details={"scope": getattr(parent, "control_id", repr(parent)), "existing": existing.control_id},
+                details={
+                    "scope": getattr(parent, "control_id", repr(parent)),
+                    "existing": existing.control_id,
+                },
                 source_skip_frames=1,
             )
 
@@ -136,13 +139,23 @@ class TaskPanelControl(PanelControl):
     def _mark_focus_cycle_dirty(self) -> None:
         self._focus_cycle_dirty = True
 
-    def add_focus_control(self, child: UiNode, *, before_control_id: str | None = None, after_control_id: str | None = None) -> UiNode:
+    def add_focus_control(
+        self,
+        child: UiNode,
+        *,
+        before_control_id: str | None = None,
+        after_control_id: str | None = None,
+    ) -> UiNode:
         """Atomically add a child and register it in task-panel focus cycle order."""
         if before_control_id is not None and after_control_id is not None:
             raise ValueError("before_control_id and after_control_id are mutually exclusive")
 
         existing = next(
-            (node for node in self.children if node.control_id == child.control_id and node is not child),
+            (
+                node
+                for node in self.children
+                if node.control_id == child.control_id and node is not child
+            ),
             None,
         )
         if existing is not None:
@@ -150,19 +163,31 @@ class TaskPanelControl(PanelControl):
 
         added = super().add(child)
         self._child_local_offsets[added] = (added.rect.x - self.rect.x, added.rect.y - self.rect.y)
-        self._focus_cycle_controls = [node for node in self._focus_cycle_controls if node is not added]
+        self._focus_cycle_controls = [
+            node
+            for node in self._focus_cycle_controls
+            if node is not added
+        ]
 
         insert_index = len(self._focus_cycle_controls)
         if before_control_id is not None:
             before_index = next(
-                (i for i, node in enumerate(self._focus_cycle_controls) if node.control_id == before_control_id),
+                (
+                    i
+                    for i, node in enumerate(self._focus_cycle_controls)
+                    if node.control_id == before_control_id
+                ),
                 None,
             )
             if before_index is not None:
                 insert_index = before_index
         elif after_control_id is not None:
             after_index = next(
-                (i for i, node in enumerate(self._focus_cycle_controls) if node.control_id == after_control_id),
+                (
+                    i
+                    for i, node in enumerate(self._focus_cycle_controls)
+                    if node.control_id == after_control_id
+                ),
                 None,
             )
             if after_index is not None:
@@ -181,7 +206,11 @@ class TaskPanelControl(PanelControl):
         removed = super().remove(child, dispose=dispose)
         if removed:
             self._child_local_offsets.pop(child, None)
-            self._focus_cycle_controls = [node for node in self._focus_cycle_controls if node is not child]
+            self._focus_cycle_controls = [
+                node
+                for node in self._focus_cycle_controls
+                if node is not child
+            ]
             self._mark_child_layout_dirty()
             self._mark_focus_cycle_dirty()
         return removed
@@ -307,7 +336,12 @@ class TaskPanelControl(PanelControl):
         self._sync_children_to_panel_position()
         super().update(0.0)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: "GuiApplication",
+        theme: "Theme | None" = None,
+    ) -> bool:
         self._sync_children_to_panel_position()
         task_panel_focus = getattr(app, "task_panel_focus", None)
         focus_mode_active = False
@@ -331,7 +365,11 @@ class TaskPanelControl(PanelControl):
             return True
         if event.kind not in self._POINTER_EVENT_KINDS:
             return False
-        pointer = raw if isinstance(raw, tuple) and len(raw) == 2 else getattr(app, "logical_pointer_pos", None)
+        pointer = (
+            raw
+            if isinstance(raw, tuple) and len(raw) == 2
+            else getattr(app, "logical_pointer_pos", None)
+        )
         if isinstance(pointer, tuple) and len(pointer) == 2 and self.rect.collidepoint(pointer):
             event.prevent_default()
             event.stop_propagation()
