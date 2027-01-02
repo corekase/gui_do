@@ -122,17 +122,30 @@ imports drop the folder prefix.
   `configure_routed_feature_runtime` delegation.
 
 ### P2 — runtime_systems.py
-- **T2.1** ~40 spec dataclasses (lines 16–322) → new `gui_do/features/runtime_systems_models.py`
-  (or fold into `runtime_models.py` if seam mapping shows one coherent home; faculty-primitive
-  coherence rule applies).
+- **T2.1** 31 frozen spec dataclasses + `DependencyValidationError` (lines 16–322) → new
+  `runtime/systems_models.py` (319 lines, E501 0; stdlib-only leaf). `spec_models.py`
+  TYPE_CHECKING import re-pointed `.systems` → `.systems_models` (20 names).
 - **T2.2** Workflow/execution cluster (ExecutionContext*, WorkloadBudgetBroker, CheckpointRecovery,
   Saga*, WorkflowCoordinator, RecomputeOrchestrator, QoSPolicy, FeatureHealth, Replay, HotSwap) →
-  new `gui_do/features/runtime_workflow_systems.py`.
+  `runtime/workflow_systems.py` (724→~745 after rewrap; state records `WorkflowRun`/`ExecutionContext`/
+  `SagaRun` colocated with their runtimes).
 - **T2.3** Pipeline/queue/capability cluster (EventPipelineRuntime, DurableOperationQueue,
   CapabilityContract, Projection, PolicyEngine, EffectLifetime, ContractMigration,
-  ReactiveDependencyGraph) → new `gui_do/features/runtime_pipeline_systems.py`.
-- `runtime_systems.py` retains `RoutedRuntimeSystems`, `validate_feature_dependencies`,
-  `build_routed_runtime_systems`, `_invoke_callable`.
+  ReactiveDependencyGraph) → `runtime/pipeline_systems.py` (699→~710; state records
+  `PolicyDecision`/`DurableQueueRecord` colocated; pipeline-only privates `_SKIP`,
+  `_resolve_cleanup_callable`, `_parse_version` live here; one cross-cluster edge: annotates
+  `RuntimeReplayHarness` from workflow_systems — acyclic).
+- **Shared helpers** (plan amendment): `_invoke_callable` + `_topological_order` + `_NodeSpec` span
+  both clusters and the builder → new `runtime/systems_shared.py` leaf (53 lines); systems.py imports
+  `_invoke_callable` from it (retained-builder use), clusters import it directly. The plan's
+  "systems.py retains `_invoke_callable`" is satisfied behaviorally via the shared canonical module.
+- `runtime/systems.py` (398 lines, E501 0) retains `RoutedRuntimeSystems`,
+  `validate_feature_dependencies`, `build_routed_runtime_systems` + facade re-exports of all 55 moved
+  public names (53-name test import surface + assembly's 52-name surface; zero monkeypatch seams on
+  systems anywhere — audited).
+- Consumer re-points (same pass): assembly.py 52-name `.systems` block → canonical
+  `.pipeline_systems`/`.systems_models`/`.workflow_systems` + `.systems` for `build_routed_runtime_systems`;
+  spec_models.py TYPE_CHECKING → `.systems_models`. Root `__init__.py` has zero direct systems refs.
 - Constraint (hierarchy contract): faculty spec-to-runtime mapping paths in data_driven_runtime
   must keep resolving; root exports and doc references updated in the same pass if any symbol moves.
 
@@ -221,7 +234,7 @@ cutting; staticmethod status and positional call shapes are frozen seams.
 | T1.2 effect bindings | done | 15 self-contained binding funcs → `runtime/effect_bindings.py` (217 lines moved; 322 after rewrap); assembly 2,773→2,566 lines; 10 public names re-exported into assembly facade, 5 private helpers internal; **orchestrators (setup/shutdown_routed_runtime, lifecycle/runtime bind-shutdown, companion registrants) stay in assembly — they wire scene-UI helpers that are T1.3's target, so extracting them now would be circular** (corrects the plan's self-contained-block assumption for lines 1325–1923); all 4 monkeypatch seams intact (no re-point); suite 5,340 green; ruff clean; gate 0/0; demo boot exit 124; effect_bindings E501 0 (17 lines rewrapped per PD-4); E501 repo 1,360→1,343 |
 | T1.3 scene UI assembly | done | 21 scene-UI funcs → new `runtime/scene_ui_helpers.py` (678 lines, E501 0); 8 task-panel composition funcs/classes (`add_task_panel_buttons`, `ensure_scene_task_panel`, `_TaskPanelSlotNode`, `_FlexTaskPanelSlotLayout`, `create_task_panel_slot_layout`, `_resolve_scene_navigation_callback`, `add_task_panel_scene_nav_button`, `add_scene_task_panel_items`) → extend `scene/task_panel_builder.py` (221→533 lines, E501 0; composition now local — builder no longer imports them from assembly); assembly facade 2,566→1,791 lines, re-imports all 23 moved public names (seam-compatible: `assembly.register_action_hotkeys`/`create_shortcut_help_overlay`/`bind_task_panel_focus_toggle` patches still intercept `setup_routed_runtime`); `_FlexTaskPanelSlotLayout` TYPE_CHECKING re-pointed in task_panel_helpers/window_toggle_helpers (+ stale cycle comment fixed); root `__all__` invariant (566 names, diffed vs HEAD); suite 5,340 green; ruff clean; gate 0/0; demo boot exit 124; intent audit passed; E501 repo 1,343→1,323 |
 | T1.4 tab/presenter tail | done | `TabLayoutContext` + `build_tab_builder_specs` → extend `runtime/tab_helpers.py` (284→473 lines, E501 0; scene_ui_helpers runtime import is acyclic — scene_ui_helpers imports neither tab_helpers nor assembly); 5 concrete `make_*` wrappers → `runtime/spec_factories.py` (95→220 lines, E501 0) as the public surface, cls-injection generics renamed module-private `_make_*` (assembly was the only consumer; zero test/feature references to the injection API); assembly facade 1,791→1,512 lines re-imports all 7 moved names (identity-verified: `assembly.X is canonical.X`); **9 tab/presenter injection wrappers stay in assembly** — seams (`assembly.create_anchored_feature_window`, `assembly.compute_tabbed_window_layout`, `assembly.setup_feature_presenter_tabs` patches in test_demo_feature_abstractions/test_new_factory_utilities) intercept only while the wrappers resolve names from assembly's namespace; deferred to P9 trim per PD-6; no `presenter_helpers.py` needed (tail fits existing modules — corrects the plan's conditional); P1 lands 1,512 vs ≤1,400 target, delta = seam-required injection wrappers + orchestrators, deferred to P9; root `__all__` invariant (566, identical vs HEAD); suite 5,340 green; ruff clean; gate 0/0; demo boot exit 124; E501 repo 1,323→1,319 |
-| T2.1–T2.3 runtime_systems | pending | |
+| T2.1–T2.3 runtime_systems | done | systems.py 2,035→398 lines (≤900 ✓): 31 specs+error → `runtime/systems_models.py` (319, leaf); workflow cluster (10 classes + WorkflowRun/ExecutionContext/SagaRun) → `runtime/workflow_systems.py` (~745); pipeline cluster (8 classes + PolicyDecision/DurableQueueRecord + `_SKIP`/`_resolve_cleanup_callable`/`_parse_version`) → `runtime/pipeline_systems.py` (~710); shared `_invoke_callable`/`_topological_order`/`_NodeSpec` → `runtime/systems_shared.py` (53, plan amendment — spans both clusters + builder); systems.py retains RoutedRuntimeSystems/validate/build + facade re-exports all 55 moved public names; assembly 52-name block + spec_models TYPE_CHECKING re-pointed to canonical (same pass); zero monkeypatch seams on systems (audited); all 5 split targets E501 0 (56 lines rewrapped per PD-4); root `__all__` invariant (566, identical vs HEAD); identity-verified facade (55× `systems.X is canonical.X`); suite 5,340 green; ruff clean; gate 0/0; demo boot exit 124; E501 repo 1,319→1,263 |
 | T3.1–T3.3 feature_lifecycle | pending | |
 | T4.1–T4.2 command_palette | pending | |
 | T5.x window_layout_handler | pending | |

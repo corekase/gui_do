@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from ...persistence.scene_transition_manager import SceneTransitionStyle
     from ..lifecycle.core import FeatureWindowBinding, SceneSetupSpec
     from .models import TelemetryConfig
-    from .systems import (
+    from .systems_models import (
         CapabilityProviderSpec,
         CapabilityRequirementSpec,
         CheckpointSpec,
