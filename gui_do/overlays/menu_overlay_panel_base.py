@@ -46,7 +46,8 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         self._font_size = int(font_size)
         self._hovered_index = -1
         self._keyboard_index = -1
-        self._draw_font: _FontInstance | pygame.font.Font | None = None  # cached themed font instance for submenu items
+        # cached themed font instance for submenu items
+        self._draw_font: _FontInstance | pygame.font.Font | None = None
         self._shadow_surface: pygame.Surface | None = None  # cached shadow Surface
         self._shadow_size: tuple = (0, 0)
 
@@ -67,7 +68,11 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
     ) -> tuple[int, int]:
         h = int(padding) * 2
         for item in items:
-            h += int(separator_height) if bool(getattr(item, "separator", False)) else int(item_height)
+            h += (
+                int(separator_height)
+                if bool(getattr(item, "separator", False))
+                else int(item_height)
+            )
         try:
             font: _FontInstance | pygame.font.Font
             if theme is not None and getattr(theme, "fonts", None) is not None:
@@ -115,16 +120,27 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         rects: list[Rect] = []
         y = self.rect.y + self._padding
         for item in self._items:
-            h = self._separator_height if bool(getattr(item, "separator", False)) else self._item_height
+            h = (
+                self._separator_height
+                if bool(getattr(item, "separator", False))
+                else self._item_height
+            )
             rects.append(Rect(self.rect.x, y, self.rect.width, h))
             y += h
         return rects
 
-    def _hover_index_from_pointer(self, pointer_pos: tuple[int, int] | None, rects: list[Rect]) -> int:
+    def _hover_index_from_pointer(
+        self,
+        pointer_pos: tuple[int, int] | None,
+        rects: list[Rect],
+    ) -> int:
         if not (isinstance(pointer_pos, tuple) and len(pointer_pos) == 2):
             return -1
         for i, r in enumerate(rects):
-            if r.collidepoint(pointer_pos) and not bool(getattr(self._items[i], "separator", False)):
+            if (
+                r.collidepoint(pointer_pos)
+                and not bool(getattr(self._items[i], "separator", False))
+            ):
                 return i
         return -1
 
@@ -149,7 +165,12 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                     return
         self._on_close()
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: Theme | None = None,
+    ) -> bool:
         rects = self._item_rects()
 
         if event.kind == EventType.MOUSE_MOTION:
@@ -233,7 +254,10 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         checkbox_pad = max(1, round(4 * ratio))
         inset_3 = max(1, round(3 * ratio))
 
-        surface.blit(self._shadow_surface, (self.rect.x + shadow_offset, self.rect.y + shadow_offset))
+        surface.blit(
+            self._shadow_surface,
+            (self.rect.x + shadow_offset, self.rect.y + shadow_offset),
+        )
 
         pygame.draw.rect(surface, bg, self.rect)
         pygame.draw.rect(surface, border_col, self.rect, border_w)
@@ -250,7 +274,12 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
         for i, (item, r) in enumerate(zip(self._items, rects)):
             if bool(getattr(item, "separator", False)):
                 sy = r.y + r.height // 2
-                pygame.draw.line(surface, border_col, (r.x + separator_inset, sy), (r.right - separator_inset, sy))
+                pygame.draw.line(
+                    surface,
+                    border_col,
+                    (r.x + separator_inset, sy),
+                    (r.right - separator_inset, sy),
+                )
                 continue
             if i == draw_hovered_index:
                 pygame.draw.rect(surface, hover_col, r)
@@ -269,11 +298,17 @@ class _MenuOverlayPanelBase(OverlayPanelControl):
                     checkbox_state = "hover"
                 elif bool(getattr(item, "_menu_window_visible", False)):
                     checkbox_state = "armed"
-                checkbox_bitmap = graphics_factory.draw_checkbox_bitmap(checkbox_state, checkbox_size)
+                checkbox_bitmap = graphics_factory.draw_checkbox_bitmap(
+                    checkbox_state,
+                    checkbox_size,
+                )
                 surface.blit(checkbox_bitmap, (checkbox_x, checkbox_y))
                 text_x = checkbox_area_x + checkbox_area_size + inset_3
                 surface.blit(ts, (text_x, r.y + (r.height - ts.get_height()) // 2))
             elif bool(getattr(item, "_menu_scene_compact", False)):
                 surface.blit(ts, (int(r.x) + inset_3, r.y + (r.height - ts.get_height()) // 2))
             else:
-                surface.blit(ts, (r.x + self._text_padding, r.y + (r.height - ts.get_height()) // 2))
+                surface.blit(
+                    ts,
+                    (r.x + self._text_padding, r.y + (r.height - ts.get_height()) // 2),
+                )
