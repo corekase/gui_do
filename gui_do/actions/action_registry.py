@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 
 if TYPE_CHECKING:
     from .action_manager import ActionHandler, ActionManager
-    from ..overlays.command_palette_manager import CommandEntry
+    from ..overlays.command_palette_models import CommandEntry
     from ..overlays.context_menu_manager import ContextMenuItem
 
 
@@ -156,7 +156,7 @@ class ActionRegistry:
             )
 
     def command_entries(self, *, context: Any = None) -> list[CommandEntry]:
-        from ..overlays.command_palette_manager import CommandEntry
+        from ..overlays.command_palette_models import CommandEntry
 
         entries: list[CommandEntry] = [
             CommandEntry(
