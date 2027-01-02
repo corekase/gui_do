@@ -184,7 +184,10 @@ class DataGridControl(_VirtualizedScrollListBase):
 
         self._rows = converted
         if selected_key is not None:
-            self._selected_row = next((i for i, row in enumerate(converted) if _row_key(row) == selected_key), -1)
+            self._selected_row = next(
+                (i for i, row in enumerate(converted) if _row_key(row) == selected_key),
+                -1,
+            )
         else:
             self._selected_row = -1
         self._clamp_scroll()
@@ -324,7 +327,12 @@ class DataGridControl(_VirtualizedScrollListBase):
         scroll = self._hit_scroll_offset(theme, len(self._rows), row_h, viewport)
         return (y + scroll) // max(1, row_h)
 
-    def _get_cached_text_surface(self, font: _FontInstance, text: str, color: tuple) -> pygame.Surface:
+    def _get_cached_text_surface(
+        self,
+        font: _FontInstance,
+        text: str,
+        color: tuple,
+    ) -> pygame.Surface:
         return self._cached_text(font, text, color)
 
     def _scroll_to_row(self, index: int, theme: Theme | None = None) -> None:
@@ -347,7 +355,12 @@ class DataGridControl(_VirtualizedScrollListBase):
     def accepts_focus(self) -> bool:
         return self.visible and self.enabled and self.tab_index >= 0
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: Theme | None = None,
+    ) -> bool:
         if not self.visible or not self.enabled:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -368,15 +381,28 @@ class DataGridControl(_VirtualizedScrollListBase):
                     self._set_scroll_from_handle_top(top, theme)
                     return True
 
-        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._scrollbar_dragging:
+        if (
+            event.kind == EventType.MOUSE_BUTTON_UP
+            and event.button == 1
+            and self._scrollbar_dragging
+        ):
             self._scrollbar_dragging = False
             end_thumb_drag(app, self.control_id)
             return True
 
-        if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
+        if (
+            event.kind == EventType.MOUSE_BUTTON_DOWN
+            and event.button == 1
+            and isinstance(pointer, tuple)
+            and len(pointer) == 2
+        ):
             handle_rect = self._scrollbar_handle_rect(theme)
             sb_rect = self._scrollbar_rect(theme)
-            if handle_rect is not None and sb_rect is not None and self._thumb_pressed(pointer, handle_rect):
+            if (
+                handle_rect is not None
+                and sb_rect is not None
+                and self._thumb_pressed(pointer, handle_rect)
+            ):
                 self._scrollbar_dragging = True
                 self._scrollbar_drag_anchor = begin_thumb_drag(
                     app,
@@ -401,8 +427,16 @@ class DataGridControl(_VirtualizedScrollListBase):
             return False
 
         if event.kind == EventType.MOUSE_WHEEL:
-            pointer = event.pos if isinstance(event.pos, tuple) and len(event.pos) == 2 else app.logical_pointer_pos
-            if not (isinstance(pointer, tuple) and len(pointer) == 2 and self.rect.collidepoint(pointer)):
+            pointer = (
+                event.pos
+                if isinstance(event.pos, tuple) and len(event.pos) == 2
+                else app.logical_pointer_pos
+            )
+            if not (
+                isinstance(pointer, tuple)
+                and len(pointer) == 2
+                and self.rect.collidepoint(pointer)
+            ):
                 return False
             delta = event.wheel_delta
             self._scroll_offset -= int(delta) * self._row_height * 3
@@ -540,7 +574,10 @@ class DataGridControl(_VirtualizedScrollListBase):
         border_col = getattr(theme, "border", (80, 80, 90))
         focus_col = getattr(theme, "focus", (100, 160, 255))
 
-        font = theme.fonts.font_instance(self._draw_font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
+        font = theme.fonts.font_instance(
+            self._draw_font_role,
+            size=theme.fonts.scaled_size(self._FONT_SCALE),
+        )
         r = self.rect
         pygame.draw.rect(surface, bg, r)
 
@@ -577,15 +614,30 @@ class DataGridControl(_VirtualizedScrollListBase):
             col_x = header.x + offsets[i]
             col_rect = Rect(col_x, header.y, col_w, header_h)
             # Border right
-            pygame.draw.line(surface, border_col, (col_x + col_w - hairline, header.y), (col_x + col_w - hairline, header.bottom - 1), width=hairline)
+            pygame.draw.line(
+                surface,
+                border_col,
+                (col_x + col_w - hairline, header.y),
+                (col_x + col_w - hairline, header.bottom - 1),
+                width=hairline,
+            )
             title = col.title
             if col.sortable and self._sort_col == col.key:
                 title += " ▲" if self._sort_asc else " ▼"
             ts = self._get_cached_text_surface(font, title, text_col)
-            surface.blit(ts, (col_rect.x + 4, col_rect.y + (col_rect.height - ts.get_height()) // 2))
+            surface.blit(
+                ts,
+                (col_rect.x + 4, col_rect.y + (col_rect.height - ts.get_height()) // 2),
+            )
 
         # Header bottom border
-        pygame.draw.line(surface, border_col, (header.x, header.bottom - hairline), (header.right, header.bottom - hairline), width=hairline)
+        pygame.draw.line(
+            surface,
+            border_col,
+            (header.x, header.bottom - hairline),
+            (header.right, header.bottom - hairline),
+            width=hairline,
+        )
 
         # --- Rows (clipped to content rect) ---
         old_clip = surface.get_clip()
@@ -623,10 +675,22 @@ class DataGridControl(_VirtualizedScrollListBase):
                 surface.blit(ts, (col_x + 4, row_y + (row_height - ts.get_height()) // 2))
                 surface.set_clip(content_clip)
                 # column separator
-                pygame.draw.line(surface, border_col, (col_x + col_w - hairline, row_y), (col_x + col_w - hairline, row_y + row_height - 1), width=hairline)
+                pygame.draw.line(
+                    surface,
+                    border_col,
+                    (col_x + col_w - hairline, row_y),
+                    (col_x + col_w - hairline, row_y + row_height - 1),
+                    width=hairline,
+                )
 
             # row bottom border
-            pygame.draw.line(surface, border_col, (cr.x, row_y + row_height - hairline), (cr.x + cr.width, row_y + row_height - hairline), width=hairline)
+            pygame.draw.line(
+                surface,
+                border_col,
+                (cr.x, row_y + row_height - hairline),
+                (cr.x + cr.width, row_y + row_height - hairline),
+                width=hairline,
+            )
 
         surface.set_clip(old_clip)
 
