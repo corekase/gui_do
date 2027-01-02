@@ -170,7 +170,11 @@ class PropertyInspectorPanel(UiNode):
         if theme is None:
             return max(1, self.rect.height)
         ratio = draw_ratio(theme)
-        return max(1, round(self.rect.height / ratio)) if ratio > 0 else max(1, int(self.rect.height))
+        return (
+            max(1, round(self.rect.height / ratio))
+            if ratio > 0
+            else max(1, int(self.rect.height))
+        )
 
     def _scrollbar_rect(self, theme: Theme | None = None) -> Rect | None:
         if not self._show_scrollbar or self._total_height(theme) <= self._viewport_height(theme):
@@ -232,11 +236,20 @@ class PropertyInspectorPanel(UiNode):
     # Events
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: Theme | None = None,
+    ) -> bool:
         if not self.visible or not self.enabled:
             return False
 
-        if self._scrollbar_dragging and event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1:
+        if (
+            self._scrollbar_dragging
+            and event.kind == EventType.MOUSE_BUTTON_UP
+            and event.button == 1
+        ):
             self._scrollbar_dragging = False
             end_thumb_drag(app, self.control_id)
             return True
@@ -315,7 +328,10 @@ class PropertyInspectorPanel(UiNode):
         if not self._rows:
             return
 
-        font = theme.fonts.font_instance(self._draw_font_role, size=theme.fonts.scaled_size(self._FONT_SCALE))
+        font = theme.fonts.font_instance(
+            self._draw_font_role,
+            size=theme.fonts.scaled_size(self._FONT_SCALE),
+        )
 
         # Resolve colors
         text_color = theme.text
@@ -358,16 +374,25 @@ class PropertyInspectorPanel(UiNode):
                 if row.is_header:
                     pygame.draw.rect(surface, header_bg, row_rect)
                     surf = self._get_cached_text_surface(font, row.group_name, header_text)
-                    surface.blit(surf, (row_rect.x + pad, row_rect.y + (h - surf.get_height()) // 2))
+                    surface.blit(
+                        surf,
+                        (row_rect.x + pad, row_rect.y + (h - surf.get_height()) // 2),
+                    )
                 else:
                     if row.prop is not None:
-                        is_selected = (self._selected_prop is not None and row.prop is self._selected_prop)
+                        is_selected = (
+                            self._selected_prop is not None
+                            and row.prop is self._selected_prop
+                        )
                         row_bg = sel_color if is_selected else (row_alt if alt else bg)
                         pygame.draw.rect(surface, row_bg, row_rect)
                         # Label (left side)
                         lbl = row.prop.descriptor.label or row.prop.descriptor.name
                         lbl_surf = self._get_cached_text_surface(font, lbl, text_color)
-                        surface.blit(lbl_surf, (row_rect.x + pad, row_rect.y + (h - lbl_surf.get_height()) // 2))
+                        surface.blit(
+                            lbl_surf,
+                            (row_rect.x + pad, row_rect.y + (h - lbl_surf.get_height()) // 2),
+                        )
                         # Value (right side)
                         try:
                             val_str = str(row.prop.value)
@@ -375,7 +400,10 @@ class PropertyInspectorPanel(UiNode):
                             val_str = "—"
                         vc = text_color if is_selected else val_color
                         val_surf = self._get_cached_text_surface(font, val_str, vc)
-                        surface.blit(val_surf, (val_x + pad, row_rect.y + (h - val_surf.get_height()) // 2))
+                        surface.blit(
+                            val_surf,
+                            (val_x + pad, row_rect.y + (h - val_surf.get_height()) // 2),
+                        )
                         alt = not alt
 
             y += h
@@ -392,7 +420,10 @@ class PropertyInspectorPanel(UiNode):
             pygame.draw.rect(surface, theme.dark, sb_canvas)
             total = max(1, self._total_height())
             viewport = design_viewport
-            handle_h = max(resolve_design_size(theme, 16), round(sb_canvas.height * viewport / total))
+            handle_h = max(
+                resolve_design_size(theme, 16),
+                round(sb_canvas.height * viewport / total),
+            )
             handle_h = min(handle_h, sb_canvas.height)
             travel = max(1, sb_canvas.height - handle_h)
             offset_ratio = self._scroll_offset / max(1, total - viewport)
@@ -405,7 +436,12 @@ class PropertyInspectorPanel(UiNode):
             pygame.draw.rect(surface, theme.medium, handle_canvas, border_radius=max(1, pad // 2))
             self._drawn_handle = Rect(handle_canvas)
 
-    def _get_cached_text_surface(self, font: _FontInstance, text: str, color: tuple[int, ...]) -> pygame.Surface:
+    def _get_cached_text_surface(
+        self,
+        font: _FontInstance,
+        text: str,
+        color: tuple[int, ...],
+    ) -> pygame.Surface:
         # The size belongs in the key: without it the first (design-size) surface was
         # reused at every zoom, so the inspector's text never shrank with the window.
         cache_key = (self._draw_font_role, getattr(font, "point_size", None), text, color)
