@@ -89,7 +89,12 @@ class NotificationPanelControl(OverlayPanelControl):
     # UiNode overrides
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: Theme | None = None,
+    ) -> bool:
         if not self.visible:
             if self._scrollbar_dragging:
                 end_thumb_drag(app, self.control_id)
@@ -111,12 +116,21 @@ class NotificationPanelControl(OverlayPanelControl):
                     self.invalidate()
                     return True
 
-        if event.kind == EventType.MOUSE_BUTTON_UP and event.button == 1 and self._scrollbar_dragging:
+        if (
+            event.kind == EventType.MOUSE_BUTTON_UP
+            and event.button == 1
+            and self._scrollbar_dragging
+        ):
             self._scrollbar_dragging = False
             end_thumb_drag(app, self.control_id)
             return True
 
-        if event.kind == EventType.MOUSE_BUTTON_DOWN and event.button == 1 and isinstance(pointer, tuple) and len(pointer) == 2:
+        if (
+            event.kind == EventType.MOUSE_BUTTON_DOWN
+            and event.button == 1
+            and isinstance(pointer, tuple)
+            and len(pointer) == 2
+        ):
             handle_rect = self._scrollbar_handle_rect(theme)
             sb_rect = self._scrollbar_rect(theme)
             drawn_point = to_drawn_space(self, pointer, self._drawn_zoom)
@@ -136,7 +150,11 @@ class NotificationPanelControl(OverlayPanelControl):
                 )
                 return True
 
-        if event.kind == EventType.MOUSE_WHEEL and isinstance(pointer, tuple) and self.rect.collidepoint(pointer):
+        if (
+            event.kind == EventType.MOUSE_WHEEL
+            and isinstance(pointer, tuple)
+            and self.rect.collidepoint(pointer)
+        ):
             # wheel_delta is a float notch count; the offset model is integer design pixels.
             self._scroll_offset -= int(event.wheel_delta * _ROW_H)
             self._clamp_scroll(theme)
@@ -246,7 +264,14 @@ class NotificationPanelControl(OverlayPanelControl):
         if not list_rect.collidepoint(pos):
             return -1
         records = self._center.all_records
-        scroll = hit_scroll_offset(self, theme, self._scroll_offset, len(records), row_h, list_rect.height)
+        scroll = hit_scroll_offset(
+            self,
+            theme,
+            self._scroll_offset,
+            len(records),
+            row_h,
+            list_rect.height,
+        )
         rel_y = pos[1] - list_rect.y + scroll
         idx = rel_y // max(1, row_h)
         return int(idx) if idx >= 0 else -1
@@ -272,7 +297,11 @@ class NotificationPanelControl(OverlayPanelControl):
             lr_h = self._list_rect().height
         else:
             ratio = draw_ratio(theme)
-            lr_h = max(1, round(self._list_rect(theme).height / ratio)) if ratio else self._list_rect().height
+            lr_h = (
+                max(1, round(self._list_rect(theme).height / ratio))
+                if ratio
+                else self._list_rect().height
+            )
         max_scroll = max(0, total_design - lr_h)
         self._scroll_offset = max(0, min(self._scroll_offset, max_scroll))
 
@@ -280,7 +309,12 @@ class NotificationPanelControl(OverlayPanelControl):
     def _text_width(font: _FontInstance, text: str) -> int:
         return int(font.text_size(text)[0])
 
-    def _render_cached_text(self, font: _FontInstance, text: str, color: tuple[int, int, int]) -> pygame.Surface:
+    def _render_cached_text(
+        self,
+        font: _FontInstance,
+        text: str,
+        color: tuple[int, int, int],
+    ) -> pygame.Surface:
         cache_key = (font, str(text), color)
         cached = self._text_cache.get(cache_key)
         if cached is not None:
@@ -348,13 +382,22 @@ class NotificationPanelControl(OverlayPanelControl):
         # ...debug code removed...
 
         try:
-            hf = theme.fonts.font_instance(self._header_font_role, size=theme.fonts.scaled_size(self._HEADER_SCALE))
+            hf = theme.fonts.font_instance(
+                self._header_font_role,
+                size=theme.fonts.scaled_size(self._HEADER_SCALE),
+            )
             ht = self._render_cached_text(hf, "Notifications", text_col)
-            surface.blit(ht, (header_rect.x + pad, header_rect.y + (header_rect.height - ht.get_height()) // 2))
+            surface.blit(
+                ht,
+                (header_rect.x + pad, header_rect.y + (header_rect.height - ht.get_height()) // 2),
+            )
 
             # "Mark all read" button text
             if self._center.unread_count.value > 0:
-                mf = theme.fonts.font_instance(self._title_font_role, size=theme.fonts.scaled_size(self._TITLE_SCALE))
+                mf = theme.fonts.font_instance(
+                    self._title_font_role,
+                    size=theme.fonts.scaled_size(self._TITLE_SCALE),
+                )
                 mt = self._render_cached_text(mf, "Mark all read", (180, 210, 255))
                 mx = header_rect.right - mt.get_width() - pad
                 my = header_rect.y + (header_rect.height - mt.get_height()) // 2
@@ -376,16 +419,28 @@ class NotificationPanelControl(OverlayPanelControl):
         try:
             records = self._center.all_records
             if theme is None or not hasattr(theme, "fonts") or theme.fonts is None:
-                raise RuntimeError("NotificationPanelControl requires a non-None theme with a valid 'fonts' attribute. Ensure theme is passed everywhere this control is used.")
+                raise RuntimeError(
+                    "NotificationPanelControl requires a non-None theme with a valid 'fonts' "
+                    "attribute. Ensure theme is passed everywhere this control is used."
+                )
             # Font loads are all-or-nothing: a failure None-outs all three, and the
             # row draw guards its text rendering on ``body_font``.
             body_font: _FontInstance | None
             title_font: _FontInstance | None
             ts_font: _FontInstance | None
             try:
-                body_font = theme.fonts.font_instance(self._body_font_role, size=theme.fonts.scaled_size(self._BODY_SCALE))
-                title_font = theme.fonts.font_instance(self._title_font_role, size=theme.fonts.scaled_size(self._TITLE_SCALE))
-                ts_font = theme.fonts.font_instance(self._ts_font_role, size=theme.fonts.scaled_size(self._TS_SCALE))
+                body_font = theme.fonts.font_instance(
+                    self._body_font_role,
+                    size=theme.fonts.scaled_size(self._BODY_SCALE),
+                )
+                title_font = theme.fonts.font_instance(
+                    self._title_font_role,
+                    size=theme.fonts.scaled_size(self._TITLE_SCALE),
+                )
+                ts_font = theme.fonts.font_instance(
+                    self._ts_font_role,
+                    size=theme.fonts.scaled_size(self._TS_SCALE),
+                )
             except Exception:
                 body_font = title_font = ts_font = None
 
@@ -423,7 +478,11 @@ class NotificationPanelControl(OverlayPanelControl):
                     else:
                         msg_y = rr.y + pad
                     msg = self._fit_message(body_font, rec.message, rr.width - tx - pad * 2)
-                    mtxt = self._render_cached_text(body_font, msg, muted_col if rec.read else text_col)
+                    mtxt = self._render_cached_text(
+                        body_font,
+                        msg,
+                        muted_col if rec.read else text_col,
+                    )
                     surface.blit(mtxt, (tx, msg_y))
                     # Timestamp
                     ts_txt = self._render_cached_text(ts_font, rec.timestamp, muted_col)
@@ -451,7 +510,10 @@ class NotificationPanelControl(OverlayPanelControl):
         # Empty state
         if not self._center.all_records:
             try:
-                bf = theme.fonts.font_instance(self._body_font_role, size=theme.fonts.scaled_size(self._BODY_SCALE))
+                bf = theme.fonts.font_instance(
+                    self._body_font_role,
+                    size=theme.fonts.scaled_size(self._BODY_SCALE),
+                )
                 et = self._render_cached_text(bf, "No notifications", muted_col)
                 surface.blit(et, (
                     lr.x + (lr.width - et.get_width()) // 2,
