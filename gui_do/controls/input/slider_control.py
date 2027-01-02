@@ -60,7 +60,10 @@ class SliderControl(_AxisDragControlBase):
         self._drawn_zoom: float = 1.0
         self._clamp_value()
 
-    def set_on_change_callback(self, callback: ValueChangeCallback[float] | None) -> ValueChangeCallback[float] | None:
+    def set_on_change_callback(
+        self,
+        callback: ValueChangeCallback[float] | None,
+    ) -> ValueChangeCallback[float] | None:
         """Update callback at runtime."""
         validate_value_change_callback(callback)
         self.on_change = callback
@@ -98,7 +101,11 @@ class SliderControl(_AxisDragControlBase):
         is_h = self.axis == LayoutAxis.HORIZONTAL
         span_pixels = max(0, (self.rect.width if is_h else self.rect.height) - handle_len)
         origin = self.rect.left if is_h else self.rect.top
-        ratio = 0.0 if span_pixels <= 0 else (pixel - (origin + (handle_len / 2.0))) / float(span_pixels)
+        ratio = (
+            0.0
+            if span_pixels <= 0
+            else (pixel - (origin + (handle_len / 2.0))) / float(span_pixels)
+        )
         ratio = min(max(ratio, 0.0), 1.0)
         return self.minimum + ((self.maximum - self.minimum) * ratio)
 
@@ -147,7 +154,11 @@ class SliderControl(_AxisDragControlBase):
         clamped = min(max(float(ratio), 0.0), 1.0)
         return self.set_value(self.minimum + clamped * (self.maximum - self.minimum))
 
-    def _set_value(self, new_value: float, reason: ValueChangeReason = ValueChangeReason.PROGRAMMATIC) -> bool:
+    def _set_value(
+        self,
+        new_value: float,
+        reason: ValueChangeReason = ValueChangeReason.PROGRAMMATIC,
+    ) -> bool:
         old_value = self.value
         self.value = float(new_value)
         self._clamp_value()
@@ -173,7 +184,12 @@ class SliderControl(_AxisDragControlBase):
         # tracks the pointer exactly, so this is both simpler and space-safe.
         pixel = self._to_pixel(self.value, handle_len)
         if self.axis == LayoutAxis.HORIZONTAL:
-            return Rect(round(pixel - (handle_len / 2.0)), self.rect.y, handle_len, self.rect.height)
+            return Rect(
+                round(pixel - (handle_len / 2.0)),
+                self.rect.y,
+                handle_len,
+                self.rect.height,
+            )
         return Rect(self.rect.x, round(pixel - (handle_len / 2.0)), self.rect.width, handle_len)
 
     def _build_lock_rect(self, pointer_pos: tuple[int, int], handle_len: int) -> Rect:
@@ -187,7 +203,12 @@ class SliderControl(_AxisDragControlBase):
         max_pointer = self.rect.top + travel_span + self._drag_anchor_offset
         return Rect(pointer_pos[0], min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _lock_area_axis_rect(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int) -> Rect | None:
+    def _lock_area_axis_rect(
+        self,
+        app: "GuiApplication",
+        pointer_pos: tuple[int, int],
+        handle_len: int,
+    ) -> Rect | None:
         if app.lock_area is None:
             return None
         lock = Rect(app.lock_area)
@@ -197,13 +218,25 @@ class SliderControl(_AxisDragControlBase):
             min_pointer = int(lock.left + self._drag_anchor_offset)
             max_pointer = int((lock.right - handle_len) + self._drag_anchor_offset)
             max_pointer = max(max_pointer, min_pointer)
-            return Rect(min_pointer, int(pointer_pos[1]), max(1, (max_pointer - min_pointer) + 1), 1)
+            return Rect(
+                min_pointer,
+                int(pointer_pos[1]),
+                max(1, (max_pointer - min_pointer) + 1),
+                1,
+            )
         min_pointer = int(lock.top + self._drag_anchor_offset)
         max_pointer = int((lock.bottom - handle_len) + self._drag_anchor_offset)
         max_pointer = max(max_pointer, min_pointer)
         return Rect(int(pointer_pos[0]), min_pointer, 1, max(1, (max_pointer - min_pointer) + 1))
 
-    def _refresh_drag_lock_rect(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int, *, view_event: GuiEvent | None = None) -> None:
+    def _refresh_drag_lock_rect(
+        self,
+        app: "GuiApplication",
+        pointer_pos: tuple[int, int],
+        handle_len: int,
+        *,
+        view_event: GuiEvent | None = None,
+    ) -> None:
         # Anchor-adjusted band in OWNER space: it must offset the pointer by the
         # grab point, otherwise reaching the cage edge drives the handle past the
         # track end (value snapping to the minimum). Mapping to screen happens
@@ -220,11 +253,22 @@ class SliderControl(_AxisDragControlBase):
         self._drag_lock_rect = Rect(lock_rect)
         app.pointer_capture.lock_rect = Rect(lock_rect)
 
-    def _constrained_drag_pointer(self, app: "GuiApplication", pointer_pos: tuple[int, int], handle_len: int, *, view_event: GuiEvent | None = None) -> tuple[tuple[int, int], int]:
+    def _constrained_drag_pointer(
+        self,
+        app: "GuiApplication",
+        pointer_pos: tuple[int, int],
+        handle_len: int,
+        *,
+        view_event: GuiEvent | None = None,
+    ) -> tuple[tuple[int, int], int]:
         self._refresh_drag_lock_rect(app, pointer_pos, handle_len, view_event=view_event)
         lock = getattr(self, "_drag_lock_rect", None) or app.pointer_capture.lock_rect
         if lock is None:
-            pointer_axis = int(pointer_pos[0]) if self.axis == LayoutAxis.HORIZONTAL else int(pointer_pos[1])
+            pointer_axis = (
+                int(pointer_pos[0])
+                if self.axis == LayoutAxis.HORIZONTAL
+                else int(pointer_pos[1])
+            )
             return pointer_pos, pointer_axis
         if self.axis == LayoutAxis.HORIZONTAL:
             pointer_axis = min(max(int(pointer_pos[0]), lock.left), lock.right - 1)
@@ -244,7 +288,12 @@ class SliderControl(_AxisDragControlBase):
         """Axis pixel for *pointer_axis*, offset by the grab point, in the current rect space."""
         return pointer_axis - self._drag_anchor_offset + (handle_len // 2)
 
-    def handle_event(self, event: GuiEvent, app: "GuiApplication", theme: "Theme | None" = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: "GuiApplication",
+        theme: "Theme | None" = None,
+    ) -> bool:
         if not self.visible or not self.enabled:
             if self.dragging:
                 self._end_drag(app)
@@ -254,7 +303,11 @@ class SliderControl(_AxisDragControlBase):
             self._end_drag(app)
             return False
 
-        if not self.focused and event.kind is EventType.KEY_DOWN and event.key in _SLIDER_FOCUS_KEYS:
+        if (
+            not self.focused
+            and event.kind is EventType.KEY_DOWN
+            and event.key in _SLIDER_FOCUS_KEYS
+        ):
             return False
 
         step = self._keyboard_step()
@@ -302,7 +355,10 @@ class SliderControl(_AxisDragControlBase):
                 # _t freezes the press-branch transform (non-None here); the
                 # motion/up branches rebind the name, so the default-arg capture
                 # keeps this closure on the snapshot it was created with.
-                def _to_screen(rect: tuple[int, int, int, int], _t: ViewTransform | None = transform) -> tuple[int, int, int, int]:
+                def _to_screen(
+                    rect: tuple[int, int, int, int],
+                    _t: ViewTransform | None = transform,
+                ) -> tuple[int, int, int, int]:
                     converted = cast(ViewTransform, _t).window_to_screen_rect(pygame.Rect(rect))
                     return (converted.left, converted.top, converted.width, converted.height)
 
@@ -313,13 +369,21 @@ class SliderControl(_AxisDragControlBase):
                     screen_rect_for=_to_screen,
                 )
                 pointer_pos = app.logical_pointer_pos
-                pointer_axis = int(pointer_pos[0]) if self.axis == LayoutAxis.HORIZONTAL else int(pointer_pos[1])
+                pointer_axis = (
+                    int(pointer_pos[0])
+                    if self.axis == LayoutAxis.HORIZONTAL
+                    else int(pointer_pos[1])
+                )
                 self._update_drag_handle_pixel(pointer_axis, handle_len)
                 self._drag_start_programmatic_epoch = self._programmatic_change_epoch
                 self.dragging = True
                 return True
 
-        if event.is_mouse_motion() and self.dragging and app.pointer_capture.is_owned_by(self.control_id):
+        if (
+            event.is_mouse_motion()
+            and self.dragging
+            and app.pointer_capture.is_owned_by(self.control_id)
+        ):
             # Captured motion carries the SCREEN pointer; convert with the transform
             # snapshotted at press (captured events have no window stamp).
             transform = getattr(self, "_drag_view_transform", None)
@@ -328,13 +392,26 @@ class SliderControl(_AxisDragControlBase):
 
                 transform = _IDENTITY
             pointer_pos = transform.screen_to_window_point(app.logical_pointer_pos)
-            if self._ancestor_window() is None and isinstance(pointer_pos, tuple) and len(pointer_pos) == 2 and app.scene._point_in_window(pointer_pos):
+            if (
+                self._ancestor_window() is None
+                and isinstance(pointer_pos, tuple)
+                and len(pointer_pos) == 2
+                and app.scene._point_in_window(pointer_pos)
+            ):
                 self._end_drag(app, sync_pointer=True, release_pos=pointer_pos)
                 return False
             handle_len = self._handle_length(theme)
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(
+                app,
+                pointer_pos,
+                handle_len,
+                view_event=event,
+            )
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
-            return self._set_value(self._to_value(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
+            return self._set_value(
+                self._to_value(axis_pixel, handle_len),
+                reason=ValueChangeReason.MOUSE_DRAG,
+            )
 
         if event.is_mouse_up(1) and self.dragging:
             from ...app.view_transform import ViewTransform
@@ -346,13 +423,25 @@ class SliderControl(_AxisDragControlBase):
                 transform = IDENTITY
             pointer_pos = transform.screen_to_window_point(app.logical_pointer_pos)
             handle_len = self._handle_length(theme)
-            pointer_pos, pointer_axis = self._constrained_drag_pointer(app, pointer_pos, handle_len, view_event=event)
+            pointer_pos, pointer_axis = self._constrained_drag_pointer(
+                app,
+                pointer_pos,
+                handle_len,
+                view_event=event,
+            )
             axis_pixel = self._update_drag_handle_pixel(pointer_axis, handle_len)
-            self._set_value(self._to_value(axis_pixel, handle_len), reason=ValueChangeReason.MOUSE_DRAG)
+            self._set_value(
+                self._to_value(axis_pixel, handle_len),
+                reason=ValueChangeReason.MOUSE_DRAG,
+            )
             self._end_drag(app, sync_pointer=True)
             return True
 
-        logical_pointer = app.logical_pointer_pos if isinstance(app.logical_pointer_pos, tuple) and len(app.logical_pointer_pos) == 2 else None
+        logical_pointer = (
+            app.logical_pointer_pos
+            if isinstance(app.logical_pointer_pos, tuple) and len(app.logical_pointer_pos) == 2
+            else None
+        )
         wheel_hit = (
             isinstance(event_pointer, tuple)
             and self.rect.collidepoint(event_pointer)
@@ -369,7 +458,11 @@ class SliderControl(_AxisDragControlBase):
 
     def capture_state(self) -> dict:  # type: ignore[override]
         """Return current slider value and bounds as a serializable dict."""
-        return {"value": float(self.value), "minimum": float(self.minimum), "maximum": float(self.maximum)}
+        return {
+            "value": float(self.value),
+            "minimum": float(self.minimum),
+            "maximum": float(self.maximum),
+        }
 
     def restore_state(self, state: dict) -> None:  # type: ignore[override]
         """Restore slider value from a previously captured state dict."""
