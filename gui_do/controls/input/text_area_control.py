@@ -42,7 +42,12 @@ class TextAreaControl(AbstractTextInputControl):
             return theme.fonts.scaled_size(self._FONT_SCALE)
         return max(8, round(16 * float(self._FONT_SCALE)))
 
-    def get_char_index_at_pixel(self, x: int, y: int | None = None, theme: Theme | None = None) -> int:
+    def get_char_index_at_pixel(
+        self,
+        x: int,
+        y: int | None = None,
+        theme: Theme | None = None,
+    ) -> int:
         font = self._get_font(theme)
         if font is None:
             return 0
@@ -91,7 +96,11 @@ class TextAreaControl(AbstractTextInputControl):
                 idx -= 1
         return abs_offset + idx
 
-    def get_pixel_for_char_index(self, index: int, theme: ColorTheme | None = None) -> tuple[int, int]:
+    def get_pixel_for_char_index(
+        self,
+        index: int,
+        theme: ColorTheme | None = None,
+    ) -> tuple[int, int]:
         font = self._get_font(theme)
         if font is None:
             # No theme/fonts in effect: cannot measure glyph widths or line
@@ -169,7 +178,8 @@ class TextAreaControl(AbstractTextInputControl):
         # Render cache
         self._line_cache_key: tuple | None = None
         self._wrapped_lines: list[str] = []  # wrapped text segments
-        # Tri-state cache: None = untried, _FontInstance = font loaded, False = load failed (no retry).
+        # Tri-state cache: None = untried, _FontInstance = font loaded,
+        # False = load failed (no retry).
         self._measure_font: _FontInstance | bool | None = None
 
     # ------------------------------------------------------------------
@@ -248,7 +258,12 @@ class TextAreaControl(AbstractTextInputControl):
     # Event handling
     # ------------------------------------------------------------------
 
-    def handle_event(self, event: GuiEvent, app: GuiApplication, theme: Theme | None = None) -> bool:
+    def handle_event(
+        self,
+        event: GuiEvent,
+        app: GuiApplication,
+        theme: Theme | None = None,
+    ) -> bool:
         if not self.visible or not self.enabled:
             return False
 
@@ -373,7 +388,10 @@ class TextAreaControl(AbstractTextInputControl):
                 if sel[0] != sel[1]:
                     self._delete_selection()
                 elif self._cursor_pos > 0:
-                    self._value = self._value[: self._cursor_pos - 1] + self._value[self._cursor_pos:]
+                    self._value = (
+                        self._value[: self._cursor_pos - 1]
+                        + self._value[self._cursor_pos:]
+                    )
                     self._cursor_pos -= 1
                     self._sel_anchor = None
                     self._sel_active = None
@@ -387,7 +405,10 @@ class TextAreaControl(AbstractTextInputControl):
                 if sel[0] != sel[1]:
                     self._delete_selection()
                 elif self._cursor_pos < len(self._value):
-                    self._value = self._value[: self._cursor_pos] + self._value[self._cursor_pos + 1:]
+                    self._value = (
+                        self._value[: self._cursor_pos]
+                        + self._value[self._cursor_pos + 1:]
+                    )
                 self._fire_change()
             self.invalidate()
             return True
@@ -405,7 +426,10 @@ class TextAreaControl(AbstractTextInputControl):
         if key == pygame.K_HOME:
             # Determine the start of the current wrapped line
             line_spans = self._get_visual_line_spans(theme=app.theme if app is not None else None)
-            _line_idx, line_start, _, _ = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
+            _line_idx, line_start, _, _ = self._get_visual_line_span_at_index(
+                self._cursor_pos,
+                line_spans,
+            )
             self._move_cursor(line_start, shift)
             return True
 
@@ -446,7 +470,10 @@ class TextAreaControl(AbstractTextInputControl):
 
         if not self._value and self._placeholder and not self._focused:
             surf = theme.render_text(
-                self._placeholder, role=self._font_role, size=self._resolve_fs(theme), color=theme.medium
+                self._placeholder,
+                role=self._font_role,
+                size=self._resolve_fs(theme),
+                color=theme.medium,
             )
             surface.blit(surf, (r.left + pad, r.top + vpad))
             return
@@ -578,7 +605,10 @@ class TextAreaControl(AbstractTextInputControl):
     def _measure_prefix_width(self, app: GuiApplication, line_text: str) -> Callable[[int], int]:
         """Return a callable that measures width of line_text[:n] with cached font usage."""
         try:
-            theme_font = app.theme.fonts.font_instance(self._font_role, size=self._resolve_fs(app.theme))
+            theme_font = app.theme.fonts.font_instance(
+                self._font_role,
+                size=self._resolve_fs(app.theme),
+            )
 
             def _measure(n: int) -> int:
                 w, _ = theme_font.text_size(line_text[:n])
@@ -588,7 +618,10 @@ class TextAreaControl(AbstractTextInputControl):
         except Exception:
             if self._measure_font is None:
                 try:
-                    self._measure_font = app.theme.fonts.font_instance(getattr(self, "_font_role", "text_area.text"), size=self._resolve_fs(app.theme))
+                    self._measure_font = app.theme.fonts.font_instance(
+                        getattr(self, "_font_role", "text_area.text"),
+                        size=self._resolve_fs(app.theme),
+                    )
                 except Exception:
                     self._measure_font = False
 
@@ -608,7 +641,11 @@ class TextAreaControl(AbstractTextInputControl):
 
             return _measure
 
-    def _get_visual_line_spans(self, lines: list[str] | None = None, theme: Theme | None = None) -> list[tuple[int, int, str]]:
+    def _get_visual_line_spans(
+        self,
+        lines: list[str] | None = None,
+        theme: Theme | None = None,
+    ) -> list[tuple[int, int, str]]:
         if lines is None:
             lines = self._get_wrapped_lines_cached(theme)
         if not lines:
@@ -628,7 +665,10 @@ class TextAreaControl(AbstractTextInputControl):
 
     def _get_visual_line_bounds(self) -> tuple[int, int]:
         line_spans = self._get_visual_line_spans()
-        line_idx, line_start, line_end, _ = self._get_visual_line_span_at_index(self._cursor_pos, line_spans)
+        line_idx, line_start, line_end, _ = self._get_visual_line_span_at_index(
+            self._cursor_pos,
+            line_spans,
+        )
         if line_idx >= 0:
             return (line_start, line_end)
         if line_spans:
@@ -679,20 +719,29 @@ class TextAreaControl(AbstractTextInputControl):
 
     def _text_width(self, theme: Theme, text: str) -> int:
         try:
-            w, _ = theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme)).text_size(text)
+            w, _ = theme.fonts.font_instance(
+                self._font_role,
+                size=self._resolve_fs(theme),
+            ).text_size(text)
             return w
         except Exception:
             return len(text) * (self._resolve_fs() // 2)
 
     def _get_line_height(self, theme: Theme) -> int:
         try:
-            return theme.fonts.font_instance(self._font_role, size=self._resolve_fs(theme)).line_height
+            return theme.fonts.font_instance(
+                self._font_role,
+                size=self._resolve_fs(theme),
+            ).line_height
         except Exception:
             return self._resolve_fs() + 2
 
     def _line_height(self, app: GuiApplication) -> int:
         try:
-            return app.theme.fonts.font_instance(self._font_role, size=self._resolve_fs(app.theme)).line_height
+            return app.theme.fonts.font_instance(
+                self._font_role,
+                size=self._resolve_fs(app.theme),
+            ).line_height
         except Exception:
             return self._resolve_fs() + 2
 
